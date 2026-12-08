@@ -9,7 +9,7 @@ if (!checkout) throw new Error('用法：node battle-calculator/stage-site.cjs <
 const assets = [
   'style.css', 'data.js', 'terrain-data.js', 'battle.js', 'solver-topology.js',
   'solver-evaluation.js', 'solver-seeds.js', 'solver-neighborhoods.js',
-  'site-alns.js', 'solver.js', 'stability.js', 'site-search.js', 'site-search-worker.js', 'app.js',
+  'solver-alns.js', 'solver.js', 'stability.js', 'site-search.js', 'site-search-worker.js', 'app.js',
 ];
 const original = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const localSearch = '<script defer src="browser-search.js"></script>';

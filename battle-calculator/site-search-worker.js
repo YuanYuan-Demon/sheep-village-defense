@@ -2,7 +2,7 @@
 
 importScripts('data.js', 'terrain-data.js', 'battle.js', 'solver-topology.js',
   'solver-evaluation.js', 'solver-seeds.js', 'solver-neighborhoods.js',
-  'site-alns.js', 'solver.js', 'stability.js');
+  'solver-alns.js', 'solver.js', 'stability.js');
 
 self.onmessage = async ({ data: { board, caps, target } }) => {
   let lastStage;

@@ -3,8 +3,8 @@
 
   const B = globalThis.Battle;
   const { runAlns } = typeof module !== 'undefined' && module.exports
-    ? require('./alns-bridge.cjs')
-    : globalThis.BrowserAlns;
+    ? require('./solver-alns.js')
+    : globalThis.SolverAlns;
 
   const passed = (stats) => stats.wins / stats.waves;
   const margin = (stats) => stats.wins ? stats.margin : 0;
