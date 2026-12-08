@@ -125,6 +125,7 @@
           <div class="run-actions">
             <button id="run" class="primary" type="submit">按预算计算阵容</button>
             <button id="timed-search" type="button">按时限持续搜索</button>
+            <button id="economy-search" type="button">达标最低成本搜索</button>
             <button id="refine" type="button">迭代补强当前阵</button>
             <button id="evaluate" type="button">评估当前阵容</button>
             <button id="play-boss" type="button">手操关底 BOSS</button>
@@ -140,7 +141,7 @@
     </div>
 
     <footer class="model-note">
-      <p>普通波、随机 BOSS 混合波和关底 BOSS 波分别统计。一只狼进村即算失败。有可用的旧阵时，搜索结果须在同一批样本中各项零漏次数均不低于旧阵，才会替换。</p>
+      <p>普通波、随机 BOSS 混合波和关底 BOSS 波分别统计。一只狼进村即算失败。最强防御搜索保留同批样本中各项零漏次数不退化的旧阵。最低成本搜索使用持续搜索时长，普通波达到目标且启用的 BOSS 样本零漏后，优先降低银币；不保证全局最优。</p>
       <p>迭代补强从当前阵出发，按漏狼的入口及地空路线调整。三类均通过时，比较最小击杀余量。</p>
       <p>支持哨塔、炮塔、散弹塔、镶嵌塔、波动塔及六色宝石。波动塔按横竖直线贯穿计算。弹道、狼技能和宝石效果按近似模型计算。银币按逐级取整核算，宝石以各色阶的数量为预算。</p>
     </footer>

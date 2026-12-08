@@ -778,3 +778,45 @@ test('固定搜索拒绝未满足硬约束的候选，即使来自内部求解�
   assert.deepEqual(result.board.cells, {});
   assert.equal(result.review.stats.waves, 1);
 });
+
+
+test('省钱排序仅在各启用波型达标时优先造价，最强防御排序不变', () => {
+  const stats = (wins, waves) => ({ wins, waves, pending: 0, leaks: waves - wins, leakHP: 0 });
+  const item = (cost, wins, boss = 10) => ({ cost, modes: [stats(wins, 100), stats(boss, 10), null] });
+  const cheap = item(23907, 99), strong = item(29579, 100), weak = item(20000, 98), bossFail = item(18000, 100, 9);
+  assert.ok(S.compareEconomy(cheap, strong, .99) < 0);
+  assert.ok(S.compareCandidates(cheap, strong, .99) > 0);
+  assert.ok(S.compareEconomy(weak, cheap, .99) > 0);
+  assert.ok(S.compareEconomy(bossFail, cheap, .99) > 0);
+  assert.ok(S.compareEconomy(item(100, 97), weak, .99) > 0);
+});
+
+test('省钱邻域包含逐级降级、一级冰镶替换且不修改原阵', () => {
+  const board = S.loadBoard('m2A');
+  board.cells = { F2: { type: 'shaota', level: 49, gem: 'hong2' }, I3: { type: 'shaota', level: 92, gem: 'lv2' }, E6: { type: 'sandanta', level: 51, gem: 'lan2' } };
+  const caps = { silver: 30000, gems: { hong2: 2, lv2: 2, lan2: 1 }, supports: false };
+  const variants = [...globalThis.SolverNeighborhoods.economyVariants({ board }, caps)];
+  assert.ok(variants.some(v => v.cells.I3.level === 91));
+  assert.ok(variants.some(v => v.cells.E6.type === 'xiangqianta' && v.cells.E6.level === 1 && v.cells.E6.gem === 'lan2'));
+  assert.ok(variants.every(v => B.budget(v.cells).total < B.budget(board.cells).total));
+  assert.equal(board.cells.I3.level, 92);
+});
+
+test('限时省钱模式接受达标低成本结果且超时不返回未复测候选', async (t) => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n##.#####\n########'));
+  board.cells = { C2: { type: 'shaota', level: 1 } };
+  const caps = { silver: 100, gems: {}, samples: 2, randomBossSamples: 0, bossSamples: 0, searchSeconds: 1 };
+  let time = 0;
+  t.mock.method(performance, 'now', () => time);
+  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
+    assert.equal(rules.economy, true);
+    assert.equal(await verify({ ...candidate, cells: {} }), true);
+    time = 1000;
+    await check();
+  });
+  const result = await S.search({ ...board, searchMode: 'economy' }, caps, 0);
+  assert.deepEqual(result.board.cells, {});
+  assert.equal(result.review.stats.waves, 2);
+  assert.equal(result.timed.metTarget, true);
+  assert.equal(result.timed.timedOut, true);
+});
