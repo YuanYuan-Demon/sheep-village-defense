@@ -347,6 +347,7 @@
     const operators = globalThis.SolverNeighborhoods.create(context);
     let pool = [];
     let champion = null;
+    let compressionKey, compression;
     const waiting = [];
     const seen = new Set();
     const rank = (a, b) => compareCandidates({ cost: a.cost, modes: modes(a, 'training') }, { cost: b.cost, modes: modes(b, 'training') }, target) || b.quick.score - a.quick.score;
@@ -384,6 +385,29 @@
       if (entry && await review(entry.board)) champion = entry;
     }
 
+    async function compressChampion() {
+      if (!rules.economy || !champion) return false;
+      if (compressionKey !== champion.signature) {
+        compressionKey = champion.signature;
+        compression = globalThis.SolverNeighborhoods.economyVariants(champion, caps);
+      }
+      // Limit each pass so that compression cannot starve other neighborhoods.
+      for (let attempts = 0; attempts < 12; attempts++) {
+        await checkpoint();
+        const step = compression.next();
+        if (step.done) return false;
+        const entry = proposal(step.value);
+        if (!entry) continue;
+        await train(entry);
+        // Full review is the only authority for accepting a cheaper result.
+        const index = waiting.indexOf(entry);
+        if (index >= 0) waiting.splice(index, 1);
+        if (await review(entry.board)) champion = entry;
+        return true;
+      }
+      return false;
+    }
+
     for (const { cells } of references) {
       const entry = proposal({ ...board, cells });
       if (!entry) continue;
@@ -395,6 +419,7 @@
       const entry = proposal({ ...board, cells: reuse(cells, caps) });
       if (entry) await train(entry);
     }
+    if (rules.economy) for (let i = 0; i < 8 && await compressChampion(); i++) await checkpoint();
     if (positions.length && caps.silver >= B.towers.shaota.price) {
       const empty = { ...board, cells: {} };
       const wallLimit = Math.min(10, Math.floor(caps.silver * .17 / B.wallCost));
@@ -432,6 +457,10 @@
     for (;;) {
       await checkpoint();
       const round = counters.rounds + 1;
+      if (rules.economy && round % 2 === 1 && await compressChampion()) {
+        counters.rounds = round;
+        continue;
+      }
       const parent = round % 3 === 1 ? (champion ?? pool[0]) : pool[Math.floor(next() * pool.length)];
       const operator = operators[(round - 1) % operators.length];
       const options = [];
@@ -441,11 +470,12 @@
         await checkpoint();
       }
       options.sort((a, b) => b.quick.score - a.quick.score);
-      for (const entry of [options[0], options[1], options[Math.floor(next() * options.length)]]) {
+      const cheap = rules.economy ? [...options].sort((a, b) => a.cost - b.cost)[0] : options[1];
+      for (const entry of [options[0], cheap, options[Math.floor(next() * options.length)]]) {
         if (entry && !seen.has(entry.signature)) await train(entry);
       }
       counters.rounds = round;
-      if (round % 4 === 0 || waiting.length >= 8) await reviewCandidate();
+      if (rules.economy || round % 4 === 0 || waiting.length >= 8) await reviewCandidate();
     }
   }
 

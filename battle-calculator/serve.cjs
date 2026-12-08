@@ -73,7 +73,7 @@ function validateSearch(input) {
       || !record(caps.gems) || Object.entries(caps.gems).some(([gem, count]) =>
         !Object.hasOwn(gemTypes, gem) || !integer(count, 0, 99))) throw new Error('资源预算无效。');
   if (!Number.isFinite(target) || target < 0 || target > 1) throw new Error('目标稳定率须在 0% 至 100% 之间。');
-  if (board.searchMode === 'timed' && caps.searchSeconds != null && !integer(caps.searchSeconds, 1, S.maxSearchSeconds)) {
+  if (['timed', 'economy'].includes(board.searchMode) && caps.searchSeconds != null && !integer(caps.searchSeconds, 1, S.maxSearchSeconds)) {
     throw new Error('搜索时长无效。');
   }
   return { board: { ...board, baseline: board.baseline ?? {} }, caps, target };

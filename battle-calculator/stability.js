@@ -370,6 +370,12 @@
     return a.cost - b.cost;
   }
 
+  function compareEconomy(a, b, target) {
+    const left = defenseObjective(a.modes, target), right = defenseObjective(b.modes, target);
+    if (!left.worst && !right.worst) return a.cost - b.cost || compareCandidates(a, b, target);
+    return compareCandidates(a, b, target);
+  }
+
   function layoutKey(cells) {
     return JSON.stringify(Object.keys(cells).sort().map((key) => {
       const { type, level, gem } = cells[key];
@@ -545,6 +551,10 @@
     const expired = Symbol('搜索时间到');
     const counters = { rounds: 0, tested: 0, reviewed: 0 };
     const reviewed = new Set();
+    const economy = Boolean(rules.economy);
+    const rejected = Symbol('候选不可能达标');
+    const counts = { ...sampleDefaults, ...caps };
+    const meets = (entry) => Boolean(entry && !defenseObjective(reviewModes(entry.review), target).worst);
     let best;
     let updateAt = started;
 
@@ -566,12 +576,27 @@
       const key = layoutKey(candidate.cells);
       if (reviewed.has(key)) return best?.key === key;
       await check();
-      const report = await review(candidate, () => check);
+      const cost = B.budget(candidate.cells).total;
+      if (economy && meets(best) && cost > best.cost) return false;
+      const failures = new Map();
+      let report;
+      try {
+        report = await review(candidate, () => check, economy && meets(best) ? (label) => {
+          const failed = (failures.get(label) ?? 0) + 1;
+          failures.set(label, failed);
+          if (label === '普通波' ? (counts.samples - failed) / counts.samples < target : failed > 0) throw rejected;
+        } : undefined);
+      } catch (error) {
+        if (error !== rejected) throw error;
+        reviewed.add(key);
+        return false;
+      }
       await check();
       reviewed.add(key);
       counters.reviewed++;
-      const entry = { board: candidate, review: report, cost: B.budget(candidate.cells).total, key };
-      if (!best || improvesReviewed(entry, best, target)) best = entry;
+      const entry = { board: candidate, review: report, cost, key };
+      if (!best || (economy ? compareEconomy({ cost, modes: reviewModes(report) }, { cost: best.cost, modes: reviewModes(best.review) }, target) < 0
+        : improvesReviewed(entry, best, target))) best = entry;
       return best === entry;
     }
 
@@ -596,7 +621,8 @@
       // otherwise return no result instead of claiming an over-budget layout.
       board: best?.board ?? (validateCandidate(board, caps, rules.canUseRoutes) ? board : null),
       review: best?.review ?? null, tested: counters.tested,
-      timed: { ...counters, seconds: (performance.now() - started) / 1000, timedOut },
+      timed: { ...counters, seconds: (performance.now() - started) / 1000, timedOut,
+        ...(economy ? { economy: true, metTarget: meets(best) } : {}) },
     };
   }
 
@@ -621,7 +647,11 @@
       canUseRoutes, withinBudget, validateCandidate, compareCandidates, defenseObjective, target, sampleWaves, sampleBossWaves,
       sampleRandomBossWaves, prepareEvaluator, random, layoutKey, references: [...references.values()], referenceSeed,
     };
-    if (searchMode === 'timed') return searchTimed(searchBoard, caps, target, rules, checkpoint, progress, signal);
+    if (searchMode === 'timed' || searchMode === 'economy') {
+      const economy = searchMode === 'economy';
+      return searchTimed(searchBoard, caps, target, { ...rules, economy,
+        compareCandidates: economy ? compareEconomy : compareCandidates }, checkpoint, progress, signal);
+    }
     const review = prepareReview(searchBoard, caps);
     const found = await globalThis.LayoutSolver.search(searchBoard, caps, target, rules, checkpoint, progress);
     const candidates = new Map(references);
@@ -653,7 +683,7 @@
   globalThis.Stability = {
     terrainData, validateTerrain, parseTerrain, loadBoard, mapWarnings, canEvaluate, prepareBossBattle,
     sampleWaves, sampleBossWaves, sampleRandomBossWaves, evaluate, evaluateBoss, evaluateRandomBoss, evaluateLayout,
-    confidence, search, withinBudget, validateCandidate, compareCandidates, sampleDefaults, maxSamples, defaultSearchSeconds, maxSearchSeconds,
+    confidence, search, withinBudget, validateCandidate, compareCandidates, compareEconomy, sampleDefaults, maxSamples, defaultSearchSeconds, maxSearchSeconds,
     routeMetrics: globalThis.SolverEvaluation.routeMetrics,
   };
 })();

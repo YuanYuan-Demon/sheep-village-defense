@@ -132,6 +132,41 @@
     }
   }
 
+  // Preserve the occupied grid first; test topology changes only through validation.
+  function* economyVariants({ board }, caps) {
+    const { cells } = board;
+    const originalCost = B.budget(cells).total;
+    const change = (key, cell) => ({ ...board, cells: { ...cells, [key]: cell } });
+    const cheaper = (candidate) => B.budget(candidate.cells).total < originalCost;
+    const towers = towerEntries(board);
+    for (const [key, cell] of towers) {
+      for (const level of new Set([Math.floor(cell.level * .9), cell.level - 3, cell.level - 1])) {
+        if (level >= 1 && level < cell.level) yield change(key, { ...cell, level });
+      }
+      const available = remainingGems(board, caps, [cell.gem]);
+      const gems = ['', ...Object.keys(available).filter((gem) => available[gem] > 0)];
+      // Cheap control or damage substitutes, including level-one ice socket towers.
+      for (const type of B.towerTypes) {
+        if (type === cell.type) continue;
+        for (const gem of gems) {
+          const candidate = change(key, levelOne(type, gem));
+          if (cheaper(candidate)) yield candidate;
+        }
+      }
+      yield change(key, { type: 'wall' });
+      // Reallocate gems while reducing a tower's level, rather than using a separate equal-cost move.
+      if (cell.level > 1) for (const gem of gems) {
+        if (gem !== (cell.gem || '')) yield change(key, { ...cell, level: cell.level - 1, gem });
+      }
+    }
+    for (const [key, cell] of Object.entries(cells)) {
+      if (cell.type !== 'wall') continue;
+      const next = { ...cells };
+      delete next[key];
+      yield { ...board, cells: next };
+    }
+  }
+
   function cellPrice(cell) {
     if (!cell) return 0;
     if (cell.type === 'wall') return B.wallCost;
@@ -614,5 +649,5 @@
     ];
   }
 
-  globalThis.SolverNeighborhoods = { create, economies, gemSwaps, gemPolish, wallReassignments };
+  globalThis.SolverNeighborhoods = { create, economies, economyVariants, gemSwaps, gemPolish, wallReassignments };
 })();

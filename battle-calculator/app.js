@@ -507,6 +507,7 @@
   function setRunning(on) {
     $('run').disabled = on;
     $('timed-search').disabled = on;
+    $('economy-search').disabled = on;
     $('searchSeconds').disabled = on;
     $('refine').disabled = on;
     $('evaluate').disabled = on;
@@ -687,6 +688,7 @@
     }
     if (report.timed) {
       const { seconds, rounds, reviewed } = report.timed;
+      if (report.timed.economy) line(report.timed.metTarget ? '省钱搜索：全部启用波型样本达标' : '省钱搜索：未找到全部启用波型达标阵', !report.timed.metTarget);
       line('持续搜索 ' + seconds.toFixed(1) + ' 秒 · ' + formatNumber(rounds) + ' 轮迭代 · ' + formatNumber(reviewed) + ' 阵完成复测');
     }
     if (!S.withinBudget(report.budget, state.limits)) line('当前阵容不满足银币、宝石或支援建筑限制。', true);
@@ -737,7 +739,8 @@
     const task = new AbortController();
     const board = structuredClone(state);
     const refining = search === 'refine';
-    const timing = search === 'timed';
+    const economy = search === 'economy';
+    const timing = search === 'timed' || economy;
     activeRun = task;
     setRunning(true);
     showStatus(timing ? '正在启动持续搜索。' : refining ? '正在诊断当前阵容。'
@@ -775,7 +778,7 @@
       let timed;
       if (search) {
         const source = refining ? { ...board, searchMode: 'refine' }
-          : { ...board, searchMode: timing ? 'timed' : undefined, searchReference: savedReference(board) };
+          : { ...board, searchMode: economy ? 'economy' : timing ? 'timed' : undefined, searchReference: savedReference(board) };
         const found = await S.search(source, board.limits, board.limits.target / 100, checkpoint, async (count, stage, detail) => {
           if (timing) {
             showStatus('剩余 ' + detail.remaining + ' 秒 · 已迭代 ' + formatNumber(detail.rounds)
@@ -814,7 +817,7 @@
       review ??= await S.evaluateLayout(selectedBoard, waveProgress);
       if (task.signal.aborted) return;
       state = selectedBoard;
-      if (search && !refining) rememberResult(state);
+      if (search && !refining && !economy) rememberResult(state);
       lastReport = {
         map: state.scenario.map, score: state.scenario.score, difficulty: 1.3,
         ...review, tested, searchStats, timed, budget: B.budget(state.cells, state.baseline),
@@ -823,7 +826,8 @@
       renderBoard();
       save();
       $('outputs').replaceChildren(renderResult(lastReport));
-      showStatus(timed ? (timed.timedOut ? '时间到，已载入按目标排序的最佳复测阵容。' : '已检查预算内的起步阵并载入结果。')
+      showStatus(timed?.economy ? (timed.metTarget ? '已载入本次搜索找到的最低造价达标阵（非全局最优保证）。' : '未找到全部启用波型达标的阵容，已载入最佳复测候选。')
+        : timed ? (timed.timedOut ? '时间到，已载入按目标排序的最佳复测阵容。' : '已检查预算内的起步阵并载入结果。')
         : refining ? (improved ? '已接受 ' + improved + ' 轮补强。' : '本轮未找到更稳的改法，已保留当前阵。')
         : retainedReference ? '同批波次复测后，保留' + retainedReference + '。'
         : search ? '已载入搜索得到的阵容。' : '评估完成。');
@@ -987,6 +991,7 @@
   });
   $('evaluate').addEventListener('click', () => run(false));
   $('timed-search').addEventListener('click', () => run('timed'));
+  $('economy-search').addEventListener('click', () => run('economy'));
   $('refine').addEventListener('click', () => run('refine'));
   $('play-boss').addEventListener('click', openBoss);
   $('boss-run').addEventListener('click', () => setBossRunning(!bossSession.timer));
