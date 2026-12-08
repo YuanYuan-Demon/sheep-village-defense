@@ -1,0 +1,124 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@import "github-markdown-css/github-markdown.css";
+
+body {
+  margin: 0px;
+}
+
+a {
+  color: var(--el-color-primary);
+}
+
+.el-table__cell,
+.el-table-v2__row-cell {
+  p {
+    margin: 0.1em 0;
+    // font-size: 90%;
+    line-height: 1.2em;
+  }
+}
+
+table.markup-table {
+  border-collapse: collapse;
+  thead {
+    // color: var(--el-table-header-text-color);
+    color: #909399;
+  }
+  th,
+  td {
+    border: 0.8px solid #ebeef5;
+    padding: 4px 12px;
+  }
+  th {
+    background: var(--el-fill-color-light);
+  }
+}
+
+.el-form-item {
+  margin-bottom: 8px !important;
+}
+
+.content .el-form {
+  max-width: 800px;
+}
+
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.compact-navigation {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  body {
+    font-family: system-ui, sans-serif;
+  }
+
+  .compact-navigation {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 44px;
+    margin-bottom: 12px;
+    padding-inline: 12px;
+    border: 1px solid var(--el-border-color);
+    border-radius: var(--el-border-radius-base);
+    background: var(--el-bg-color);
+    color: var(--el-text-color-primary);
+    font-size: 16px;
+  }
+
+  .content .el-form-item {
+    display: block;
+  }
+
+  .content .el-form-item .el-form-item__label {
+    display: block;
+    width: auto !important;
+    height: auto;
+    margin-bottom: 4px;
+    padding: 0;
+    line-height: 1.5;
+    text-align: start;
+  }
+
+  .content .el-form-item__content {
+    min-width: 0;
+    margin-left: 0 !important;
+    row-gap: 4px;
+  }
+
+  .content .el-form-item__content > *,
+  .content .el-table {
+    max-width: 100%;
+  }
+
+  .content .el-form-item__content .katex {
+    flex-shrink: 1;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .el-dialog {
+    --el-dialog-width: min(520px, calc(100% - 24px)) !important;
+    --el-dialog-margin-top: 5dvh !important;
+    max-height: 90dvh;
+    overflow-y: auto;
+  }
+
+  .site-main .el-card {
+    --el-card-padding: 12px;
+  }
+
+  input.el-input__inner,
+  input.el-select__input,
+  input.el-select-v2__input,
+  textarea.el-textarea__inner {
+    font-size: 16px;
+  }
+}

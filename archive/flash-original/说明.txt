@@ -1,0 +1,9 @@
+保卫羊村怀旧版 · 原始 Flash 文件归档
+
+包含 156 个 SWF、5 个 XML 和 35 个 MP3。
+TDSheepMain.swf 是启动器，MainClass.swf 是主客户端。
+gameUI 包含界面、塔、角色、地图等资源，gameSound 包含音效和音乐。
+manifest.json 记录文件来源、大小和 SHA-256。
+
+使用 Ruffle 在阻断外网的环境测试，启动器显示原版加载画面，读取了本地资源。继续进入游戏需要 /gateway/ 返回游戏会话。
+工作区 data 目录另外保存了社区采集的游戏数值，来源见该目录的 manifest.json。

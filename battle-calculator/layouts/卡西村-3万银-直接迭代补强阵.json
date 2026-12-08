@@ -1,0 +1,262 @@
+{
+  "schema": 2,
+  "width": 11,
+  "height": 7,
+  "terrain": [
+    [
+      31,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      32
+    ],
+    [
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      31,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ]
+  ],
+  "entry": null,
+  "exit": null,
+  "cells": {
+    "F1": {
+      "type": "wall"
+    },
+    "J1": {
+      "type": "wall"
+    },
+    "D2": {
+      "type": "wall"
+    },
+    "F2": {
+      "type": "sandanta",
+      "level": 15,
+      "gem": "hong2"
+    },
+    "H2": {
+      "type": "shaota",
+      "level": 37,
+      "gem": "lan2"
+    },
+    "D3": {
+      "type": "wall"
+    },
+    "F3": {
+      "type": "sandanta",
+      "level": 43,
+      "gem": "lv2"
+    },
+    "D4": {
+      "type": "paota",
+      "level": 1,
+      "gem": ""
+    },
+    "G4": {
+      "type": "paota",
+      "level": 2,
+      "gem": ""
+    },
+    "E5": {
+      "type": "wall"
+    },
+    "G5": {
+      "type": "sandanta",
+      "level": 6,
+      "gem": "hong2"
+    },
+    "J5": {
+      "type": "wall"
+    },
+    "H6": {
+      "type": "wall"
+    },
+    "E7": {
+      "type": "paota",
+      "level": 5,
+      "gem": ""
+    },
+    "F7": {
+      "type": "wall"
+    },
+    "E6": {
+      "type": "wall"
+    },
+    "I3": {
+      "type": "shaota",
+      "level": 77,
+      "gem": "lv2"
+    },
+    "I4": {
+      "type": "wall"
+    },
+    "J7": {
+      "type": "wall"
+    },
+    "D5": {
+      "type": "sandanta",
+      "level": 48,
+      "gem": "lan2"
+    }
+  },
+  "baseline": {},
+  "scenario": {
+    "map": "m2A",
+    "score": 239
+  },
+  "limits": {
+    "silver": 30000,
+    "target": 99,
+    "samples": 2560,
+    "gems": {
+      "hong1": 0,
+      "hong2": 2,
+      "hong3": 0,
+      "hong4": 0,
+      "hong5": 0,
+      "lv1": 0,
+      "lv2": 2,
+      "lv3": 0,
+      "lv4": 0,
+      "lv5": 0,
+      "hei1": 0,
+      "hei2": 0,
+      "hei3": 0,
+      "hei4": 0,
+      "hei5": 0,
+      "huang1": 0,
+      "huang2": 0,
+      "huang3": 0,
+      "huang4": 0,
+      "huang5": 0,
+      "lan1": 0,
+      "lan2": 2,
+      "lan3": 0,
+      "lan4": 0,
+      "lan5": 0,
+      "zi1": 0,
+      "zi2": 0,
+      "zi3": 0,
+      "zi4": 0,
+      "zi5": 0
+    },
+    "supports": false,
+    "randomBossSamples": 640,
+    "bossSamples": 320
+  },
+  "notes": {
+    "totalSilver": 29983,
+    "confirmedRounds": 2,
+    "independent": {
+      "ordinary": {
+        "waves": 2048,
+        "wins": 2048,
+        "pending": 0,
+        "leaks": 0,
+        "leakHP": 0,
+        "margin": 2.9385059460131586
+      },
+      "randomBoss": {
+        "waves": 512,
+        "wins": 512,
+        "pending": 0,
+        "leaks": 0,
+        "leakHP": 0,
+        "margin": 2.365250788779232,
+        "bossLeaks": 0
+      },
+      "boss": {
+        "waves": 128,
+        "wins": 128,
+        "pending": 0,
+        "leaks": 0,
+        "leakHP": 0,
+        "margin": 7.2409999999999926,
+        "bossLeaks": 0
+      },
+      "seeds": {
+        "ordinary": "51c450d9",
+        "randomBoss": "8421154a",
+        "boss": "612ba1c8"
+      }
+    }
+  }
+}

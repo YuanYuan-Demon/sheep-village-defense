@@ -1,0 +1,288 @@
+{
+  "schema_version": 1,
+  "title": "保卫羊村怀旧服数据源",
+  "encoding": "UTF-8",
+  "repository": "https://github.com/QuadnucYard/tdsheepvillage-view",
+  "source_commit": "4184867ce7c47696e288f30aeaa8b5f203c70561",
+  "source_files": {
+    "sys_config": {
+      "path": "src/assets/sys_config.json",
+      "url": "https://raw.githubusercontent.com/QuadnucYard/tdsheepvillage-view/4184867ce7c47696e288f30aeaa8b5f203c70561/src/assets/sys_config.json",
+      "sha256": "d5efba70ef59b3cf012f12fafd775a37088eed257b3669ca57edcb573216ccda"
+    },
+    "dream_config": {
+      "path": "src/assets/dream_config.json",
+      "url": "https://raw.githubusercontent.com/QuadnucYard/tdsheepvillage-view/4184867ce7c47696e288f30aeaa8b5f203c70561/src/assets/dream_config.json",
+      "sha256": "a3425bbde409cc3b0c956d4bb14d6ddff350221933ea91ea182adb6e4b498722"
+    },
+    "dream_waves": {
+      "path": "src/assets/dream_waves.json",
+      "url": "https://raw.githubusercontent.com/QuadnucYard/tdsheepvillage-view/4184867ce7c47696e288f30aeaa8b5f203c70561/src/assets/dream_waves.json",
+      "sha256": "632340e792ca9967942fa91426d10c5e49fcef4dda1b654ff62e5ebe5cba2eb5"
+    },
+    "wavegen_freq": {
+      "path": "src/assets/wavegen_freq.json",
+      "url": "https://raw.githubusercontent.com/QuadnucYard/tdsheepvillage-view/4184867ce7c47696e288f30aeaa8b5f203c70561/src/assets/wavegen_freq.json",
+      "sha256": "e3468115839edb1ef977f3962798c504400621434ce393a119642abe9ccaf009"
+    },
+    "flash_terrain": {
+      "url_template": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/{id}.swf",
+      "source_metadata": "maps/terrain.jsonl 中每条记录的 source"
+    },
+    "flash_terrain_types": {
+      "path": "../archive/flash-original/MainClass.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/MainClass.swf",
+      "sha256": "428f1f356028f053a699fbb135ccb7330f7dd25c84d1d3445cb8f543cc042f44"
+    }
+  },
+  "counts": {
+    "terrain_maps": 47,
+    "terrain_cells": 6729,
+    "terrain_types": 29,
+    "tower_types": 5,
+    "tower_skills": 72,
+    "tower_skill_packages": 42,
+    "tower_skill_packages_used_by_towers_and_gems": 31,
+    "other_skill_packages": 45,
+    "projectiles": 26,
+    "gems": 30,
+    "gem_tower_pairs": 150,
+    "wolves": 225,
+    "wolf_skills": 221,
+    "wolf_skill_levels": 779,
+    "wolf_cards": 69
+  },
+  "record_shape": {
+    "id": "原始配置对象的键。在同类数据集内唯一，塔和地图须带模式查询。",
+    "display_name": "用于查找的中文展示名，可重名，只在适用的数据集中提供。",
+    "data": "保留来源的字段、单位、数组顺序和缺省字段。地形数据另附从原始网格计算的行列数。"
+  },
+  "files": [
+    {
+      "file": "towers/frontline-and-arena.jsonl",
+      "format": "jsonl",
+      "records": 5,
+      "description": "前线与竞技场防线共用的 5 种塔配置，竞技场专用造价和建造值为 camp_* 字段。",
+      "source": "sys_config",
+      "json_pointer": "/building/tower"
+    },
+    {
+      "file": "towers/nightmare.jsonl",
+      "format": "jsonl",
+      "records": 5,
+      "description": "噩梦模式的 5 种塔配置。",
+      "source": "dream_config",
+      "json_pointer": "/dm_building/tower"
+    },
+    {
+      "file": "towers/skills.jsonl",
+      "format": "jsonl",
+      "records": 72,
+      "description": "塔技能的类型、参数和便于检索的中文类型名。",
+      "source": "sys_config",
+      "json_pointer": "/skill/towerSkill"
+    },
+    {
+      "file": "towers/skill-packages.jsonl",
+      "format": "jsonl",
+      "records": 42,
+      "description": "技能 ID 可在塔技能表中完整解析的技能包，含所有塔和宝石使用的技能包。",
+      "source": "sys_config",
+      "json_pointer": "/skill_package",
+      "subset": "tower"
+    },
+    {
+      "file": "other/skill-packages.jsonl",
+      "format": "jsonl",
+      "records": 45,
+      "description": "塔和宝石未引用的其他原始技能包，含符号引用未解析和字符串格式的记录，保留原结构。",
+      "source": "sys_config",
+      "json_pointer": "/skill_package",
+      "subset": "other"
+    },
+    {
+      "file": "towers/projectiles.jsonl",
+      "format": "jsonl",
+      "records": 26,
+      "description": "子弹、弹道、范围和特效配置。",
+      "source": "sys_config",
+      "json_pointer": "/bullet"
+    },
+    {
+      "file": "gems/catalog.jsonl",
+      "format": "jsonl",
+      "records": 30,
+      "description": "六色五阶宝石。data.sp 按塔 ID 保存对应技能包和等级。",
+      "source": "sys_config",
+      "json_pointer": "/properties/gem"
+    },
+    {
+      "file": "wolves/cards.jsonl",
+      "format": "jsonl",
+      "records": 69,
+      "description": "狼卡、对应狼 ID、星级描述和价格。",
+      "source": "sys_config",
+      "json_pointer": "/properties/wc"
+    },
+    {
+      "file": "wolves/frontline.jsonl",
+      "format": "jsonl",
+      "records": 90,
+      "description": "前线的狼图鉴。",
+      "source": "sys_config",
+      "json_pointer": "/wolfs",
+      "subset": "frontline"
+    },
+    {
+      "file": "wolves/stage-bosses.jsonl",
+      "format": "jsonl",
+      "records": 62,
+      "description": "关底 Boss的狼图鉴。",
+      "source": "sys_config",
+      "json_pointer": "/wolfs",
+      "subset": "stage-bosses"
+    },
+    {
+      "file": "wolves/random-bosses.jsonl",
+      "format": "jsonl",
+      "records": 21,
+      "description": "随机 Boss的狼图鉴。",
+      "source": "sys_config",
+      "json_pointer": "/wolfs",
+      "subset": "random-bosses"
+    },
+    {
+      "file": "wolves/nightmare-bosses.jsonl",
+      "format": "jsonl",
+      "records": 18,
+      "description": "噩梦 Boss的狼图鉴。",
+      "source": "sys_config",
+      "json_pointer": "/wolfs",
+      "subset": "nightmare-bosses"
+    },
+    {
+      "file": "wolves/camp.jsonl",
+      "format": "jsonl",
+      "records": 34,
+      "description": "大本营的狼图鉴。",
+      "source": "sys_config",
+      "json_pointer": "/wolfs",
+      "subset": "camp"
+    },
+    {
+      "file": "wolves/skills/active.jsonl",
+      "format": "jsonl",
+      "records": 84,
+      "description": "主动类狼技能的逐级参数。",
+      "source": "sys_config",
+      "json_pointer": "/skill/monsterSkill",
+      "subset": "active"
+    },
+    {
+      "file": "wolves/skills/resistances.jsonl",
+      "format": "jsonl",
+      "records": 102,
+      "description": "抗性与弱点类狼技能的逐级参数。",
+      "source": "sys_config",
+      "json_pointer": "/skill/monsterSkill",
+      "subset": "resistances"
+    },
+    {
+      "file": "wolves/skills/other.jsonl",
+      "format": "jsonl",
+      "records": 35,
+      "description": "其他狼技能的逐级参数。",
+      "source": "sys_config",
+      "json_pointer": "/skill/monsterSkill",
+      "subset": "other"
+    },
+    {
+      "file": "maps/frontline.jsonl",
+      "format": "jsonl",
+      "records": 47,
+      "description": "前线地图及常规波、随机 Boss、关底名单。",
+      "source": "sys_config",
+      "json_pointer": "/umaps"
+    },
+    {
+      "file": "maps/terrain.jsonl",
+      "format": "jsonl",
+      "records": 47,
+      "description": "45 张前线图和 2 张防线图的 landformIdMap、行列数和 SWF 坐标。",
+      "source": "flash_terrain"
+    },
+    {
+      "file": "maps/terrain-types.json",
+      "format": "json",
+      "records": 29,
+      "description": "LandformData 定义的地块编号、常量名和七项布尔判定。",
+      "source": "flash_terrain_types"
+    },
+    {
+      "file": "maps/frontline-wave-frequencies.jsonl",
+      "format": "jsonl",
+      "records": 38,
+      "description": "公开配置附带的前线波次频数数据，保留原始数组。",
+      "source": "wavegen_freq",
+      "json_pointer": ""
+    },
+    {
+      "file": "maps/nightmare.jsonl",
+      "format": "jsonl",
+      "records": 14,
+      "description": "有独立噩梦设置的地图。",
+      "source": "dream_config",
+      "json_pointer": "/dmaps"
+    },
+    {
+      "file": "maps/nightmare-waves.jsonl",
+      "format": "jsonl",
+      "records": 16,
+      "description": "噩梦默认狼、地图逐波名单与人口参数。一条记录对应一张地图或 default。",
+      "source": "dream_waves",
+      "json_pointer": ""
+    },
+    {
+      "file": "rules.json",
+      "format": "json",
+      "sections": 5,
+      "description": "前线与噩梦的狼难度倍率、合成及相关模式设置，各段独立标明来源。"
+    }
+  ],
+  "known_gaps": [
+    {
+      "type": "missing_wolf_definition",
+      "wolf_id": "rufeil",
+      "map_id": "m8C",
+      "display_name": "坦克尔村",
+      "source": "sys_config",
+      "json_pointer": "/umaps/m8C/boss/6",
+      "description": "名单中的狼 ID 在同版 wolfs 中没有属性定义。"
+    },
+    {
+      "type": "missing_nightmare_map_settings",
+      "map_id": "m0Y",
+      "display_name": "钓鱼岛",
+      "source": "dream_waves",
+      "json_pointer": "/m0Y",
+      "description": "有独立波次记录，dream_config.dmaps 没有该地图的独立配置。"
+    },
+    {
+      "type": "missing_projectile_definition",
+      "skill_id": "Bul003",
+      "projectile_id": "bullet003",
+      "source": "sys_config",
+      "json_pointer": "/skill/towerSkill/Bul003/params/0",
+      "description": "该子弹 ID 在同版 bullet 中没有定义，塔和宝石当前引用的技能包不涉及本项。"
+    },
+    {
+      "type": "missing_projectile_definition",
+      "skill_id": "Bul009",
+      "projectile_id": "bullet009",
+      "source": "sys_config",
+      "json_pointer": "/skill/towerSkill/Bul009/params/0",
+      "description": "该子弹 ID 在同版 bullet 中没有定义，塔和宝石当前引用的技能包不涉及本项。"
+    }
+  ],
+  "documentation": "README.md"
+}

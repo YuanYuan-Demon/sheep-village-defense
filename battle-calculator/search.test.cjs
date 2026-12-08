@@ -1,0 +1,719 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+
+require('./data.js');
+require('./terrain-data.js');
+require('./battle.js');
+require('./stability.js');
+
+const B = globalThis.Battle;
+const S = globalThis.Stability;
+
+test('每张前线图的普通波频数与狼池对齐，原版地形可寻路', () => {
+  for (const [id, map] of Object.entries(B.maps)) {
+    const board = S.loadBoard(id, S.terrainData[id]);
+    assert.ok(board.terrain, id);
+    assert.equal(map.expectedCounts.length, map.wolves.length, id);
+    assert.ok(map.expectedCounts.every((n) => Number.isFinite(n) && n >= 0), id);
+    const population = map.expectedCounts.reduce((sum, n, i) => sum + n * B.wolves[map.wolves[i]].pop, 0);
+    assert.ok(population > 0 && population <= map.population + .01, id);
+    assert.ok(S.canEvaluate(board), id);
+  }
+});
+
+test('巴罗村关底按固定顺序出狼，随从按满进度缩放且大犬蠢仪狼为 8000 血', async () => {
+  const board = S.loadBoard('m1');
+  const map = B.maps.m1;
+  const [wave] = S.sampleBossWaves(map, 1, 0x9f418f35);
+  assert.deepEqual(wave.order, ['dahuil', 'dahuil', 'dqcyl', 'dahuil', 'dahuil']);
+  const spawns = [];
+  const result = B.simulate(B.prepare(board), wave.order, {
+    ...wave, score: map.scoreMax, baseLevel: map.baseLevel, scoreScale: map.scoreScale,
+    spacing: map.spacing, entranceRule: map.entranceRule, difficulty: 1.3,
+    onEvent: (event) => { if (event.type === 'spawn') spawns.push(event); },
+  });
+  const levelSquared = map.baseLevel + map.scoreMax * map.scoreScale;
+  const escort = Math.floor((90 + 45 * Math.sqrt(levelSquared) + 10.8 * levelSquared) * .8);
+  assert.deepEqual(spawns.map(({ id, hp }) => [id, hp]), wave.order.map((id) => [id, id === 'dqcyl' ? 8000 : escort]));
+  assert.deepEqual(spawns.map(({ frame }) => frame), [0, 63, 126, 189, 252]);
+  assert.equal(result.leaks, 5);
+  assert.equal(result.bossLeaks, 1);
+
+  const report = await S.evaluateBoss(board);
+  const lowScore = await S.evaluateBoss({ ...board, scenario: { ...board.scenario, score: 0 } });
+  assert.deepEqual(lowScore, report);
+  assert.equal(report.score, map.scoreMax);
+  assert.equal(report.stats.waves, 16);
+  assert.equal(report.stats.bossLeaks, 16);
+  assert.equal(report.stats.leakHP, 16 * (8000 + 4 * escort));
+});
+
+test('关底保留卡西村双 BOSS 编队，并报告坦克尔村的缺失数据', async () => {
+  const board = S.loadBoard('m2A');
+  const report = await S.evaluateBoss(board);
+  assert.deepEqual(report.bosses, ['jkxd', 'jkxd2']);
+  assert.deepEqual(report.order, [
+    'baozul', 'jkxd', 'feitianl', 'dahuil', 'jkxd2', 'baozul',
+    'feitianl', 'feitianl', 'dahuil', 'feitianl', 'feitianl', 'dahuil',
+  ]);
+  assert.equal(report.stats.bossLeaks, 2 * report.stats.waves);
+  const missing = Object.entries(B.maps).flatMap(([mapID, map]) => map.boss
+    .filter((id) => !Object.hasOwn(B.wolves, id)).map((id) => [mapID, id]));
+  assert.deepEqual(missing, [['m8C', 'rufeil']]);
+  const incompleteBoard = S.loadBoard('m8C');
+  const incomplete = await S.evaluateBoss(incompleteBoard);
+  assert.deepEqual(incomplete.missing, ['rufeil']);
+  assert.equal(incomplete.stats, null);
+  assert.equal((await S.evaluate(incompleteBoard, S.sampleWaves(B.maps.m8C, 1, 123))).waves, 1);
+});
+
+test('卡西村关底点名只切换射程内的塔，逐帧与批量回放一致', () => {
+  const board = require('./layouts/卡西村-玩家挂机三塔基准.json');
+  const { plan, order, config } = S.prepareBossBattle(board);
+  const selectFocus = ({ frame }) => frame === 60 ? 1 : [350, 1600].includes(frame) ? 4 : undefined;
+  const watches = [];
+  const capture = (event) => {
+    if (['focus', 'fire'].includes(event.type)) watches.push(event);
+  };
+  const expected = B.simulate(plan, order, { ...config, selectFocus, onEvent: capture });
+  assert.deepEqual(watches.filter(({ type }) => type === 'focus').slice(0, 2), [
+    { frame: 60, type: 'focus', wolf: 1, towers: [] },
+    { frame: 350, type: 'focus', wolf: 4, towers: ['E6'] },
+  ]);
+  const aimed = watches.find(({ type, tower, frame }) => type === 'fire' && tower === 'E6' && frame >= 350);
+  assert.equal(aimed.wolf, 4);
+  const replay = B.playBattle(plan, order, config);
+  let step = replay.next();
+  while (!step.done) step = replay.next(selectFocus(step.value));
+  assert.deepEqual(step.value, expected);
+  let unfocused;
+  B.simulate(plan, order, { ...config, onEvent(event) {
+    if (event.type === 'fire' && event.tower === 'E6' && event.frame === aimed.frame) unfocused = event;
+  } });
+  assert.equal(unfocused.wolf, 3);
+});
+
+test('卡西村三塔阵复现录像里的 140 点直伤和 42 点毒伤，关底挂机零漏', async () => {
+  const board = require('./layouts/卡西村-玩家挂机三塔基准.json');
+  const { plan, order, config } = S.prepareBossBattle(board);
+  const bossHits = new Map();
+  const result = B.simulate(plan, order, { ...config, onEvent(event) {
+    if (event.type === 'spawn' && event.boss) {
+      assert.equal(event.hp, 20000);
+      assert.equal(B.wolves[event.id].defense, 5);
+      bossHits.set(event.wolf, []);
+    }
+    if (event.type === 'damage' && bossHits.get(event.wolf)?.length < 3) {
+      bossHits.get(event.wolf).push([event.tower, event.source, event.damage, event.hp]);
+    }
+  } });
+  assert.equal(bossHits.size, 2);
+  for (const hits of bossHits.values()) assert.deepEqual(hits, [
+    ['E6', 'direct', 140, 19860],
+    [undefined, 'poison', 42, 19818],
+    ['E6', 'direct', 140, 19678],
+  ]);
+  assert.equal(result.defeated, 12);
+  const { stats } = await S.evaluateBoss(board);
+  assert.equal(stats.waves, 16);
+  assert.equal(stats.wins, stats.waves);
+});
+
+test('卡西村双入口的预算阵在独立普通波中同时守住两路', async () => {
+  const board = S.loadBoard('m2A');
+  const caps = { silver: 20000, gems: { lv2: 2, hong1: 1 }, supports: false };
+  const result = await S.search(board, caps, .99);
+  assert.deepEqual(board.cells, {});
+  assert.ok(S.withinBudget(B.budget(result.board.cells), caps));
+  const routes = S.canEvaluate(result.board);
+  assert.equal(routes.ground.length, 2);
+  assert.ok(routes.air.every(Boolean));
+  // A separate seed from both search stages. The previous generator passed 48/128.
+  const stats = await S.evaluate(result.board, S.sampleWaves(B.maps.m2A, 128, 0x0cb715e1));
+  assert.ok(stats.wins >= 105, '通过波数 ' + stats.wins);
+});
+
+test('卡西村高预算候选在同一批复测中漏狼更多时保留较便宜的阵', async (t) => {
+  const board = S.loadBoard('m2A');
+  const cells = Object.fromEntries('D2 D4 G4 E5 J5 C6 E6 E7 F7'.split(' ').map((key) => [key, { type: 'wall' }]));
+  for (const [key, type, level, gem] of [
+    ['F1', 'xiangqianta', 1, 'lv1'], ['F2', 'xiangqianta', 1, 'lan1'], ['H2', 'sandanta', 1, 'lan2'],
+    ['I2', 'xiangqianta', 1, 'lan1'], ['D3', 'paota', 1, 'lan2'], ['F3', 'paota', 45, 'lv2'],
+    ['I3', 'shaota', 96, 'lv2'], ['I4', 'xiangqianta', 1, 'lan1'], ['G5', 'xiangqianta', 1, 'hong2'],
+    ['H6', 'shaota', 1, 'lv1'],
+  ]) cells[key] = { type, level, gem };
+  const caps = { silver: 30000, gems: { hong2: 2, lv2: 2, lan2: 2, lv1: 3, lan1: 3 },
+    samples: 2048, randomBossSamples: 128, bossSamples: 64 };
+  const expensive = { ...board, cells, limits: caps };
+  assert.equal(B.budget(cells).total, 29619);
+  assert.ok(S.withinBudget(B.budget(cells), caps));
+  t.mock.method(globalThis.LayoutSolver, 'search', async () => ({ board: expensive, tested: 1 }));
+  const old = await S.evaluateLayout(expensive);
+  const result = await S.search(board, caps, .99);
+  assert.equal(B.budget(result.board.cells).total, 23738);
+  assert.equal(result.retainedReference, '卡西村挂机阵');
+  assert.equal(result.review.stats.waves, caps.samples);
+  assert.ok(result.review.stats.wins > old.stats.wins);
+  assert.ok(result.review.boss.stats.wins >= old.boss.stats.wins);
+  assert.ok(result.review.randomBoss.stats.wins >= old.randomBoss.stats.wins);
+});
+
+test('卡西村银币低于挂机参考阵造价时，仍可降级复用路线参与搜索', async () => {
+  const board = S.loadBoard('m2A');
+  const caps = { silver: 22000, gems: { hong2: 2, lv2: 2, lan2: 2 },
+    samples: 512, randomBossSamples: 128, bossSamples: 64 };
+  const result = await S.search({ ...board, limits: caps }, caps, .99);
+  assert.ok(S.withinBudget(B.budget(result.board.cells), caps));
+  assert.ok(result.review.stats.wins >= 511);
+  assert.equal(result.review.randomBoss.stats.wins, 128);
+  assert.equal(result.review.boss.stats.wins, 64);
+  assert.deepEqual(board.cells, {});
+});
+
+test('卡西村挂机阵直接补强后普通波零漏，两类 BOSS 通关数不下降', async () => {
+  const { cells, terrain, limits } = require('./layouts/卡西村-红绿蓝各两颗以内-挂机阵.json');
+  const caps = { ...limits, silver: 30000, randomBossSamples: 128, bossSamples: 64 };
+  const original = structuredClone(cells);
+  const board = { ...S.loadBoard('m2A', terrain), cells, limits: caps };
+  const before = await S.evaluateLayout(board);
+  const result = await S.search({ ...board, searchMode: 'refine' }, caps, .99);
+  assert.equal(before.stats.wins, 511);
+  assert.equal(result.review.stats.wins, 512);
+  assert.deepEqual([result.review.randomBoss.stats.wins, result.review.boss.stats.wins], [128, 64]);
+  assert.ok(result.improved >= 1);
+  assert.ok(S.withinBudget(B.budget(result.board.cells), caps));
+  assert.deepEqual(board.cells, original);
+  assert.ok(!Object.hasOwn(result.board, 'searchMode'));
+});
+
+test('持续搜索到时返回完成复测的强阵，并舍弃复测中的候选', async (t) => {
+  const board = require('./layouts/卡西村-红绿蓝各两颗以内-挂机阵.json');
+  const caps = { ...board.limits, silver: 30000, samples: 2, randomBossSamples: 1, bossSamples: 1, searchSeconds: 1 };
+  let time = 0;
+  t.mock.method(performance, 'now', () => time);
+  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check, verify, counters) => {
+    counters.rounds = 9;
+    time = 900;
+    await verify({ ...candidate, cells: {} });
+    assert.fail('超时后不应继续复测');
+  });
+  const source = { ...board, limits: caps, searchMode: 'timed' };
+  const result = await S.search(source, caps, .99, () => {
+    if (time === 900) time = 1000;
+  });
+  assert.deepEqual(result.board.cells, board.cells);
+  assert.deepEqual(result.timed, { rounds: 9, tested: 0, reviewed: 1, seconds: 1, timedOut: true });
+  assert.equal(result.review.stats.waves, 2);
+  assert.equal(result.review.randomBoss.stats.waves, 1);
+  assert.equal(result.review.boss.stats.waves, 1);
+
+  time = 0;
+  const interrupted = await S.search(source, caps, .99, () => { time = 1000; });
+  assert.deepEqual(interrupted.board.cells, board.cells);
+  assert.equal(interrupted.review, null);
+  assert.equal(interrupted.timed.reviewed, 0);
+  assert.equal(interrupted.timed.timedOut, true);
+});
+
+test('卡西村四色晶体的候选可完成最终宝石试配', async () => {
+  const board = S.loadBoard('m2A');
+  const caps = { silver: 23907, gems: { hong2: 77, huang2: 77, lan2: 77, lv2: 77 }, supports: false };
+  const { board: found } = await S.search(board, caps, .99);
+  const budget = B.budget(found.cells);
+  assert.ok(S.withinBudget(budget, caps));
+  assert.ok(Object.keys(budget.gems).length >= 2);
+  const stats = await S.evaluate(found, S.sampleWaves(B.maps.m2A, 128, 0x0cb715e1));
+  assert.ok(stats.wins >= 122, '通过波数 ' + stats.wins);
+});
+
+test('呼噜噜村的高预算阵在计入暴走狼狂奔后仍能守住多数独立普通波', async () => {
+  const board = S.loadBoard('m2B');
+  const caps = { silver: 112114, gems: { hong1: 2, lv2: 1 }, supports: false };
+  const result = await S.search(board, caps, .99);
+  assert.ok(S.withinBudget(B.budget(result.board.cells), caps));
+  assert.ok(S.routeMetrics(result.board)[0].steps > S.routeMetrics(board)[0].steps);
+  const stats = await S.evaluate(result.board, S.sampleWaves(B.maps.m2B, 128, 0x0cb715e1));
+  // The former floor of 114 assumed these wolves never used Sprint_Z2.
+  assert.ok(stats.wins >= 100, '通过波数 ' + stats.wins);
+});
+
+test('原版图的攻略种子不能覆盖导入的自定义地形', async () => {
+  const terrain = S.parseTerrain('S.E\n###\n...');
+  const board = S.loadBoard('m2A', terrain);
+  const caps = { silver: 2500, gems: {}, supports: false };
+  const first = await S.search(board, caps, .99);
+  const repeat = await S.search(board, caps, .99);
+  assert.deepEqual(first, repeat);
+  assert.deepEqual(first.board.terrain, terrain);
+  for (const key of Object.keys(first.board.cells)) assert.ok(B.canBuild(board, ...B.position(key)));
+  assert.deepEqual(B.budget(first.board.cells).gems, {});
+  assert.ok(S.withinBudget(B.budget(first.board.cells), caps));
+  assert.ok(S.canEvaluate(first.board));
+});
+
+test('预算为零时仍可从有塔的旧底阵搜索', async () => {
+  const board = B.preset();
+  const original = structuredClone(board);
+  const result = await S.search(board, { silver: 0, gems: {} }, .99);
+  assert.deepEqual(result.board.cells, {});
+  assert.deepEqual(board, original);
+});
+
+test('只有一种新宝石有库存时，求解器也会配给塔且不超预算', async () => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n##.#####\n########'));
+  for (const gem of ['hei5', 'huang5', 'lan5', 'zi5']) {
+    const caps = { silver: 16000, gems: { [gem]: 1 } };
+    const { board: winner } = await S.search(board, caps, .99);
+    const budget = B.budget(winner.cells);
+    assert.deepEqual(budget.gems, { [gem]: 1 });
+    assert.ok(S.withinBudget(budget, caps), gem);
+  }
+  assert.deepEqual(board.cells, {});
+});
+
+test('镶嵌塔的新宝石参与战斗，冰霜拖慢狼群且闪电跳过免疫狼', () => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n##.#####\n########'));
+  const simulate = (gem, wave) => {
+    const cells = { C2: { type: 'xiangqianta', level: 10, gem } };
+    const plan = B.prepare({ ...board, cells });
+    return B.simulate(plan, wave, { score: 50, difficulty: 1, spacing: 5 });
+  };
+  const wave = Array(3).fill('xiaohuil');
+  const empty = simulate('', wave);
+  for (const gem of ['hei5', 'huang5', 'lan5', 'zi5']) {
+    assert.ok(simulate(gem, wave).leakHP < empty.leakHP, gem);
+  }
+  assert.ok(simulate('lan5', wave).frames > empty.frames);
+  assert.deepEqual(simulate('zi5', ['gnengl']), simulate('', ['gnengl']));
+});
+
+function traceBattle(cells, order, config = {}, adjust = () => {}, terrain = 'S...........E\n.............\n#############') {
+  const board = S.loadBoard('m1', S.parseTerrain(terrain));
+  const plan = B.prepare({ ...board, cells });
+  adjust(plan.roster);
+  const events = [];
+  const result = B.simulate(plan, order, { baseLevel: 1, score: 0, difficulty: 1.3, spacing: 5,
+    ...config, onEvent: (event) => events.push(event) });
+  return { result, events };
+}
+
+function withCertainSkill(id, kind, run) {
+  const wolf = B.wolves[id];
+  const original = wolf.events;
+  try {
+    const skill = original.find((entry) => entry.kind === kind);
+    wolf.events = [{ ...skill, chance: 1 }];
+    return run();
+  } finally {
+    wolf.events = original;
+  }
+}
+
+test('普通狼与巴罗村关底 BOSS 的直伤均从防御除数 1 起算', () => {
+  const order = ['dahuil', 'dqcyl'];
+  assert.deepEqual(order.map((id) => B.wolves[id].defense), [1, 5]);
+  const { events } = traceBattle({ B2: { type: 'shaota', level: 1 } }, order,
+    { bossWave: true, spacing: 80 }, ([tower]) => Object.assign(tower, { damage: 100, range: 6 }));
+  const hits = events.filter((event) => event.type === 'damage' && event.source === 'direct');
+  assert.deepEqual(order.map((_, wolf) => hits.find((event) => event.wolf === wolf)?.damage), [100, 100]);
+});
+
+test('随机 BOSS 按配置抽强度与入队位置，单列胜负且保留普通波人口', async () => {
+  assert.equal(Object.values(B.maps).filter((map) => map.randomBoss.length).length, 43);
+  for (const id of ['m1', 'm2']) assert.deepEqual(S.sampleRandomBossWaves(B.maps[id], 4, 123), []);
+  const map = B.maps.m6w4;
+  const seed = 123;
+  const ordinary = S.sampleWaves(map, 32, seed);
+  const waves = S.sampleRandomBossWaves(map, 32, seed);
+  assert.deepEqual(waves, S.sampleRandomBossWaves(map, 32, seed));
+  assert.ok(new Set(waves.map((wave) => wave.randomBossIndex)).size > 1);
+  assert.ok(new Set(waves.map((wave) => wave.difficulty)).size > 1);
+  for (const [i, wave] of waves.entries()) {
+    const order = [...wave.order];
+    const [id] = order.splice(wave.randomBossIndex, 1);
+    assert.ok(map.randomBoss.some(([, configured, difficulty]) => id === configured && wave.difficulty === difficulty));
+    assert.deepEqual(order, ordinary[i].order);
+    assert.equal(wave.entranceRolls.length, wave.order.length);
+  }
+  const { events, result } = traceBattle({}, ['dahuil', 'ybklr_A'], { randomBossIndex: 1, difficulty: 1.2 });
+  const spawns = events.filter((event) => event.type === 'spawn');
+  assert.deepEqual(spawns.slice(0, 2).map(({ hp, boss }) => [hp, boss]), [[174, false], [777, true]]);
+  assert.equal(result.bossLeaks, 1);
+  const report = await S.evaluateRandomBoss(S.loadBoard('m6w4'));
+  assert.equal(report.stats.waves, 32);
+  assert.equal(report.stats.bossLeaks, 32);
+  assert.equal(report.score, map.scoreMax - 1);
+});
+
+test('单口和加密波同时缩放血量，所有入口同时出狼时忽略单口选项', () => {
+  const terrain = 'S....E\n......\nS....E';
+  const config = { spacing: 20, intervalMs: 800, density: 2, soloEntrance: 1, difficulty: 1 };
+  const spawns = (entranceRule) => traceBattle({}, ['dahuil', 'dahuil'],
+    { ...config, entranceRule }, undefined, terrain).events.filter((event) => event.type === 'spawn');
+  assert.deepEqual(spawns(1).map(({ entrance, frame, hp }) => [entrance, frame, hp]), [[1, 0, 103], [1, 10, 103]]);
+  assert.deepEqual(spawns(0).map(({ entrance, frame, hp }) => [entrance, frame, hp]), [[0, 0, 122], [1, 0, 122]]);
+});
+
+test('忍者狼分身按当前和最大血量分别缩放，分身到期消失且不计击杀或漏狼', () => {
+  const { events, result } = withCertainSkill('renzhel', 'divide', () => traceBattle({
+    C2: { type: 'shaota', level: 1 },
+  }, ['renzhel'], {}, ([tower]) => Object.assign(tower, { flash: true, range: 3, damage: 30, cooldown: 1000 }),
+  'S......E\n........\n########'));
+  const [parent, ...clones] = events.filter((event) => event.type === 'spawn');
+  assert.equal(clones.length, 2);
+  assert.ok(clones.every((event) => event.cloneOf === parent.wolf && event.frame === 100));
+  const health = events.find((event) => event.type === 'damage' && event.wolf === parent.wolf).hp;
+  assert.ok(health < parent.maxHP);
+  assert.deepEqual(clones.map(({ hp, maxHP }) => [hp, maxHP]), Array(2).fill([
+    Math.floor(health * .35), Math.floor(parent.maxHP * .35),
+  ]));
+  assert.deepEqual(events.filter((event) => event.type === 'clone-end').map(({ frame }) => frame), [225, 225]);
+  assert.equal(result.leaks, 1);
+  assert.equal(result.defeated, 0);
+});
+
+test('异变科里尔变身恢复新形态的满血，延续随机 BOSS 身份与漏狼计数', () => {
+  const { events, result } = withCertainSkill('ybklr_A', 'morph', () => traceBattle({
+    B2: { type: 'shaota', level: 1 },
+  }, ['ybklr_A'], { randomBossIndex: 0, difficulty: 1.2 }, ([tower]) =>
+    Object.assign(tower, { flash: true, damage: 560, cooldown: 1000 })));
+  const [original, transformed] = events.filter((event) => event.type === 'spawn');
+  assert.equal(original.hp, 777);
+  assert.equal(transformed.id, 'ybklr_AX');
+  assert.equal(transformed.frame, 150);
+  assert.equal(transformed.hp, 648);
+  assert.equal(transformed.hp, transformed.maxHP);
+  assert.equal(transformed.boss, true);
+  assert.equal(result.leaks, 1);
+  assert.equal(result.bossLeaks, 1);
+  assert.equal(result.defeated, 0);
+});
+
+test('嘲讽使范围内普通塔改射施法狼，配置护盾吸收伤害，结束后恢复目标', () => {
+  const { events } = withCertainSkill('sdys', 'taunt', () => traceBattle({
+    B2: { type: 'shaota', level: 1 },
+  }, ['dahuil', 'sdys'], { spacing: 10 }, ([tower]) =>
+    Object.assign(tower, { damage: 10, range: 6, cooldown: 5 })));
+  const taunt = events.find((event) => event.type === 'cast' && event.skill === 'taunt');
+  assert.equal(taunt.frame, 60);
+  const fire = events.filter((event) => event.type === 'fire');
+  assert.equal(fire.findLast((event) => event.frame < 60).wolf, 0);
+  assert.ok(fire.some((event) => event.frame >= 60 && event.frame < 135 && event.wolf === 1));
+  assert.equal(fire.find((event) => event.frame >= 135).wolf, 0);
+  assert.ok(events.some((event) => event.type === 'damage' && event.wolf === 1
+    && event.frame >= 60 && event.frame < 135 && event.damage === 1));
+});
+
+test('灵魂治愈转移子弹伤害，施法者倒地后恢复原伤害', () => {
+  const healer = B.wolves.jisil_Z;
+  const hp = healer.hp_factor;
+  try {
+    healer.hp_factor = { a: 8, b: 0, c: 0 };
+    const { events } = withCertainSkill('jisil_Z', 'links', () => traceBattle({
+      B2: { type: 'shaota', level: 1 },
+    }, ['dahuil', 'jisil_Z'], { phase: 20, difficulty: 1 }, ([tower]) =>
+      Object.assign(tower, { y: .6, damage: 50, range: 6, cooldown: 12, projectileRadius: .75 }),
+    'S......E\n........\nS......E'));
+    const link = events.find((event) => event.type === 'link');
+    assert.deepEqual([link.caster, link.wolf, link.until - link.frame], [1, 0, 1750]);
+    const shared = events.find((event) => event.source === 'soul-link');
+    assert.deepEqual([shared.wolf, shared.damage, shared.hp], [1, 10, 0]);
+    const hits = events.filter((event) => event.type === 'damage' && event.wolf === 0);
+    assert.deepEqual(hits.slice(0, 2).map(({ damage }) => damage), [40, 50]);
+  } finally {
+    healer.hp_factor = hp;
+  }
+});
+
+test('速降狼从距出口 7 至 9 格的位置空降，100 帧落地后进入地面火力', () => {
+  const { events } = traceBattle({ E2: { type: 'shaota', level: 1 } }, ['sujiangl'], {}, ([tower]) =>
+    Object.assign(tower, { flash: true, damage: 3, airRate: 0, range: 4, cooldown: 5 }));
+  const spawn = events.find((event) => event.type === 'spawn');
+  const land = events.find((event) => event.type === 'land');
+  assert.ok(12 - spawn.x + spawn.y >= 7 && 12 - spawn.x + spawn.y <= 9);
+  assert.deepEqual([spawn.bottom, spawn.airborne, land.frame, land.x, land.y],
+    [2, true, 99, spawn.x, spawn.y]);
+  assert.ok(events.some((event) => event.type === 'damage'));
+  assert.ok(events.every((event) => event.type !== 'damage' || event.frame >= land.frame));
+});
+
+test('减速光环使冷却延长，两只同强度雪狼的光环取最强且离开后解除', () => {
+  const shots = (order) => traceBattle({ A2: { type: 'shaota', level: 1 } }, order, { spacing: 1 },
+    ([tower]) => Object.assign(tower, { flash: true, damage: 1, range: 15, cooldown: 20 }))
+    .events.filter((event) => event.type === 'fire').map(({ frame }) => frame);
+  const ordinary = shots(['dahuil']);
+  const one = shots(['xuel_Z']);
+  const two = shots(['xuel_Z', 'xuel_Z']);
+  assert.deepEqual(ordinary.slice(0, 3), [0, 20, 40]);
+  assert.deepEqual(one.slice(0, 3), [0, 23, 46]);
+  assert.deepEqual(two.slice(0, 3), one.slice(0, 3));
+  assert.deepEqual(one.slice(-3).map((time, _, times) => time - times[0]), [0, 20, 40]);
+});
+
+test('红炮胆怯、毒镶和毒地使用各自的技能参数', () => {
+  const poison = B.gemEffects('xiangqianta', 5, 'lv5');
+  assert.equal(poison.poison, 1.8);
+  assert.equal(poison.poisonTime, 300);
+  assert.equal(B.gemEffects('xiangqianta', 5, 'lv5', 60).poison, 3.6);
+  const cannon = B.gemEffects('paota', 5, 'hong5');
+  assert.equal(cannon.fearChance, .1);
+  assert.equal(cannon.airRate, 0);
+  assert.equal(B.gemEffects('sandanta', 5, 'lv1').airRate, 2);
+  assert.equal(B.gemEffects('paota', 5, 'hei5').arc, -.008);
+});
+
+test('较强的两秒毒失效后恢复弱毒，且每秒只扣一次血', () => {
+  const { events } = traceBattle({
+    B2: { type: 'xiangqianta', level: 1, gem: 'lv1' },
+    C2: { type: 'paota', level: 1, gem: 'lv5' },
+  }, ['dahuil'], { baseLevel: 18 }, (roster) => {
+    // Hold geometry and shot timing constant to isolate the status rules.
+    for (const tower of roster) Object.assign(tower, { x: 0, y: 1, flash: true, cooldown: 1000 });
+    roster[0].damage = 10;
+    roster[1].damage = 40;
+  });
+  const ticks = events.filter((event) => event.source === 'poison');
+  assert.deepEqual(ticks.slice(0, 3).map(({ frame, damage }) => [frame, damage]), [[25, 20], [50, 10], [75, 10]]);
+  assert.equal(ticks.at(-1).frame, 275);
+});
+
+test('隐身期间普通塔无法攻击，光镶仍可命中', () => {
+  const { events } = traceBattle({
+    C2: { type: 'xiangqianta', level: 8, gem: 'huang5' }, D2: { type: 'shaota', level: 5, gem: '' },
+  }, ['wushil'], { baseLevel: 18 });
+  const hide = events.find((event) => event.skill === 'invisible');
+  assert.equal(hide.frame, 50);
+  const hiddenHits = events.filter((event) => event.type === 'damage' && event.frame >= hide.frame && event.frame < 200);
+  assert.ok(hiddenHits.length > 0);
+  assert.ok(hiddenHits.every(({ tower }) => tower === 'C2'));
+  assert.ok(events.some(({ type, tower, frame }) => type === 'damage' && tower === 'D2' && frame >= 200));
+});
+
+test('护士群疗在前摇后同时恢复多只狼，固定种子可重放', () => {
+  const run = () => traceBattle({ C2: { type: 'xiangqianta', level: 1, gem: 'huang5' } },
+    ['hushil', 'hushil'], {}, ([tower]) => { tower.damage = 30; });
+  const trace = run();
+  assert.deepEqual(run(), trace);
+  const start = trace.events.find((event) => event.type === 'cast-start');
+  const heals = trace.events.filter((event) => event.type === 'heal' && event.frame === start.end);
+  assert.equal(start.end - start.frame, 25);
+  assert.deepEqual(heals.map(({ wolf, recovery }) => [wolf, recovery]), [[0, 19], [1, 19]]);
+});
+
+test('前摇中的护士受到眩晕会取消本次群疗', () => {
+  const { events } = traceBattle({
+    C2: { type: 'xiangqianta', level: 1, gem: 'huang5' }, D2: { type: 'paota', level: 1, gem: 'huang5' },
+  }, ['hushil', 'hushil'], {}, ([light, control]) => {
+    light.damage = 30;
+    // Use guaranteed, short stuns to exercise the interruption independently of cannon aiming.
+    Object.assign(control, { airRate: 1, damage: 1, flash: true, stunChance: 1, stunTime: 2, cooldown: 20, range: 7 });
+  });
+  const interrupted = events.find((start) => start.type === 'cast-start' && events.some((event) =>
+    event.type === 'interrupt' && event.wolf === start.wolf && start.frame < event.frame && event.frame < start.end));
+  assert.ok(interrupted);
+  assert.ok(!events.some(({ type, caster, frame }) => type === 'heal' && caster === interrupted.wolf && frame === interrupted.end));
+});
+
+test('乌云封锁期间停止开火，状态到期后恢复', () => {
+  const { events } = traceBattle({ C2: { type: 'shaota', level: 1, gem: '' } }, ['weisuol', 'weisuol'], {}, ([tower]) => {
+    Object.assign(tower, { x: 1.5, y: .5, range: 8 });
+  });
+  const cloud = events.find((event) => event.type === 'cloud');
+  assert.ok(cloud);
+  const shots = events.filter(({ type, tower }) => type === 'fire' && tower === cloud.tower);
+  assert.ok(shots.some(({ frame }) => frame < cloud.frame));
+  assert.ok(shots.some(({ frame }) => frame >= cloud.until));
+  assert.ok(shots.every(({ frame }) => frame < cloud.frame || frame >= cloud.until));
+});
+
+test('乌云以塔等级和宝石品质判定门槛，空镶计入平均值而墙不计入', () => {
+  const cells = {
+    B2: { type: 'paota', level: 1, gem: '' },
+    C2: { type: 'xiangqianta', level: 4, gem: 'lv5' },
+    D2: { type: 'shaota', level: 95, gem: '' },
+    E2: { type: 'wall' },
+  };
+  const run = (cells) => traceBattle(cells, ['weisuol'], {}, (roster) => {
+    assert.deepEqual(roster.map(({ ability }) => ability), [1, 14.4, 95]);
+    Object.assign(roster[0], { x: 1, y: .2, cooldown: 1, damage: 500 });
+    Object.assign(roster[1], { x: 1, y: .4, cooldown: 1000, damage: 0 });
+    Object.assign(roster[2], { x: 1, y: .6, cooldown: 1000, damage: 0 });
+    for (const tower of roster) tower.range = 0;
+  }).events.find(({ type }) => type === 'cloud');
+  assert.equal(run(cells)?.tower, 'D2');
+  assert.equal(run({ ...cells, F2: { type: 'xiangqianta', level: 5, gem: '' } })?.tower, 'C2');
+});
+
+test('僵尸狼在 8 秒后于原处恢复配置血量，重生次数用完才结算击杀', () => {
+  const { events, result } = traceBattle({ C2: { type: 'xiangqianta', level: 1, gem: 'huang5' } }, ['jiangshil'], {}, ([tower]) => {
+    Object.assign(tower, { damage: 10000, cooldown: 1, range: 2 });
+  });
+  const [spawn] = events;
+  const death = events.find(({ type }) => type === 'death');
+  const revivals = events.filter(({ type }) => type === 'revive');
+  assert.deepEqual(revivals.map(({ frame, hp }) => [frame, hp]),
+    [[Math.ceil((death.frame + 200) / 5) * 5, Math.floor(spawn.hp * .8)]]);
+  assert.ok(events.every(({ type, frame }) => type !== 'damage' || frame <= death.frame || frame >= revivals[0].frame));
+  assert.deepEqual([result.defeated, result.pending, result.leaks], [1, 0, 0]);
+});
+
+test('搬运狼死后在尸体位置转生，护士沿空中路线继续前进', () => {
+  const { events, result } = traceBattle({ B2: { type: 'xiangqianta', level: 1, gem: 'huang5' } }, ['bylX'], {}, ([tower]) => {
+    Object.assign(tower, { x: 3.5, y: 0, range: .6, damage: 10000, airRate: 0 });
+  }, 'S....^......E\n.............\n#############');
+  const death = events.find(({ type }) => type === 'death');
+  const nurse = events.find(({ type, id }) => type === 'spawn' && id === 'hushil');
+  assert.equal(nurse.frame, Math.ceil((death.frame + 125) / 5) * 5);
+  assert.equal(nurse.airborne, true);
+  assert.ok(Math.abs(nurse.x - death.x) < 1e-8 && Math.abs(nurse.y - death.y) < 1e-8);
+  const leak = events.find(({ type, wolf }) => type === 'leak' && wolf === nurse.wolf);
+  assert.ok(leak && leak.frame - nurse.frame < 600);
+  assert.deepEqual([result.defeated, result.summoned, result.pending, result.leaks], [1, 0, 0, 1]);
+});
+
+test('死亡自爆有延迟，会同时封锁半径内的强塔和弱塔', () => {
+  const { events, result } = traceBattle({
+    B2: { type: 'xiangqianta', level: 50, gem: 'huang5' }, C2: { type: 'shaota', level: 1 },
+    D2: { type: 'shaota', level: 1 },
+  }, ['zibaol'], {}, ([killer, weak, distant]) => {
+    Object.assign(killer, { x: 1, y: 0, damage: 10000 });
+    Object.assign(weak, { x: 1.5, y: 0 });
+    Object.assign(distant, { x: 8, y: 0 });
+  });
+  const death = events.find(({ type }) => type === 'death');
+  const burst = events.find(({ type }) => type === 'burst');
+  assert.equal(burst.frame, Math.ceil((death.frame + 13) / 5) * 5);
+  assert.deepEqual(events.filter(({ type }) => type === 'cloud').map(({ tower, until }) => [tower, until]),
+    [['B2', burst.frame + 50], ['C2', burst.frame + 50]]);
+  assert.equal(result.defeated, 1);
+});
+
+test('弹簧狼按技能数据闪烁，贵族狼召出的飞贼继承等级并使用召唤血量倍率', () => {
+  const spring = traceBattle({}, ['tanhuangl']);
+  const blinks = spring.events.filter(({ type }) => type === 'blink');
+  assert.ok(blinks.length > 0 && blinks[0].frame >= 50);
+  assert.equal(blinks[0].distance, 2);
+  assert.ok(blinks.every(({ frame }, index) => !index || frame - blinks[index - 1].frame >= 75));
+  const { result, events } = traceBattle({}, ['gzl_Z']);
+  const finish = events.find(({ type, skill }) => type === 'cast' && skill === 'summon');
+  const thief = events.find(({ type, id }) => type === 'spawn' && id === 'feizeil');
+  const { a, b, c } = B.wolves.feizeil.hp_factor;
+  const { params } = B.wolves.gzl_Z.events.find(({ kind }) => kind === 'summon');
+  assert.equal(thief.frame, finish.frame);
+  assert.equal(thief.hp, Math.floor((a + b + c) * params[2]));
+  assert.ok(thief.airborne && thief.x > 0 && result.summoned > 0);
+});
+
+test('闪烁在传送入口前结束，随后由普通移动通过传送阵', () => {
+  const blocked = Array(13).fill(20);
+  const terrain = JSON.stringify([[31, 10, 41, 20, 20, 20, 20, 42, 10, 10, 10, 10, 32], blocked, blocked]);
+  const { events, result } = traceBattle({}, ['tanhuangl'], {}, undefined, terrain);
+  const first = events.find(({ type }) => type === 'blink');
+  assert.ok(first.x > 1.99 && first.x < 2 && first.distance < 2);
+  assert.equal(result.leaks, 1);
+  assert.equal(result.pending, 0);
+});
+
+test('自适应搜索期间取消会结束任务并保留输入', async () => {
+  const board = S.loadBoard('m1');
+  const original = structuredClone(board);
+  const stop = new DOMException('已停止', 'AbortError');
+  let cancelled = false;
+  const checkpoint = () => { if (cancelled) throw stop; };
+  const progress = (count, stage) => { if (stage === '自适应搜索') cancelled = true; };
+  await assert.rejects(S.search(board, { silver: 3000, gems: { hong1: 2 } }, .99, checkpoint, progress),
+    (error) => error === stop);
+  assert.deepEqual(board, original);
+});
+
+test('比丘村已达标的旧阵也会试换哨塔宝石，包括把腾出的红碎片移到空槽', async () => {
+  const board = B.preset();
+  board.baseline = {};
+  board.cells = Object.fromEntries(['B1', 'D2', 'E2', 'B5', 'C5', 'D5'].map((key) => [key, { type: 'wall' }]));
+  Object.assign(board.cells, {
+    A3: { type: 'shaota', level: 35, gem: 'hong1' },
+    B3: { type: 'xiangqianta', level: 1, gem: 'hong1' },
+    C3: { type: 'shaota', level: 33, gem: 'lv1' },
+    E4: { type: 'shaota', level: 33, gem: '' },
+    F4: { type: 'xiangqianta', level: 1, gem: 'hong1' },
+  });
+  const caps = { silver: 10000, gems: { hong1: 3, lv1: 3 } };
+  const original = structuredClone(board);
+  const { board: winner } = await S.search(board, caps, .99);
+  assert.deepEqual(board, original);
+  assert.ok(S.withinBudget(B.budget(winner.cells), caps));
+  const [bossBefore, bossAfter] = await Promise.all([S.evaluateBoss(board), S.evaluateBoss(winner)]);
+  assert.ok(bossAfter.stats.wins > bossBefore.stats.wins);
+
+  const recycled = [...globalThis.SolverNeighborhoods.gemPolish({ board }, caps)].find(({ cells }) =>
+    cells.A3.gem === 'lv1' && cells.C3.gem === 'lv1' && cells.E4.gem === 'hong1');
+  assert.ok(recycled);
+  assert.ok(S.withinBudget(B.budget(recycled.cells), caps));
+  const waves = S.sampleWaves(B.maps.m2, 512, 0x0cb715e1);
+  const before = await S.evaluate(board, waves);
+  const after = await S.evaluate(recycled, waves);
+  assert.ok(after.wins > before.wins || (after.wins === before.wins && after.leakHP < before.leakHP));
+});
+
+function guideFixture(map, cells, gems) {
+  const terrain = S.parseTerrain('S...............E\n###..#######..###\n#################');
+  const board = { ...S.loadBoard(map, terrain), cells };
+  const routes = S.canEvaluate(board);
+  const caps = { silver: 20000, gems };
+  const cost = B.budget(cells).total;
+  const evaluation = globalThis.SolverEvaluation.create(board, B.maps[map]);
+  const positions = [3, 4, 12, 13].map((x) => [B.cellKey(x, 1), x, 1]);
+  const operators = globalThis.SolverNeighborhoods.create({ caps, evaluation, positions,
+    next: () => .5, canUseRoutes: (candidate) => candidate.ground.every(Boolean) && candidate.air.every(Boolean) });
+  const entry = { board, routes, cost, quick: evaluation.inspect(board, routes) };
+  return {
+    operators,
+    entry,
+    evaluation,
+    proposals(name) {
+      const candidates = operators.find((operator) => operator.name === name).propose(entry, 1);
+      assert.ok(candidates.length);
+      assert.ok(candidates.every((candidate) => S.withinBudget(B.budget(candidate.cells), caps) && S.canEvaluate(candidate)));
+      return candidates;
+    },
+  };
+}
+
+test('冰炮算子可以同时建冰镶和黑炮，并比较几个冰镶等级', () => {
+  const fixture = guideFixture('m1', {}, { lan4: 1, hei4: 1 });
+  const candidates = fixture.proposals('冰镶与炮塔协同');
+  const paired = candidates.find(({ cells }) => Object.values(cells).some((tower) => tower.gem === 'hei4'));
+  assert.ok(paired);
+  assert.ok(Object.values(paired.cells).some((tower) => tower.gem === 'lan4' && tower.type === 'xiangqianta'));
+  assert.ok(candidates.some(({ cells }) => Object.values(cells).some((tower) => tower.gem === 'lan4' && tower.level === 20)));
+});
+
+test('补毒优先填远处的覆盖缺口，同样能移动已用完库存的毒塔', () => {
+  const cells = { D2: { type: 'shaota', level: 35, gem: 'lv4' } };
+  const additional = guideFixture('m1', cells, { lv4: 2 }).proposals('补毒覆盖缺口');
+  const [first] = additional;
+  assert.ok(first.cells.M2?.gem === 'lv4' || first.cells.N2?.gem === 'lv4');
+  const relocated = guideFixture('m1', cells, { lv4: 1 }).proposals('补毒覆盖缺口');
+  assert.ok(relocated.every(({ cells }) => !cells.D2 && Object.values(cells).filter(({ gem }) => gem === 'lv4').length === 1));
+});
+
+test('防空算子比较黑散、毒散和黄散，纯陆图无需运行防空算子', () => {
+  const stock = { hei4: 1, lv4: 1, huang4: 1 };
+  for (const map of ['m9B', 'm3']) {
+    const candidates = guideFixture(map, {}, stock).proposals('按狼种补防空');
+    for (const gem of Object.keys(stock)) {
+      assert.ok(candidates.some(({ cells }) => Object.values(cells).some((tower) => tower.type === 'sandanta' && tower.gem === gem)));
+    }
+  }
+  assert.ok(guideFixture('m1', {}, stock).operators.every(({ name }) => name !== '按狼种补防空'));
+});
+
+test('塔墙换位保留全部路线、塔等级和资源用量', () => {
+  const tower = { type: 'shaota', level: 35, gem: 'lv4' };
+  const cells = { D2: tower, N2: { type: 'wall' } };
+  const { entry, evaluation } = guideFixture('m1', cells, { lv4: 1 });
+  const [candidate] = globalThis.SolverNeighborhoods.wallReassignments(entry, evaluation);
+  assert.deepEqual(candidate.cells, { D2: { type: 'wall' }, N2: tower });
+  assert.deepEqual(B.budget(candidate.cells), B.budget(cells));
+  assert.deepEqual(S.canEvaluate(candidate), entry.routes);
+});

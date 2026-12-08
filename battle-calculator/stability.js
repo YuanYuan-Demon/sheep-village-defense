@@ -1,0 +1,593 @@
+(() => {
+  'use strict';
+
+  if (typeof module !== 'undefined' && module.exports) {
+    require('./solver-topology.js');
+    require('./solver-evaluation.js');
+    require('./solver-seeds.js');
+    require('./solver-neighborhoods.js');
+    require('./solver.js');
+  }
+
+  const B = globalThis.Battle;
+  const terrainData = globalThis.TerrainData;
+  const reviewSeeds = { ordinary: 0x0cb715e1, randomBoss: 0x7efb2dac, boss: 0x9f418f35 };
+  const sampleDefaults = { samples: 128, randomBossSamples: 32, bossSamples: 16 };
+  const maxSamples = 10000;
+  const defaultSearchSeconds = 60;
+  const maxSearchSeconds = 3600;
+  // The 23,738-silver Kaxi layout also ships as a portable plan in layouts/.
+  const kaxiReference = Object.fromEntries([
+    ...'F1 J1 D2 D3 G4 E5 J5 H6 F7 E6 I4 J7'.split(' ').map((key) => [key, { type: 'wall' }]),
+    ...[
+      ['F2', 'sandanta', 15, 'hong2'], ['H2', 'shaota', 37, 'lan2'], ['F3', 'sandanta', 43, 'lv2'],
+      ['D4', 'paota', 1, ''], ['G5', 'sandanta', 6, 'hong2'], ['E7', 'paota', 6, ''],
+      ['I3', 'shaota', 77, 'lv2'], ['D5', 'sandanta', 14, 'lan2'],
+    ].map(([key, type, level, gem]) => [key, { type, level, gem }]),
+  ]);
+  const knownTiles = new Set([10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 31, 32,
+    41, 42, 43, 44, 45, 46, 50, 51, 52, 60, 61, 71, 72, 73, 74]);
+  const goal = (values) => values.reduce((total, value) => total + value, 0);
+
+  function validateTerrain(input) {
+    if (!Array.isArray(input) || input.length < 3 || input.length > 24
+        || !Array.isArray(input[0]) || input[0].length < 3 || input[0].length > 24) {
+      throw new Error('地形须为 3 至 24 行、3 至 24 列的方格。');
+    }
+    const width = input[0].length;
+    const valid = input.every((row) => Array.isArray(row) && row.length === width
+      && row.every((tile) => knownTiles.has(tile)));
+    if (!valid) throw new Error('地形各行须等宽，并使用支持的地形编号。');
+    const tiles = input.flat();
+    if (!tiles.includes(31) || !tiles.includes(32)) throw new Error('地形须包含入口和出口。');
+    for (const entry of [41, 43, 45]) {
+      if (tiles.includes(entry) && !tiles.includes(entry + 1)) throw new Error('传送入口缺少对应出口。');
+    }
+    return input.map((row) => [...row]);
+  }
+
+  function parseTerrain(text) {
+    if (text.trim().startsWith('[')) return validateTerrain(JSON.parse(text));
+    const symbols = { '.': 10, '#': 20, S: 31, E: 32, '~': 14, '^': 17 };
+    return validateTerrain(text.trim().split(/\r?\n/).map((row) =>
+      [...row.replace(/\s/g, '').toUpperCase()].map((symbol) => symbols[symbol])));
+  }
+
+  function loadBoard(mapId, customTerrain) {
+    if (mapId === 'm2' && !customTerrain) return B.preset();
+    const map = B.maps[mapId];
+    const terrain = customTerrain ?? terrainData[mapId];
+    const board = B.preset();
+    if (terrain) {
+      board.terrain = validateTerrain(terrain);
+      board.width = terrain[0].length;
+      board.height = terrain.length;
+    }
+    board.cells = {};
+    board.baseline = {};
+    Object.assign(board.scenario, {
+      map: mapId, score: Math.max(0, map.scoreMax - 1), difficulty: 1.3, spacing: map.spacing,
+      population: map.population, pool: map.wolves.join(' '), wave: map.wolves.join(' '),
+    });
+    return board;
+  }
+
+  function mapWolfIds(map) {
+    const ids = new Set([...map.wolves, ...map.boss, ...map.randomBoss.map(([, id]) => id)]);
+    for (const id of ids) {
+      const wolf = B.wolves[id];
+      for (const child of wolf?.reborn ?? []) ids.add(child);
+      for (const { kind, params } of wolf?.events ?? []) {
+        if (kind === 'morph' || kind === 'summon') ids.add(params[0]);
+      }
+    }
+    return [...ids].filter((id) => Object.hasOwn(B.wolves, id));
+  }
+
+  function mapWarnings(board) {
+    const map = B.maps[board.scenario.map];
+    const warnings = [];
+    if (!board.terrain && board.scenario.map !== 'm2') return ['请先录入该关的地形。'];
+    const tiles = board.terrain?.flat() ?? [];
+    if (tiles.some((tile) => [50, 51, 52, 61, 71, 72, 73, 74].includes(tile))) {
+      warnings.push('弹簧、木箱、传送带按静态地形估算。');
+    }
+    if ([42, 44, 46].some((tile) => tiles.filter((id) => id === tile).length > 1)) {
+      warnings.push('多出口传送阵按首个对应出口估算。');
+    }
+    const includedWolves = mapWolfIds(map);
+    if (includedWolves.some((id) => B.wolves[id].airborne)) warnings.push('空降点按到出口的格数抽样。');
+    const skills = includedWolves.filter((id) => B.wolves[id]?.otherSkills.length)
+      .map((id) => B.wolves[id].name);
+    if (skills.length) warnings.push([...new Set(skills)].join('、') + '包含部分未建模的技能。');
+    return warnings;
+  }
+
+  function random(seed) {
+    let value = seed >>> 0;
+    return () => {
+      value = (value + 0x6D2B79F5) >>> 0;
+      let number = Math.imul(value ^ (value >>> 15), 1 | value);
+      number ^= number + Math.imul(number ^ (number >>> 7), 61 | number);
+      return ((number ^ (number >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function sampleWaves(map, count, seed) {
+    const next = random(seed);
+    const nextEffect = random(seed ^ 0x1572b941);
+    const pool = map.proportions.map(([threshold, id], index) => ({
+      id, weight: threshold - (map.proportions[index - 1]?.[0] ?? 0), population: B.wolves[id]?.pop,
+    })).filter((wolf) => wolf.weight > 0);
+    if (pool.some((wolf) => !Number.isInteger(wolf.population) || wolf.population < 1)) {
+      throw new Error('狼池缺少人口或战斗配置。');
+    }
+    if (!pool.some((wolf) => wolf.population < 99 && wolf.population <= map.population)) {
+      throw new Error('这个关卡无可计算的普通狼队。');
+    }
+    return Array.from({ length: count }, () => {
+      let remaining = map.population;
+      const order = [];
+      while (remaining > 0) {
+        const available = pool.filter((wolf) => wolf.population < 99 && wolf.population <= remaining);
+        if (!available.length) break;
+        let roll = next() * goal(available.map((wolf) => wolf.weight));
+        const selected = available.find((wolf) => (roll -= wolf.weight) < 0) ?? available.at(-1);
+        order.push(selected.id);
+        remaining -= selected.population;
+      }
+      for (let index = order.length - 1; index > 0; index--) {
+        const other = Math.floor(next() * (index + 1));
+        [order[index], order[other]] = [order[other], order[index]];
+      }
+      return { order, entranceRolls: order.map(() => next()), combatSeed: Math.floor(nextEffect() * 4294967296) };
+    });
+  }
+
+  function describeBossWave(map) {
+    const order = map.boss;
+    const missing = [...new Set(order.filter((id) => !Object.hasOwn(B.wolves, id)))];
+    return { order, missing, score: map.scoreMax, bosses: order.filter((id) => B.wolves[id]?.pop >= 100) };
+  }
+
+  function sampleBossWaves(map, count, seed) {
+    const { order, missing } = describeBossWave(map);
+    if (!order.length || missing.length) return [];
+    const next = random(seed);
+    return Array.from({ length: count }, () => ({
+      order, bossWave: true,
+      entranceRolls: map.entranceRule < 0 ? order.map(() => next()) : [],
+      combatSeed: Math.floor(next() * 4294967296),
+    }));
+  }
+
+  function sampleRandomBossWaves(map, count, seed) {
+    const list = map.randomBoss;
+    if (!list.length || !count) return [];
+    const next = random(seed ^ 0x79cc20a1);
+    return sampleWaves(map, count, seed).map(({ order, entranceRolls, combatSeed }) => {
+      const roll = next();
+      const [, id, difficulty] = list.find(([threshold]) => roll < threshold) ?? list.at(-1);
+      const randomBossIndex = Math.floor(next() * (order.length + 1));
+      order.splice(randomBossIndex, 0, id);
+      entranceRolls.splice(randomBossIndex, 0, next());
+      return { order, entranceRolls, combatSeed, randomBossIndex, difficulty };
+    });
+  }
+
+  function routeRequirements(map) {
+    const ids = mapWolfIds(map);
+    return {
+      ground: ids.some((id) => B.wolves[id].movement !== '飞行'),
+      air: ids.some((id) => B.wolves[id].movement === '飞行'),
+    };
+  }
+
+  function hasRoutes(routes, { ground: usesGround, air: usesAir }) {
+    return (!usesGround || (routes.ground.length && routes.ground.every(Boolean)))
+      && (!usesAir || (routes.air.length && routes.air.every(Boolean)));
+  }
+
+  function canEvaluate(board) {
+    if (!board.terrain && board.scenario.map !== 'm2') throw new Error('请先录入该关的地形。');
+    const routes = B.findRoutes(board);
+    if (!hasRoutes(routes, routeRequirements(B.maps[board.scenario.map]))) {
+      throw new Error('至少一个入口的地面或飞行路线被堵住。');
+    }
+    return routes;
+  }
+
+  function stats() {
+    return { waves: 0, wins: 0, pending: 0, leaks: 0, leakHP: 0, margin: Infinity };
+  }
+
+  function addResult(result, test) {
+    result.waves++;
+    if (!test.leaks && !test.pending) {
+      result.wins++;
+      result.margin = Math.min(result.margin, test.minMargin);
+    }
+    if (test.pending) result.pending++;
+    result.leaks += test.leaks;
+    result.leakHP += test.leakHP;
+    if (test.bossLeaks !== undefined) result.bossLeaks = (result.bossLeaks ?? 0) + test.bossLeaks;
+  }
+
+  function confidence({ wins, waves }) {
+    const p = wins / waves;
+    const z = 1.96;
+    const correction = z * z / waves;
+    const mid = (p + correction / 2) / (1 + correction);
+    const radius = z / (1 + correction) * Math.sqrt((p * (1 - p) + correction / 4) / waves);
+    return [Math.max(0, mid - radius), Math.min(1, mid + radius)];
+  }
+
+  function waveConfig(board, map) {
+    return {
+      score: board.scenario.score, difficulty: 1.3, spacing: map.spacing,
+      baseLevel: map.baseLevel, scoreScale: map.scoreScale, entranceRule: map.entranceRule, intervalMs: map.intervalMs,
+    };
+  }
+
+  function prepareEvaluator(board, routes) {
+    const map = B.maps[board.scenario.map];
+    const plan = B.prepare(board, routes);
+    const config = waveConfig(board, map);
+    return async (waves, checkpoint, result = stats(), onFailure) => {
+      for (const wave of waves) {
+        const { order, entranceRolls, combatSeed, bossWave, randomBossIndex,
+          difficulty = config.difficulty, density, soloEntrance } = wave;
+        const score = bossWave ? map.scoreMax : randomBossIndex !== undefined
+          ? Math.min(config.score, map.scoreMax - 1) : config.score;
+        const simulation = {
+          ...config, score, entranceRolls, combatSeed, bossWave, randomBossIndex, difficulty, density, soloEntrance,
+        };
+        const test = B.simulate(plan, order, simulation);
+        addResult(result, test);
+        if (onFailure && (test.leaks || test.pending)) onFailure(wave, simulation);
+        const wait = checkpoint?.();
+        if (wait) await wait;
+      }
+      return result;
+    };
+  }
+
+  async function evaluate(board, waves, checkpoint) {
+    return prepareEvaluator(board, canEvaluate(board))(waves, checkpoint);
+  }
+
+  async function evaluateBoss(board, checkpoint, count = sampleDefaults.bossSamples) {
+    const map = B.maps[board.scenario.map];
+    const seed = reviewSeeds.boss;
+    const waves = sampleBossWaves(map, count, seed);
+    return { ...describeBossWave(map), seed, stats: waves.length ? await evaluate(board, waves, checkpoint) : null };
+  }
+
+  function prepareBossBattle(board) {
+    const map = B.maps[board.scenario.map];
+    const { order, missing, score } = describeBossWave(map);
+    if (missing.length) throw new Error('关底缺少狼配置 ' + missing.join('、') + '。');
+    const [wave] = sampleBossWaves(map, 1, reviewSeeds.boss);
+    if (!wave) throw new Error('这张关卡没有关底名单。');
+    const { entranceRolls, combatSeed } = wave;
+    return {
+      plan: B.prepare(board, canEvaluate(board)), order,
+      config: { ...waveConfig(board, map), score, entranceRolls, combatSeed, bossWave: true },
+    };
+  }
+
+  function describeRandomBoss(board, map, waves) {
+    return {
+      score: Math.min(board.scenario.score, map.scoreMax - 1),
+      seed: reviewSeeds.randomBoss,
+      bosses: [...new Set(waves.map(({ order, randomBossIndex }) => order[randomBossIndex]))],
+    };
+  }
+
+  async function evaluateRandomBoss(board, checkpoint, count = sampleDefaults.randomBossSamples) {
+    const map = B.maps[board.scenario.map];
+    const waves = sampleRandomBossWaves(map, count, reviewSeeds.randomBoss);
+    return { ...describeRandomBoss(board, map, waves), stats: waves.length ? await evaluate(board, waves, checkpoint) : null };
+  }
+
+  function prepareReview(board, limits) {
+    const counts = { ...sampleDefaults, ...limits };
+    for (const key of Object.keys(sampleDefaults)) {
+      if (!Number.isInteger(counts[key]) || counts[key] < (key === 'samples' ? 1 : 0) || counts[key] > maxSamples) {
+        throw new Error('波次样本数无效。');
+      }
+    }
+    const map = B.maps[board.scenario.map];
+    const ordinary = sampleWaves(map, counts.samples, reviewSeeds.ordinary);
+    const mixed = sampleRandomBossWaves(map, counts.randomBossSamples, reviewSeeds.randomBoss);
+    const final = sampleBossWaves(map, counts.bossSamples, reviewSeeds.boss);
+    return async (candidate, onWave, onFailure) => {
+      const run = prepareEvaluator(candidate, canEvaluate(candidate));
+      const batch = (label, waves) => waves.length ? run(waves, onWave?.(label, waves.length), undefined,
+        onFailure && ((wave, simulation) => onFailure(label, wave, simulation))) : null;
+      const stats = await batch('普通波', ordinary);
+      const randomBoss = { ...describeRandomBoss(board, map, mixed), stats: await batch('随机 BOSS 混合波', mixed) };
+      const boss = { ...describeBossWave(map), seed: reviewSeeds.boss, stats: await batch('关底 BOSS', final) };
+      return { seed: reviewSeeds.ordinary.toString(16).padStart(8, '0'), stats, randomBoss, boss };
+    };
+  }
+
+  function evaluateLayout(board, onWave) {
+    return prepareReview(board, board.limits)(board, onWave);
+  }
+
+  function withinBudget(budget, caps) {
+    return budget.total <= caps.silver && Object.entries(budget.gems)
+      .every(([name, count]) => count <= (caps.gems?.[name] ?? 0))
+      && Object.entries(budget.supports ?? {}).every(([type, count]) => {
+        const support = B.supports[type];
+        return support && (support.limit === null || count <= support.limit);
+      });
+  }
+
+  function layoutKey(cells) {
+    return JSON.stringify(Object.keys(cells).sort().map((key) => {
+      const { type, level, gem } = cells[key];
+      return [key, type, level ?? 0, gem || ''];
+    }));
+  }
+
+  function knownReference(board) {
+    return board.scenario.map === 'm2A' && JSON.stringify(board.terrain) === JSON.stringify(terrainData.m2A)
+      ? kaxiReference : null;
+  }
+
+  function budgetReferences(board, caps, required, known) {
+    const references = new Map();
+    for (const [source, cells] of [['上次搜索阵', board.searchReference], ['当前阵容', board.cells],
+      ['卡西村挂机阵', known], ['底阵', board.baseline]]) {
+      if (!cells || !Object.keys(cells).length || !withinBudget(B.budget(cells), caps)) continue;
+      if (Object.keys(cells).some((key) => !B.canBuild(board, ...B.position(key)))) continue;
+      const key = layoutKey(cells);
+      if (references.has(key) || !hasRoutes(B.findRoutes({ ...board, cells }), required)) continue;
+      references.set(key, { source, cells: structuredClone(cells) });
+    }
+    return references;
+  }
+
+  const defenseModes = (review) => [review.stats, review.randomBoss.stats, review.boss.stats].filter(Boolean);
+
+  function improvesDefense(candidate, incumbent) {
+    const wins = defenseModes(candidate.review).map((stats) => stats.wins);
+    const baseline = defenseModes(incumbent.review).map((stats) => stats.wins);
+    if (wins.some((count, index) => count < baseline[index])) return false;
+    return wins.some((count, index) => count > baseline[index]) || candidate.cost < incumbent.cost;
+  }
+
+  function improvesRefinement(candidate, incumbent) {
+    const after = defenseModes(candidate);
+    const before = defenseModes(incumbent);
+    for (const [metric, direction] of [['wins', 1], ['leaks', -1], ['leakHP', -1]]) {
+      const values = after.map((stats, index) => direction * (stats[metric] - before[index][metric]));
+      if (values.some((value) => value < 0)) return false;
+      if (values.some((value) => value > 0)) return true;
+    }
+    return before.every((stats) => stats.wins === stats.waves)
+      && Math.min(...after.map((stats) => stats.margin)) > Math.min(...before.map((stats) => stats.margin)) + .01;
+  }
+
+  async function focusRoutes(entry, checkpoint) {
+    const plan = B.prepare(entry.board, entry.routes);
+    const focus = new Map();
+    function emphasize(entrance, air) {
+      if (!focus.has(entrance)) focus.set(entrance, new Map());
+      const weights = focus.get(entrance);
+      weights.set(air, (weights.get(air) ?? 0) + 1);
+    }
+    for (const { wave, simulation } of entry.failures) {
+      const spawned = new Map();
+      B.simulate(plan, wave.order, { ...simulation, onEvent(event) {
+        if (event.type === 'spawn') spawned.set(event.wolf, event);
+        if (event.type === 'leak' && spawned.has(event.wolf)) {
+          const { entrance, id } = spawned.get(event.wolf);
+          emphasize(entrance, B.wolves[id].movement === '飞行');
+        }
+      } });
+      await checkpoint?.();
+    }
+    if (!focus.size) {
+      const index = entry.quick.power.indexOf(Math.min(...entry.quick.power));
+      const path = entry.quick.paths[index];
+      if (path) emphasize(path.entrance, path.group.air);
+    }
+    return focus;
+  }
+
+  async function refine(board, caps, canUseRoutes, review, checkpoint, progress) {
+    if (!Object.values(board.cells).some((cell) => Object.hasOwn(B.towers, cell.type))) {
+      throw new Error('请先建造或载入一个阵容，再迭代补强。');
+    }
+    const budget = B.budget(board.cells);
+    if (!withinBudget(budget, caps)) throw new Error('请将银币和宝石预算设为足以容纳当前阵容。');
+    const map = B.maps[board.scenario.map];
+    const evaluation = globalThis.SolverEvaluation.create(board, map);
+    const positions = [];
+    for (let y = 0; y < board.height; y++) {
+      for (let x = 0; x < board.width; x++) {
+        if (B.canBuild(board, x, y)) positions.push([B.cellKey(x, y), x, y]);
+      }
+    }
+    const operators = globalThis.SolverNeighborhoods.create({
+      caps, positions, evaluation, canUseRoutes, checkpoint, next: random(0x78a2eef1), refining: true,
+    });
+    async function assess(candidate, routes) {
+      const failures = new Map();
+      const result = await review(candidate, () => checkpoint, (label, wave, simulation) => {
+        if (!failures.has(label)) failures.set(label, []);
+        const pool = failures.get(label);
+        if (pool.length < 8) pool.push({ wave, simulation });
+      });
+      return { board: candidate, routes, review: result, failures: [...failures.values()].flat() };
+    }
+    await progress?.(0, '诊断当前阵');
+    let best = { ...await assess(board, canEvaluate(board)), cost: budget.total };
+    const control = [
+      ...sampleWaves(map, 12, 0xa644b6c1),
+      ...(best.review.randomBoss.stats ? sampleRandomBossWaves(map, 6, 0xe7dce5c2) : []),
+      ...(best.review.boss.stats ? sampleBossWaves(map, 4, 0xdaded802) : []),
+    ];
+    let tested = 0;
+    let improved = 0;
+    const compare = (a, b) => b.wins - a.wins || a.pending - b.pending
+      || (a.bossLeaks ?? 0) - (b.bossLeaks ?? 0) || a.leaks - b.leaks || a.leakHP - b.leakHP
+      || (a.margin === b.margin ? 0 : b.margin > a.margin ? 1 : -1);
+    for (let round = 1; round <= 3; round++) {
+      await progress?.(round, '迭代补强');
+      best.quick = evaluation.inspect(best.board, best.routes);
+      best.focus = await focusRoutes(best, checkpoint);
+      const seen = new Set([layoutKey(best.board.cells)]);
+      const cases = [...best.failures.map(({ wave }) => wave), ...control];
+      const previous = await prepareEvaluator(best.board, best.routes)(cases, checkpoint);
+      const screened = [];
+      for (const [index, operator] of operators.entries()) {
+        const proposals = [];
+        for (const candidate of await operator.propose(best, round)) {
+          const key = layoutKey(candidate.cells);
+          if (seen.has(key) || !withinBudget(B.budget(candidate.cells), caps)) continue;
+          seen.add(key);
+          const routes = B.findRoutes(candidate);
+          if (!canUseRoutes(routes)) continue;
+          const quick = evaluation.inspect(candidate, routes);
+          const priority = quick.paths.reduce((sum, path, lane) => sum
+            + quick.power[lane] * (best.focus.get(path.entrance)?.get(path.group.air) ?? 0), quick.score);
+          proposals.push({ candidate, routes, priority });
+          await checkpoint?.();
+        }
+        proposals.sort((a, b) => b.priority - a.priority);
+        for (const item of proposals.slice(0, index === 0 ? 18 : 5)) {
+          const result = await prepareEvaluator(item.candidate, item.routes)(cases, checkpoint);
+          tested++;
+          screened.push({ ...item, result });
+        }
+      }
+      screened.sort((a, b) => compare(a.result, b.result) || b.priority - a.priority);
+      await progress?.(round, '复测补强阵');
+      let accepted = false;
+      for (const { candidate, routes } of screened.filter(({ result }) => compare(result, previous) <= 0).slice(0, 4)) {
+        const alternative = await assess(candidate, routes);
+        if (!improvesRefinement(alternative.review, best.review)) continue;
+        best = { ...alternative, cost: B.budget(candidate.cells).total };
+        improved++;
+        accepted = true;
+        break;
+      }
+      if (!accepted) break;
+    }
+    return { board: best.board, review: best.review, tested, improved };
+  }
+
+  async function searchTimed(board, caps, rules, checkpoint, progress, signal) {
+    caps = { ...caps, gems: caps.gems ?? {} };
+    const seconds = caps.searchSeconds ?? defaultSearchSeconds;
+    if (!Number.isInteger(seconds) || seconds < 1 || seconds > maxSearchSeconds) throw new Error('搜索时长无效。');
+    const started = performance.now();
+    const deadline = started + seconds * 1000;
+    const expired = Symbol('搜索时间到');
+    const counters = { rounds: 0, tested: 0, reviewed: 0 };
+    const reviewed = new Set();
+    let best;
+    let updateAt = started;
+
+    function check() {
+      signal?.throwIfAborted();
+      const now = performance.now();
+      if (now >= deadline) throw expired;
+      const wait = checkpoint?.();
+      if (now < updateAt || !progress) return wait;
+      updateAt = now + 250;
+      return Promise.resolve(wait).then(() => progress(counters.rounds, '持续搜索', {
+        ...counters, remaining: Math.ceil((deadline - now) / 1000),
+      }));
+    }
+
+    const review = prepareReview(board, caps);
+    async function verify(candidate) {
+      const key = layoutKey(candidate.cells);
+      if (reviewed.has(key)) return best?.key === key;
+      await check();
+      const report = await review(candidate, () => check);
+      reviewed.add(key);
+      counters.reviewed++;
+      const entry = { board: candidate, review: report, cost: B.budget(candidate.cells).total, key };
+      const incumbent = best && defenseModes(best.review);
+      const sameDefense = incumbent && defenseModes(report).every((after, index) => {
+        return ['wins', 'pending', 'leaks', 'leakHP', 'margin'].every((metric) => after[metric] === incumbent[index][metric]);
+      });
+      if (!best || improvesRefinement(report, best.review) || (sameDefense && entry.cost < best.cost)) best = entry;
+      return best === entry;
+    }
+
+    const map = B.maps[board.scenario.map];
+    const waveBatches = [
+      ...sampleWaves(map, 8, 0x3ad3bd23),
+      ...((caps.randomBossSamples ?? sampleDefaults.randomBossSamples) ? sampleRandomBossWaves(map, 3, 0x75c35efe) : []),
+      ...((caps.bossSamples ?? sampleDefaults.bossSamples) ? sampleBossWaves(map, 2, 0xda85dbb5) : []),
+    ];
+    let timedOut = false;
+    try {
+      const current = layoutKey(board.cells);
+      const starting = [...rules.references].sort((a, b) => Number(layoutKey(b.cells) === current)
+        - Number(layoutKey(a.cells) === current));
+      for (const { cells } of starting) await verify({ ...board, cells });
+      await globalThis.LayoutSolver.evolve(board, caps, { ...rules, waveBatches }, check, verify, counters);
+    } catch (error) {
+      if (error !== expired) throw error;
+      timedOut = true;
+    }
+    return {
+      board: best?.board ?? board, review: best?.review ?? null, tested: counters.tested,
+      timed: { ...counters, seconds: (performance.now() - started) / 1000, timedOut },
+    };
+  }
+
+  async function search(board, caps, target, checkpoint, progress, signal) {
+    if (!board.terrain && board.scenario.map !== 'm2') throw new Error('请先录入该关的地形。');
+    if (globalThis.RemoteLayoutSearch) {
+      return globalThis.RemoteLayoutSearch.search(board, caps, target, checkpoint, progress, signal);
+    }
+    const map = B.maps[board.scenario.map];
+    const required = routeRequirements(map);
+    const canUseRoutes = (routes) => hasRoutes(routes, required);
+    const { searchReference, searchMode, ...searchBoard } = board;
+    if (searchMode === 'refine') {
+      return refine(searchBoard, caps, canUseRoutes, prepareReview(searchBoard, caps), checkpoint, progress);
+    }
+    const known = knownReference(board);
+    const references = budgetReferences(board, caps, required, known);
+    const referenceSeed = known && !withinBudget(B.budget(known), caps) ? known : null;
+    const rules = {
+      canUseRoutes, withinBudget, sampleWaves, sampleBossWaves,
+      sampleRandomBossWaves, prepareEvaluator, random, layoutKey, references: [...references.values()], referenceSeed,
+    };
+    if (searchMode === 'timed') return searchTimed(searchBoard, caps, rules, checkpoint, progress, signal);
+    const review = prepareReview(searchBoard, caps);
+    const found = await globalThis.LayoutSolver.search(searchBoard, caps, target, rules, checkpoint, progress);
+    const candidates = new Map(references);
+    for (const candidate of [found.board, ...(found.alternatives ?? [])]) {
+      const key = layoutKey(candidate.cells);
+      if (!candidates.has(key)) candidates.set(key, { cells: candidate.cells });
+    }
+    let best;
+    for (const { source, cells } of candidates.values()) {
+      await progress?.(found.tested, source ? '复测保底阵' : '复测搜索阵');
+      const candidate = { ...searchBoard, cells };
+      const result = { board: candidate, review: await review(candidate, () => checkpoint),
+        source, cost: B.budget(cells).total };
+      if (!best || improvesDefense(result, best)) best = result;
+    }
+    return { board: best.board, tested: found.tested, review: best.review, searchStats: found.searchStats,
+      retainedReference: best.source ?? null };
+  }
+
+  globalThis.Stability = {
+    terrainData, validateTerrain, parseTerrain, loadBoard, mapWarnings, canEvaluate, prepareBossBattle,
+    sampleWaves, sampleBossWaves, sampleRandomBossWaves, evaluate, evaluateBoss, evaluateRandomBoss, evaluateLayout,
+    confidence, search, withinBudget, sampleDefaults, maxSamples, defaultSearchSeconds, maxSearchSeconds,
+    routeMetrics: globalThis.SolverEvaluation.routeMetrics,
+  };
+})();

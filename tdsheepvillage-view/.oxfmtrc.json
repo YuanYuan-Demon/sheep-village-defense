@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "semi": true,
+  "singleQuote": false,
+  "useTabs": false,
+  "tabWidth": 2,
+  "printWidth": 120,
+  "trailingComma": "es5",
+  "sortPackageJson": false,
+  "ignorePatterns": [
+    "/dist/*",
+    ".local",
+    ".output.js",
+    "/node_modules/**",
+    "**/*.svg",
+    "**/*.sh",
+    "/public/*",
+    "/src/assets/*",
+    "pnpm-lock.yaml",
+    "auto-imports.d.ts",
+    "components.d.ts",
+    "env.d.ts"
+  ],
+  "sortImports": {
+    "internalPattern": ["@/", "~/"],
+    "groups": [
+      ["value-builtin", "type-builtin", "value-external", "type-external"],
+      ["value-internal", "type-internal"],
+      ["value-parent", "type-parent", "value-sibling", "type-sibling", "value-index", "type-index"],
+      "unknown"
+    ]
+  }
+}

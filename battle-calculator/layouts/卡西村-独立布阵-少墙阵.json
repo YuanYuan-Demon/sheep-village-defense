@@ -1,0 +1,412 @@
+{
+  "schema": 2,
+  "width": 11,
+  "height": 7,
+  "entry": {
+    "cell": "A1",
+    "dir": "north",
+    "length": 2
+  },
+  "exit": {
+    "cell": "F5",
+    "dir": "east",
+    "length": 1
+  },
+  "cells": {
+    "C4": {
+      "type": "sandanta",
+      "level": 4,
+      "gem": "hong2"
+    },
+    "D6": {
+      "type": "sandanta",
+      "level": 16,
+      "gem": "lv2"
+    },
+    "F3": {
+      "type": "paota",
+      "level": 4,
+      "gem": "lan2"
+    },
+    "G1": {
+      "type": "shaota",
+      "level": 16,
+      "gem": ""
+    },
+    "H3": {
+      "type": "sandanta",
+      "level": 7,
+      "gem": "lan2"
+    },
+    "I2": {
+      "type": "shaota",
+      "level": 32,
+      "gem": ""
+    },
+    "I3": {
+      "type": "shaota",
+      "level": 96,
+      "gem": "lv2"
+    },
+    "I4": {
+      "type": "wall"
+    },
+    "J5": {
+      "type": "wall"
+    }
+  },
+  "baseline": {},
+  "scenario": {
+    "map": "m2A",
+    "mode": "single",
+    "score": 239,
+    "difficulty": 1.3,
+    "spacing": 60,
+    "timingIndex": 0,
+    "population": 17,
+    "pool": "baozul dahuil feitianl",
+    "wave": "baozul dahuil feitianl"
+  },
+  "terrain": [
+    [
+      31,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      32
+    ],
+    [
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      31,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ]
+  ],
+  "limits": {
+    "silver": 23907,
+    "gems": {
+      "hong1": 0,
+      "hong2": 2,
+      "hong3": 0,
+      "hong4": 0,
+      "hong5": 0,
+      "lv1": 0,
+      "lv2": 2,
+      "lv3": 0,
+      "lv4": 0,
+      "lv5": 0,
+      "hei1": 0,
+      "hei2": 0,
+      "hei3": 0,
+      "hei4": 0,
+      "hei5": 0,
+      "huang1": 0,
+      "huang2": 0,
+      "huang3": 0,
+      "huang4": 0,
+      "huang5": 0,
+      "lan1": 0,
+      "lan2": 2,
+      "lan3": 0,
+      "lan4": 0,
+      "lan5": 0,
+      "zi1": 0,
+      "zi2": 0,
+      "zi3": 0,
+      "zi4": 0,
+      "zi5": 0
+    },
+    "supports": false,
+    "target": 99,
+    "samples": 512
+  },
+  "report": {
+    "map": "m2A",
+    "score": 239,
+    "difficulty": 1.3,
+    "seed": "7fca4921",
+    "stats": {
+      "waves": 1536,
+      "wins": 1440,
+      "pending": 0,
+      "leaks": 115,
+      "leakHP": 153670,
+      "margin": 0.0011316884366419089
+    },
+    "boss": {
+      "order": [
+        "baozul",
+        "jkxd",
+        "feitianl",
+        "dahuil",
+        "jkxd2",
+        "baozul",
+        "feitianl",
+        "feitianl",
+        "dahuil",
+        "feitianl",
+        "feitianl",
+        "dahuil"
+      ],
+      "missing": [],
+      "score": 240,
+      "bosses": [
+        "jkxd",
+        "jkxd2"
+      ],
+      "seed": 2017829650,
+      "stats": {
+        "waves": 192,
+        "wins": 192,
+        "pending": 0,
+        "leaks": 0,
+        "leakHP": 0,
+        "margin": 1.2902111008927442,
+        "bossLeaks": 0
+      }
+    },
+    "randomBoss": {
+      "score": 239,
+      "seed": 767604830,
+      "bosses": [
+        "daomu3"
+      ],
+      "stats": {
+        "waves": 384,
+        "wins": 331,
+        "pending": 0,
+        "leaks": 57,
+        "leakHP": 48556,
+        "margin": 0.028183485935111108,
+        "bossLeaks": 46
+      }
+    },
+    "budget": {
+      "total": 23817,
+      "incremental": 23817,
+      "gems": {
+        "hong2": 1,
+        "lv2": 2,
+        "lan2": 2
+      },
+      "supports": {}
+    },
+    "ground": [
+      {
+        "steps": 15,
+        "covered": 13.425287870092756
+      },
+      {
+        "steps": 19,
+        "covered": 17.913793230496022
+      }
+    ],
+    "groundPaths": [
+      [
+        "A1",
+        "B1",
+        "C1",
+        "D1",
+        "E1",
+        "F1",
+        "F2",
+        "G2",
+        "H2",
+        "H1",
+        "I1",
+        "J1",
+        "J2",
+        "J3",
+        "J4",
+        "K4"
+      ],
+      [
+        "A7",
+        "B7",
+        "C7",
+        "C6",
+        "C5",
+        "D5",
+        "D4",
+        "D3",
+        "D2",
+        "E2",
+        "F2",
+        "G2",
+        "H2",
+        "H1",
+        "I1",
+        "J1",
+        "J2",
+        "J3",
+        "J4",
+        "K4"
+      ]
+    ],
+    "extraVerification": {
+      "seed": "3f47abcd",
+      "stats": {
+        "waves": 1024,
+        "wins": 973,
+        "pending": 0,
+        "leaks": 67,
+        "leakHP": 81144,
+        "margin": 0.013783034261816596
+      },
+      "boss": {
+        "order": [
+          "baozul",
+          "jkxd",
+          "feitianl",
+          "dahuil",
+          "jkxd2",
+          "baozul",
+          "feitianl",
+          "feitianl",
+          "dahuil",
+          "feitianl",
+          "feitianl",
+          "dahuil"
+        ],
+        "missing": [],
+        "score": 240,
+        "bosses": [
+          "jkxd",
+          "jkxd2"
+        ],
+        "seed": 3319795887,
+        "stats": {
+          "waves": 128,
+          "wins": 128,
+          "pending": 0,
+          "leaks": 0,
+          "leakHP": 0,
+          "margin": 1.2902111008927442,
+          "bossLeaks": 0
+        }
+      },
+      "randomBoss": {
+        "score": 239,
+        "seed": 1117127514,
+        "bosses": [
+          "daomu3"
+        ],
+        "stats": {
+          "waves": 256,
+          "wins": 223,
+          "pending": 0,
+          "leaks": 38,
+          "leakHP": 46856,
+          "margin": 0.02086714664569911,
+          "bossLeaks": 30
+        }
+      }
+    },
+    "totalVerification": {
+      "ordinary": {
+        "waves": 2560,
+        "wins": 2413,
+        "pending": 0,
+        "leaks": 182,
+        "leakHP": 234814,
+        "margin": 0.0011316884366419089
+      },
+      "boss": {
+        "waves": 320,
+        "wins": 320,
+        "pending": 0,
+        "leaks": 0,
+        "leakHP": 0,
+        "margin": 1.2902111008927442,
+        "bossLeaks": 0
+      },
+      "randomBoss": {
+        "waves": 640,
+        "wins": 554,
+        "pending": 0,
+        "leaks": 95,
+        "leakHP": 95412,
+        "margin": 0.02086714664569911,
+        "bossLeaks": 76
+      }
+    }
+  }
+}

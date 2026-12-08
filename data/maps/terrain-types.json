@@ -1,0 +1,300 @@
+{
+  "source": {
+    "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/MainClass.swf",
+    "class": "com.kingdowin.TDSheep.command.map.LandformData",
+    "bytes": 969585,
+    "sha256": "428f1f356028f053a699fbb135ccb7330f7dd25c84d1d3445cb8f543cc042f44"
+  },
+  "types": {
+    "10": {
+      "symbol": "LEVEL_T_T_T_T",
+      "isBlackHole": false,
+      "canBuild": true,
+      "canTrap": true,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": true
+    },
+    "11": {
+      "symbol": "LEVEL_T_T_T_F",
+      "isBlackHole": false,
+      "canBuild": true,
+      "canTrap": true,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": false,
+      "canDraw": true
+    },
+    "12": {
+      "symbol": "LEVEL_T_T_F_T",
+      "isBlackHole": false,
+      "canBuild": true,
+      "canTrap": true,
+      "canWalk": true,
+      "canFly": false,
+      "canThrough": true,
+      "canDraw": true
+    },
+    "13": {
+      "symbol": "LEVEL_T_F_T_T",
+      "isBlackHole": false,
+      "canBuild": true,
+      "canTrap": false,
+      "canWalk": false,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": true
+    },
+    "14": {
+      "symbol": "LEVEL_F_T_T_T",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": true,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": true
+    },
+    "15": {
+      "symbol": "LEVEL_F_T_T_F",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": true,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": false,
+      "canDraw": true
+    },
+    "16": {
+      "symbol": "LEVEL_F_T_F_T",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": true,
+      "canWalk": true,
+      "canFly": false,
+      "canThrough": true,
+      "canDraw": true
+    },
+    "17": {
+      "symbol": "LEVEL_F_F_T_T",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": false,
+      "canWalk": false,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": false
+    },
+    "18": {
+      "symbol": "LEVEL_F_F_T_F",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": false,
+      "canWalk": false,
+      "canFly": true,
+      "canThrough": false,
+      "canDraw": false
+    },
+    "19": {
+      "symbol": "LEVEL_F_F_F_T",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": false,
+      "canWalk": false,
+      "canFly": false,
+      "canThrough": true,
+      "canDraw": false
+    },
+    "20": {
+      "symbol": "LEVEL_F_F_F_F",
+      "isBlackHole": true,
+      "canBuild": false,
+      "canTrap": false,
+      "canWalk": false,
+      "canFly": false,
+      "canThrough": false,
+      "canDraw": false
+    },
+    "21": {
+      "symbol": "LEVEL_INVINCIBLE",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": false,
+      "canWalk": true,
+      "canFly": false,
+      "canThrough": false,
+      "canDraw": true
+    },
+    "31": {
+      "symbol": "LEVEL_ENTRANCE",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": false,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": true
+    },
+    "32": {
+      "symbol": "LEVEL_EXPORT",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": false,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": true
+    },
+    "41": {
+      "symbol": "LEVEL_A_IN",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": false,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": true
+    },
+    "42": {
+      "symbol": "LEVEL_A_OUT",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": false,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": true
+    },
+    "43": {
+      "symbol": "LEVEL_B_IN",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": false,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": true
+    },
+    "44": {
+      "symbol": "LEVEL_B_OUT",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": false,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": true
+    },
+    "45": {
+      "symbol": "LEVEL_C_IN",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": false,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": true
+    },
+    "46": {
+      "symbol": "LEVEL_C_OUT",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": false,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": true
+    },
+    "50": {
+      "symbol": "LEVEL_SPRING_IN",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": false,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": true
+    },
+    "51": {
+      "symbol": "LEVEL_SPRING_OUT_T",
+      "isBlackHole": false,
+      "canBuild": true,
+      "canTrap": true,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": true
+    },
+    "52": {
+      "symbol": "LEVEL_SPRING_OUT_F",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": true,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": true
+    },
+    "60": {
+      "symbol": "LEVEL_POISON",
+      "isBlackHole": false,
+      "canBuild": true,
+      "canTrap": false,
+      "canWalk": false,
+      "canFly": false,
+      "canThrough": true,
+      "canDraw": true
+    },
+    "61": {
+      "symbol": "LEVEL_WOODENBOX",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": true,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": true
+    },
+    "71": {
+      "symbol": "CONVEYER_RIGHT",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": false,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": false
+    },
+    "72": {
+      "symbol": "CONVEYER_LEFT",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": false,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": false
+    },
+    "73": {
+      "symbol": "CONVEYER_TOP",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": false,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": false
+    },
+    "74": {
+      "symbol": "CONVEYER_DOWN",
+      "isBlackHole": false,
+      "canBuild": false,
+      "canTrap": false,
+      "canWalk": true,
+      "canFly": true,
+      "canThrough": true,
+      "canDraw": false
+    }
+  }
+}

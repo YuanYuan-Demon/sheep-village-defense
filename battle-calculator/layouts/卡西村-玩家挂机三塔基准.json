@@ -1,0 +1,300 @@
+{
+  "schema": 2,
+  "width": 11,
+  "height": 7,
+  "terrain": [
+    [
+      31,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      32
+    ],
+    [
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      31,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ]
+  ],
+  "entry": null,
+  "exit": null,
+  "cells": {
+    "F1": {
+      "type": "wall"
+    },
+    "J1": {
+      "type": "wall"
+    },
+    "D2": {
+      "type": "wall"
+    },
+    "F2": {
+      "type": "wall"
+    },
+    "H2": {
+      "type": "wall"
+    },
+    "D3": {
+      "type": "wall"
+    },
+    "F3": {
+      "type": "wall"
+    },
+    "D4": {
+      "type": "wall"
+    },
+    "G4": {
+      "type": "wall"
+    },
+    "E5": {
+      "type": "wall"
+    },
+    "G5": {
+      "type": "wall"
+    },
+    "J5": {
+      "type": "wall"
+    },
+    "C6": {
+      "type": "wall"
+    },
+    "H6": {
+      "type": "wall"
+    },
+    "E7": {
+      "type": "wall"
+    },
+    "F7": {
+      "type": "wall"
+    },
+    "E6": {
+      "type": "sandanta",
+      "level": 50,
+      "gem": "lv2"
+    },
+    "I3": {
+      "type": "shaota",
+      "level": 92,
+      "gem": "lv2"
+    },
+    "I4": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "lan1"
+    }
+  },
+  "baseline": {},
+  "scenario": {
+    "map": "m2A",
+    "score": 239
+  },
+  "limits": {
+    "silver": 25011,
+    "target": 99,
+    "samples": 512,
+    "gems": {
+      "hong1": 0,
+      "hong2": 0,
+      "hong3": 0,
+      "hong4": 0,
+      "hong5": 0,
+      "lv1": 0,
+      "lv2": 2,
+      "lv3": 0,
+      "lv4": 0,
+      "lv5": 0,
+      "hei1": 0,
+      "hei2": 0,
+      "hei3": 0,
+      "hei4": 0,
+      "hei5": 0,
+      "huang1": 0,
+      "huang2": 0,
+      "huang3": 0,
+      "huang4": 0,
+      "huang5": 0,
+      "lan1": 1,
+      "lan2": 0,
+      "lan3": 0,
+      "lan4": 0,
+      "lan5": 0,
+      "zi1": 0,
+      "zi2": 0,
+      "zi3": 0,
+      "zi4": 0,
+      "zi5": 0
+    },
+    "supports": false
+  },
+  "report": {
+    "map": "m2A",
+    "score": 239,
+    "difficulty": 1.3,
+    "seed": "0cb715e1",
+    "stats": {
+      "waves": 512,
+      "wins": 492,
+      "pending": 0,
+      "leaks": 20,
+      "leakHP": 38880,
+      "margin": 0.037571263820534995
+    },
+    "confirmation": {
+      "seed": "c43a8ee6",
+      "stats": {
+        "waves": 512,
+        "wins": 493,
+        "pending": 0,
+        "leaks": 21,
+        "leakHP": 51505,
+        "margin": 0.09633652608450838
+      }
+    },
+    "randomBoss": {
+      "score": 239,
+      "seed": 2130390444,
+      "bosses": [
+        "daomu3"
+      ],
+      "stats": {
+        "waves": 32,
+        "wins": 32,
+        "pending": 0,
+        "leaks": 0,
+        "leakHP": 0,
+        "margin": 0.16235915758881703,
+        "bossLeaks": 0
+      }
+    },
+    "boss": {
+      "order": [
+        "baozul",
+        "jkxd",
+        "feitianl",
+        "dahuil",
+        "jkxd2",
+        "baozul",
+        "feitianl",
+        "feitianl",
+        "dahuil",
+        "feitianl",
+        "feitianl",
+        "dahuil"
+      ],
+      "missing": [],
+      "score": 240,
+      "bosses": [
+        "jkxd",
+        "jkxd2"
+      ],
+      "seed": 2671873845,
+      "stats": {
+        "waves": 16,
+        "wins": 16,
+        "pending": 0,
+        "leaks": 0,
+        "leakHP": 0,
+        "margin": 4.486999999999952,
+        "bossLeaks": 0
+      }
+    },
+    "budget": {
+      "total": 25011,
+      "incremental": 25011,
+      "gems": {
+        "lv2": 2,
+        "lan1": 1
+      },
+      "supports": {}
+    },
+    "ground": [
+      {
+        "steps": 29,
+        "covered": 15.781742422927145
+      },
+      {
+        "steps": 37,
+        "covered": 20.29013476199645
+      }
+    ]
+  }
+}

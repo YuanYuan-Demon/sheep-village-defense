@@ -1,0 +1,1376 @@
+{
+  "sources": {
+    "site": "https://tdsheep.tdsheepvillage.com/static/images/swf/",
+    "published_inventory": "https://github.com/Jefflier/baowei-yangcun/blob/fdbfa0a430ddd9090d7a1e0c23d3336c427c0a80/tdsheep_swf/site_assets.json",
+    "local_collected_gameplay_data": "../data/manifest.json"
+  },
+  "counts": {
+    ".swf": 156,
+    ".mp3": 35,
+    ".xml": 5
+  },
+  "verified_bootstrap_files": [
+    "MainClass.swf",
+    "TDSheepMain.swf",
+    "gameUI/Font_num_HYHHJ.swf",
+    "gameUI/bullet.swf",
+    "gameUI/dynamic/TheStronghold.swf",
+    "gameUI/dynamic/TheStronghold_arena.swf",
+    "gameUI/dynamic/TheStronghold_tame.swf",
+    "gameUI/dynamic/TheWorld.swf",
+    "gameUI/effect.swf",
+    "gameUI/item.swf",
+    "gameUI/landform.swf",
+    "gameUI/loading_cn.swf",
+    "gameUI/material.swf",
+    "gameUI/qqvip.swf",
+    "gameUI/sheep.swf",
+    "gameUI/skill.swf",
+    "gameUI/tower.swf",
+    "gameUI/wolf.swf",
+    "xmlFile/config.xml",
+    "xmlFile/dream.xml",
+    "xmlFile/guide.xml",
+    "xmlFile/initXML.xml",
+    "xmlFile/string_cn.xml"
+  ],
+  "offline_test": {
+    "player": "Ruffle",
+    "result": "Loading screen and local resources loaded; no playable session without gateway response."
+  },
+  "files": [
+    {
+      "path": "gameImg/inviteFriends_tw2.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameImg/inviteFriends_tw2.swf",
+      "bytes": 37293,
+      "sha256": "2c6f0fbf22bf5d4392ed77535a79aefd1ee373dd27269bef4d196b7e6ba2d176",
+      "swf_version": 11
+    },
+    {
+      "path": "gameImg/ktyellow.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameImg/ktyellow.swf",
+      "bytes": 42765,
+      "sha256": "485e8476d1675edfdd20ddd70970770645d43c7822e4d0522285734cd13ad0ac",
+      "swf_version": 10
+    },
+    {
+      "path": "gameImg/loadingAD_001.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameImg/loadingAD_001.swf",
+      "bytes": 63946,
+      "sha256": "92580df490f98aa501d3aa3124ad10d5a07b6f84a5559adee7ecebfa377e6c9e",
+      "swf_version": 11
+    },
+    {
+      "path": "gameSound/allAttack.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/allAttack.mp3",
+      "bytes": 4813,
+      "sha256": "841af5f0c87ca656a1d369ba829d7c35ddadb707183281f2881758bac2b36eda"
+    },
+    {
+      "path": "gameSound/bigFire.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/bigFire.mp3",
+      "bytes": 2376,
+      "sha256": "7e26e8a8c72aad4439d94ceb61d8aa200b734c5ece3bda43fe86662a3921fd43"
+    },
+    {
+      "path": "gameSound/bigHit.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/bigHit.mp3",
+      "bytes": 3852,
+      "sha256": "62c4d7eea38f1533d73dc8d3913ac55c9fa08b62ff7fb96457c75af2e7afeddc"
+    },
+    {
+      "path": "gameSound/blast.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/blast.mp3",
+      "bytes": 7848,
+      "sha256": "2312d5e69dfa9e0e664a41d6828a08db5405e4276449aaa7e0700edb38bc3432"
+    },
+    {
+      "path": "gameSound/build.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/build.mp3",
+      "bytes": 3135,
+      "sha256": "27116fdfeb866dca8163ffecaf123cd441cac92e51db14f79cc196e911441999"
+    },
+    {
+      "path": "gameSound/buildUp.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/buildUp.mp3",
+      "bytes": 6792,
+      "sha256": "fc1b6c736467f31b82a01746a69f2af6ad22315a11ee3054ed93639d869981f8"
+    },
+    {
+      "path": "gameSound/burn.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/burn.mp3",
+      "bytes": 4578,
+      "sha256": "597141be9ffd2ecd57bbfd7d35c0db176a86cb1f4b2f72ae6ddb900176457707"
+    },
+    {
+      "path": "gameSound/clamp.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/clamp.mp3",
+      "bytes": 2916,
+      "sha256": "b80f6861517e1ec2fd421b9a6d5823fc9a1ec7e8f5f6b5c24c7a8361d384842b"
+    },
+    {
+      "path": "gameSound/cold.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/cold.mp3",
+      "bytes": 4735,
+      "sha256": "643451fba543065a662d9a6c3791d666feb8af7c15fc30ccd2a9a8cd8121cfa3"
+    },
+    {
+      "path": "gameSound/countDown.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/countDown.mp3",
+      "bytes": 1303,
+      "sha256": "1356cfc5a2bf9880d62b8d4e8dba79f82ce6ba05edf8461799e062479a026d49"
+    },
+    {
+      "path": "gameSound/fail.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/fail.mp3",
+      "bytes": 14009,
+      "sha256": "2ddbebd5fe6bb83a9e0dddbdb0e23c13f1f151a6860745564858098d55acab83"
+    },
+    {
+      "path": "gameSound/fight001.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/fight001.mp3",
+      "bytes": 28735,
+      "sha256": "b15a5d107d6685b4d1ca4f2dfc419d21854f21e695d5ba183f915d0bb2f455f7"
+    },
+    {
+      "path": "gameSound/fight004.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/fight004.mp3",
+      "bytes": 21316,
+      "sha256": "36cab87d6a6e71e75099125de5b72ed06d0fec61e8a8636d53dc9d1408d4e5e1"
+    },
+    {
+      "path": "gameSound/fight005.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/fight005.mp3",
+      "bytes": 26018,
+      "sha256": "59d9dc37055107f4722a2243b14fc45028f489daa08c2810506714f73377bb4f"
+    },
+    {
+      "path": "gameSound/fight010.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/fight010.mp3",
+      "bytes": 16614,
+      "sha256": "bb4ea9c155b1aa589151987c1a89472c72ed079d73a84fb326ada3470df7cbe2"
+    },
+    {
+      "path": "gameSound/fight011.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/fight011.mp3",
+      "bytes": 16439,
+      "sha256": "93239514cba03f172f5a3d422b62af525f16b51bb7edca8bd88c9fe37703bf6c"
+    },
+    {
+      "path": "gameSound/fight012.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/fight012.mp3",
+      "bytes": 16238,
+      "sha256": "bbf847b1663c96f51fb3c9d03f57a25494269628fc3387bc50947825af533fbe"
+    },
+    {
+      "path": "gameSound/gem.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/gem.mp3",
+      "bytes": 3344,
+      "sha256": "c1bf5f2ef7f47cc4eb95316f77b4d2083217182af617334a13333e0cb2d513c2"
+    },
+    {
+      "path": "gameSound/gold.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/gold.mp3",
+      "bytes": 1881,
+      "sha256": "8c46303cc3fed51dc52c85b5719dfe2138624ccd553799814c4bdc35e39ab8a4"
+    },
+    {
+      "path": "gameSound/lightning.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/lightning.mp3",
+      "bytes": 5076,
+      "sha256": "c8c3cebbd909fbe30c1c30317bd75a111837dda3edd3e60c92aea851232098dd"
+    },
+    {
+      "path": "gameSound/magicFire.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/magicFire.mp3",
+      "bytes": 836,
+      "sha256": "cbba4af2645885143d60d1cfe47c496cd4c9ac276e0f5ca8018c64d2ef189262"
+    },
+    {
+      "path": "gameSound/magicHit.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/magicHit.mp3",
+      "bytes": 1983,
+      "sha256": "8834ac66538c4dd4a2299ce57ec68c29dbda8004e93c50dec33c4a46b5aeb44c"
+    },
+    {
+      "path": "gameSound/miss.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/miss.mp3",
+      "bytes": 1463,
+      "sha256": "70753870d508c4409c367a3bc8f1e1cabcb5e03a4a3ddeaf964a2b01f065e5ea"
+    },
+    {
+      "path": "gameSound/passMap.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/passMap.mp3",
+      "bytes": 7628,
+      "sha256": "a7c5805afa4d1e060eb3038c5abca9fa27f4bb335b97127029f19835f6252798"
+    },
+    {
+      "path": "gameSound/poison.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/poison.mp3",
+      "bytes": 3384,
+      "sha256": "19aefd0cfe304e7b8f96bbca98ae05cdfb9e2073acb32ded20afabf5652a8a78"
+    },
+    {
+      "path": "gameSound/reward.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/reward.mp3",
+      "bytes": 2376,
+      "sha256": "8bef6b98a728db5b7fc66e55f79e3a1484dac23763009aed4de5c522bede9ee5"
+    },
+    {
+      "path": "gameSound/sheep.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/sheep.mp3",
+      "bytes": 6912,
+      "sha256": "4cf43799ff686f846ea6b8c98a96765f07bad517614896b007d3adfb1666ac2a"
+    },
+    {
+      "path": "gameSound/slow.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/slow.mp3",
+      "bytes": 4140,
+      "sha256": "9769be5db78a15c1811b946400519b8bd00e65a139595fea0470f0a2627d677e"
+    },
+    {
+      "path": "gameSound/smallFire.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/smallFire.mp3",
+      "bytes": 2304,
+      "sha256": "ee8f9f090e424dd9d855cf87db334b67047d70918de7414d3d4d1cc559047ab0"
+    },
+    {
+      "path": "gameSound/smallHit.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/smallHit.mp3",
+      "bytes": 2758,
+      "sha256": "26ea339a872e252f60e7b4397365cd9f4d729ff4f505b47a38ade023e7f4d248"
+    },
+    {
+      "path": "gameSound/stab.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/stab.mp3",
+      "bytes": 3204,
+      "sha256": "2ded22c1dd2efc00394b55975658d2cf65dc22bc77c4be67440928a0d4976bf2"
+    },
+    {
+      "path": "gameSound/teleport.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/teleport.mp3",
+      "bytes": 8064,
+      "sha256": "92c777266f38734900cfde6050a526af7c8c6a45e6ba786d5842dc67653c13a6"
+    },
+    {
+      "path": "gameSound/win.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/win.mp3",
+      "bytes": 2038,
+      "sha256": "a74045363b3220b8f11dc9fb5221fe7c51a32688090ab44b87a43cb4c9f00c01"
+    },
+    {
+      "path": "gameSound/wolfComing.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/wolfComing.mp3",
+      "bytes": 9944,
+      "sha256": "784eb203dee976da19236d5f612ee8d23705560e8f664a5b9e395f9d208ddf08"
+    },
+    {
+      "path": "gameSound/wolfDie.mp3",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameSound/wolfDie.mp3",
+      "bytes": 7884,
+      "sha256": "cf7424c10f28cb3e4dbfa06276a1885464a3388974eed22c949485793662f6a7"
+    },
+    {
+      "path": "gameUI/3366qqvip.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/3366qqvip.swf",
+      "bytes": 119116,
+      "sha256": "b7038286336c39a3cc5e2e9367b37a17302fa8549fcad428510c02089ab4ad05",
+      "swf_version": 11
+    },
+    {
+      "path": "gameUI/bullet.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/bullet.swf",
+      "bytes": 10076,
+      "sha256": "37858cf7ef88151c59f97f76abb3510ffa0033cdf927743e5b353afefd69a3ab",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/al.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/al.swf",
+      "bytes": 14626,
+      "sha256": "84c710d0f1f3c95f9a5350e4ca76dee15cb068e82900d7c8837418d725bf2297",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/amstl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/amstl.swf",
+      "bytes": 12337,
+      "sha256": "983f28644f5349624055abd6e6a80cfaee31bef60a397e278189ca83367dae4b",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/baozoul.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/baozoul.swf",
+      "bytes": 16656,
+      "sha256": "747922793c7250bd29243310a5fd4d49336568150f3ca5a5e00f82294ba75a57",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/baozul.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/baozul.swf",
+      "bytes": 13158,
+      "sha256": "50cd025a3d81e0f1f15122b9a8885bdfc447b27e4141e242c37b911a4b49c6c6",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/bdl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/bdl.swf",
+      "bytes": 14731,
+      "sha256": "ba24c5959f19daed4dcf69f38a0dcb749c30875b3c1de8f26b579efe570fdb76",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/bfsl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/bfsl.swf",
+      "bytes": 15577,
+      "sha256": "0936e6965e694345150dd736445823937508d7cf6d864bd1a63a0fbe16df7215",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/bsel.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/bsel.swf",
+      "bytes": 14237,
+      "sha256": "204d61562503fa294b9a4f4786f9e83d28bc344b6bf195be09aee57e2ae9572f",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/bygkls.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/bygkls.swf",
+      "bytes": 12468,
+      "sha256": "156295b09b121910c94029774eda0f4451637803abd84e3f20ee71e3be6ae3bd",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/byl1.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/byl1.swf",
+      "bytes": 12165,
+      "sha256": "99ab9f040417bcfec81af1a3e716446c84db43136aa7e28b7c43ed9fa32e8241",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/byl2.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/byl2.swf",
+      "bytes": 14862,
+      "sha256": "cffc0141dfdc15e1553491a49321e6d1c7fc8db7922b840178fce48a71c4077a",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/chidunl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/chidunl.swf",
+      "bytes": 16977,
+      "sha256": "cd287e4d603ae92a02559e6483597d583c59ab8707efbd965582313cea239643",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/dahuil.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/dahuil.swf",
+      "bytes": 16343,
+      "sha256": "40112f321e557beb09f811c4e8519deb7a805269645c1573058adf54e52715d3",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/daomu1.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/daomu1.swf",
+      "bytes": 13324,
+      "sha256": "c1f615a69a7b80a3dab9ba1a34a1669abe9a7bffceb06667087d15f90bc6cfd9",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/daomu2.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/daomu2.swf",
+      "bytes": 19254,
+      "sha256": "4132209ad78f2c8d8291aea390006b2190ced2a715d14576a8c6a4ae352055ad",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/daomu3.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/daomu3.swf",
+      "bytes": 22823,
+      "sha256": "5190d689e027e639a49fc6e002351ccbaee8373fe5e8354f6a2fa33ebb6a3ff2",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/daomu4.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/daomu4.swf",
+      "bytes": 18813,
+      "sha256": "64a185b98db65ea74aa4ec09d8788fbc3f521eb73e3d139d8171ad8a5abef9db",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/daomu5.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/daomu5.swf",
+      "bytes": 43323,
+      "sha256": "4bf271795f8a53a4f4c42e072df51b3dc237d786657784615334b3d0f08a103d",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/daomu5X.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/daomu5X.swf",
+      "bytes": 15661,
+      "sha256": "2fe0c1b38e3bf201344650f5130860f79c562b24df97587030c6a8d22ff4d34f",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/daomu6.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/daomu6.swf",
+      "bytes": 47243,
+      "sha256": "dd1b69f6859de5c16ca6f2fac6ecba3a45f57af74980fb1b715e3240f2f60e29",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/daomu6X.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/daomu6X.swf",
+      "bytes": 22445,
+      "sha256": "0a48783fff4f31ba3c5f9997d67895a08fcde466ada93ff220d185009ab9317d",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/daomu7.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/daomu7.swf",
+      "bytes": 9321,
+      "sha256": "5337f7efc500d60d93947e1ea2f0295730a69c7ca8b14a026b8e01f3f752b9b1",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/dengshenl1.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/dengshenl1.swf",
+      "bytes": 17608,
+      "sha256": "e20f1c344b4d0b66137d1f3b303d559fa93280726fb9f1ec126f53f8b7c63696",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/dengshenl2.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/dengshenl2.swf",
+      "bytes": 17749,
+      "sha256": "675df746ace9a781630d9c8a90772f330dae1fdc019f279d838e61ae36a41126",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/dengshenl3.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/dengshenl3.swf",
+      "bytes": 17866,
+      "sha256": "0da0b591d3c52c8098ae8a55e117fed75e2620c6ecec5493cb2827895f49e161",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/dlbkl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/dlbkl.swf",
+      "bytes": 11807,
+      "sha256": "86842ff137cc63f84932db6161eb4e84e5b680a357df2138b4ab6bd8cb922635",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/dqcyl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/dqcyl.swf",
+      "bytes": 18432,
+      "sha256": "1134b43c1f916bc9eac72c3724a56bc217fc254fbd26c1d5da67ba92eb8b0e12",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/eljj.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/eljj.swf",
+      "bytes": 19250,
+      "sha256": "c07b992b55a8cb52cc303a100919342bd4ad6db68faead8a301ec5564c16c364",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/fashil.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/fashil.swf",
+      "bytes": 15406,
+      "sha256": "fccfb77474030244f5e9d49f727da0d3713e11e2a68a072813a67252cb6e623b",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/fcgcs.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/fcgcs.swf",
+      "bytes": 18711,
+      "sha256": "08e1704dfa2ed1892b625e81ae2cc4f88a6b39f6a6822071b00515c25b76899c",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/fdl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/fdl.swf",
+      "bytes": 16209,
+      "sha256": "1683d92deebc05f5d9207b91390db7f32d67c7842ac06cf865d6a7e7abe53229",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/feitianl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/feitianl.swf",
+      "bytes": 17469,
+      "sha256": "34e0407d44668d4c21be1c6f3cc346b43017d3a308d6fc20d8156fbac3f3d2d0",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/feizeil.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/feizeil.swf",
+      "bytes": 15860,
+      "sha256": "c9454972bbbc18419e20a541977e531e4e28f3e86a06597244a62f23c8a9c7cd",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/flkxd.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/flkxd.swf",
+      "bytes": 11905,
+      "sha256": "dd451cb7a00d10e97ecc5341fc172a6d8cba46c4dbfe7968c682ba09c9c6c684",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/flkxd2.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/flkxd2.swf",
+      "bytes": 11905,
+      "sha256": "260580afbb6a3c424c78a7a1bd731d62ec30778870a73ab7184037f9ec96701c",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/fsyjblt.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/fsyjblt.swf",
+      "bytes": 17378,
+      "sha256": "f5938b2fc78f723e517db6c1963679a6d9c99e6af474254b328cc00ffe5c949d",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/fzswr.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/fzswr.swf",
+      "bytes": 16329,
+      "sha256": "bef0e848b2f254951047789ed4ff2f1cbe42dfbd0f4e02cf44fb69b101c2baf8",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/glykl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/glykl.swf",
+      "bytes": 14182,
+      "sha256": "2353b506433f7c203a159dfdc55b045ff4a6c3a46537105cf38f1d0ec3ad9c1d",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/gnengl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/gnengl.swf",
+      "bytes": 11854,
+      "sha256": "d09c51572f3684b00077c031d7c110fe9851cab041d88599e8331da83c7efdaf",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/gthy.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/gthy.swf",
+      "bytes": 15090,
+      "sha256": "99e950690ef666a49f8977cf7f2e17c85584c2591f1938d3fba8793e166940ca",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/gzl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/gzl.swf",
+      "bytes": 15448,
+      "sha256": "c1bf532e405db4227474d2816939997220170fa957dfe7b7db45cdbfa3c426b9",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/H_hual.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/H_hual.swf",
+      "bytes": 17205,
+      "sha256": "508d42b382d85fb54d6d0e8ba9bda7e9d4d90ef8618941873cd31035c75bcda2",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/hfel.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/hfel.swf",
+      "bytes": 9020,
+      "sha256": "c52c7247218b6624f816d81d1e84eafdd566b51de53ee3ebf928e1ce3931486f",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/hlbb1.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/hlbb1.swf",
+      "bytes": 12104,
+      "sha256": "f1e3e13cecd1f1666d65a2f23cfbc084b7c9dce1d33063a8ee176094100813a7",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/hlbb2.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/hlbb2.swf",
+      "bytes": 12399,
+      "sha256": "782e81ea21710933b32e8c26f0ec6f92d8f9f546c1dfe2241d9413a4a1f3d71c",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/hudunl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/hudunl.swf",
+      "bytes": 37082,
+      "sha256": "3dadfb52e2fc944c2dfb1418d31ec101719388c7ff146e6fccc8daf0d9c9f5dd",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/hushil.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/hushil.swf",
+      "bytes": 12240,
+      "sha256": "362f2e3d0cda3feca079994fba50fd0d7226dc7d7857203148f4598f2a5b1dc6",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/hxjjlfr.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/hxjjlfr.swf",
+      "bytes": 15077,
+      "sha256": "747dd7804b1139aed62ff163a0a61b8a30c383f66f88e4e5e43775224192b469",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/hyy.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/hyy.swf",
+      "bytes": 10963,
+      "sha256": "1e49248c83a27a33307e1be3b3a2e16b913f882faf70b810bb09588003955ce7",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/jiangshil.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/jiangshil.swf",
+      "bytes": 34126,
+      "sha256": "7537ccf5bf09421055f53b19d712ec1b3a85b1a93199cc8470fa7840757d0f78",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/jingangl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/jingangl.swf",
+      "bytes": 13971,
+      "sha256": "04a9269c642ea18fcaf0168d2a37fc4e05b8ff077278daecfe6fdc4b28812a80",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/jisil.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/jisil.swf",
+      "bytes": 15601,
+      "sha256": "55e514569ce1fae3d751d581c5c4cc16621c235fcf30fae4d0858be84733c2b2",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/jkxd.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/jkxd.swf",
+      "bytes": 16248,
+      "sha256": "a261658f8bab4020b22783f1bca1b00d82956b494eed254890c44e65ec22dd90",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/jkxd2.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/jkxd2.swf",
+      "bytes": 16104,
+      "sha256": "928c9d293e299cfbfef2b0edfd8a96bf3f6317a39a6230800535f611bf12aed4",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/jslw.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/jslw.swf",
+      "bytes": 31371,
+      "sha256": "39c0eda838de723edc3af3152c7b3f974a9905a0cea8781afa3ef8ba9a546af6",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/jslw2.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/jslw2.swf",
+      "bytes": 32354,
+      "sha256": "584afa2676b4a3b85665b4965add19beb6a345cc7839d33145f89eb4b8460c5f",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/jsykld.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/jsykld.swf",
+      "bytes": 15332,
+      "sha256": "13786e27efe5d30d4e260683b327f07ad6896d3ca812ab6e1ef6f5d90f6673b1",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/jxl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/jxl.swf",
+      "bytes": 15931,
+      "sha256": "0c9fa7d0eabab0e61270f45be1022b5dcc0924c3ae2771bdff34fc050b65b272",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/kklxd.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/kklxd.swf",
+      "bytes": 15839,
+      "sha256": "e8d88ad89deab8859c03719ae827af08c7b8e8f8ad38d00c28dd2b008580d8ee",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/kklxd2.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/kklxd2.swf",
+      "bytes": 15936,
+      "sha256": "eb2481fa1e62c99cddc48289aee3d8908c93f20346662c71b8c4cb9336ab2bb0",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/kunjiongl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/kunjiongl.swf",
+      "bytes": 16642,
+      "sha256": "ef73d1c0c57da3a196e06ab154b60197e801eb52676b2b2330ece6e14a8ebc1a",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/lieshoul.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/lieshoul.swf",
+      "bytes": 13187,
+      "sha256": "17c931a948164494366dee22e71a325101890bf196b28662ac01e9f8b8f9e225",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/lrggl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/lrggl.swf",
+      "bytes": 14065,
+      "sha256": "b40f0cc792641946695e483d222ed6e602d5f571fd01f098d0cc380683f165c8",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/lrggl2.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/lrggl2.swf",
+      "bytes": 13287,
+      "sha256": "4d28ec06d2a624feb56aa7f9930ac756fff193b5b4cb0de5aa3bb4de36632d1e",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/lysme.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/lysme.swf",
+      "bytes": 12274,
+      "sha256": "ac293781168eace5f52851b828a485031c01aa2dd4eb7362a852eab74a62690c",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/m1.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/m1.swf",
+      "bytes": 17991,
+      "sha256": "e4227bc209b9e876777b89f19f7f01e083d1e7b6219ba053318b0edeb8281c9e",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/m10.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/m10.swf",
+      "bytes": 42868,
+      "sha256": "2bc470fbbc9db0435d4aa777c23e1a602be962cec5e384a1ac6fd8f8d743686d",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/m11.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/m11.swf",
+      "bytes": 50184,
+      "sha256": "48340bd33956f1f69af42c41f341953c413359467bb6477284be5b06960cdb01",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/m15.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/m15.swf",
+      "bytes": 39659,
+      "sha256": "554d9c21c46c5c68b6201d97c4e635e32480f4a2823f6c9964fdcfd65cf3e6b3",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/m16.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/m16.swf",
+      "bytes": 52985,
+      "sha256": "ae076077af2b116c061eb092c3e56b4ddb8d464402979bc34af20573943a5bed",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/m17.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/m17.swf",
+      "bytes": 60689,
+      "sha256": "b0e10627c7b9cb7674d5483bf15e044d1bdc7fd1ab2944957e602d03f22e2332",
+      "swf_version": 17
+    },
+    {
+      "path": "gameUI/dynamic/m18.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/m18.swf",
+      "bytes": 29476,
+      "sha256": "d19a272816177da33ef1e33e884747db266dfd320670f8670e8e94c5d24c8057",
+      "swf_version": 17
+    },
+    {
+      "path": "gameUI/dynamic/m2.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/m2.swf",
+      "bytes": 18005,
+      "sha256": "5637bc5ed7107551e7cacf832d2b9db2e23e1b2c28c471ec24aba68fa9a7b3e1",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/m3.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/m3.swf",
+      "bytes": 37399,
+      "sha256": "64e677bca1b1ffe7508e5f3520d97f6d780ec91b8308c878d285bab8ac05596a",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/m5.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/m5.swf",
+      "bytes": 38316,
+      "sha256": "7ec4352dfcb6bb3526a275332bc67c8fed47e3209dac86458ea2793de5abc3dc",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/m6.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/m6.swf",
+      "bytes": 67033,
+      "sha256": "299c4bdcd27b7cafc18c33e966f1ee42c9517624fc5154d24ed2f3cc5c69daea",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/m7.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/m7.swf",
+      "bytes": 80829,
+      "sha256": "019aa5490b9ecb74716477f1966f13602dfede607824ee6e810bece5305a793e",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/meilyu.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/meilyu.swf",
+      "bytes": 12610,
+      "sha256": "9ebe73dd967f451fbfbd40ad28fe962ac8ba51fec1fcf67dc49b3ba65f7af594",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/meinvl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/meinvl.swf",
+      "bytes": 20499,
+      "sha256": "1e8fe248ca0bdb08cf9e693eaed271e03533acdb7ca38c262734b552251fc59c",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/mfx1.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/mfx1.swf",
+      "bytes": 33609,
+      "sha256": "17c3d595c1a943e05f1dc3c761307b3ade2b93af6d3323f644b61b9da5b5f8db",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/mfx2.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/mfx2.swf",
+      "bytes": 31274,
+      "sha256": "f87885961e00ad599dd2b23ace09c75907c21b7d876e5e3843242dca132de0ec",
+      "swf_version": 43
+    },
+    {
+      "path": "gameUI/dynamic/mssjl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/mssjl.swf",
+      "bytes": 16504,
+      "sha256": "273f61b87f1f413a9c6ed4193fafb2300fb5c1b4b3f7978c5f34b6d6bd23a698",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/nrzzm.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/nrzzm.swf",
+      "bytes": 15577,
+      "sha256": "41a5e6ce79d393e003209d26d4a2e2fdb46daa5dd6a3c7752baadcae7797f7d3",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/pkygl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/pkygl.swf",
+      "bytes": 18013,
+      "sha256": "c5ff0bb88df55891098ad3a44e069095825c0443f13b0b8364241f42680d7c85",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/pkygl2.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/pkygl2.swf",
+      "bytes": 17830,
+      "sha256": "d24e48cf3cf850d35e031276c4e7da6842a15800f7d0c2b6fe2452f021ac1e7d",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/qzxbl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/qzxbl.swf",
+      "bytes": 9038,
+      "sha256": "9aadf01e72a68fb2bc294748f4e6d197b28d1073e6cba5b54e8b2562bcdb53d8",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/renzhel.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/renzhel.swf",
+      "bytes": 9450,
+      "sha256": "1a08da15e237b7ae6445293a6a679ee6c8a03175717486e7dd124f23a361e7d4",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/sdsl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/sdsl.swf",
+      "bytes": 16351,
+      "sha256": "b12f8c4fed1f647de1685439e33a262b0e0dca33c3f1df5f5295468de232a5d3",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/sdxhl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/sdxhl.swf",
+      "bytes": 12977,
+      "sha256": "14ecdc079f3732dc3e954974a51ca463cd90370483a3b3adbaf9bd37453295a8",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/sdys.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/sdys.swf",
+      "bytes": 36953,
+      "sha256": "f531fe9438d671defbe792ca51caf2e93d29eab4fb106a878029d291703d74ad",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/shamofeitianl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/shamofeitianl.swf",
+      "bytes": 17854,
+      "sha256": "771221bd9050d5ef3365c446e2988cfe61528dff3c792e536b09dd2295ad2f60",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/shamol.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/shamol.swf",
+      "bytes": 13430,
+      "sha256": "cee971e19b0927f134d42ea45fe4eeeb0381676af3890e2073a3f5417123b2a5",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/shanzeil.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/shanzeil.swf",
+      "bytes": 16640,
+      "sha256": "1f3dbd1574e21ebf4469350d4f1ea878d4f5aaf519ec6e0dca4770117fbe24be",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/shentoul.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/shentoul.swf",
+      "bytes": 9182,
+      "sha256": "74a747f37bd0f6f2187af69cbcc747a2aeda16920e378c882deb9e655251c3f1",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/smzfl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/smzfl.swf",
+      "bytes": 14994,
+      "sha256": "6ba2beff48644aabb25c4c97a3ee585faec3e1fbdf518c342256dcdba953c6af",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/smzfl2.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/smzfl2.swf",
+      "bytes": 15711,
+      "sha256": "d505fbc967892d28a0dfb409b315263db028e1fafbd03a5c6decc52a8dfd2677",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/sujiangl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/sujiangl.swf",
+      "bytes": 21849,
+      "sha256": "389728620bf58fcc3d84252004d887ca02b48f46bffb22632251a384e9c62e2e",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/tanhuangl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/tanhuangl.swf",
+      "bytes": 14111,
+      "sha256": "43f2048ed8abc497f906baf06441a10c3c1682b72d1125e07c263e09531ba5ae",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/tezhongl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/tezhongl.swf",
+      "bytes": 16090,
+      "sha256": "58ea66369fa2cb477fe004d3986cbbbc8e4b90704576de15ddb84f017c7fc301",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/TheStronghold.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/TheStronghold.swf",
+      "bytes": 166088,
+      "sha256": "264695fb442f9ff554bb3172ab2848065edf01c8cab5561392a379438a80eeb5",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/TheStronghold_arena.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/TheStronghold_arena.swf",
+      "bytes": 39919,
+      "sha256": "e2c98618aaa02af162f0056b80010af1b08c438a22e672697916e34ea0bc0b44",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/TheStronghold_tame.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/TheStronghold_tame.swf",
+      "bytes": 79864,
+      "sha256": "80d962f62d7cba0204b16b021192e0361a8af679134a05e72a1124963dfc0229",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/TheWorld.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/TheWorld.swf",
+      "bytes": 50908,
+      "sha256": "c94d91dd3550e0c1b6bd65362c9f300b84c994b06e47f4c01593c8600b354776",
+      "swf_version": 17
+    },
+    {
+      "path": "gameUI/dynamic/TheWorld_ui_0.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/TheWorld_ui_0.swf",
+      "bytes": 78129,
+      "sha256": "e3d6ee957b2b6165faf1323e732748c1c4ec662d98c8fa04ee6cc2a0c90365db",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/TheWorld_ui_1.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/TheWorld_ui_1.swf",
+      "bytes": 79026,
+      "sha256": "70160ded9a6aa61e516a0b0a658a3ef902fd9ba05ad6f89fd6717cb00d9fe0fd",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/tksjblt.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/tksjblt.swf",
+      "bytes": 14529,
+      "sha256": "a51ec42f48718f1aa88f5c835184b9438a7e8f2f42ca0d7eb0d838bbc4f9161e",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/tsnm.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/tsnm.swf",
+      "bytes": 17730,
+      "sha256": "96a1679cc85eafb05003794caad0c31b2ddd9cbbae72aabd552d4bb8a360253e",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/tsnm2.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/tsnm2.swf",
+      "bytes": 17702,
+      "sha256": "4db1b862dcd0ca96e3acfae0d25ea48a5643e92daeb2ea5ab4886b52b04c9588",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/tufeil.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/tufeil.swf",
+      "bytes": 11791,
+      "sha256": "125286fdcace2f9c911fb57b2fb23ca2b1e91af1225031b7cd68b2fd1cad3a05",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/weisuol.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/weisuol.swf",
+      "bytes": 16048,
+      "sha256": "5817615b6a9aa89ad13c1bc194e89de7b338d23cc2bf2fc8e261269723817954",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/wszm.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/wszm.swf",
+      "bytes": 15162,
+      "sha256": "083021c68930a63567a322226442394a2caa978ad295a2803f807abd0e1b0c5b",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/wszm2.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/wszm2.swf",
+      "bytes": 15233,
+      "sha256": "aee88fef218aa75f7f05c2a844877616aa5f5e2c7933db72656bd29167b1fc6d",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/wushengl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/wushengl.swf",
+      "bytes": 19157,
+      "sha256": "8d64dc5a18f28f2c412f5f4fb4e1979b6df479e04f0d4a025149c048e923179b",
+      "swf_version": 11
+    },
+    {
+      "path": "gameUI/dynamic/wushil.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/wushil.swf",
+      "bytes": 12564,
+      "sha256": "e78616eca0d5282d6036a0bbaa6e1bdfb81c822cf126dff8fb3ede88cfc3b33a",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/xcwad.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/xcwad.swf",
+      "bytes": 14924,
+      "sha256": "2ea56f66743c23b497a39575946191171c030befed1d6d3c32c52a56512332a4",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/xiangpil.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/xiangpil.swf",
+      "bytes": 14953,
+      "sha256": "d295931060741949cc18e14235662d8cc485cd6c76f0e28a9a48b9e1c9cbab9a",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/xiaochoul.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/xiaochoul.swf",
+      "bytes": 10578,
+      "sha256": "2a45f62c8e0cbcf8f97e86ce3fc986e23888417bff90eecc12b5c302b94ccb2d",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/xiaohuil.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/xiaohuil.swf",
+      "bytes": 15559,
+      "sha256": "4a700ad3ef841a555b5623675fc4af86bb09604e79efa91fbcf72ddfd3569838",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/xiaolangwangl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/xiaolangwangl.swf",
+      "bytes": 12470,
+      "sha256": "6726e797f4dcdcf287d6e4d2cba5fe6d2e3cb70dc6f6d715a5e8dc8e490fd60e",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/xiaoliyuqil.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/xiaoliyuqil.swf",
+      "bytes": 15224,
+      "sha256": "b07d6282155923d8c0d87218926e92298c5fe3015901546c5dfa080188b7f4f7",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/xtxl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/xtxl.swf",
+      "bytes": 9988,
+      "sha256": "e0adfb212ce01ddf5113707aee578fb75e179b0eae8580f3a42fdd082ca24052",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/xuel.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/xuel.swf",
+      "bytes": 18393,
+      "sha256": "354749333fa782bc9d3c83df2f27277aa083282bbef9135ee0ed47da594e3455",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/xxlw.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/xxlw.swf",
+      "bytes": 13611,
+      "sha256": "37a2baab665b2630d9df9e56aa0b48e12d522dbfb3e5b3118a4fef93a2bc7db3",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/yangpil.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/yangpil.swf",
+      "bytes": 17110,
+      "sha256": "ee9540dbbe3fe9b512d891bf215b40858b9ddc3047f18db2c91483b5ecd3b747",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/ybklr.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/ybklr.swf",
+      "bytes": 12007,
+      "sha256": "869d5724f9c610398a01e47702f4a533a6f21bb5d7ecc5c2cd130b371e124e79",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/ydmf.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/ydmf.swf",
+      "bytes": 15937,
+      "sha256": "ba43e7224eaa13c92f30d7238e12b108da10b72f089796a4c0e7934eed5ca521",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/yemanl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/yemanl.swf",
+      "bytes": 16556,
+      "sha256": "50d6aa4180614baf1dd522232416b08a5a58ce1f4fea180879c54496e03e9e68",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/yll.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/yll.swf",
+      "bytes": 18906,
+      "sha256": "bc6cb59a1cec2f4db0ad730f9debbd4bc4f32fdca472ab8cf398f6453ff64763",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/ylnw.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/ylnw.swf",
+      "bytes": 10858,
+      "sha256": "5faeb4626ffe0287bc516e1bdf82e90bb43a1beaa7c4c560916a68aeea160766",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/zbjk.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/zbjk.swf",
+      "bytes": 17366,
+      "sha256": "e11c98501f99943d22db44096867b4923b16c3d42230298d2e4f5e202c5f7497",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/zbjkX.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/zbjkX.swf",
+      "bytes": 15523,
+      "sha256": "8a96bd5e15baa1f75ab7bc56a9900e5eeb0b90221ca16c7740729a7a89bbe869",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/zblw.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/zblw.swf",
+      "bytes": 18272,
+      "sha256": "2495cb7132211cd0b32b103f7fa025bae07dcca12145a7258f011c0ca3ed8d4b",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/zibaol.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/zibaol.swf",
+      "bytes": 16493,
+      "sha256": "47b8c57e695853e341d5cd1342b0decf84731b5238bdd7cd840255eb46fae8cc",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/zjylc.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/zjylc.swf",
+      "bytes": 17787,
+      "sha256": "7ede9b976f5a4d501186b38e0bbd7fef3e96497c1eb9cf00f5d07535693c3b9e",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/effect.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/effect.swf",
+      "bytes": 129414,
+      "sha256": "c00f3d712741206a2474049e1f536a02fe64cc3716cfb57e47326971c54bb4e2",
+      "swf_version": 9
+    },
+    {
+      "path": "gameUI/Font_num_HYHHJ.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/Font_num_HYHHJ.swf",
+      "bytes": 5455,
+      "sha256": "25626fb7832224c70d97dd24195b4345871a6aac253baf35af365091b6104ea9",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/item.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/item.swf",
+      "bytes": 404501,
+      "sha256": "24dc5df76ac937bf6faff650e44cafaea3b5429e3332954904056d02fb76fb25",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/landform.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/landform.swf",
+      "bytes": 5420,
+      "sha256": "face37ede72c2db3dc29b39d32d83024adb739d536dadfef1469cad30cda2096",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/loading.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/loading.swf",
+      "bytes": 51928,
+      "sha256": "aa9473010a19b5adbe195a486e4cbe0ebe831a3601b75b4c0096f2a4bca03a45",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/loading_cn.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/loading_cn.swf",
+      "bytes": 51928,
+      "sha256": "aa9473010a19b5adbe195a486e4cbe0ebe831a3601b75b4c0096f2a4bca03a45",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/material.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/material.swf",
+      "bytes": 413819,
+      "sha256": "c9faa9377aeaead530ff9591145e0e86662296cf356c4e9eb7e60c29bfe92c81",
+      "swf_version": 11
+    },
+    {
+      "path": "gameUI/qqvip.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/qqvip.swf",
+      "bytes": 44139,
+      "sha256": "e05f7a62dd616200b63d10bc4daae4c62e74e436fd879df2d748240b79dd6a5d",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/sheep.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/sheep.swf",
+      "bytes": 12766,
+      "sha256": "8d1b00cfcbba568c2c9de9908033164280bc489c3fc1efd9ba7337065f6a3890",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/skill.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/skill.swf",
+      "bytes": 20616,
+      "sha256": "011b49e9676a2eb4a82f63b367f398c40828d40b18361d4aca0b269a251ef931",
+      "swf_version": 9
+    },
+    {
+      "path": "gameUI/tower.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/tower.swf",
+      "bytes": 104332,
+      "sha256": "d41c97e51c5d511a75f675eec4527c380c061e271e831ff608fba7e77ab46e22",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/wolf.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/wolf.swf",
+      "bytes": 64451,
+      "sha256": "d9423c5487c4a64c17053f75e43990570497ab5dd995f9c817ebf0c8bc755921",
+      "swf_version": 10
+    },
+    {
+      "path": "MainClass.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/MainClass.swf",
+      "bytes": 969585,
+      "sha256": "428f1f356028f053a699fbb135ccb7330f7dd25c84d1d3445cb8f543cc042f44",
+      "swf_version": 10
+    },
+    {
+      "path": "TDSheepMain.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/TDSheepMain.swf",
+      "bytes": 99847,
+      "sha256": "ba2b41ba47639aadda75438314cf32698840ec79d4ec0a041ef2237c7b9bb07e",
+      "swf_version": 10
+    },
+    {
+      "path": "xmlFile/config.xml",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/xmlFile/config.xml",
+      "bytes": 155623,
+      "sha256": "0fc80dc3c05af357b1f471b05668dc98d65faba197d68362bed3af242e54f53f"
+    },
+    {
+      "path": "xmlFile/dream.xml",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/xmlFile/dream.xml",
+      "bytes": 752,
+      "sha256": "e4875090ab27961c1650de950ed00f8f14e99077134d91e1ba1885770fc2d7fa"
+    },
+    {
+      "path": "xmlFile/guide.xml",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/xmlFile/guide.xml",
+      "bytes": 6506,
+      "sha256": "9cdd0d54a7b072d6bed986dfbdfeeb44ad15b00b92d61d0e6c30f2d35c257e7f"
+    },
+    {
+      "path": "xmlFile/initXML.xml",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/xmlFile/initXML.xml",
+      "bytes": 1363,
+      "sha256": "0ca96aebc59f9c07b20979a59ed82c99633bf30799aaf0fd3b1173dbd9f894e3"
+    },
+    {
+      "path": "xmlFile/string_cn.xml",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/xmlFile/string_cn.xml",
+      "bytes": 47904,
+      "sha256": "35067e53097ff96c9333579089963866a8364da2b18f9c5a1f2b5bf48efe72fb"
+    },
+    {
+      "path": "gameUI/dynamic/abl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/abl.swf",
+      "bytes": 15576,
+      "sha256": "da0ee3b1d8e6b1ffae85901b75fd38f84bda67728001cfccbfb332b2b6d724ed",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/bml.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/bml.swf",
+      "bytes": 12978,
+      "sha256": "a05c6210ae3e977bbfbfc6d1d262836c2f59663a63b48d50517b993e9b6879a3",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/hlbb.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/hlbb.swf",
+      "bytes": 12303,
+      "sha256": "e88eb5faceb88de36f20fb1c712c5c4d97afa6e41656a34a94942af2ad098113",
+      "swf_version": 10
+    },
+    {
+      "path": "gameUI/dynamic/wkl.swf",
+      "url": "https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/wkl.swf",
+      "bytes": 14710,
+      "sha256": "f92f5a872562135b2c6e88de7e9a8d5046a8733242ef8beb81cf0c9cc7ad5a85",
+      "swf_version": 10
+    }
+  ],
+  "unavailable": []
+}
