@@ -317,12 +317,57 @@
   }
 
   function withinBudget(budget, caps) {
-    return budget.total <= caps.silver && Object.entries(budget.gems)
+    return Number.isFinite(budget.total) && budget.total >= 0 && budget.total <= caps.silver
+      && (caps.supports !== false || !Object.values(budget.supports ?? {}).some((count) => count > 0))
+      && Object.entries(budget.gems)
       .every(([name, count]) => count <= (caps.gems?.[name] ?? 0))
       && Object.entries(budget.supports ?? {}).every(([type, count]) => {
         const support = B.supports[type];
         return support && (support.limit === null || count <= support.limit);
       });
+  }
+
+  // All search paths, including references and final results, share this gate.
+  function validateCandidate(board, caps, canUseRoutes, resolveRoutes = B.findRoutes) {
+    if (!board.cells || typeof board.cells !== 'object' || Array.isArray(board.cells)) return null;
+    for (const [key, cell] of Object.entries(board.cells)) {
+      if (!/^[A-Z][1-9][0-9]*$/.test(key) || !cell || typeof cell !== 'object') return null;
+      const [x, y] = B.position(key);
+      if (x < 0 || x >= board.width || y < 0 || y >= board.height || !B.canBuild(board, x, y)) return null;
+      if (cell.type === 'wall' || Object.hasOwn(B.supports, cell.type)) continue;
+      const tower = B.towers[cell.type];
+      if (!B.towerTypes.includes(cell.type) || !Number.isInteger(cell.level) || cell.level < 1 || cell.level > tower.lev_max
+          || (cell.gem && !Object.hasOwn(globalThis.BattleData.gemSkills, cell.gem))) return null;
+    }
+    const budget = B.budget(board.cells);
+    if (!withinBudget(budget, caps)) return null;
+    const routes = resolveRoutes(board);
+    return routes && canUseRoutes(routes) ? { budget, routes } : null;
+  }
+
+  // The user target applies to ordinary waves. Enabled BOSS modes aim for zero leaks.
+  // Compare equal sample sets; absent modes are excluded, never counted as successes.
+  function defenseObjective(modes, target) {
+    const deficits = modes.map((stats, i) => stats?.waves ? Math.max(0, (i === 0 ? target : 1) - stats.wins / stats.waves) : 0);
+    return { worst: Math.max(0, ...deficits), total: deficits.reduce((a, b) => a + b, 0) };
+  }
+
+  function compareCandidates(a, b, target) {
+    const left = defenseObjective(a.modes, target), right = defenseObjective(b.modes, target);
+    const byDeficit = left.worst - right.worst || left.total - right.total;
+    if (byDeficit) return byDeficit;
+    // Fixed-budget mode seeks the strongest defense, even above the ordinary target.
+    // Once every enabled mode has the same win rate, prefer lower cost.
+    const losses = (entry) => entry.modes.reduce((sum, stats) => sum + (stats?.waves ? 1 - stats.wins / stats.waves : 0), 0);
+    const lossOrder = losses(a) - losses(b);
+    if (lossOrder) return lossOrder;
+    if (a.cost !== b.cost && a.modes.every((stats, i) => !stats || stats.wins / stats.waves === b.modes[i]?.wins / b.modes[i]?.waves)) return a.cost - b.cost;
+    for (const metric of ['pending', 'bossLeaks', 'leaks', 'leakHP']) {
+      const rate = (entry) => entry.modes.reduce((sum, stats) => sum + (stats?.waves ? (stats[metric] ?? 0) / stats.waves : 0), 0);
+      const order = rate(a) - rate(b);
+      if (order) return order;
+    }
+    return a.cost - b.cost;
   }
 
   function layoutKey(cells) {
@@ -341,10 +386,9 @@
     const references = new Map();
     for (const [source, cells] of [['上次搜索阵', board.searchReference], ['当前阵容', board.cells],
       ['卡西村挂机阵', known], ['底阵', board.baseline]]) {
-      if (!cells || !Object.keys(cells).length || !withinBudget(B.budget(cells), caps)) continue;
-      if (Object.keys(cells).some((key) => !B.canBuild(board, ...B.position(key)))) continue;
+      if (!cells || !Object.keys(cells).length || !validateCandidate({ ...board, cells }, caps, (routes) => hasRoutes(routes, required))) continue;
       const key = layoutKey(cells);
-      if (references.has(key) || !hasRoutes(B.findRoutes({ ...board, cells }), required)) continue;
+      if (references.has(key)) continue;
       references.set(key, { source, cells: structuredClone(cells) });
     }
     return references;
@@ -352,11 +396,20 @@
 
   const defenseModes = (review) => [review.stats, review.randomBoss.stats, review.boss.stats].filter(Boolean);
 
-  function improvesDefense(candidate, incumbent) {
-    const wins = defenseModes(candidate.review).map((stats) => stats.wins);
-    const baseline = defenseModes(incumbent.review).map((stats) => stats.wins);
-    if (wins.some((count, index) => count < baseline[index])) return false;
-    return wins.some((count, index) => count > baseline[index]) || candidate.cost < incumbent.cost;
+  const reviewModes = (review) => [review.stats, review.randomBoss.stats, review.boss.stats];
+  function compareReviewed(a, b, target) {
+    return compareCandidates({ cost: a.cost, modes: reviewModes(a.review) }, { cost: b.cost, modes: reviewModes(b.review) }, target);
+  }
+
+  function noWinRegression(candidate, incumbent) {
+    return reviewModes(incumbent.review).every((before, index) => {
+      const after = reviewModes(candidate.review)[index];
+      return !before || (after && after.waves === before.waves && after.wins >= before.wins);
+    });
+  }
+
+  function improvesReviewed(candidate, incumbent, target) {
+    return noWinRegression(candidate, incumbent) && compareReviewed(candidate, incumbent, target) < 0;
   }
 
   function improvesRefinement(candidate, incumbent) {
@@ -402,8 +455,9 @@
     if (!Object.values(board.cells).some((cell) => Object.hasOwn(B.towers, cell.type))) {
       throw new Error('请先建造或载入一个阵容，再迭代补强。');
     }
-    const budget = B.budget(board.cells);
-    if (!withinBudget(budget, caps)) throw new Error('请将银币和宝石预算设为足以容纳当前阵容。');
+    const valid = validateCandidate(board, caps, canUseRoutes);
+    if (!valid) throw new Error('当前阵容不满足预算、建造或路线约束，请调整后再补强。');
+    const { budget } = valid;
     const map = B.maps[board.scenario.map];
     const evaluation = globalThis.SolverEvaluation.create(board, map);
     const positions = [];
@@ -448,10 +502,11 @@
         const proposals = [];
         for (const candidate of await operator.propose(best, round)) {
           const key = layoutKey(candidate.cells);
-          if (seen.has(key) || !withinBudget(B.budget(candidate.cells), caps)) continue;
+          if (seen.has(key)) continue;
+          const valid = validateCandidate(candidate, caps, canUseRoutes);
+          if (!valid) continue;
           seen.add(key);
-          const routes = B.findRoutes(candidate);
-          if (!canUseRoutes(routes)) continue;
+          const { routes } = valid;
           const quick = evaluation.inspect(candidate, routes);
           const priority = quick.paths.reduce((sum, path, lane) => sum
             + quick.power[lane] * (best.focus.get(path.entrance)?.get(path.group.air) ?? 0), quick.score);
@@ -481,7 +536,7 @@
     return { board: best.board, review: best.review, tested, improved };
   }
 
-  async function searchTimed(board, caps, rules, checkpoint, progress, signal) {
+  async function searchTimed(board, caps, target, rules, checkpoint, progress, signal) {
     caps = { ...caps, gems: caps.gems ?? {} };
     const seconds = caps.searchSeconds ?? defaultSearchSeconds;
     if (!Number.isInteger(seconds) || seconds < 1 || seconds > maxSearchSeconds) throw new Error('搜索时长无效。');
@@ -507,18 +562,16 @@
 
     const review = prepareReview(board, caps);
     async function verify(candidate) {
+      if (!candidate || !validateCandidate(candidate, caps, rules.canUseRoutes)) return false;
       const key = layoutKey(candidate.cells);
       if (reviewed.has(key)) return best?.key === key;
       await check();
       const report = await review(candidate, () => check);
+      await check();
       reviewed.add(key);
       counters.reviewed++;
       const entry = { board: candidate, review: report, cost: B.budget(candidate.cells).total, key };
-      const incumbent = best && defenseModes(best.review);
-      const sameDefense = incumbent && defenseModes(report).every((after, index) => {
-        return ['wins', 'pending', 'leaks', 'leakHP', 'margin'].every((metric) => after[metric] === incumbent[index][metric]);
-      });
-      if (!best || improvesRefinement(report, best.review) || (sameDefense && entry.cost < best.cost)) best = entry;
+      if (!best || improvesReviewed(entry, best, target)) best = entry;
       return best === entry;
     }
 
@@ -530,17 +583,19 @@
     ];
     let timedOut = false;
     try {
-      const current = layoutKey(board.cells);
-      const starting = [...rules.references].sort((a, b) => Number(layoutKey(b.cells) === current)
-        - Number(layoutKey(a.cells) === current));
-      for (const { cells } of starting) await verify({ ...board, cells });
+      // Reference order is saved result, current board, known guide, baseline.
+      // Preserve the previous verified result before accepting alternatives.
+      for (const { cells } of rules.references) await verify({ ...board, cells });
       await globalThis.LayoutSolver.evolve(board, caps, { ...rules, waveBatches }, check, verify, counters);
     } catch (error) {
       if (error !== expired) throw error;
       timedOut = true;
     }
     return {
-      board: best?.board ?? board, review: best?.review ?? null, tested: counters.tested,
+      // An unfinished search is not a verified success. Keep a legal input only;
+      // otherwise return no result instead of claiming an over-budget layout.
+      board: best?.board ?? (validateCandidate(board, caps, rules.canUseRoutes) ? board : null),
+      review: best?.review ?? null, tested: counters.tested,
       timed: { ...counters, seconds: (performance.now() - started) / 1000, timedOut },
     };
   }
@@ -550,7 +605,9 @@
     if (globalThis.RemoteLayoutSearch) {
       return globalThis.RemoteLayoutSearch.search(board, caps, target, checkpoint, progress, signal);
     }
+    caps = { ...caps, gems: caps.gems ?? {} };
     const map = B.maps[board.scenario.map];
+    if (!Number.isFinite(target) || target < 0 || target > 1) throw new Error('目标稳定率须在 0% 至 100% 之间。');
     const required = routeRequirements(map);
     const canUseRoutes = (routes) => hasRoutes(routes, required);
     const { searchReference, searchMode, ...searchBoard } = board;
@@ -561,25 +618,34 @@
     const references = budgetReferences(board, caps, required, known);
     const referenceSeed = known && !withinBudget(B.budget(known), caps) ? known : null;
     const rules = {
-      canUseRoutes, withinBudget, sampleWaves, sampleBossWaves,
+      canUseRoutes, withinBudget, validateCandidate, compareCandidates, defenseObjective, target, sampleWaves, sampleBossWaves,
       sampleRandomBossWaves, prepareEvaluator, random, layoutKey, references: [...references.values()], referenceSeed,
     };
-    if (searchMode === 'timed') return searchTimed(searchBoard, caps, rules, checkpoint, progress, signal);
+    if (searchMode === 'timed') return searchTimed(searchBoard, caps, target, rules, checkpoint, progress, signal);
     const review = prepareReview(searchBoard, caps);
     const found = await globalThis.LayoutSolver.search(searchBoard, caps, target, rules, checkpoint, progress);
     const candidates = new Map(references);
     for (const candidate of [found.board, ...(found.alternatives ?? [])]) {
+      if (!candidate || !validateCandidate({ ...searchBoard, cells: candidate.cells }, caps, canUseRoutes)) continue;
       const key = layoutKey(candidate.cells);
       if (!candidates.has(key)) candidates.set(key, { cells: candidate.cells });
     }
-    let best;
+    let bestReference;
+    const alternatives = [];
     for (const { source, cells } of candidates.values()) {
       await progress?.(found.tested, source ? '复测保底阵' : '复测搜索阵');
       const candidate = { ...searchBoard, cells };
+      if (!validateCandidate(candidate, caps, canUseRoutes)) continue;
       const result = { board: candidate, review: await review(candidate, () => checkpoint),
         source, cost: B.budget(cells).total };
-      if (!best || improvesDefense(result, best)) best = result;
+      if (source) {
+        if (!bestReference || improvesReviewed(result, bestReference, target)) bestReference = result;
+      } else alternatives.push(result);
     }
+    const eligible = bestReference
+      ? [bestReference, ...alternatives.filter((entry) => noWinRegression(entry, bestReference))] : alternatives;
+    const best = eligible.sort((a, b) => compareReviewed(a, b, target))[0];
+    if (!best) throw new Error('预算内没有通过合法性检查的候选阵容。');
     return { board: best.board, tested: found.tested, review: best.review, searchStats: found.searchStats,
       retainedReference: best.source ?? null };
   }
@@ -587,7 +653,7 @@
   globalThis.Stability = {
     terrainData, validateTerrain, parseTerrain, loadBoard, mapWarnings, canEvaluate, prepareBossBattle,
     sampleWaves, sampleBossWaves, sampleRandomBossWaves, evaluate, evaluateBoss, evaluateRandomBoss, evaluateLayout,
-    confidence, search, withinBudget, sampleDefaults, maxSamples, defaultSearchSeconds, maxSearchSeconds,
+    confidence, search, withinBudget, validateCandidate, compareCandidates, sampleDefaults, maxSamples, defaultSearchSeconds, maxSearchSeconds,
     routeMetrics: globalThis.SolverEvaluation.routeMetrics,
   };
 })();

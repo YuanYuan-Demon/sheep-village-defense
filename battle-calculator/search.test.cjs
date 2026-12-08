@@ -717,3 +717,64 @@ test('塔墙换位保留全部路线、塔等级和资源用量', () => {
   assert.deepEqual(B.budget(candidate.cells), B.budget(cells));
   assert.deepEqual(S.canEvaluate(candidate), entry.routes);
 });
+
+// Regression: shared policy uses the ordinary target and independent enabled BOSS goals.
+test('统一目标：达标仍优先提高防守，普通目标参与多模式取舍', () => {
+  const stats = (wins, waves) => ({ wins, waves, leaks: waves - wins, bossLeaks: 0, pending: 0, leakHP: 0 });
+  const entry = (cost, normal, mixed, boss) => ({ cost, modes: [normal, mixed, boss] });
+  const cheaper = entry(18000, stats(96, 100), stats(10, 10), stats(10, 10));
+  const stronger = entry(29000, stats(99, 100), stats(10, 10), stats(10, 10));
+  assert.ok(S.compareCandidates(cheaper, stronger, .95) > 0);
+  assert.ok(S.compareCandidates(cheaper, stronger, .99) > 0);
+  const tradeoff = entry(20000, stats(100,100), stats(99,100), stats(10,10));
+  assert.ok(S.compareCandidates(cheaper, tradeoff, .95) < 0);
+  assert.ok(S.compareCandidates(cheaper, tradeoff, .99) > 0);
+  assert.ok(S.compareCandidates(cheaper, { ...cheaper, cost: 20000 }, .95) < 0);
+  const bossFailure = entry(10000, stats(1000, 1000), stats(0, 2), stats(2, 2));
+  assert.ok(S.compareCandidates(bossFailure, stronger, .95) > 0);
+  assert.ok(S.compareCandidates(entry(10000, stats(96,100), null, null),
+    entry(20000, stats(99,100), null, null), .95) > 0);
+});
+
+test('统一合法性：禁用支援建筑、超预算、越界和非法塔等级均拒绝', () => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n##.#####\n########'));
+  const caps = { silver: 10000000, gems: {}, supports: false };
+  const routeOK = (routes) => routes.ground.every(Boolean);
+  const candidate = (cells) => ({ ...board, cells });
+  assert.equal(S.withinBudget(B.budget({ C2: { type: 'denglou' } }), caps), false);
+  assert.equal(S.validateCandidate(candidate({ C2: { type: 'denglou' } }), caps, routeOK), null);
+  assert.ok(S.validateCandidate(candidate({ C2: { type: 'denglou' } }), { ...caps, supports: true }, routeOK));
+  assert.equal(S.validateCandidate(candidate({ C2: { type: 'shaota', level: 999 } }), caps, routeOK), null);
+  assert.equal(S.validateCandidate(candidate({ X2: { type: 'wall' } }), caps, routeOK), null);
+  assert.equal(S.validateCandidate(candidate({ C2: { type: 'shaota', level: 1 } }), { ...caps, silver: 0 }, routeOK), null);
+  assert.equal(S.validateCandidate(candidate({ B1: { type: 'wall' } }), caps, routeOK), null);
+  assert.ok(S.validateCandidate(candidate({}), { ...caps, silver: 0 }, routeOK));
+});
+
+test('持续搜索超时且原阵超预算时返回空结果而非非法阵', async (t) => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n##.#####\n########'));
+  board.cells = { C2: { type: 'shaota', level: 1 } };
+  const caps = { silver: 0, gems: {}, supports: false, samples: 1, randomBossSamples: 0, bossSamples: 0, searchSeconds: 1 };
+  let time = 0;
+  t.mock.method(performance, 'now', () => time);
+  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
+    assert.equal(await verify(candidate), false); // Guard even if an internal caller submits an illegal layout.
+    time = 1000;
+    await check();
+  });
+  const result = await S.search({ ...board, searchMode: 'timed' }, caps, .99);
+  assert.equal(result.board, null);
+  assert.equal(result.review, null);
+  assert.equal(result.timed.reviewed, 0);
+  assert.equal(result.timed.timedOut, true);
+  assert.equal(B.budget(board.cells).total, B.towers.shaota.price);
+});
+
+test('固定搜索拒绝未满足硬约束的候选，即使来自内部求解器', async (t) => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n##.#####\n########'));
+  const caps = { silver: 0, gems: {}, supports: false, samples: 1, randomBossSamples: 0, bossSamples: 0 };
+  t.mock.method(globalThis.LayoutSolver, 'search', async () => ({ board: { ...board, cells: { C2: { type: 'shaota', level: 1 } } }, alternatives: [board], tested: 1 }));
+  const result = await S.search(board, caps, .99);
+  assert.deepEqual(result.board.cells, {});
+  assert.equal(result.review.stats.waves, 1);
+});
