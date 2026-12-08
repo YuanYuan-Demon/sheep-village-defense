@@ -689,9 +689,9 @@
       const { seconds, rounds, reviewed } = report.timed;
       line('持续搜索 ' + seconds.toFixed(1) + ' 秒 · ' + formatNumber(rounds) + ' 轮迭代 · ' + formatNumber(reviewed) + ' 阵完成复测');
     }
-    if (!S.withinBudget(report.budget, state.limits)) line('当前阵容超出设定的银币或宝石预算。', true);
+    if (!S.withinBudget(report.budget, state.limits)) line('当前阵容不满足银币、宝石或支援建筑限制。', true);
     const target = state.limits.target / 100;
-    line('目标 ' + pct(target) + ' · ' + (rate >= target ? '样本达到目标' : '样本未达目标'), rate < target);
+    line('普通波目标 ' + pct(target) + ' · ' + (rate >= target ? '样本达到目标' : '样本未达目标'), rate < target);
     const bossCard = document.createElement('div');
     bossCard.className = 'result-card';
     const bossHeading = document.createElement('strong');
@@ -807,7 +807,8 @@
         if (task.signal.aborted) return;
         lastReport = priorReport;
         if (lastReport) $('outputs').replaceChildren(renderResult(lastReport));
-        showStatus('时间到，尚无阵容完成全部复测。已保留当前阵容。');
+        showStatus(selectedBoard ? '时间到，尚无阵容完成全部复测。已保留当前阵容，未产生新结果。'
+          : '时间到，未找到完成复测的合法阵容；当前棋盘不满足搜索约束，未作为结果返回。', !selectedBoard);
         return;
       }
       review ??= await S.evaluateLayout(selectedBoard, waveProgress);
@@ -822,7 +823,7 @@
       renderBoard();
       save();
       $('outputs').replaceChildren(renderResult(lastReport));
-      showStatus(timed ? (timed.timedOut ? '时间到，已载入复测成绩最好的阵容。' : '已检查预算内的起步阵并载入结果。')
+      showStatus(timed ? (timed.timedOut ? '时间到，已载入按目标排序的最佳复测阵容。' : '已检查预算内的起步阵并载入结果。')
         : refining ? (improved ? '已接受 ' + improved + ' 轮补强。' : '本轮未找到更稳的改法，已保留当前阵。')
         : retainedReference ? '同批波次复测后，保留' + retainedReference + '。'
         : search ? '已载入搜索得到的阵容。' : '评估完成。');

@@ -14,37 +14,30 @@
       || a.leakHP - b.leakHP || (margin(a) < margin(b) ? 1 : margin(a) > margin(b) ? -1 : 0);
   }
 
-  function compare(a, b, target, stage) {
-    const left = a[stage];
-    const right = b[stage];
-    const leftMeets = passed(left) >= target;
-    const rightMeets = passed(right) >= target;
-    const bossOrder = a.boss && b.boss ? passed(b.boss) - passed(a.boss) : 0;
-    const randomBossOrder = a.randomBoss && b.randomBoss
-      ? passed(b.randomBoss) - passed(a.randomBoss) || a.randomBoss.bossLeaks - b.randomBoss.bossLeaks : 0;
-    return Number(rightMeets) - Number(leftMeets)
-      || (leftMeets && rightMeets ? bossOrder : 0)
-      || (leftMeets ? a.cost - b.cost : 0)
-      || compareDefense(left, right) || bossOrder || randomBossOrder || a.cost - b.cost;
+  function modes(entry, stage) {
+    return [entry[stage], entry[stage + 'Mixed'] ?? entry.trainingMixed, entry[stage + 'Boss'] ?? entry.trainingBoss];
   }
 
-  function objectiveValue(entry, target, silver, prioritizeDefense) {
-    const { cost, training } = entry;
-    const rate = passed(training);
-    const investment = cost / Math.max(1, silver);
-    const pressure = 1.6 * (1 - rate) + .2 * training.pending / training.waves
-      + .09 * Math.log1p(training.leaks / training.waves) + .02 * Math.log1p(training.leakHP / training.waves)
-      - .025 * Math.tanh(margin(training) / 4);
-    if (prioritizeDefense) return pressure + .004 * investment;
-    if (rate >= target) return .55 * investment + .05 * pressure;
-    return .64 + pressure;
+  // A scalar for annealing; exact promotion/return decisions use compareCandidates.
+  function objectiveValue(entry, target, silver, defenseObjective, prioritizeDefense) {
+    const stats = modes(entry, 'training');
+    const { worst, total } = defenseObjective(stats, target);
+    const pressure = stats.filter(Boolean).reduce((sum, wave) => sum
+      + (1 - passed(wave)) + .1 * wave.pending / wave.waves
+      + .04 * Math.log1p(wave.leaks / wave.waves) + .01 * Math.log1p(wave.leakHP / wave.waves), 0);
+    const investment = entry.cost / Math.max(1, silver);
+    // Preserve a second, stronger-defense exploration run; cost is a tie-breaker,
+    // not a reason to stop improving once the target is met.
+    const losses = stats.filter(Boolean).reduce((sum, wave) => sum + 1 - passed(wave), 0);
+    return 2 * worst + total + (prioritizeDefense ? .3 : .15) * losses
+      + .001 * Math.min(1, pressure) + .00001 * investment;
   }
 
   function diverse(entries, limit) {
     const kept = [];
     const counts = new Map();
     for (const entry of entries) {
-      const structure = Object.entries(entry.board.cells).map(([key, { type }]) => `${key}:${type}`).join(',');
+      const structure = Object.entries(entry.board.cells).sort(([a], [b]) => a.localeCompare(b)).map(([key, { type }]) => `${key}:${type}`).join(',');
       const count = counts.get(structure) ?? 0;
       if (count >= 2) continue;
       counts.set(structure, count + 1);
@@ -88,7 +81,7 @@
   }
 
   async function search(board, caps, target, rules, checkpoint, progress) {
-    const { canUseRoutes, withinBudget, sampleWaves, sampleBossWaves, sampleRandomBossWaves,
+    const { canUseRoutes, validateCandidate, compareCandidates, defenseObjective, sampleWaves, sampleBossWaves, sampleRandomBossWaves,
       prepareEvaluator, random, layoutKey, references, referenceSeed } = rules;
     board = structuredClone(board);
     const map = B.maps[board.scenario.map];
@@ -101,12 +94,16 @@
     const training = sampleWaves(map, 32, 0x16a7e01);
     const validation = sampleWaves(map, 160, 0xb419d03);
     const confirmation = sampleWaves(map, 160, 0x821fa473);
-    const bossConfirmation = sampleBossWaves(map, 8, 0x2b519b3f);
-    const randomBossConfirmation = sampleRandomBossWaves(map, 8, 0x15a23b77);
+    const bossEnabled = (caps.bossSamples ?? 16) > 0;
+    const mixedEnabled = (caps.randomBossSamples ?? 32) > 0;
+    const bossConfirmation = sampleBossWaves(map, bossEnabled ? 8 : 0, 0x2b519b3f);
+    const randomBossConfirmation = sampleRandomBossWaves(map, mixedEnabled ? 8 : 0, 0x15a23b77);
+    const bossTraining = sampleBossWaves(map, bossEnabled ? 2 : 0, 0xc48a9331);
+    const mixedTraining = sampleRandomBossWaves(map, mixedEnabled ? 3 : 0, 0x2e7ad9b3);
     const entries = new Map();
     const routeCache = new Map();
     const screened = [];
-    const objective = (stage) => (a, b) => compare(a, b, target, stage);
+    const objective = (stage) => (a, b) => compareCandidates({ cost: a.cost, modes: modes(a, stage) }, { cost: b.cost, modes: modes(b, stage) }, target);
     const strength = (stage) => (a, b) => compareDefense(a[stage], b[stage]) || a.cost - b.cost;
     const step = async () => {
       const wait = checkpoint?.();
@@ -121,18 +118,17 @@
       if (entries.has(signature)) return entries.get(signature);
       if (keys.some((key) => !allowed.has(key))) return null;
       const cells = Object.fromEntries(keys.map((key) => [key, candidate.cells[key]]));
-      const budget = B.budget(cells);
-      if (!withinBudget(budget, caps)) return null;
       const layout = { ...board, cells };
       const occupancy = keys.join(',');
-      if (!routeCache.has(occupancy)) {
-        const routes = B.findRoutes(layout);
-        routeCache.set(occupancy, canUseRoutes(routes) ? routes : null);
-        if (routeCache.size > 192) routeCache.delete(routeCache.keys().next().value);
-      }
-      const routes = routeCache.get(occupancy);
-      if (!routes) return null;
-      const entry = { board: layout, routes, cost: budget.total, signature };
+      const valid = validateCandidate(layout, caps, canUseRoutes, () => {
+        if (!routeCache.has(occupancy)) {
+          routeCache.set(occupancy, B.findRoutes(layout));
+          if (routeCache.size > 192) routeCache.delete(routeCache.keys().next().value);
+        }
+        return routeCache.get(occupancy);
+      });
+      if (!valid) return null;
+      const entry = { board: layout, routes: valid.routes, cost: valid.budget.total, signature };
       entries.set(signature, entry);
       return entry;
     }
@@ -156,6 +152,8 @@
     async function screen(entry, label) {
       if (entry && !entry.training) {
         await simulate(entry, 'training', training.slice(0, 12), label);
+        if (mixedTraining.length) await simulate(entry, 'trainingMixed', mixedTraining, label);
+        if (bossTraining.length) await simulate(entry, 'trainingBoss', bossTraining, label);
         entry.id = screened.length;
         screened.push(entry);
       }
@@ -165,7 +163,7 @@
     const empty = register({ ...board, cells: {} });
     if (!empty) throw new Error('预算内没有路线可用的候选布局。');
     await screen(empty, '初始阵型');
-    if (!positions.length || caps.silver < B.wallCost || target === 0) return { board: empty.board, tested };
+    if (!positions.length || caps.silver < B.wallCost || (target === 0 && !bossTraining.length && !mixedTraining.length)) return { board: empty.board, tested };
 
     const original = await screen(register(board), '初始阵型');
     const protectedEntries = new Set();
@@ -208,9 +206,11 @@
     const initialByCost = [...screened].sort(byObjective)[0];
     const iterations = 36 + Math.min(14, Math.floor(positions.length / 8));
     const state = (entry, prioritizeDefense) => ({
-      id: entry.id, value: objectiveValue(entry, target, caps.silver, prioritizeDefense),
+      id: entry.id, value: objectiveValue(entry, target, caps.silver, defenseObjective, prioritizeDefense),
     });
-    const starts = [initialByCost, initialByDefense[0]];
+    const routeKey = (entry) => JSON.stringify(entry.routes.ground);
+    const distinctStart = [...screened].sort(byDefense).find((entry) => routeKey(entry) !== routeKey(initialByCost));
+    const starts = [initialByCost, distinctStart ?? initialByDefense.find((entry) => entry !== initialByCost) ?? initialByCost];
     const protectedStart = [...protectedEntries].sort(byDefense)[0];
     if (protectedStart && !starts.includes(protectedStart)) starts.push(protectedStart);
     const runs = starts.map((entry, index) => ({
@@ -232,12 +232,13 @@
       const scores = new Map();
       for (const entry of offers) {
         scores.set(entry, inspect(entry).score
-          - (!prioritizeDefense && passed(current.training) >= target ? .14 * entry.cost / Math.max(1, caps.silver) : 0));
+          - (!prioritizeDefense ? .005 * entry.cost / Math.max(1, caps.silver) : 0));
         await step();
       }
       offers.sort((a, b) => scores.get(b) - scores.get(a));
       const fresh = offers.filter((entry) => !entry.training);
-      const choices = new Set([offers[0], fresh[0], iteration % 3 === 0 ? fresh[Math.floor(next() * fresh.length)] : null]);
+      // Preserve one independent exploratory offer instead of starving low-heuristic layouts.
+      const choices = new Set([offers[0], fresh[0], fresh[Math.floor(next() * fresh.length)]]);
       let preferred = null;
       for (const entry of choices) {
         if (!entry) continue;
@@ -260,10 +261,10 @@
     const promoted = new Set([original, ...protectedEntries, ...diverse(cheapest, 12), ...diverse(robust, 12), ...initialByDefense,
       ...bySpecialty((cell) => B.supports[cell.type]), ...bySpecialty((cell) => B.towers[cell.type]?.pierceHits)]);
     for (const entry of cheapest.slice(0, 4)) {
-      if (passed(entry.training) < target) break;
+      if (defenseObjective(modes(entry, 'training'), target).worst) break;
       for (const candidate of neighborhoods.economies(entry)) {
         const reduced = await screen(register(candidate), '调低造价');
-        if (reduced && passed(reduced.training) >= target) promoted.add(reduced);
+        if (reduced && !defenseObjective(modes(reduced, 'training'), target).worst) promoted.add(reduced);
       }
     }
     promoted.delete(null);
@@ -284,6 +285,7 @@
     async function validateVariant(candidate, label) {
       const entry = register(candidate);
       if (!entry) return;
+      if (!entry.training) await screen(entry, label);
       if (!entry.validation) await simulate(entry, 'validation', validation, label);
       if (byValidation(entry, winner) < 0) winner = entry;
     }
@@ -304,7 +306,7 @@
       }
     }
 
-    if (passed(winner.validation) < target) {
+    if (defenseObjective(modes(winner, 'validation'), target).worst) {
       const variants = [];
       inspect(winner);
       for (const candidate of neighborhoods.wallReassignments(winner, evaluation)) {
@@ -323,8 +325,8 @@
     await progress?.(tested, '复核');
     for (const entry of lastRound) {
       await simulate(entry, 'confirmation', confirmation, '复核', { ...entry.validation });
-      if (bossConfirmation.length) await simulate(entry, 'boss', bossConfirmation, '复核');
-      if (randomBossConfirmation.length) await simulate(entry, 'randomBoss', randomBossConfirmation, '复核');
+      if (bossConfirmation.length) await simulate(entry, 'confirmationBoss', bossConfirmation, '复核');
+      if (randomBossConfirmation.length) await simulate(entry, 'confirmationMixed', randomBossConfirmation, '复核');
     }
     const rankedFinal = [...lastRound].sort(objective('confirmation'));
     const [result] = rankedFinal;
@@ -335,7 +337,7 @@
   }
 
   async function evolve(board, caps, rules, checkpoint, review, counters) {
-    const { canUseRoutes, withinBudget, layoutKey, prepareEvaluator, random, waveBatches, references, referenceSeed } = rules;
+    const { canUseRoutes, validateCandidate, compareCandidates, target, layoutKey, prepareEvaluator, random, waveBatches, references, referenceSeed } = rules;
     const map = B.maps[board.scenario.map];
     const evaluation = globalThis.SolverEvaluation.create(board, map);
     const positions = buildablePositions(board);
@@ -347,20 +349,25 @@
     let champion = null;
     const waiting = [];
     const seen = new Set();
-    const rank = (a, b) => compareDefense(a.training, b.training) || b.quick.score - a.quick.score || a.cost - b.cost;
+    const rank = (a, b) => compareCandidates({ cost: a.cost, modes: modes(a, 'training') }, { cost: b.cost, modes: modes(b, 'training') }, target) || b.quick.score - a.quick.score;
 
     function proposal(candidate) {
       const signature = layoutKey(candidate.cells);
       if (seen.has(signature) || Object.keys(candidate.cells).some((key) => !allowed.has(key))) return null;
-      const budget = B.budget(candidate.cells);
-      if (!withinBudget(budget, caps)) return null;
-      const routes = B.findRoutes(candidate);
-      if (!canUseRoutes(routes)) return null;
+      const valid = validateCandidate(candidate, caps, canUseRoutes);
+      if (!valid) return null;
+      const { budget, routes } = valid;
       return { board: candidate, cost: budget.total, routes, signature, quick: evaluation.inspect(candidate, routes) };
     }
 
     async function train(entry) {
-      entry.training = await prepareEvaluator(entry.board, entry.routes)(waveBatches, checkpoint);
+      const run = prepareEvaluator(entry.board, entry.routes);
+      const ordinary = waveBatches.filter((wave) => !wave.bossWave && wave.randomBossIndex === undefined);
+      const mixed = waveBatches.filter((wave) => wave.randomBossIndex !== undefined);
+      const boss = waveBatches.filter((wave) => wave.bossWave);
+      entry.training = await run(ordinary, checkpoint);
+      if (mixed.length) entry.trainingMixed = await run(mixed, checkpoint);
+      if (boss.length) entry.trainingBoss = await run(boss, checkpoint);
       seen.add(entry.signature);
       if (seen.size > 6000) seen.delete(seen.values().next().value);
       counters.tested++;
