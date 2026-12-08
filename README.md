@@ -23,18 +23,30 @@
 
 ## 运行对战计算器
 
-需要 Node.js 20+ 和 Python 3.9+。在项目根目录用 PowerShell 安装 Python `alns` 依赖，然后启动本地服务。
+正式求解器仅需要 Node.js 20+（浏览器离线版无需安装 Node.js 或 Python）。在项目根目录执行：
+
+```powershell
+node battle-calculator/serve.cjs
+```
+
+打开终端显示的本地地址，选择地图、预算和普通波目标稳定率，点击**按预算计算阵容**。搜索和复测采用统一的三类波次目标与预算约束。直接打开 [离线单文件](battle-calculator/对战计算器-离线版.html) 也可自动布阵。所有正式入口共用 JavaScript ALNS 引擎。
+
+回归测试：
+
+```powershell
+node --test battle-calculator/solver-alns.test.cjs battle-calculator/search.test.cjs battle-calculator/solver-topology.test.cjs
+```
+
+### 可选 Python 算法对照
+
+原 Python ALNS 仅供算法对照，不是运行依赖。启用等迭代调度轨迹对照测试：
 
 ```powershell
 python -m venv battle-calculator/.venv
 & battle-calculator/.venv/Scripts/python.exe -m pip install -r battle-calculator/requirements.txt
-node battle-calculator/serve.cjs
+$env:SHEEP_COMPARE_PYTHON = '1'
+node --test battle-calculator/solver-alns.test.cjs
+Remove-Item Env:SHEEP_COMPARE_PYTHON
 ```
 
-首次安装依赖后，日常只需执行最后一条。打开终端显示的本地地址，选择地图、预算和普通波目标稳定率，点击**按预算计算阵容**。普通波达标的候选优先比较关底通关次数，次数相同时优先选择较省银的阵型。**按预算计算阵容**和**评估当前阵容**都会分别显示普通波稳定率和满进度关底 BOSS 波的零漏通关次数。
-
-本地服务运行在当前电脑。直接从文件打开 `battle-calculator/index.html` 时可以编辑和评估阵容，自动搜索从本地服务页面启动。原先保存在文件版中的阵容可用「导出阵容」和「导入并评估」带到本地服务页面。
-
-```powershell
-node --test battle-calculator/search.test.cjs battle-calculator/solver-topology.test.cjs
-```
+当前版本已验证旧浏览器默认种子的轨迹一致性、新引擎多种子的跨环境复现性、取消与输入校验。Python 对照尚未在迁移环境运行，不能据此断言新旧引擎的实际地图求解性能一致。

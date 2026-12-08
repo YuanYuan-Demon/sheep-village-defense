@@ -2,7 +2,18 @@
   'use strict';
 
   function randomForSolver(seed) {
-    if (seed !== 0x5c3de452) throw new RangeError('求解器随机种子有误。');
+    if (!Number.isSafeInteger(seed) || seed < 0) throw new RangeError('求解器随机种子有误。');
+    // Keep the historic stream for the default seed; use SplitMix64 for other seeds.
+    if (seed !== 0x5c3de452) {
+      let x = BigInt(seed);
+      return () => {
+        x = BigInt.asUintN(64, x + 0x9e3779b97f4a7c15n);
+        let z = x;
+        z = BigInt.asUintN(64, (z ^ (z >> 30n)) * 0xbf58476d1ce4e5b9n);
+        z = BigInt.asUintN(64, (z ^ (z >> 27n)) * 0x94d049bb133111ebn);
+        return Number((z ^ (z >> 31n)) >> 11n) / 2 ** 53;
+      };
+    }
     // NumPy default_rng(0x5c3de452) starts PCG64 with this state and stream.
     let state = 26550069694670188853706229922815897939n;
     const increment = 259240985917221331932023639780585320045n;
@@ -28,6 +39,14 @@
   }
 
   async function runAlns({ operators, runs, seed }, propose, checkpoint) {
+    const validLayout = (layout) => layout && Number.isSafeInteger(layout.id) && Number.isFinite(layout.value);
+    if (!Array.isArray(operators) || !Array.isArray(runs) || typeof propose !== 'function'
+        || operators.some((name) => typeof name !== 'string' || !name)
+        || new Set(operators).size !== operators.length
+        || (runs.length && !operators.length)
+        || runs.some((run) => !validLayout(run) || !Number.isSafeInteger(run.iterations) || run.iterations < 0)) {
+      throw new TypeError('ALNS 的算子或初始阵容有误。');
+    }
     const random = randomForSolver(seed);
     const results = [];
     for (const [run, { id, value, iterations }] of runs.entries()) {
@@ -42,6 +61,7 @@
         const operator = chooseOperator(weights, random);
         random(); // Python's roulette also draws for the sole repair operator.
         const candidate = await propose({ operator, id: current.id, run, iteration });
+        if (!validLayout(candidate)) throw new TypeError('改阵算子未返回有效的阵容编号及评分。');
         const accepted = Math.exp((current.value - candidate.value) / temperature) >= random();
         temperature = Math.max(0.012, temperature - cooling);
 
@@ -62,5 +82,7 @@
     return results;
   }
 
-  globalThis.BrowserAlns = { runAlns };
+  const api = { runAlns };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else globalThis.SolverAlns = api;
 })();
