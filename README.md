@@ -19,7 +19,6 @@
 | 羊村布阵工具 | [打开页面](羊村布阵工具/index.html) · [使用说明](羊村布阵工具/README.md) |
 | 对战计算器 | [本地启动与自动布阵](#运行对战计算器) · [离线编辑和评估](battle-calculator/index.html) |
 | 保卫羊村数据小工具 | [Vue 项目说明](tdsheepvillage-view/README.md)，在该项目目录运行 `npm run dev` 启动 |
-| 雾灯哨站 | [Godot 项目说明](mistwatch-godot/README.md) · [Windows 离线版](mistwatch-godot/build/windows/Mistwatch.exe) |
 
 ## 运行对战计算器
 
