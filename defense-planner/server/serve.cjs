@@ -8,15 +8,19 @@ const { Worker, isMainThread, parentPort, workerData } = require('node:worker_th
 const HOST = '127.0.0.1';
 const MAX_BODY_BYTES = 128 * 1024;
 const STREAM_TYPE = 'application/x-ndjson; charset=utf-8';
-const staticFiles = new Set([
-  'index.html', 'style.css', 'data.js', 'terrain-data.js', 'battle.js',
-  'solver-evaluation.js', 'stability.js', 'browser-search.js', 'app.js',
+const projectRoot = path.join(__dirname, '..');
+const staticFiles = new Map([
+  ['index.html', 'web/index.html'], ['app.js', 'web/app.js'],
+  ['style.css', 'web/style.css'], ['browser-search.js', 'web/browser-search.js'],
+  ...['index.html', 'app.js', 'style.css', 'browser-search.js'].map(name => ['web/' + name, 'web/' + name]),
+  ...['src/data/data.js', 'src/data/terrain-data.js', 'src/simulation/battle.js',
+    'src/optimizer/solver-evaluation.js', 'src/evaluation/stability.js'].map(name => [name, name]),
 ]);
 
-require('./data.js');
-require('./terrain-data.js');
-require('./battle.js');
-require('./stability.js');
+require('../src/data/data.js');
+require('../src/data/terrain-data.js');
+require('../src/simulation/battle.js');
+require('../src/evaluation/stability.js');
 const B = globalThis.Battle;
 const S = globalThis.Stability;
 const gemTypes = globalThis.BattleData.gems;
@@ -261,7 +265,7 @@ function serve(port) {
       return;
     }
     try {
-      const file = await fs.readFile(path.join(__dirname, name));
+      const file = await fs.readFile(path.join(projectRoot, staticFiles.get(name)));
       const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
       response.writeHead(200, {
         'Content-Type': types[path.extname(name)] + '; charset=utf-8', 'Content-Length': file.length,
@@ -291,7 +295,7 @@ else if (require.main === module) {
   const arg = process.argv[2];
   const port = arg === undefined ? 8765 : Number(arg);
   if (arg !== undefined && (!/^\d+$/.test(arg) || port > 65535 || process.argv.length > 3)) {
-    console.error('用法：node battle-calculator/serve.cjs [端口]');
+    console.error('用法：node defense-planner/server/serve.cjs [端口]');
     process.exitCode = 1;
   } else {
     serve(port);

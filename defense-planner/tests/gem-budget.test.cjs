@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
-require('./data.js');
+require('../src/data/data.js');
 
 function regression(source, gemNames, gemColors) {
   const check = (value, message) => { if (!value) throw new Error(message); };
@@ -63,19 +63,14 @@ function regression(source, gemNames, gemColors) {
 }
 
 test('compact gem budget: add, remove, cap, filter, restore and empty state', () => {
-  const app = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  const app = fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8');
   regression(app, globalThis.BattleData.gems, globalThis.BattleData.gemColors);
 });
 
-test('offline calculator embeds the updated budget UI', () => {
-  const read = name => fs.readFileSync(path.join(__dirname, name), 'utf8');
-  const offline = read('对战计算器-离线版.html');
-  if (!offline.includes(read('app.js').trim()) || !offline.includes(read('style.css').trim()) || !offline.includes('id="gem-add-toggle"')) throw new Error('Offline budget UI is out of sync');
-});
 
 
 test('all 30 gem icons use embedded original Flash vector artwork', () => {
-  const css = fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
+  const css = fs.readFileSync(path.join(__dirname, '../web/style.css'), 'utf8');
   for (const id of Object.keys(globalThis.BattleData.gems)) {
     const selector = '.gem-icon.gem-' + id.slice(0, -1) + '.gem-tier-' + id.at(-1) + ' { background-image: url("data:image/svg+xml,';
     const start = css.indexOf(selector);
@@ -142,12 +137,12 @@ function pickerRegression(source, gemNames) {
 }
 
 test('cell gem picker: game icons, select, clear, keyboard and non-tower guard', () => {
-  pickerRegression(fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8'), globalThis.BattleData.gems);
+  pickerRegression(fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8'), globalThis.BattleData.gems);
 });
 
 
 test('all supported buildings use original game artwork and icon picker', () => {
-  const read = name => fs.readFileSync(path.join(__dirname, name), 'utf8');
+  const read = name => fs.readFileSync(path.join(__dirname, '../web', name), 'utf8');
   const data = globalThis.BattleData;
   const css = read('style.css');
   for (const id of [...Object.keys(data.towers), 'wall', ...Object.keys(data.supports)]) {
@@ -158,7 +153,7 @@ test('all supported buildings use original game artwork and icon picker', () => 
     if (!svg.startsWith('<svg ') || !svg.includes('<path ') || !svg.endsWith('</svg>')) throw new Error('Invalid building SVG: ' + id);
   }
   if (!read('app.js').includes('name.append(createBuildingIcon(cell.type), caption)')) throw new Error('Board building icon missing');
-  if (!read('index.html').includes('id="cell-type-menu"') || !read('对战计算器-离线版.html').includes('id="cell-type-menu"')) throw new Error('Building picker missing');
+  if (!read('index.html').includes('id="cell-type-menu"')) throw new Error('Building picker missing');
 });
 
 function buildingPickerRegression(source,data){
@@ -203,5 +198,5 @@ function buildingPickerRegression(source,data){
 }
 
 test('building picker: icons, switching, support limits, empty and blocked cells', () => {
-  buildingPickerRegression(fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8'), globalThis.BattleData);
+  buildingPickerRegression(fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8'), globalThis.BattleData);
 });

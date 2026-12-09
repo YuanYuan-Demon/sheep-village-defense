@@ -1,0 +1,26 @@
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '..');
+const dist = path.resolve(process.argv[2] || root, 'dist');
+const assets = [
+  'web/style.css', 'web/app.js', 'web/site-search.js', 'web/site-search-worker.js',
+  'src/data/data.js', 'src/data/terrain-data.js', 'src/simulation/battle.js',
+  'src/optimizer/solver-topology.js', 'src/optimizer/solver-evaluation.js',
+  'src/optimizer/solver-seeds.js', 'src/optimizer/solver-neighborhoods.js',
+  'src/optimizer/solver-alns.js', 'src/optimizer/solver.js', 'src/evaluation/stability.js',
+];
+for (const name of assets) {
+  const target = path.join(dist, name);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.copyFileSync(path.join(root, name), target);
+}
+const original = fs.readFileSync(path.join(root, 'web/index.html'), 'utf8');
+const localSearch = '<script defer src="browser-search.js"></script>';
+if (!original.includes(localSearch)) throw new Error('找不到需要替换的本地求解脚本入口。');
+const html = original.replace(localSearch, '<script defer src="site-search.js"></script>')
+  .replaceAll('../src/', 'src/')
+  .replace(/(src|href)="(style\.css|app\.js|site-search\.js)"/g, '$1="web/$2"');
+fs.writeFileSync(path.join(dist, 'index.html'), html);
+console.log('站点构建完成：' + dist);

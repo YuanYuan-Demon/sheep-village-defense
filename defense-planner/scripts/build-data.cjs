@@ -1,12 +1,12 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const originalConfigPath = path.join(__dirname, '../tdsheepvillage-view/src/assets/sys_config.json');
+const originalConfigPath = path.join(__dirname, '../../tdsheepvillage-view/src/assets/sys_config.json');
 if (!fs.existsSync(originalConfigPath)) {
   throw new Error('缺少数据工具子模块，请在仓库根目录执行 git submodule update --init --recursive');
 }
 const originalConfig = require(originalConfigPath);
 
-const readRows = (file) => fs.readFileSync(path.join(__dirname, '../data', file), 'utf8')
+const readRows = (file) => fs.readFileSync(path.join(__dirname, '../../data', file), 'utf8')
   .trim().split(/\r?\n/).map(JSON.parse);
 
 const projectiles = new Map(readRows('towers/projectiles.jsonl').map(({ id, data }) => [id, data]));
@@ -145,7 +145,7 @@ const data = {
   towers: Object.fromEntries(towers), supports: Object.fromEntries(supports), wolves: Object.fromEntries(wolves),
   maps: Object.fromEntries(maps), gems, gemColors, gemSkills, projectiles: Object.fromEntries(projectiles),
 };
-fs.writeFileSync(path.join(__dirname, 'data.js'), `globalThis.BattleData = ${JSON.stringify(data)};\n`);
+fs.writeFileSync(path.join(__dirname, '../src/data/data.js'), `globalThis.BattleData = ${JSON.stringify(data)};\n`);
 
 const terrainDirectory = process.argv[2];
 const terrain = Object.fromEntries(readRows('maps/terrain.jsonl').filter(({ id }) => data.maps[id])
@@ -158,5 +158,5 @@ if (terrainDirectory) {
     if (match) terrain[id] = JSON.parse(match[1]);
   }
 }
-fs.writeFileSync(path.join(__dirname, 'terrain-data.js'),
+fs.writeFileSync(path.join(__dirname, '../src/data/terrain-data.js'),
   `globalThis.TerrainData = ${JSON.stringify(terrain)};\n`);

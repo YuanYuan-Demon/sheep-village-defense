@@ -2,10 +2,10 @@
   'use strict';
 
   if (typeof module !== 'undefined' && module.exports) {
-    require('./solver-topology.js');
-    require('./solver-evaluation.js');
-    require('./solver-seeds.js');
-    require('./solver-neighborhoods.js');
+    require('../optimizer/solver-topology.js');
+    require('../optimizer/solver-evaluation.js');
+    require('../optimizer/solver-seeds.js');
+    require('../optimizer/solver-neighborhoods.js');
     require('./solver.js');
   }
 
