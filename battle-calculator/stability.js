@@ -301,7 +301,7 @@
     const ordinary = sampleWaves(map, counts.samples, reviewSeeds.ordinary);
     const mixed = sampleRandomBossWaves(map, counts.randomBossSamples, reviewSeeds.randomBoss);
     const final = sampleBossWaves(map, counts.bossSamples, reviewSeeds.boss);
-    return async (candidate, onWave, onFailure) => {
+    const review = async (candidate, onWave, onFailure) => {
       const run = prepareEvaluator(candidate, canEvaluate(candidate));
       const batch = (label, waves) => waves.length ? run(waves, onWave?.(label, waves.length), undefined,
         onFailure && ((wave, simulation) => onFailure(label, wave, simulation))) : null;
@@ -310,6 +310,32 @@
       const boss = { ...describeBossWave(map), seed: reviewSeeds.boss, stats: await batch('关底 BOSS', final) };
       return { seed: reviewSeeds.ordinary.toString(16).padStart(8, '0'), stats, randomBoss, boss };
     };
+
+    // Every stage extends the exact same seeded samples, never resimulating a prefix.
+    // Only the completed report can become the returned incumbent.
+    review.progressive = async (candidate, order, checkpoint, onFailure, onStage) => {
+      const run = prepareEvaluator(candidate, canEvaluate(candidate));
+      const groups = [ordinary, mixed, final];
+      const labels = ['普通波', '随机 BOSS 混合波', '关底 BOSS'];
+      const totals = groups.map((waves) => waves.length);
+      const partial = groups.map((waves) => waves.length ? stats() : null);
+      for (const limit of [16, 64, 256, 1024, Infinity]) {
+        for (const index of order) {
+          const current = partial[index];
+          if (!current || current.waves >= Math.min(limit, totals[index])) continue;
+          await run(groups[index].slice(current.waves, limit), checkpoint, current,
+            (wave, simulation) => onFailure?.(labels[index], wave, simulation));
+          onStage?.(partial, totals);
+        }
+      }
+      return {
+        seed: reviewSeeds.ordinary.toString(16).padStart(8, '0'),
+        stats: partial[0],
+        randomBoss: { ...describeRandomBoss(board, map, mixed), stats: partial[1] },
+        boss: { ...describeBossWave(map), seed: reviewSeeds.boss, stats: partial[2] },
+      };
+    };
+    return review;
   }
 
   function evaluateLayout(board, onWave) {
@@ -542,6 +568,31 @@
     return { board: best.board, review: best.review, tested, improved };
   }
 
+  // Upper bound on the final sample win count if every unplayed wave succeeds.
+  // The optional Wilson bound is a heuristic only; references and periodic
+  // exploration bypass it. No statistical estimate is used for final acceptance.
+  function screeningModes(partial, totals, statistical = false) {
+    return partial.map((item, index) => {
+      const total = totals[index];
+      if (!item || !total) return null;
+      let wins = item.wins + total - item.waves;
+      if (statistical && item.waves >= 64 && item.waves < total) {
+        const n = item.waves, p = item.wins / n, z = 3;
+        const upper = (p + z * z / (2 * n) + z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / (1 + z * z / n);
+        wins = Math.min(wins, Math.max(item.wins, Math.ceil(upper * total)));
+      }
+      return { waves: total, wins };
+    });
+  }
+
+  function cannotImprove(modes, incumbent, target, economy) {
+    if (!economy) return incumbent.some((item, i) => item && modes[i] && modes[i].wins < item.wins);
+    const possible = defenseObjective(modes, target);
+    const current = defenseObjective(incumbent, target);
+    return possible.worst > current.worst + 1e-12
+      || (Math.abs(possible.worst - current.worst) <= 1e-12 && possible.total > current.total + 1e-12);
+  }
+
   async function searchTimed(board, caps, target, rules, checkpoint, progress, signal) {
     caps = { ...caps, gems: caps.gems ?? {} };
     const seconds = caps.searchSeconds ?? defaultSearchSeconds;
@@ -549,11 +600,13 @@
     const started = performance.now();
     const deadline = started + seconds * 1000;
     const expired = Symbol('搜索时间到');
-    const counters = { rounds: 0, tested: 0, reviewed: 0 };
+    const counters = { rounds: 0, tested: 0, reviewed: 0,
+      screened: 0, heuristicRejected: 0, reviewWaves: 0, trainingWaves: 0 };
     const reviewed = new Set();
     const economy = Boolean(rules.economy);
-    const rejected = Symbol('候选不可能达标');
-    const counts = { ...sampleDefaults, ...caps };
+    const rejected = Symbol('候选不可能超越当前阵');
+    const heuristicRejected = Symbol('候选未通过统计筛选');
+    let challengers = 0;
     const meets = (entry) => Boolean(entry && !defenseObjective(reviewModes(entry.review), target).worst);
     let best;
     let updateAt = started;
@@ -571,28 +624,43 @@
     }
 
     const review = prepareReview(board, caps);
-    async function verify(candidate) {
+    async function verify(candidate, reference = false) {
       if (!candidate || !validateCandidate(candidate, caps, rules.canUseRoutes)) return false;
       const key = layoutKey(candidate.cells);
       if (reviewed.has(key)) return best?.key === key;
       await check();
       const cost = B.budget(candidate.cells).total;
-      if (economy && meets(best) && cost > best.cost) return false;
+      if (economy && meets(best) && cost > best.cost) {
+        reviewed.add(key);
+        counters.screened++;
+        return false;
+      }
       const failures = new Map();
+      const incumbent = best && reviewModes(best.review);
+      // Prioritize the weak wave family. If tied, try mixed and boss before ordinary.
+      const priority = [1, 2, 0].sort((a, b) => {
+        const deficit = (i) => incumbent?.[i] ? 1 - incumbent[i].wins / incumbent[i].waves : 0;
+        return deficit(b) - deficit(a);
+      });
+      const useHeuristic = Boolean(incumbent && !reference && ++challengers % 8 !== 0);
       let report;
       try {
-        const failureCounts = new Map();
-        report = await review(candidate, () => check, (label, wave, simulation) => {
-          const failed = (failureCounts.get(label) ?? 0) + 1;
-          failureCounts.set(label, failed);
+        report = await review.progressive(candidate, priority, () => {
+          counters.reviewWaves++;
+          return check();
+        }, (label, wave, simulation) => {
           if (!failures.has(label)) failures.set(label, []);
           if (failures.get(label).length < 8) failures.get(label).push({ wave, simulation });
-          if (economy && meets(best)
-              && (label === '普通波' ? (counts.samples - failed) / counts.samples < target : failed > 0)) throw rejected;
+        }, (partial, totals) => {
+          if (!incumbent) return;
+          if (cannotImprove(screeningModes(partial, totals), incumbent, target, economy)) throw rejected;
+          if (useHeuristic && cannotImprove(screeningModes(partial, totals, true), incumbent, target, economy)) throw heuristicRejected;
         });
       } catch (error) {
-        if (error !== rejected) throw error;
+        if (error !== rejected && error !== heuristicRejected) throw error;
         reviewed.add(key);
+        counters.screened++;
+        if (error === heuristicRejected) counters.heuristicRejected++;
         return false;
       }
       await check();
@@ -609,17 +677,23 @@
       failures: best?.key === layoutKey(entry.board.cells) ? best.failures : [],
     }, check);
     const map = B.maps[board.scenario.map];
-    const waveBatches = [
-      ...sampleWaves(map, 8, 0x3ad3bd23),
-      ...((caps.randomBossSamples ?? sampleDefaults.randomBossSamples) ? sampleRandomBossWaves(map, 3, 0x75c35efe) : []),
-      ...((caps.bossSamples ?? sampleDefaults.bossSamples) ? sampleBossWaves(map, 2, 0xda85dbb5) : []),
-    ];
+    // Freeze training sample counts for the entire run so all training scores
+    // remain comparable. Allocate more independent cases to the weakest reference mode.
+    const trainingBatches = () => {
+      const modes = best && reviewModes(best.review);
+      const extra = (i, base) => modes?.[i] ? base + Math.ceil(8 * (1 - modes[i].wins / modes[i].waves)) : base;
+      return [
+        ...sampleWaves(map, extra(0, 8), 0x3ad3bd23),
+        ...((caps.randomBossSamples ?? sampleDefaults.randomBossSamples) ? sampleRandomBossWaves(map, extra(1, 6), 0x75c35efe) : []),
+        ...((caps.bossSamples ?? sampleDefaults.bossSamples) ? sampleBossWaves(map, extra(2, 2), 0xda85dbb5) : []),
+      ];
+    };
     let timedOut = false;
     try {
       // Reference order is saved result, current board, known guide, baseline.
       // Preserve the previous verified result before accepting alternatives.
-      for (const { cells } of rules.references) await verify({ ...board, cells });
-      await globalThis.LayoutSolver.evolve(board, caps, { ...rules, waveBatches, focusCandidate }, check, verify, counters);
+      for (const { cells } of rules.references) await verify({ ...board, cells }, true);
+      await globalThis.LayoutSolver.evolve(board, caps, { ...rules, waveBatches: trainingBatches(), focusCandidate }, check, verify, counters);
     } catch (error) {
       if (error !== expired) throw error;
       timedOut = true;
