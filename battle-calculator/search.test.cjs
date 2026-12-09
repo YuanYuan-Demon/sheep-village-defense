@@ -820,3 +820,37 @@ test('限时省钱模式接受达标低成本结果且超时不返回未复测�
   assert.equal(result.timed.metTarget, true);
   assert.equal(result.timed.timedOut, true);
 });
+
+
+test('统一限时入口为已复测阵容提供失败路线诊断', async (t) => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\\n##.#####\\n########'));
+  board.cells = { C2: { type: 'shaota', level: 1 } };
+  const caps = { silver: 100, gems: {}, samples: 2, randomBossSamples: 0, bossSamples: 0, searchSeconds: 1 };
+  let time = 0;
+  t.mock.method(performance, 'now', () => time);
+  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check) => {
+    const routes = S.canEvaluate(candidate);
+    const quick = globalThis.SolverEvaluation.create(candidate, B.maps[candidate.scenario.map]).inspect(candidate, routes);
+    const focus = await rules.focusCandidate({ board: candidate, routes, quick });
+    assert.ok(focus instanceof Map);
+    assert.ok(focus.size > 0);
+    time = 1000;
+    await check();
+  });
+  const result = await S.search({ ...board, searchMode: 'timed' }, caps, .99);
+  assert.deepEqual(result.board.cells, board.cells);
+  assert.equal(result.review.stats.waves, 2);
+});
+
+test('本地与离线页面统一搜索入口，保留两种目标', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  for (const name of ['index.html', '对战计算器-离线版.html']) {
+    const html = fs.readFileSync(path.join(__dirname, name), 'utf8');
+    assert.match(html, /id="run"[^>]*>自动优化阵容/);
+    assert.match(html, /id="search-objective"/);
+    assert.match(html, /value="timed">预算内最强防御/);
+    assert.match(html, /value="economy">达标最低成本/);
+    assert.doesNotMatch(html, /id="(?:timed-search|economy-search|refine)"/);
+  }
+});
