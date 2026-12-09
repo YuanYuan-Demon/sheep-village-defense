@@ -506,10 +506,8 @@
 
   function setRunning(on) {
     $('run').disabled = on;
-    $('timed-search').disabled = on;
-    $('economy-search').disabled = on;
+    $('search-objective').disabled = on;
     $('searchSeconds').disabled = on;
-    $('refine').disabled = on;
     $('evaluate').disabled = on;
     $('play-boss').disabled = on;
     $('stop').hidden = !on;
@@ -987,12 +985,9 @@
   });
   $('run-form').addEventListener('submit', (event) => {
     event.preventDefault();
-    run(true);
+    run($('search-objective').value);
   });
   $('evaluate').addEventListener('click', () => run(false));
-  $('timed-search').addEventListener('click', () => run('timed'));
-  $('economy-search').addEventListener('click', () => run('economy'));
-  $('refine').addEventListener('click', () => run('refine'));
   $('play-boss').addEventListener('click', openBoss);
   $('boss-run').addEventListener('click', () => setBossRunning(!bossSession.timer));
   $('boss-step').addEventListener('click', advanceBoss);
