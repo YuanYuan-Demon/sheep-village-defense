@@ -304,3 +304,19 @@ textarea { resize: vertical; line-height: 1.5; }
 .tile-building-name { display: flex; align-items: center; justify-content: center; gap: 2px; max-width: 100%; }
 .tile-building-name .building-icon { width: 1em; height: 1em; }
 .cell.support .tile-building-name { white-space: normal; }
+
+
+/* Wave evaluation overview: consistent scale and visible sample counts. */
+.evaluation-overview { padding: 12px; display: grid; gap: 13px; }
+.evaluation-overview h3 { color: var(--text); }
+.evaluation-overview .evaluation-meta { color: var(--muted); margin-top: 0; }
+.evaluation-wave { display: grid; gap: 6px; min-width: 0; }
+.evaluation-wave-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.evaluation-wave-head span { color: var(--text); }
+.evaluation-wave-head strong { color: var(--text); font-size: 1.08rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.evaluation-wave-bar { height: 9px; background: var(--inset); border-radius: 999px; overflow: hidden; }
+.evaluation-wave-fill { height: 100%; border-radius: inherit; }
+.evaluation-wave-fill.is-perfect { background: var(--green); }
+.evaluation-wave-fill.is-target { background: var(--accent); }
+.evaluation-wave-fill.is-failed { background: var(--red); }
+.evaluation-overview .evaluation-wave-detail { color: var(--muted); margin: 0; font-variant-numeric: tabular-nums; }
