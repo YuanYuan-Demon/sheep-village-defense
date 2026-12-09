@@ -925,3 +925,33 @@ test('全部波次已完成的失败阵仍计入完整复测数', async (t) => {
   assert.equal(result.timed.reviewWaves, 4);
   assert.equal(result.review.stats.wins, 2);
 });
+
+
+test('统计筛选每第八个挑战者绕过启发式，仍须完整复测', async (t) => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n.......#\n########'));
+  board.cells = { C2: { type: 'shaota', level: 1 } };
+  const caps = { ...board.limits, silver: 100, gems: {}, samples: 512, randomBossSamples: 0, bossSamples: 0, searchSeconds: 1 };
+  let time = 0, candidateIndex = 0, played = 0;
+  t.mock.method(performance, 'now', () => time);
+  t.mock.method(B, 'simulate', () => {
+    const i = played++;
+    const pass = candidateIndex === 0 ? i < 460 : i >= 64 || i % 2 === 0;
+    return { leaks: pass ? 0 : 1, pending: 0, leakHP: pass ? 0 : 10, minMargin: 1 };
+  });
+  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
+    const layouts = Array.from({ length: 7 }, (_, i) => ({ [String.fromCharCode(65 + i) + '2']: { type: 'wall' } }));
+    layouts.push({ A2: { type: 'wall' }, B2: { type: 'wall' } });
+    for (const cells of layouts) {
+      candidateIndex++;
+      played = 0;
+      assert.equal(await verify({ ...candidate, cells }), candidateIndex === 8);
+    }
+    time = 1000;
+    await check();
+  });
+  const result = await S.search({ ...board, searchMode: 'timed' }, caps, .99);
+  assert.equal(result.timed.heuristicRejected, 7);
+  assert.equal(result.timed.reviewWaves, 1472);
+  assert.equal(result.timed.reviewed, 2);
+  assert.equal(result.review.stats.wins, 480);
+});
