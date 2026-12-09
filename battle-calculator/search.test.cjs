@@ -823,7 +823,7 @@ test('限时省钱模式接受达标低成本结果且超时不返回未复测�
 
 
 test('统一限时入口为已复测阵容提供失败路线诊断', async (t) => {
-  const board = S.loadBoard('m1', S.parseTerrain('S......E\\n##.#####\\n########'));
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n##.#####\n########'));
   board.cells = { C2: { type: 'shaota', level: 1 } };
   const caps = { silver: 100, gems: {}, samples: 2, randomBossSamples: 0, bossSamples: 0, searchSeconds: 1 };
   let time = 0;
