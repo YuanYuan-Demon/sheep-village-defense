@@ -134,6 +134,7 @@
   let state = load();
   let selected = 'B2';
   let activeTool = 'select';
+  let activeBuilding = '';
   let activeRun = null;
   let lastReport = null;
   let searchResults = [];
@@ -229,6 +230,7 @@
     $('board-wrap').hidden = needsTerrain;
     document.querySelector('.cell-editor').hidden = needsTerrain;
     document.querySelector('.toolset').hidden = needsTerrain;
+    $('clear-board').disabled = !Object.keys(state.cells).length;
     const bounds = boardBounds();
     const { left, top, cols, rows } = bounds;
     const canvas = $('board-canvas');
@@ -766,7 +768,13 @@
     $('scenario-note').textContent = [details, ...S.mapWarnings(state)].join(' ');
   }
 
-  function updateBoard(message = toolNames[activeTool]) {
+  function toolNotice() {
+    return activeTool === 'build'
+      ? '正在建造：' + buildingName(activeBuilding) + '。点击空地连续建造，选格可调整等级和宝石。'
+      : toolNames[activeTool];
+  }
+
+  function updateBoard(message = toolNotice()) {
     invalidate();
     renderBoard();
     showBoardNotice(message);
@@ -781,23 +789,48 @@
     updateBoard(message);
   }
 
-  function changeTool(tool) {
-    activeTool = tool;
-    for (const button of document.querySelectorAll('[data-tool]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.tool === tool));
+  function initBuildTools() {
+    for (const type of B.towerTypes) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.tool = 'build';
+      button.dataset.building = type;
+      button.setAttribute('aria-pressed', 'false');
+      button.append(createBuildingIcon(type), buildingName(type));
+      $('build-tools').append(button);
     }
-    showBoardNotice(toolNames[tool]);
+  }
+
+  function changeTool(tool, building = '') {
+    if (tool === 'build' && !B.towerTypes.includes(building)) return;
+    activeTool = tool;
+    activeBuilding = tool === 'build' ? building : '';
+    for (const button of document.querySelectorAll('[data-tool]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.tool === tool
+        && (tool !== 'build' || button.dataset.building === activeBuilding)));
+    }
+    showBoardNotice(toolNotice());
+  }
+
+  function clearBoard() {
+    if (!Object.keys(state.cells).length) return;
+    if (!globalThis.confirm('清空当前阵型的全部设施？地形、底阵和评估预算将保留。')) return;
+    state.cells = {};
+    updateBoard('已清空当前阵型。底阵可用于对比。' + toolNotice());
   }
 
   function editCell(key) {
     selected = key;
     const gate = !B.canBuild(state, ...B.position(key));
     let error = '';
-    if (activeTool === 'wall') {
-      if (gate || (state.cells[key] && state.cells[key].type !== 'wall')) {
-        error = '此格已有设施或是出入口。';
+    if (activeTool === 'wall' || activeTool === 'build') {
+      if (gate) {
+        error = '此格无法建造。';
+      } else if (state.cells[key]) {
+        error = '此格已有设施，请先清除或使用选格修改。';
       } else {
-        state.cells[key] = { type: 'wall' };
+        state.cells[key] = activeTool === 'wall' ? { type: 'wall' }
+          : { type: activeBuilding, level: 1, gem: '' };
       }
     } else if (activeTool === 'erase') {
       delete state.cells[key];
@@ -1236,13 +1269,14 @@
 
   options($('map'), Object.entries(B.maps).map(([id, map]) =>
     [id, map.name + (S.terrainData[id] ? '' : ' · 需地形')]));
+  initBuildTools();
   initCellBuildingPicker();
   initCellGemPicker();
   initGemBudget();
 
   document.querySelector('.toolset').addEventListener('click', (event) => {
     const button = event.target.closest('[data-tool]');
-    if (button) changeTool(button.dataset.tool);
+    if (button) changeTool(button.dataset.tool, button.dataset.building);
   });
   $('board').addEventListener('click', (event) => {
     const button = event.target.closest('[data-cell]');
@@ -1292,10 +1326,7 @@
     if (!helpers.contains(selected, width, height)) selected = 'A1';
     updateBoard('已调整棋盘尺寸。');
   });
-  $('clear-board').addEventListener('click', () => {
-    state.cells = {};
-    updateBoard('已清空当前阵型。底阵可用于对比。');
-  });
+  $('clear-board').addEventListener('click', clearBoard);
   $('snapshot').addEventListener('click', () => {
     state.baseline = structuredClone(state.cells);
     updateBoard('已将当前阵型设为底阵。');
