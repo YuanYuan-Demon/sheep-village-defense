@@ -80,6 +80,8 @@ function validateSearch(input) {
   if (['timed', 'economy'].includes(board.searchMode) && caps.searchSeconds != null && !integer(caps.searchSeconds, 1, S.maxSearchSeconds)) {
     throw new Error('搜索时长无效。');
   }
+  if (caps.searchSeed !== undefined && !integer(caps.searchSeed, 0, 0xffffffff)) throw new Error('搜索种子无效。');
+  if (caps.profile !== undefined && typeof caps.profile !== 'boolean') throw new Error('性能统计开关无效。');
   return { board: { ...board, baseline: board.baseline ?? {} }, caps, target };
 }
 
