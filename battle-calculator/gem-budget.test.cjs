@@ -144,3 +144,19 @@ function pickerRegression(source, gemNames) {
 test('cell gem picker: game icons, select, clear, keyboard and non-tower guard', () => {
   pickerRegression(fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8'), globalThis.BattleData.gems);
 });
+
+
+test('all supported buildings use original game artwork and icon picker', () => {
+  const read = name => fs.readFileSync(path.join(__dirname, name), 'utf8');
+  const data = globalThis.BattleData;
+  const css = read('style.css');
+  for (const id of [...Object.keys(data.towers), 'wall', ...Object.keys(data.supports)]) {
+    const prefix = '.building-icon.building-' + id + ' { background-image: url("data:image/svg+xml,';
+    const start = css.indexOf(prefix);
+    if (start < 0) throw new Error('Missing building icon: ' + id);
+    const svg = decodeURIComponent(css.slice(start + prefix.length, css.indexOf('");', start)));
+    if (!svg.startsWith('<svg ') || !svg.includes('<path ') || !svg.endsWith('</svg>')) throw new Error('Invalid building SVG: ' + id);
+  }
+  if (!read('app.js').includes('name.append(createBuildingIcon(cell.type), caption)')) throw new Error('Board building icon missing');
+  if (!read('index.html').includes('id="cell-type-menu"') || !read('对战计算器-离线版.html').includes('id="cell-type-menu"')) throw new Error('Building picker missing');
+});

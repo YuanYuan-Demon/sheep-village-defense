@@ -265,8 +265,9 @@
           const support = B.supports[cell.type];
           const name = document.createElement('span');
           name.className = 'tile-name';
-          name.textContent = wall ? '墙' : (support ?? B.towers[cell.type]).name;
-          caption = name.textContent;
+          caption = buildingName(cell.type);
+          name.classList.add('tile-building-name');
+          name.append(createBuildingIcon(cell.type), caption);
           button.classList.add(wall ? 'wall' : support ? 'support' : 'tower');
           button.append(name);
           if (support) {
@@ -414,8 +415,7 @@
     const tower = cell && B.towerTypes.includes(cell.type);
     const support = cell && B.supports[cell.type];
     $('selected-cell').textContent = selected;
-    $('cell-type').value = cell?.type ?? '';
-    $('cell-type').disabled = gate;
+    renderCellBuildingPicker(!gate, cell?.type ?? '');
     $('cell-level').disabled = !tower;
     $('cell-level').value = tower ? cell.level : '';
     $('cell-level').max = tower ? B.towers[cell.type].lev_max : 100;
@@ -628,6 +628,128 @@
     document.addEventListener('focusin', (event) => {
       if (!menu.hidden && !picker.contains(event.target)) closeCellGemPicker();
     });
+  }
+
+
+  function createBuildingIcon(id) {
+    const icon = document.createElement('i');
+    icon.className = 'building-icon building-' + id;
+    icon.setAttribute('aria-hidden', 'true');
+    return icon;
+  }
+
+  function buildingName(id) {
+    return id === 'wall' ? '墙' : id ? (B.supports[id] ?? B.towers[id]).name : '空地';
+  }
+
+  const cellBuildingOptions = new Map();
+
+  function closeCellBuildingPicker(restoreFocus = false) {
+    $('cell-type-menu').hidden = true;
+    $('cell-type').setAttribute('aria-expanded', 'false');
+    if (restoreFocus && !$('cell-type').disabled) $('cell-type').focus();
+  }
+
+  function renderCellBuildingPicker(enabled, id) {
+    const trigger = $('cell-type');
+    trigger.disabled = !enabled;
+    closeCellBuildingPicker();
+    const value = $('cell-type-value');
+    value.replaceChildren();
+    if (id) value.append(createBuildingIcon(id));
+    value.append(buildingName(id));
+    for (const [type, button] of cellBuildingOptions) {
+      button.setAttribute('aria-pressed', String(type === id));
+    }
+  }
+
+  function initCellBuildingPicker() {
+    const trigger = $('cell-type');
+    const menu = $('cell-type-menu');
+    const picker = $('cell-type-picker');
+    for (const [title, types] of [['', ['']], ['防御塔', B.towerTypes], ['辅助建筑', ['wall', ...Object.keys(B.supports)]]]) {
+      if (title) {
+        const heading = document.createElement('div');
+        heading.className = 'cell-building-heading';
+        heading.textContent = title;
+        menu.append(heading);
+      }
+      for (const id of types) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'cell-gem-option cell-building-option';
+        if (id) button.append(createBuildingIcon(id));
+        button.append(buildingName(id));
+        button.setAttribute('aria-pressed', 'false');
+        button.addEventListener('click', () => {
+          chooseCellBuilding(id);
+          closeCellBuildingPicker(true);
+        });
+        menu.append(button);
+        cellBuildingOptions.set(id, button);
+      }
+    }
+    function openPicker() {
+      if (trigger.disabled) return;
+      menu.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      cellBuildingOptions.get(state.cells[selected]?.type || '')?.focus();
+    }
+    trigger.addEventListener('click', () => {
+      if (menu.hidden) openPicker();
+      else closeCellBuildingPicker(true);
+    });
+    trigger.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        openPicker();
+      }
+    });
+    picker.addEventListener('keydown', (event) => {
+      if (menu.hidden) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeCellBuildingPicker(true);
+        return;
+      }
+      const buttons = [...cellBuildingOptions.values()];
+      const index = buttons.indexOf(document.activeElement);
+      if (index < 0) return;
+      const next = event.key === 'ArrowDown' ? (index + 1) % buttons.length
+        : event.key === 'ArrowUp' ? (index + buttons.length - 1) % buttons.length
+        : event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : -1;
+      if (next >= 0) {
+        event.preventDefault();
+        buttons[next].focus();
+      }
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (!menu.hidden && !picker.contains(event.target)) closeCellBuildingPicker();
+    });
+    document.addEventListener('focusin', (event) => {
+      if (!menu.hidden && !picker.contains(event.target)) closeCellBuildingPicker();
+    });
+  }
+
+  function chooseCellBuilding(type) {
+    if ($('cell-type').disabled || !B.canBuild(state, ...B.position(selected))) return;
+    if (type && type !== 'wall' && !B.towerTypes.includes(type) && !Object.hasOwn(B.supports, type)) return;
+    if ((state.cells[selected]?.type || '') === type) return;
+    const support = B.supports[type];
+    if (support) {
+      const count = Object.entries(state.cells).filter(([key, cell]) => key !== selected && cell.type === type).length;
+      if (support.limit > 0 && count >= support.limit) {
+        renderEditor();
+        showBoardNotice(supportLimit(support), true);
+        return;
+      }
+      state.cells[selected] = { type };
+    } else if (type && type !== 'wall') {
+      const old = state.cells[selected];
+      state.cells[selected] = { type, level: Math.min(old?.level ?? 1, B.towers[type].lev_max), gem: old?.gem ?? '' };
+    } else if (type === 'wall') state.cells[selected] = { type };
+    else delete state.cells[selected];
+    updateBoard();
   }
 
   function renderScenario() {
@@ -1044,11 +1166,7 @@
 
   options($('map'), Object.entries(B.maps).map(([id, map]) =>
     [id, map.name + (S.terrainData[id] ? '' : ' · 需地形')]));
-  options($('cell-type'), [['', '空地'], ['wall', '墙'], ...B.towerTypes.map((id) => [id, B.towers[id].name])]);
-  const supportOptions = document.createElement('optgroup');
-  supportOptions.label = '节日建筑';
-  options(supportOptions, Object.entries(B.supports).map(([id, support]) => [id, support.name]));
-  $('cell-type').append(supportOptions);
+  initCellBuildingPicker();
   initCellGemPicker();
   initGemBudget();
 
@@ -1059,24 +1177,6 @@
   $('board').addEventListener('click', (event) => {
     const button = event.target.closest('[data-cell]');
     if (button) editCell(button.dataset.cell);
-  });
-  $('cell-type').addEventListener('change', () => {
-    const type = $('cell-type').value;
-    const support = B.supports[type];
-    if (support) {
-      const count = Object.entries(state.cells).filter(([key, cell]) => key !== selected && cell.type === type).length;
-      if (support.limit > 0 && count >= support.limit) {
-        renderEditor();
-        showBoardNotice(supportLimit(support), true);
-        return;
-      }
-      state.cells[selected] = { type };
-    } else if (type && type !== 'wall') {
-      const old = state.cells[selected];
-      state.cells[selected] = { type, level: Math.min(old?.level ?? 1, B.towers[type].lev_max), gem: old?.gem ?? '' };
-    } else if (type === 'wall') state.cells[selected] = { type };
-    else delete state.cells[selected];
-    updateBoard();
   });
   $('cell-level').addEventListener('change', () => {
     const input = $('cell-level');

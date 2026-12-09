@@ -71,7 +71,15 @@
         </div>
         <div class="cell-editor">
           <div class="selected-label"><span>选中格</span><strong id="selected-cell">B2</strong></div>
-          <label>设施 <select id="cell-type"></select></label>
+          <div class="cell-gem-field">
+            <span id="cell-type-label">设施</span>
+            <div id="cell-type-picker" class="cell-gem-picker">
+              <button id="cell-type" class="cell-gem-trigger" type="button" aria-labelledby="cell-type-label cell-type-value" aria-expanded="false" aria-controls="cell-type-menu" disabled>
+                <span id="cell-type-value">空地</span><span class="cell-gem-chevron" aria-hidden="true"></span>
+              </button>
+              <div id="cell-type-menu" role="group" aria-label="选择设施" hidden></div>
+            </div>
+          </div>
           <label>塔等级 <input id="cell-level" type="number" min="1" max="100"></label>
           <div class="cell-gem-field">
             <span id="cell-gem-label">镶嵌</span>
