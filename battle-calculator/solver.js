@@ -337,7 +337,7 @@
   }
 
   async function evolve(board, caps, rules, checkpoint, review, counters) {
-    const { canUseRoutes, validateCandidate, compareCandidates, target, layoutKey, prepareEvaluator, random, waveBatches, references, referenceSeed } = rules;
+    const { canUseRoutes, validateCandidate, compareCandidates, defenseObjective, target, layoutKey, prepareEvaluator, random, waveBatches, references, referenceSeed } = rules;
     const map = B.maps[board.scenario.map];
     const evaluation = globalThis.SolverEvaluation.create(board, map);
     const positions = buildablePositions(board);
@@ -345,6 +345,13 @@
     const next = random(Math.floor(Math.random() * 2 ** 32));
     const context = { caps, next, checkpoint, positions, evaluation, canUseRoutes, topologySeeds: [] };
     const operators = globalThis.SolverNeighborhoods.create(context);
+    if (rules.focusCandidate) {
+      const focused = globalThis.SolverNeighborhoods.create({ ...context, refining: true })[0];
+      operators.push({ name: '失败路线定向补强', propose: async (entry, round) => {
+        entry.focus ??= await rules.focusCandidate(entry);
+        return focused.propose(entry, round);
+      } });
+    }
     let pool = [];
     let champion = null;
     let compressionKey, compression;
@@ -454,28 +461,53 @@
     await reviewCandidate();
     if (!positions.length || caps.silver < B.towers.shaota.price) return;
 
+    // Short ALNS runs alternate the verified champion and diverse restarts.
+    // Keep deadline checks and full-review acceptance outside the annealing objective.
+    let restart = 0;
+    const value = (entry) => {
+      if (rules.economy) {
+        const { worst, total } = defenseObjective(modes(entry, 'training'), target);
+        if (!worst) return entry.cost / Math.max(1, caps.silver);
+        return 2 + 2 * worst + total;
+      }
+      return objectiveValue(entry, target, caps.silver, defenseObjective, true);
+    };
     for (;;) {
       await checkpoint();
-      const round = counters.rounds + 1;
-      if (rules.economy && round % 2 === 1 && await compressChampion()) {
+      if (rules.economy && await compressChampion()) counters.rounds++;
+      const parent = restart++ % 2 === 0 ? (champion ?? pool[0]) : pool[Math.floor(next() * pool.length)];
+      const entries = [parent];
+      const state = (entry) => {
+        let id = entries.indexOf(entry);
+        if (id < 0) id = entries.push(entry) - 1;
+        return { id, value: value(entry) };
+      };
+      await runAlns({
+        operators: operators.map(({ name }) => name),
+        runs: [{ ...state(parent), iterations: 12 }],
+        seed: Math.floor(next() * 2 ** 32),
+      }, async ({ operator, id }) => {
+        const current = entries[id];
+        const round = counters.rounds + 1;
+        const options = [];
+        for (const candidate of await operators[operator].propose(current, round)) {
+          const entry = proposal(candidate);
+          if (entry) options.push(entry);
+          await checkpoint();
+        }
+        options.sort((a, b) => b.quick.score - a.quick.score);
+        const cheap = rules.economy ? [...options].sort((a, b) => a.cost - b.cost)[0] : options[1];
+        const trained = [];
+        for (const entry of [options[0], cheap, options[Math.floor(next() * options.length)]]) {
+          if (!entry || seen.has(entry.signature)) continue;
+          await train(entry);
+          trained.push(entry);
+        }
         counters.rounds = round;
-        continue;
-      }
-      const parent = round % 3 === 1 ? (champion ?? pool[0]) : pool[Math.floor(next() * pool.length)];
-      const operator = operators[(round - 1) % operators.length];
-      const options = [];
-      for (const candidate of await operator.propose(parent, round)) {
-        const entry = proposal(candidate);
-        if (entry) options.push(entry);
-        await checkpoint();
-      }
-      options.sort((a, b) => b.quick.score - a.quick.score);
-      const cheap = rules.economy ? [...options].sort((a, b) => a.cost - b.cost)[0] : options[1];
-      for (const entry of [options[0], cheap, options[Math.floor(next() * options.length)]]) {
-        if (entry && !seen.has(entry.signature)) await train(entry);
-      }
-      counters.rounds = round;
-      if (rules.economy || round % 4 === 0 || waiting.length >= 8) await reviewCandidate();
+        if (rules.economy || round % 4 === 0 || waiting.length >= 8) await reviewCandidate();
+        return state(trained.sort(rank)[0] ?? current);
+      }, checkpoint);
+      await reviewCandidate();
     }
   }
 
