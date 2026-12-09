@@ -843,17 +843,15 @@ test('统一限时入口为已复测阵容提供失败路线诊断', async (t) =
   assert.equal(result.review.stats.waves, 2);
 });
 
-test('本地与离线页面统一搜索入口，保留两种目标', () => {
+test('本地页面保留统一搜索入口及两种目标', () => {
   const fs = require('node:fs');
   const path = require('node:path');
-  for (const name of ['index.html', '对战计算器-离线版.html']) {
-    const html = fs.readFileSync(path.join(__dirname, name), 'utf8');
-    assert.match(html, /id="run"[^>]*>自动优化阵容/);
-    assert.match(html, /id="search-objective"/);
-    assert.match(html, /value="timed">预算内最强防御/);
-    assert.match(html, /value="economy">达标最低成本/);
-    assert.doesNotMatch(html, /id="(?:timed-search|economy-search|refine)"/);
-  }
+  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  assert.match(html, /id="run"[^>]*>自动优化阵容/);
+  assert.match(html, /id="search-objective"/);
+  assert.match(html, /value="timed">预算内最强防御/);
+  assert.match(html, /value="economy">达标最低成本/);
+  assert.doesNotMatch(html, /id="(?:timed-search|economy-search|refine)"/);
 });
 
 

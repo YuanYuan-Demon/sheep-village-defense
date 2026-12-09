@@ -17,7 +17,7 @@
 | 项目 | 本地入口 |
 | --- | --- |
 | 羊村布阵工具 | [打开页面](羊村布阵工具/index.html) · [使用说明](羊村布阵工具/README.md) |
-| 对战计算器 | [本地启动与自动布阵](#运行对战计算器) · [离线编辑和评估](battle-calculator/index.html) |
+| 对战计算器 | [本地启动与自动布阵](#运行对战计算器) |
 | 保卫羊村数据小工具 | [Vue 项目说明](https://github.com/YuanYuan-Demon/tdsheepvillage-view/blob/180693b883083c5b21c3b221a36d653ae28e65f0/README.md)，在该项目目录运行 `npm run dev` 启动 |
 
 ## 初始化数据工具子模块
@@ -33,13 +33,13 @@ git submodule update --init --recursive
 
 ## 运行对战计算器
 
-正式求解器仅需要 Node.js 20+（浏览器离线版无需安装 Node.js 或 Python）。在项目根目录执行：
+正式求解器仅需要 Node.js 20+，无需安装 Python。在项目根目录执行：
 
 ```powershell
 node battle-calculator/serve.cjs
 ```
 
-打开终端显示的本地地址，选择地图、预算和普通波目标稳定率，选择预算内最强防御或达标最低成本，并点击**自动优化阵容**。搜索和复测采用统一的三类波次目标与预算约束。直接打开 [离线单文件](battle-calculator/对战计算器-离线版.html) 也可自动布阵。所有正式入口共用 JavaScript ALNS 引擎。
+打开终端显示的本地地址，选择地图、预算和普通波目标稳定率，选择预算内最强防御或达标最低成本，并点击**自动优化阵容**。搜索和复测采用统一的三类波次目标与预算约束。本地服务使用 JavaScript ALNS 引擎；请通过本地服务地址进入页面，而不是直接打开 HTML 文件执行自动布阵。
 
 回归测试：
 
