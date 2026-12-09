@@ -117,6 +117,15 @@
           </div>
           <details class="gem-settings" open>
             <summary>宝石预算</summary>
+            <div class="gem-budget-heading">
+              <span id="gem-budget-total" class="muted" aria-live="polite"></span>
+              <button id="gem-add-toggle" type="button" aria-controls="gem-picker" aria-expanded="false">＋ 添加宝石</button>
+            </div>
+            <div id="gem-picker" hidden>
+              <div id="gem-color-filters" role="group" aria-label="宝石颜色"></div>
+              <div id="gem-catalog" role="group" aria-label="选择宝石添加到预算"></div>
+            </div>
+            <p id="gem-budget-empty" class="muted">尚未添加宝石。</p>
             <div id="gem-budgets"></div>
           </details>
           <label class="support-setting"><input id="allow-supports" type="checkbox">把可用的节日光环建筑纳入搜索</label>

@@ -173,9 +173,31 @@ textarea { resize: vertical; line-height: 1.5; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .gem-settings { border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; }
 .gem-settings summary { cursor: pointer; color: var(--muted); }
-#gem-budgets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 12px; margin: 6px 0 3px; }
-#gem-budgets label { display: flex; gap: 6px; align-items: center; justify-content: space-between; font-size: .8rem; }
-#gem-budgets input { width: 54px; min-height: 29px; padding: 3px 4px; }
+.gem-budget-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; }
+#gem-add-toggle { min-height: 32px; padding: 4px 9px; color: var(--accent); }
+#gem-budget-empty { font-size: .83rem; margin: 8px 0; }
+#gem-budgets { display: grid; gap: 5px; margin: 6px 0 3px; }
+.gem-budget-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
+.gem-item-name { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: .88rem; }
+.gem-quantity-controls { display: flex; flex-shrink: 0; align-items: center; gap: 4px; }
+.gem-quantity-controls button { min-width: 32px; min-height: 32px; padding: 3px 6px; font-weight: 700; }
+.gem-quantity { min-width: 2.2ch; text-align: center; font-variant-numeric: tabular-nums; }
+#gem-picker { padding: 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--inset); }
+#gem-color-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-bottom: 6px; }
+#gem-color-filters button, .gem-catalog-item { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 32px; padding: 4px; font-size: .82rem; }
+#gem-color-filters [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+#gem-catalog { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.gem-catalog-item { justify-content: flex-start; text-align: left; }
+.gem-icon { display: inline-block; flex: 0 0 auto; width: 1.25em; height: 1.25em; vertical-align: -.2em; background: linear-gradient(135deg, #fff9, transparent 44%), linear-gradient(30deg, #0007, transparent 57%), var(--gem-color); clip-path: polygon(50% 0, 96% 32%, 80% 80%, 50% 100%, 20% 80%, 4% 32%); }
+.gem-icon.gem-hei { --gem-color: #777985; }
+.gem-tier-1 { clip-path: polygon(55% 6%, 93% 40%, 69% 90%, 12% 78%, 24% 32%); transform: scale(.83); }
+.gem-tier-2 { clip-path: polygon(50% 0, 85% 27%, 85% 73%, 50% 100%, 15% 73%, 15% 27%); }
+.gem-tier-3 { clip-path: polygon(24% 8%, 76% 8%, 100% 38%, 50% 96%, 0 38%); }
+.gem-tier-4 { clip-path: polygon(50% 0, 66% 31%, 100% 50%, 66% 69%, 50% 100%, 34% 69%, 0 50%, 34% 31%); }
+.gem-tier-5 { clip-path: polygon(50% 0, 68% 22%, 93% 17%, 84% 48%, 100% 73%, 68% 76%, 50% 100%, 32% 76%, 0 73%, 16% 48%, 7% 17%, 32% 22%); }
+#gem-counts b { display: inline-flex; align-items: center; gap: 4px; }
+.tile-gem { display: flex; align-items: center; justify-content: center; gap: 2px; }
+.tile-gem .gem-icon { width: .8em; height: .8em; }
 .support-setting { display: flex; gap: 7px; align-items: center; cursor: pointer; }
 .support-setting input { width: 15px; height: 15px; min-height: 0; margin: 0; accent-color: var(--accent); }
 .difficulty-note { color: var(--accent); font-size: .82rem; }

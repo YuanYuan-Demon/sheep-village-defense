@@ -180,9 +180,31 @@ textarea { resize: vertical; line-height: 1.5; }
 .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 .gem-settings { border: 1px solid var(--line); border-radius: 6px; padding: 6px 9px; }
 .gem-settings summary { cursor: pointer; color: var(--muted); }
-#gem-budgets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 12px; margin: 6px 0 3px; }
-#gem-budgets label { display: flex; gap: 6px; align-items: center; justify-content: space-between; font-size: .8rem; }
-#gem-budgets input { width: 54px; min-height: 29px; padding: 3px 4px; }
+.gem-budget-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; }
+#gem-add-toggle { min-height: 32px; padding: 4px 9px; color: var(--accent); }
+#gem-budget-empty { font-size: .83rem; margin: 8px 0; }
+#gem-budgets { display: grid; gap: 5px; margin: 6px 0 3px; }
+.gem-budget-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; }
+.gem-item-name { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: .88rem; }
+.gem-quantity-controls { display: flex; flex-shrink: 0; align-items: center; gap: 4px; }
+.gem-quantity-controls button { min-width: 32px; min-height: 32px; padding: 3px 6px; font-weight: 700; }
+.gem-quantity { min-width: 2.2ch; text-align: center; font-variant-numeric: tabular-nums; }
+#gem-picker { padding: 7px; border: 1px solid var(--line); border-radius: 6px; background: var(--inset); }
+#gem-color-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin-bottom: 6px; }
+#gem-color-filters button, .gem-catalog-item { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 32px; padding: 4px; font-size: .82rem; }
+#gem-color-filters [aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+#gem-catalog { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.gem-catalog-item { justify-content: flex-start; text-align: left; }
+.gem-icon { display: inline-block; flex: 0 0 auto; width: 1.25em; height: 1.25em; vertical-align: -.2em; background: linear-gradient(135deg, #fff9, transparent 44%), linear-gradient(30deg, #0007, transparent 57%), var(--gem-color); clip-path: polygon(50% 0, 96% 32%, 80% 80%, 50% 100%, 20% 80%, 4% 32%); }
+.gem-icon.gem-hei { --gem-color: #777985; }
+.gem-tier-1 { clip-path: polygon(55% 6%, 93% 40%, 69% 90%, 12% 78%, 24% 32%); transform: scale(.83); }
+.gem-tier-2 { clip-path: polygon(50% 0, 85% 27%, 85% 73%, 50% 100%, 15% 73%, 15% 27%); }
+.gem-tier-3 { clip-path: polygon(24% 8%, 76% 8%, 100% 38%, 50% 96%, 0 38%); }
+.gem-tier-4 { clip-path: polygon(50% 0, 66% 31%, 100% 50%, 66% 69%, 50% 100%, 34% 69%, 0 50%, 34% 31%); }
+.gem-tier-5 { clip-path: polygon(50% 0, 68% 22%, 93% 17%, 84% 48%, 100% 73%, 68% 76%, 50% 100%, 32% 76%, 0 73%, 16% 48%, 7% 17%, 32% 22%); }
+#gem-counts b { display: inline-flex; align-items: center; gap: 4px; }
+.tile-gem { display: flex; align-items: center; justify-content: center; gap: 2px; }
+.tile-gem .gem-icon { width: .8em; height: .8em; }
 .support-setting { display: flex; gap: 7px; align-items: center; cursor: pointer; }
 .support-setting input { width: 15px; height: 15px; min-height: 0; margin: 0; accent-color: var(--accent); }
 .difficulty-note { color: var(--accent); font-size: .82rem; }
@@ -343,6 +365,15 @@ textarea { resize: vertical; line-height: 1.5; }
           </div>
           <details class="gem-settings" open>
             <summary>宝石预算</summary>
+            <div class="gem-budget-heading">
+              <span id="gem-budget-total" class="muted" aria-live="polite"></span>
+              <button id="gem-add-toggle" type="button" aria-controls="gem-picker" aria-expanded="false">＋ 添加宝石</button>
+            </div>
+            <div id="gem-picker" hidden>
+              <div id="gem-color-filters" role="group" aria-label="宝石颜色"></div>
+              <div id="gem-catalog" role="group" aria-label="选择宝石添加到预算"></div>
+            </div>
+            <p id="gem-budget-empty" class="muted">尚未添加宝石。</p>
             <div id="gem-budgets"></div>
           </details>
           <label class="support-setting"><input id="allow-supports" type="checkbox">把可用的节日光环建筑纳入搜索</label>
@@ -3181,7 +3212,7 @@ globalThis.TerrainData = {"m0A":[[20,14,14,14,14,10,14,14,14,10,14,14,31],[20,14
               const color = gemColor(cell.gem);
               const gem = document.createElement('span');
               gem.className = 'tile-gem';
-              gem.textContent = gemColors[color] + gemLabels[Number(cell.gem.at(-1)) - 1];
+              gem.append(createGemIcon(cell.gem), gemColors[color] + gemLabels[Number(cell.gem.at(-1)) - 1]);
               button.classList.add('gem-' + color);
               button.append(gem);
               caption += ' ' + gemNames[cell.gem];
@@ -3241,7 +3272,7 @@ globalThis.TerrainData = {"m0A":[[20,14,14,14,14,10,14,14,14,10,14,14,31],[20,14
     const gems = Object.entries(budget.gems).map(([gem, count]) => {
       const item = document.createElement('b');
       item.className = 'gem-' + gemColor(gem);
-      item.textContent = gemNames[gem] + ' ×' + count;
+      item.append(createGemIcon(gem), gemNames[gem] + ' ×' + count);
       return item;
     });
     $('gem-counts').replaceChildren(...(gems.length ? gems : ['无']));
@@ -3321,6 +3352,108 @@ globalThis.TerrainData = {"m0A":[[20,14,14,14,14,10,14,14,14,10,14,14,31],[20,14
       ? supportInfo(support) + (support.kind ? ' · 范围内 ' + affected + ' 座塔' : '') : '';
   }
 
+  function createGemIcon(id) {
+    const icon = document.createElement('i');
+    icon.className = 'gem-icon gem-' + gemColor(id) + ' gem-tier-' + id.at(-1);
+    icon.setAttribute('aria-hidden', 'true');
+    return icon;
+  }
+
+  function gemButton(label, action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-label', label);
+    button.addEventListener('click', action);
+    return button;
+  }
+
+  const gemBudgetRows = new Map();
+  const gemCatalogButtons = new Map();
+  let selectedGemColor = Object.keys(gemColors)[0];
+
+  function renderGemBudget() {
+    let total = 0;
+    for (const [id, row] of gemBudgetRows) {
+      const count = state.limits.gems[id] ?? 0;
+      total += count;
+      row.element.hidden = count === 0;
+      row.quantity.textContent = count;
+      row.minus.disabled = count === 0;
+      row.plus.disabled = count >= 99;
+      gemCatalogButtons.get(id).disabled = count >= 99;
+    }
+    $('gem-budget-empty').hidden = total > 0;
+    $('gem-budget-total').textContent = '共 ' + total + ' 颗';
+  }
+
+  function changeGemBudget(id, delta) {
+    const previous = state.limits.gems[id] ?? 0;
+    const next = Math.max(0, Math.min(99, previous + delta));
+    if (next === previous) return;
+    const restoreFocus = next === 0 && gemBudgetRows.get(id).element.contains(document.activeElement);
+    state.limits.gems[id] = next;
+    invalidate();
+    renderGemBudget();
+    save();
+    if (restoreFocus) $('gem-add-toggle').focus();
+  }
+
+  function renderGemCatalog() {
+    for (const button of $('gem-color-filters').querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String(button.dataset.color === selectedGemColor));
+    }
+    for (const [id, button] of gemCatalogButtons) {
+      button.hidden = gemColor(id) !== selectedGemColor;
+    }
+  }
+
+  function initGemBudget() {
+    const toggle = $('gem-add-toggle');
+    toggle.addEventListener('click', () => {
+      const picker = $('gem-picker');
+      picker.hidden = !picker.hidden;
+      toggle.setAttribute('aria-expanded', String(!picker.hidden));
+      toggle.textContent = picker.hidden ? '＋ 添加宝石' : '收起选择';
+    });
+    for (const [color, name] of Object.entries(gemColors)) {
+      const filter = gemButton(name + '色宝石', () => {
+        selectedGemColor = color;
+        renderGemCatalog();
+      });
+      filter.dataset.color = color;
+      filter.append(createGemIcon(color + '3'), name);
+      $('gem-color-filters').append(filter);
+    }
+    for (const [id, name] of Object.entries(gemNames)) {
+      const row = document.createElement('div');
+      row.className = 'gem-budget-row';
+      const title = document.createElement('div');
+      title.className = 'gem-item-name';
+      title.append(createGemIcon(id), name);
+      const controls = document.createElement('div');
+      controls.className = 'gem-quantity-controls';
+      const minus = gemButton('减少' + name, () => changeGemBudget(id, -1));
+      minus.textContent = '−';
+      const quantity = document.createElement('span');
+      quantity.className = 'gem-quantity';
+      quantity.setAttribute('aria-label', name + '数量');
+      const plus = gemButton('增加' + name, () => changeGemBudget(id, 1));
+      plus.textContent = '＋';
+      controls.append(minus, quantity, plus);
+      row.append(title, controls);
+      $('gem-budgets').append(row);
+      gemBudgetRows.set(id, { element: row, quantity, minus, plus });
+
+      const add = gemButton('添加' + name, () => changeGemBudget(id, 1));
+      add.className = 'gem-catalog-item';
+      add.append(createGemIcon(id), name, ' ＋');
+      $('gem-catalog').append(add);
+      gemCatalogButtons.set(id, add);
+    }
+    renderGemCatalog();
+    renderGemBudget();
+  }
+
   function renderScenario() {
     $('map').value = state.scenario.map;
     const map = B.maps[state.scenario.map];
@@ -3329,7 +3462,7 @@ globalThis.TerrainData = {"m0A":[[20,14,14,14,14,10,14,14,14,10,14,14,31],[20,14
     for (const field of ['silver', 'target', 'searchSeconds', ...sampleFields]) $(field).value = state.limits[field];
     $('randomBossSamples').disabled = !map.randomBoss.length;
     $('bossSamples').disabled = !map.boss.length;
-    for (const input of $('gem-budgets').querySelectorAll('input')) input.value = state.limits.gems[input.name] ?? 0;
+    renderGemBudget();
     $('allow-supports').checked = state.limits.supports;
     const details = '单波 ' + map.population + ' 人口 · ' + map.spacing + ' 帧出怪间隔。';
     $('scenario-note').textContent = [details, ...S.mapWarnings(state)].join(' ');
@@ -3741,20 +3874,7 @@ globalThis.TerrainData = {"m0A":[[20,14,14,14,14,10,14,14,14,10,14,14,31],[20,14
   options(supportOptions, Object.entries(B.supports).map(([id, support]) => [id, support.name]));
   $('cell-type').append(supportOptions);
   options($('cell-gem'), [['', '无'], ...Object.entries(gemNames)]);
-  for (const [name, title] of Object.entries(gemNames)) {
-    const label = document.createElement('label');
-    label.textContent = title;
-    const input = document.createElement('input');
-    Object.assign(input, { name, type: 'number', min: 0, max: 99, required: true });
-    label.append(input);
-    $('gem-budgets').append(label);
-    input.addEventListener('change', () => {
-      if (!input.validity.valid) return;
-      state.limits.gems[name] = input.valueAsNumber;
-      invalidate();
-      save();
-    });
-  }
+  initGemBudget();
 
   document.querySelector('.toolset').addEventListener('click', (event) => {
     const button = event.target.closest('[data-tool]');
