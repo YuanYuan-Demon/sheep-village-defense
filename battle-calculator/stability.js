@@ -325,7 +325,8 @@
           if (!current || current.waves >= Math.min(limit, totals[index])) continue;
           await run(groups[index].slice(current.waves, limit), checkpoint, current,
             (wave, simulation) => onFailure?.(labels[index], wave, simulation));
-          onStage?.(partial, totals);
+          // A completed report counts as a full review even if it loses the comparison.
+          if (partial.some((item, i) => item && item.waves < totals[i])) onStage?.(partial, totals);
         }
       }
       return {
