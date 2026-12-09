@@ -18,7 +18,18 @@
 | --- | --- |
 | 羊村布阵工具 | [打开页面](羊村布阵工具/index.html) · [使用说明](羊村布阵工具/README.md) |
 | 对战计算器 | [本地启动与自动布阵](#运行对战计算器) · [离线编辑和评估](battle-calculator/index.html) |
-| 保卫羊村数据小工具 | [Vue 项目说明](tdsheepvillage-view/README.md)，在该项目目录运行 `npm run dev` 启动 |
+| 保卫羊村数据小工具 | [Vue 项目说明](https://github.com/YuanYuan-Demon/tdsheepvillage-view/blob/180693b883083c5b21c3b221a36d653ae28e65f0/README.md)，在该项目目录运行 `npm run dev` 启动 |
+
+## 初始化数据工具子模块
+
+数据工具由 [自己的 Fork](https://github.com/YuanYuan-Demon/tdsheepvillage-view) 的 `sheep-village-defense` 分支维护，主仓库固定引用其提交。首次克隆或迁移后执行：
+
+```bash
+git submodule sync --recursive
+git submodule update --init --recursive
+```
+
+新克隆也可使用 `git clone --recurse-submodules https://github.com/YuanYuan-Demon/sheep-village-defense.git`。运行 `build-data.cjs` 或开发 Vue 工具前需要初始化子模块。
 
 ## 运行对战计算器
 
