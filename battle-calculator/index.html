@@ -71,9 +71,25 @@
         </div>
         <div class="cell-editor">
           <div class="selected-label"><span>选中格</span><strong id="selected-cell">B2</strong></div>
-          <label>设施 <select id="cell-type"></select></label>
+          <div class="cell-gem-field">
+            <span id="cell-type-label">设施</span>
+            <div id="cell-type-picker" class="cell-gem-picker">
+              <button id="cell-type" class="cell-gem-trigger" type="button" aria-labelledby="cell-type-label cell-type-value" aria-expanded="false" aria-controls="cell-type-menu" disabled>
+                <span id="cell-type-value">空地</span><span class="cell-gem-chevron" aria-hidden="true"></span>
+              </button>
+              <div id="cell-type-menu" role="group" aria-label="选择设施" hidden></div>
+            </div>
+          </div>
           <label>塔等级 <input id="cell-level" type="number" min="1" max="100"></label>
-          <label>镶嵌 <select id="cell-gem"></select></label>
+          <div class="cell-gem-field">
+            <span id="cell-gem-label">镶嵌</span>
+            <div id="cell-gem-picker" class="cell-gem-picker">
+              <button id="cell-gem" class="cell-gem-trigger" type="button" aria-labelledby="cell-gem-label cell-gem-value" aria-expanded="false" aria-controls="cell-gem-menu" disabled>
+                <span id="cell-gem-value">无</span><span class="cell-gem-chevron" aria-hidden="true"></span>
+              </button>
+              <div id="cell-gem-menu" role="group" aria-label="选择镶嵌宝石" hidden></div>
+            </div>
+          </div>
           <p id="selected-support" class="selected-support" hidden></p>
         </div>
         <figure id="board-wrap" class="board-wrap" aria-labelledby="board-heading">
@@ -117,6 +133,15 @@
           </div>
           <details class="gem-settings" open>
             <summary>宝石预算</summary>
+            <div class="gem-budget-heading">
+              <span id="gem-budget-total" class="muted" aria-live="polite"></span>
+              <button id="gem-add-toggle" type="button" aria-controls="gem-picker" aria-expanded="false">＋ 添加宝石</button>
+            </div>
+            <div id="gem-picker" hidden>
+              <div id="gem-color-filters" role="group" aria-label="宝石颜色"></div>
+              <div id="gem-catalog" role="group" aria-label="选择宝石添加到预算"></div>
+            </div>
+            <p id="gem-budget-empty" class="muted">尚未添加宝石。</p>
             <div id="gem-budgets"></div>
           </details>
           <label class="support-setting"><input id="allow-supports" type="checkbox">把可用的节日光环建筑纳入搜索</label>

@@ -265,8 +265,9 @@
           const support = B.supports[cell.type];
           const name = document.createElement('span');
           name.className = 'tile-name';
-          name.textContent = wall ? '墙' : (support ?? B.towers[cell.type]).name;
-          caption = name.textContent;
+          caption = buildingName(cell.type);
+          name.classList.add('tile-building-name');
+          name.append(createBuildingIcon(cell.type), caption);
           button.classList.add(wall ? 'wall' : support ? 'support' : 'tower');
           button.append(name);
           if (support) {
@@ -293,7 +294,7 @@
               const color = gemColor(cell.gem);
               const gem = document.createElement('span');
               gem.className = 'tile-gem';
-              gem.textContent = gemColors[color] + gemLabels[Number(cell.gem.at(-1)) - 1];
+              gem.append(createGemIcon(cell.gem), gemColors[color] + gemLabels[Number(cell.gem.at(-1)) - 1]);
               button.classList.add('gem-' + color);
               button.append(gem);
               caption += ' ' + gemNames[cell.gem];
@@ -353,7 +354,7 @@
     const gems = Object.entries(budget.gems).map(([gem, count]) => {
       const item = document.createElement('b');
       item.className = 'gem-' + gemColor(gem);
-      item.textContent = gemNames[gem] + ' ×' + count;
+      item.append(createGemIcon(gem), gemNames[gem] + ' ×' + count);
       return item;
     });
     $('gem-counts').replaceChildren(...(gems.length ? gems : ['无']));
@@ -414,13 +415,11 @@
     const tower = cell && B.towerTypes.includes(cell.type);
     const support = cell && B.supports[cell.type];
     $('selected-cell').textContent = selected;
-    $('cell-type').value = cell?.type ?? '';
-    $('cell-type').disabled = gate;
+    renderCellBuildingPicker(!gate, cell?.type ?? '');
     $('cell-level').disabled = !tower;
-    $('cell-gem').disabled = !tower;
     $('cell-level').value = tower ? cell.level : '';
     $('cell-level').max = tower ? B.towers[cell.type].lev_max : 100;
-    $('cell-gem').value = tower ? cell.gem : '';
+    renderCellGemPicker(Boolean(tower), tower ? cell.gem : '');
     const [x, y] = B.position(selected);
     let affected = 0;
     for (const button of $('board').querySelectorAll('.tower')) {
@@ -433,6 +432,326 @@
       ? supportInfo(support) + (support.kind ? ' · 范围内 ' + affected + ' 座塔' : '') : '';
   }
 
+  function createGemIcon(id) {
+    const icon = document.createElement('i');
+    icon.className = 'gem-icon gem-' + gemColor(id) + ' gem-tier-' + id.at(-1);
+    icon.setAttribute('aria-hidden', 'true');
+    return icon;
+  }
+
+  function gemButton(label, action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.setAttribute('aria-label', label);
+    button.addEventListener('click', action);
+    return button;
+  }
+
+  const gemBudgetRows = new Map();
+  const gemCatalogButtons = new Map();
+  let selectedGemColor = Object.keys(gemColors)[0];
+
+  function renderGemBudget() {
+    let total = 0;
+    for (const [id, row] of gemBudgetRows) {
+      const count = state.limits.gems[id] ?? 0;
+      total += count;
+      row.element.hidden = count === 0;
+      row.quantity.textContent = count;
+      row.minus.disabled = count === 0;
+      row.plus.disabled = count >= 99;
+      gemCatalogButtons.get(id).disabled = count >= 99;
+    }
+    $('gem-budget-empty').hidden = total > 0;
+    $('gem-budget-total').textContent = '共 ' + total + ' 颗';
+  }
+
+  function changeGemBudget(id, delta) {
+    const previous = state.limits.gems[id] ?? 0;
+    const next = Math.max(0, Math.min(99, previous + delta));
+    if (next === previous) return;
+    const restoreFocus = next === 0 && gemBudgetRows.get(id).element.contains(document.activeElement);
+    state.limits.gems[id] = next;
+    invalidate();
+    renderGemBudget();
+    save();
+    if (restoreFocus) $('gem-add-toggle').focus();
+  }
+
+  function renderGemCatalog() {
+    for (const button of $('gem-color-filters').querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String(button.dataset.color === selectedGemColor));
+    }
+    for (const [id, button] of gemCatalogButtons) {
+      button.hidden = gemColor(id) !== selectedGemColor;
+    }
+  }
+
+  function initGemBudget() {
+    const toggle = $('gem-add-toggle');
+    toggle.addEventListener('click', () => {
+      const picker = $('gem-picker');
+      picker.hidden = !picker.hidden;
+      toggle.setAttribute('aria-expanded', String(!picker.hidden));
+      toggle.textContent = picker.hidden ? '＋ 添加宝石' : '收起选择';
+    });
+    for (const [color, name] of Object.entries(gemColors)) {
+      const filter = gemButton(name + '色宝石', () => {
+        selectedGemColor = color;
+        renderGemCatalog();
+      });
+      filter.dataset.color = color;
+      filter.append(createGemIcon(color + '3'), name);
+      $('gem-color-filters').append(filter);
+    }
+    for (const [id, name] of Object.entries(gemNames)) {
+      const row = document.createElement('div');
+      row.className = 'gem-budget-row';
+      const title = document.createElement('div');
+      title.className = 'gem-item-name';
+      title.append(createGemIcon(id), name);
+      const controls = document.createElement('div');
+      controls.className = 'gem-quantity-controls';
+      const minus = gemButton('减少' + name, () => changeGemBudget(id, -1));
+      minus.textContent = '−';
+      const quantity = document.createElement('span');
+      quantity.className = 'gem-quantity';
+      quantity.setAttribute('aria-label', name + '数量');
+      const plus = gemButton('增加' + name, () => changeGemBudget(id, 1));
+      plus.textContent = '＋';
+      controls.append(minus, quantity, plus);
+      row.append(title, controls);
+      $('gem-budgets').append(row);
+      gemBudgetRows.set(id, { element: row, quantity, minus, plus });
+
+      const add = gemButton('添加' + name, () => changeGemBudget(id, 1));
+      add.className = 'gem-catalog-item';
+      add.append(createGemIcon(id), name, ' ＋');
+      $('gem-catalog').append(add);
+      gemCatalogButtons.set(id, add);
+    }
+    renderGemCatalog();
+    renderGemBudget();
+  }
+
+  const cellGemOptions = new Map();
+
+  function appendGemName(element, id) {
+    if (id) element.append(createGemIcon(id), gemNames[id]);
+    else element.append('无');
+  }
+
+  function closeCellGemPicker(restoreFocus = false) {
+    $('cell-gem-menu').hidden = true;
+    $('cell-gem').setAttribute('aria-expanded', 'false');
+    if (restoreFocus && !$('cell-gem').disabled) $('cell-gem').focus();
+  }
+
+  function renderCellGemPicker(enabled, id) {
+    const trigger = $('cell-gem');
+    trigger.disabled = !enabled;
+    closeCellGemPicker();
+    const value = $('cell-gem-value');
+    value.replaceChildren();
+    appendGemName(value, id || '');
+    for (const [gem, button] of cellGemOptions) {
+      button.setAttribute('aria-pressed', String(gem === (id || '')));
+    }
+  }
+
+  function chooseCellGem(id) {
+    const cell = state.cells[selected];
+    if ($('cell-gem').disabled || !cell || !B.towerTypes.includes(cell.type)) {
+      closeCellGemPicker();
+      return;
+    }
+    if (id && !Object.hasOwn(gemNames, id)) return;
+    if ((cell.gem || '') !== id) {
+      cell.gem = id;
+      updateBoard();
+    }
+    closeCellGemPicker(true);
+  }
+
+  function initCellGemPicker() {
+    const trigger = $('cell-gem');
+    const menu = $('cell-gem-menu');
+    const picker = $('cell-gem-picker');
+    for (const id of ['', ...Object.keys(gemNames)]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'cell-gem-option';
+      appendGemName(button, id);
+      button.setAttribute('aria-pressed', 'false');
+      button.addEventListener('click', () => chooseCellGem(id));
+      menu.append(button);
+      cellGemOptions.set(id, button);
+    }
+    function openPicker() {
+      if (trigger.disabled) return;
+      menu.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      const current = state.cells[selected]?.gem || '';
+      cellGemOptions.get(current)?.focus();
+    }
+    trigger.addEventListener('click', () => {
+      if (menu.hidden) openPicker();
+      else closeCellGemPicker(true);
+    });
+    trigger.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        openPicker();
+      }
+    });
+    picker.addEventListener('keydown', (event) => {
+      if (menu.hidden) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeCellGemPicker(true);
+        return;
+      }
+      const buttons = [...cellGemOptions.values()];
+      const index = buttons.indexOf(document.activeElement);
+      if (index < 0) return;
+      const next = event.key === 'ArrowDown' ? (index + 1) % buttons.length
+        : event.key === 'ArrowUp' ? (index + buttons.length - 1) % buttons.length
+        : event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : -1;
+      if (next >= 0) {
+        event.preventDefault();
+        buttons[next].focus();
+      }
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (!menu.hidden && !picker.contains(event.target)) closeCellGemPicker();
+    });
+    document.addEventListener('focusin', (event) => {
+      if (!menu.hidden && !picker.contains(event.target)) closeCellGemPicker();
+    });
+  }
+
+
+  function createBuildingIcon(id) {
+    const icon = document.createElement('i');
+    icon.className = 'building-icon building-' + id;
+    icon.setAttribute('aria-hidden', 'true');
+    return icon;
+  }
+
+  function buildingName(id) {
+    return id === 'wall' ? '墙' : id ? (B.supports[id] ?? B.towers[id]).name : '空地';
+  }
+
+  const cellBuildingOptions = new Map();
+
+  function closeCellBuildingPicker(restoreFocus = false) {
+    $('cell-type-menu').hidden = true;
+    $('cell-type').setAttribute('aria-expanded', 'false');
+    if (restoreFocus && !$('cell-type').disabled) $('cell-type').focus();
+  }
+
+  function renderCellBuildingPicker(enabled, id) {
+    const trigger = $('cell-type');
+    trigger.disabled = !enabled;
+    closeCellBuildingPicker();
+    const value = $('cell-type-value');
+    value.replaceChildren();
+    if (id) value.append(createBuildingIcon(id));
+    value.append(buildingName(id));
+    for (const [type, button] of cellBuildingOptions) {
+      button.setAttribute('aria-pressed', String(type === id));
+    }
+  }
+
+  function initCellBuildingPicker() {
+    const trigger = $('cell-type');
+    const menu = $('cell-type-menu');
+    const picker = $('cell-type-picker');
+    for (const [title, types] of [['', ['']], ['防御塔', B.towerTypes], ['辅助建筑', ['wall', ...Object.keys(B.supports)]]]) {
+      if (title) {
+        const heading = document.createElement('div');
+        heading.className = 'cell-building-heading';
+        heading.textContent = title;
+        menu.append(heading);
+      }
+      for (const id of types) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'cell-gem-option cell-building-option';
+        if (id) button.append(createBuildingIcon(id));
+        button.append(buildingName(id));
+        button.setAttribute('aria-pressed', 'false');
+        button.addEventListener('click', () => {
+          chooseCellBuilding(id);
+          closeCellBuildingPicker(true);
+        });
+        menu.append(button);
+        cellBuildingOptions.set(id, button);
+      }
+    }
+    function openPicker() {
+      if (trigger.disabled) return;
+      menu.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      cellBuildingOptions.get(state.cells[selected]?.type || '')?.focus();
+    }
+    trigger.addEventListener('click', () => {
+      if (menu.hidden) openPicker();
+      else closeCellBuildingPicker(true);
+    });
+    trigger.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        openPicker();
+      }
+    });
+    picker.addEventListener('keydown', (event) => {
+      if (menu.hidden) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeCellBuildingPicker(true);
+        return;
+      }
+      const buttons = [...cellBuildingOptions.values()];
+      const index = buttons.indexOf(document.activeElement);
+      if (index < 0) return;
+      const next = event.key === 'ArrowDown' ? (index + 1) % buttons.length
+        : event.key === 'ArrowUp' ? (index + buttons.length - 1) % buttons.length
+        : event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : -1;
+      if (next >= 0) {
+        event.preventDefault();
+        buttons[next].focus();
+      }
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (!menu.hidden && !picker.contains(event.target)) closeCellBuildingPicker();
+    });
+    document.addEventListener('focusin', (event) => {
+      if (!menu.hidden && !picker.contains(event.target)) closeCellBuildingPicker();
+    });
+  }
+
+  function chooseCellBuilding(type) {
+    if ($('cell-type').disabled || !B.canBuild(state, ...B.position(selected))) return;
+    if (type && type !== 'wall' && !B.towerTypes.includes(type) && !Object.hasOwn(B.supports, type)) return;
+    if ((state.cells[selected]?.type || '') === type) return;
+    const support = B.supports[type];
+    if (support) {
+      const count = Object.entries(state.cells).filter(([key, cell]) => key !== selected && cell.type === type).length;
+      if (support.limit > 0 && count >= support.limit) {
+        renderEditor();
+        showBoardNotice(supportLimit(support), true);
+        return;
+      }
+      state.cells[selected] = { type };
+    } else if (type && type !== 'wall') {
+      const old = state.cells[selected];
+      state.cells[selected] = { type, level: Math.min(old?.level ?? 1, B.towers[type].lev_max), gem: old?.gem ?? '' };
+    } else if (type === 'wall') state.cells[selected] = { type };
+    else delete state.cells[selected];
+    updateBoard();
+  }
+
   function renderScenario() {
     $('map').value = state.scenario.map;
     const map = B.maps[state.scenario.map];
@@ -441,7 +760,7 @@
     for (const field of ['silver', 'target', 'searchSeconds', ...sampleFields]) $(field).value = state.limits[field];
     $('randomBossSamples').disabled = !map.randomBoss.length;
     $('bossSamples').disabled = !map.boss.length;
-    for (const input of $('gem-budgets').querySelectorAll('input')) input.value = state.limits.gems[input.name] ?? 0;
+    renderGemBudget();
     $('allow-supports').checked = state.limits.supports;
     const details = '单波 ' + map.population + ' 人口 · ' + map.spacing + ' 帧出怪间隔。';
     $('scenario-note').textContent = [details, ...S.mapWarnings(state)].join(' ');
@@ -847,26 +1166,9 @@
 
   options($('map'), Object.entries(B.maps).map(([id, map]) =>
     [id, map.name + (S.terrainData[id] ? '' : ' · 需地形')]));
-  options($('cell-type'), [['', '空地'], ['wall', '墙'], ...B.towerTypes.map((id) => [id, B.towers[id].name])]);
-  const supportOptions = document.createElement('optgroup');
-  supportOptions.label = '节日建筑';
-  options(supportOptions, Object.entries(B.supports).map(([id, support]) => [id, support.name]));
-  $('cell-type').append(supportOptions);
-  options($('cell-gem'), [['', '无'], ...Object.entries(gemNames)]);
-  for (const [name, title] of Object.entries(gemNames)) {
-    const label = document.createElement('label');
-    label.textContent = title;
-    const input = document.createElement('input');
-    Object.assign(input, { name, type: 'number', min: 0, max: 99, required: true });
-    label.append(input);
-    $('gem-budgets').append(label);
-    input.addEventListener('change', () => {
-      if (!input.validity.valid) return;
-      state.limits.gems[name] = input.valueAsNumber;
-      invalidate();
-      save();
-    });
-  }
+  initCellBuildingPicker();
+  initCellGemPicker();
+  initGemBudget();
 
   document.querySelector('.toolset').addEventListener('click', (event) => {
     const button = event.target.closest('[data-tool]');
@@ -876,33 +1178,10 @@
     const button = event.target.closest('[data-cell]');
     if (button) editCell(button.dataset.cell);
   });
-  $('cell-type').addEventListener('change', () => {
-    const type = $('cell-type').value;
-    const support = B.supports[type];
-    if (support) {
-      const count = Object.entries(state.cells).filter(([key, cell]) => key !== selected && cell.type === type).length;
-      if (support.limit > 0 && count >= support.limit) {
-        renderEditor();
-        showBoardNotice(supportLimit(support), true);
-        return;
-      }
-      state.cells[selected] = { type };
-    } else if (type && type !== 'wall') {
-      const old = state.cells[selected];
-      state.cells[selected] = { type, level: Math.min(old?.level ?? 1, B.towers[type].lev_max), gem: old?.gem ?? '' };
-    } else if (type === 'wall') state.cells[selected] = { type };
-    else delete state.cells[selected];
-    updateBoard();
-  });
   $('cell-level').addEventListener('change', () => {
     const input = $('cell-level');
     if (input.disabled || !input.value || !input.reportValidity()) return;
     state.cells[selected].level = input.valueAsNumber;
-    updateBoard();
-  });
-  $('cell-gem').addEventListener('change', () => {
-    if ($('cell-gem').disabled) return;
-    state.cells[selected].gem = $('cell-gem').value;
     updateBoard();
   });
   for (const key of ['entry', 'exit']) {
