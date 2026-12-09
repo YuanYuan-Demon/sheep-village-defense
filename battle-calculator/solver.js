@@ -374,9 +374,13 @@
       const ordinary = waveBatches.filter((wave) => !wave.bossWave && wave.randomBossIndex === undefined);
       const mixed = waveBatches.filter((wave) => wave.randomBossIndex !== undefined);
       const boss = waveBatches.filter((wave) => wave.bossWave);
-      entry.training = await run(ordinary, checkpoint);
-      if (mixed.length) entry.trainingMixed = await run(mixed, checkpoint);
-      if (boss.length) entry.trainingBoss = await run(boss, checkpoint);
+      const trainingCheckpoint = () => {
+        counters.trainingWaves = (counters.trainingWaves ?? 0) + 1;
+        return checkpoint();
+      };
+      entry.training = await run(ordinary, trainingCheckpoint);
+      if (mixed.length) entry.trainingMixed = await run(mixed, trainingCheckpoint);
+      if (boss.length) entry.trainingBoss = await run(boss, trainingCheckpoint);
       seen.add(entry.signature);
       if (seen.size > 6000) seen.delete(seen.values().next().value);
       counters.tested++;
@@ -465,6 +469,7 @@
     // Short ALNS runs alternate the verified champion and diverse restarts.
     // Keep deadline checks and full-review acceptance outside the annealing objective.
     let restart = 0;
+    const operatorWeights = operators.map(() => 1);
     const value = (entry) => {
       if (rules.economy) {
         const { worst, total } = defenseObjective(modes(entry, 'training'), target);
@@ -486,7 +491,7 @@
       await runAlns({
         operators: operators.map(({ name }) => name),
         runs: [{ ...state(parent), iterations: 12 }],
-        seed: Math.floor(next() * 2 ** 32),
+        seed: Math.floor(next() * 2 ** 32), operatorWeights,
       }, async ({ operator, id }) => {
         const current = entries[id];
         const round = counters.rounds + 1;
