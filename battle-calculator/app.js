@@ -971,6 +971,76 @@
     }
   }
 
+  function renderEvaluationOverview(report) {
+    const overview = document.createElement('div');
+    overview.className = 'result-card evaluation-overview';
+    const heading = document.createElement('h3');
+    heading.textContent = '阵容评估总览';
+    const meta = document.createElement('p');
+    meta.className = 'evaluation-meta';
+    const map = B.maps[report.map ?? state.scenario.map];
+    meta.textContent = map.name + ' · 银币预算 ' + formatNumber(state.limits.silver)
+      + ' · 实际造价 ' + formatNumber(report.budget.total)
+      + (report.timed ? ' · 搜索 ' + report.timed.seconds.toFixed(1) + ' 秒' : '');
+    overview.append(heading, meta);
+
+    function wave(label, stats, target, unavailable) {
+      const row = document.createElement('div');
+      row.className = 'evaluation-wave';
+      const head = document.createElement('div');
+      head.className = 'evaluation-wave-head';
+      const name = document.createElement('span');
+      name.textContent = label;
+      const value = document.createElement('strong');
+      head.append(name, value);
+      row.append(head);
+      const detail = document.createElement('p');
+      detail.className = 'evaluation-wave-detail';
+      if (!stats || !stats.waves) {
+        value.textContent = '未评估';
+        detail.textContent = unavailable;
+      } else {
+        const { wins, waves, pending } = stats;
+        const rate = wins / waves;
+        const percent = rate * 100;
+        const display = wins === waves ? '100.00%' : percent.toFixed(2) === '100.00'
+          ? '<100.00%' : percent.toFixed(2) + '%';
+        value.textContent = display;
+        const bar = document.createElement('div');
+        bar.className = 'evaluation-wave-bar';
+        bar.setAttribute('role', 'meter');
+        bar.setAttribute('aria-label', label + '零漏通关率');
+        bar.setAttribute('aria-valuemin', '0');
+        bar.setAttribute('aria-valuemax', '100');
+        bar.setAttribute('aria-valuenow', String(percent));
+        bar.setAttribute('aria-valuetext', wins + ' / ' + waves + ' 零漏通关');
+        const fill = document.createElement('div');
+        fill.className = 'evaluation-wave-fill ' + (wins === waves ? 'is-perfect'
+          : rate >= target ? 'is-target' : 'is-failed');
+        fill.style.width = percent + '%';
+        bar.append(fill);
+        row.append(bar);
+        detail.textContent = formatNumber(wins) + ' / ' + formatNumber(waves)
+          + ' 零漏通关 · ' + (rate >= target ? '样本达标' : '样本未达标')
+          + (pending ? ' · ' + formatNumber(pending) + ' 次未结算' : '');
+      }
+      row.append(detail);
+      overview.append(row);
+    }
+
+    wave('普通波', report.stats, state.limits.target / 100, '没有普通波样本。');
+    wave('随机 BOSS 混合波', report.randomBoss.stats, 1,
+      !map.randomBoss.length ? '该关没有随机 BOSS。' : '已跳过抽样或没有可评估样本。');
+    wave('关底 BOSS 波', report.boss.stats, 1,
+      report.boss.missing.length ? '缺少狼配置，无法完整评估。'
+        : !report.boss.order.length ? '该关没有关底名单。' : '已跳过抽样。');
+    const note = document.createElement('p');
+    note.className = 'evaluation-meta';
+    note.textContent = '通关率为本批样本的零漏比例，不代表真实通关概率保证。';
+    overview.append(note);
+    return overview;
+  }
+
   function renderResult(report) {
     const result = report.stats;
     const card = document.createElement('div');
@@ -1034,7 +1104,7 @@
       line(boss.missing.length ? '缺少狼配置 ' + boss.missing.join('、') + '，无法完整评估。' : '该关没有关底名单。', true, bossCard);
     }
     const output = document.createDocumentFragment();
-    output.append(card);
+    output.append(renderEvaluationOverview(report), card);
     const randomBoss = report.randomBoss;
     if (randomBoss.stats) {
       const randomCard = document.createElement('div');
