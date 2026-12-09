@@ -202,7 +202,8 @@ test('持续搜索到时返回完成复测的强阵，并舍弃复测中的候�
     if (time === 900) time = 1000;
   });
   assert.deepEqual(result.board.cells, board.cells);
-  assert.deepEqual(result.timed, { rounds: 9, tested: 0, reviewed: 1, seconds: 1, timedOut: true });
+  const { rounds, tested, reviewed, seconds, timedOut } = result.timed;
+  assert.deepEqual({ rounds, tested, reviewed, seconds, timedOut }, { rounds: 9, tested: 0, reviewed: 1, seconds: 1, timedOut: true });
   assert.equal(result.review.stats.waves, 2);
   assert.equal(result.review.randomBoss.stats.waves, 1);
   assert.equal(result.review.boss.stats.waves, 1);
@@ -819,4 +820,191 @@ test('限时省钱模式接受达标低成本结果且超时不返回未复测�
   assert.equal(result.review.stats.waves, 2);
   assert.equal(result.timed.metTarget, true);
   assert.equal(result.timed.timedOut, true);
+});
+
+
+test('统一限时入口为已复测阵容提供失败路线诊断', async (t) => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n##.#####\n########'));
+  board.cells = { C2: { type: 'shaota', level: 1 } };
+  const caps = { silver: 100, gems: {}, samples: 2, randomBossSamples: 0, bossSamples: 0, searchSeconds: 1 };
+  let time = 0;
+  t.mock.method(performance, 'now', () => time);
+  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check) => {
+    const routes = S.canEvaluate(candidate);
+    const quick = globalThis.SolverEvaluation.create(candidate, B.maps[candidate.scenario.map]).inspect(candidate, routes);
+    const focus = await rules.focusCandidate({ board: candidate, routes, quick });
+    assert.ok(focus instanceof Map);
+    assert.ok(focus.size > 0);
+    time = 1000;
+    await check();
+  });
+  const result = await S.search({ ...board, searchMode: 'timed' }, caps, .99);
+  assert.deepEqual(result.board.cells, board.cells);
+  assert.equal(result.review.stats.waves, 2);
+});
+
+test('本地与离线页面统一搜索入口，保留两种目标', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  for (const name of ['index.html', '对战计算器-离线版.html']) {
+    const html = fs.readFileSync(path.join(__dirname, name), 'utf8');
+    assert.match(html, /id="run"[^>]*>自动优化阵容/);
+    assert.match(html, /id="search-objective"/);
+    assert.match(html, /value="timed">预算内最强防御/);
+    assert.match(html, /value="economy">达标最低成本/);
+    assert.doesNotMatch(html, /id="(?:timed-search|economy-search|refine)"/);
+  }
+});
+
+
+test('逐级复测复用前缀并与直接完整评估一致', async (t) => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n##.#####\n########'));
+  board.cells = { C2: { type: 'shaota', level: 1 } };
+  const caps = { ...board.limits, silver: 100, gems: {}, samples: 70, randomBossSamples: 0, bossSamples: 0, searchSeconds: 1 };
+  let time = 0;
+  t.mock.method(performance, 'now', () => time);
+  const expected = await S.evaluateLayout({ ...board, limits: caps });
+  t.mock.method(globalThis.LayoutSolver, 'evolve', async (_, __, ___, check) => {
+    time = 1000;
+    await check();
+  });
+  const result = await S.search({ ...board, searchMode: 'timed' }, caps, .99);
+  assert.deepEqual(result.review, expected);
+  assert.equal(result.timed.reviewWaves, caps.samples);
+  assert.equal(result.timed.reviewed, 1);
+});
+
+test('100% 目标下候选一旦数学上无法超越即提前筛除，不改变达标旧阵', async (t) => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n##.#####\n########'));
+  board.cells = { C2: { type: 'shaota', level: 1 } };
+  const caps = { ...board.limits, silver: 100, gems: {}, samples: 128, randomBossSamples: 0, bossSamples: 0, searchSeconds: 1 };
+  let time = 0;
+  let simulations = 0;
+  t.mock.method(performance, 'now', () => time);
+  // Only the initial reference passes. Every candidate wave fails.
+  t.mock.method(B, 'simulate', () => {
+    const pass = simulations++ < caps.samples;
+    return { leaks: pass ? 0 : 1, pending: 0, leakHP: pass ? 0 : 10, minMargin: 1 };
+  });
+  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
+    assert.equal(await verify({ ...candidate, cells: {} }), false);
+    assert.equal(await verify({ ...candidate, cells: {} }), false); // Cached rejection.
+    time = 1000;
+    await check();
+  });
+  const result = await S.search({ ...board, searchMode: 'economy' }, caps, 1);
+  assert.deepEqual(result.board.cells, board.cells);
+  assert.equal(result.review.stats.wins, caps.samples);
+  assert.equal(result.timed.reviewed, 1);
+  assert.equal(result.timed.screened, 1);
+  assert.equal(result.timed.heuristicRejected, 0);
+  assert.equal(result.timed.reviewWaves, caps.samples + 16);
+  assert.equal(simulations, caps.samples + 16);
+});
+
+
+test('全部波次已完成的失败阵仍计入完整复测数', async (t) => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n##.#####\n########'));
+  board.cells = { C2: { type: 'shaota', level: 1 } };
+  const caps = { ...board.limits, silver: 100, gems: {}, samples: 2, randomBossSamples: 0, bossSamples: 0, searchSeconds: 1 };
+  let time = 0;
+  let simulations = 0;
+  t.mock.method(performance, 'now', () => time);
+  t.mock.method(B, 'simulate', () => {
+    const pass = simulations++ < 2;
+    return { leaks: pass ? 0 : 1, pending: 0, leakHP: pass ? 0 : 10, minMargin: 1 };
+  });
+  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
+    assert.equal(await verify({ ...candidate, cells: {} }), false);
+    time = 1000;
+    await check();
+  });
+  const result = await S.search({ ...board, searchMode: 'economy' }, caps, 1);
+  assert.equal(result.timed.reviewed, 2);
+  assert.equal(result.timed.screened, 0);
+  assert.equal(result.timed.reviewWaves, 4);
+  assert.equal(result.review.stats.wins, 2);
+});
+
+
+test('统计筛选每第八个挑战者绕过启发式，仍须完整复测', async (t) => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n.......#\n########'));
+  board.cells = { C2: { type: 'shaota', level: 1 } };
+  const caps = { ...board.limits, silver: 100, gems: {}, samples: 512, randomBossSamples: 0, bossSamples: 0, searchSeconds: 1 };
+  let time = 0, candidateIndex = 0, played = 0;
+  t.mock.method(performance, 'now', () => time);
+  t.mock.method(B, 'simulate', () => {
+    const i = played++;
+    const pass = candidateIndex === 0 ? i < 460 : i >= 64 || i % 2 === 0;
+    return { leaks: pass ? 0 : 1, pending: 0, leakHP: pass ? 0 : 10, minMargin: 1 };
+  });
+  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
+    const layouts = Array.from({ length: 7 }, (_, i) => ({ [String.fromCharCode(65 + i) + '2']: { type: 'wall' } }));
+    layouts.push({ A2: { type: 'wall' }, B2: { type: 'wall' } });
+    for (const cells of layouts) {
+      candidateIndex++;
+      played = 0;
+      assert.equal(await verify({ ...candidate, cells }), candidateIndex === 8);
+    }
+    time = 1000;
+    await check();
+  });
+  const result = await S.search({ ...board, searchMode: 'timed' }, caps, .99);
+  assert.equal(result.timed.heuristicRejected, 7);
+  assert.equal(result.timed.reviewWaves, 1472);
+  assert.equal(result.timed.reviewed, 2);
+  assert.equal(result.review.stats.wins, 480);
+});
+
+
+test('呼噜噜村玩家挂机阵成本、地空路径与功能塔消融基准', async () => {
+  const board = structuredClone(require('./layouts/呼噜噜村-玩家挂机阵6w.json'));
+  const routes = S.canEvaluate(board);
+  assert.equal(B.budget(board.cells).total, 64802);
+  assert.ok(S.withinBudget(B.budget(board.cells), board.limits));
+  board.limits = { ...board.limits, samples: 32, randomBossSamples: 64, bossSamples: 8 };
+  const full = await S.evaluateLayout(board);
+  assert.deepEqual([full.stats.wins, full.randomBoss.stats.wins, full.boss.stats.wins], [32, 62, 8]);
+  const withoutIce = structuredClone(board);
+  for (const key of ['D4', 'D6', 'J4']) withoutIce.cells[key] = { type: 'wall' };
+  assert.deepEqual(S.canEvaluate(withoutIce), routes);
+  assert.equal(B.budget(withoutIce.cells).total, 64232);
+  const reduced = await S.evaluateLayout(withoutIce);
+  assert.deepEqual([reduced.stats.wins, reduced.randomBoss.stats.wins, reduced.boss.stats.wins], [32, 53, 8]);
+  const withoutYellow = structuredClone(board);
+  withoutYellow.cells.D5 = { type: 'wall' };
+  assert.deepEqual(S.canEvaluate(withoutYellow), routes);
+  const noYellow = await S.evaluateLayout(withoutYellow);
+  assert.deepEqual([noYellow.stats.wins, noYellow.randomBoss.stats.wins, noYellow.boss.stats.wins], [0, 0, 0]);
+});
+
+test('通用冰控种子为主力分配升级预算，不升级预留一级控制塔', async () => {
+  const board = structuredClone(require('./layouts/呼噜噜村-玩家挂机阵6w.json'));
+  board.cells = {};
+  const caps = board.limits;
+  const evaluation = globalThis.SolverEvaluation.create(board, B.maps[board.scenario.map]);
+  const positions = [];
+  for (let y = 0; y < board.height; y++) for (let x = 0; x < board.width; x++) {
+    if (B.canBuild(board, x, y)) positions.push([B.cellKey(x, y), x, y]);
+  }
+  const canUseRoutes = (routes) => routes.ground.every(Boolean) && routes.air.every(Boolean);
+  let seed = 1;
+  const next = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 2 ** 32);
+  const iterator = globalThis.SolverSeeds.generate(board, caps, { positions, next, canUseRoutes, evaluation, topologySeeds: [] });
+  try {
+    for (let i = 0; i < 2; i++) {
+      const { value: candidate, done } = await iterator.next();
+      assert.equal(done, false);
+      assert.ok(S.withinBudget(B.budget(candidate.cells), caps));
+      assert.ok(S.canEvaluate(candidate));
+      const towers = Object.values(candidate.cells).filter((cell) => cell.type !== 'wall');
+      const control = towers.filter((cell) => cell.gem?.startsWith('lan'));
+      assert.equal(control.length, 4);
+      assert.ok(control.every((cell) => cell.level === 1));
+      assert.equal(towers.filter((cell) => cell.type === 'shaota' && cell.gem === 'zi2').length, 2);
+      assert.ok(towers.some((cell) => cell.type === 'xiangqianta' && cell.gem === 'huang2' && cell.level > 1));
+    }
+  } finally {
+    await iterator.return();
+  }
 });

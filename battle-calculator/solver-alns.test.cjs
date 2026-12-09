@@ -38,3 +38,14 @@ test('可选 Python 参考实现的等迭代轨迹对照', { skip: process.env.S
   const python = require('./alns-bridge.cjs').runAlns;
   assert.deepEqual(await trace(runAlns), await trace(python));
 });
+
+
+test('限时 ALNS 可跨重启保留算子权重且不改变旧接口', async () => {
+  const operatorWeights = [1];
+  const single = { operators: ['a'], runs: [{ id: 0, value: 1, iterations: 1 }], seed: 1, operatorWeights };
+  await runAlns(single, async () => ({ id: 1, value: 0 }));
+  assert.ok(Math.abs(operatorWeights[0] - 1.6) < 1e-12);
+  await runAlns(single, async () => ({ id: 1, value: 0 }));
+  assert.ok(Math.abs(operatorWeights[0] - 2.11) < 1e-12);
+  await assert.rejects(runAlns({ ...single, operatorWeights: [0] }, async () => ({ id: 1, value: 0 })), TypeError);
+});

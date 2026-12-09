@@ -122,11 +122,12 @@
           <label class="support-setting"><input id="allow-supports" type="checkbox">把可用的节日光环建筑纳入搜索</label>
           <p class="difficulty-note">普通波困难重重 · 1.3 倍。随机 BOSS 按地图配置抽样，关底 BOSS 按满进度评估。BOSS 样本数填 0 可跳过该项。</p>
           <p id="scenario-note" class="muted note"></p>
+          <label>优化目标 <select id="search-objective">
+            <option value="timed">预算内最强防御</option>
+            <option value="economy">达标最低成本</option>
+          </select></label>
           <div class="run-actions">
-            <button id="run" class="primary" type="submit">按预算计算阵容</button>
-            <button id="timed-search" type="button">按时限持续搜索</button>
-            <button id="economy-search" type="button">达标最低成本搜索</button>
-            <button id="refine" type="button">迭代补强当前阵</button>
+            <button id="run" class="primary" type="submit">自动优化阵容</button>
             <button id="evaluate" type="button">评估当前阵容</button>
             <button id="play-boss" type="button">手操关底 BOSS</button>
             <button id="stop" type="button" hidden>停止</button>
@@ -142,7 +143,7 @@
 
     <footer class="model-note">
       <p>普通波、随机 BOSS 混合波和关底 BOSS 波分别统计。一只狼进村即算失败。最强防御搜索保留同批样本中各项零漏次数不退化的旧阵。最低成本搜索使用持续搜索时长，普通波达到目标且启用的 BOSS 样本零漏后，优先降低银币；不保证全局最优。</p>
-      <p>迭代补强从当前阵出发，按漏狼的入口及地空路线调整。三类均通过时，比较最小击杀余量。</p>
+      <p>自动优化将当前合法阵容作为候选，持续进行全局搜索和薄弱路线补强，直至搜索时限。</p>
       <p>支持哨塔、炮塔、散弹塔、镶嵌塔、波动塔及六色宝石。波动塔按横竖直线贯穿计算。弹道、狼技能和宝石效果按近似模型计算。银币按逐级取整核算，宝石以各色阶的数量为预算。</p>
     </footer>
   </main>

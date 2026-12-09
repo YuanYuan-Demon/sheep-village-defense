@@ -38,7 +38,7 @@
     return weights.length - 1;
   }
 
-  async function runAlns({ operators, runs, seed }, propose, checkpoint) {
+  async function runAlns({ operators, runs, seed, operatorWeights }, propose, checkpoint) {
     const validLayout = (layout) => layout && Number.isSafeInteger(layout.id) && Number.isFinite(layout.value);
     if (!Array.isArray(operators) || !Array.isArray(runs) || typeof propose !== 'function'
         || operators.some((name) => typeof name !== 'string' || !name)
@@ -47,6 +47,10 @@
         || runs.some((run) => !validLayout(run) || !Number.isSafeInteger(run.iterations) || run.iterations < 0)) {
       throw new TypeError('ALNS 的算子或初始阵容有误。');
     }
+    if (operatorWeights !== undefined && (!Array.isArray(operatorWeights)
+        || operatorWeights.length !== operators.length || operatorWeights.some((weight) => !Number.isFinite(weight) || weight <= 0))) {
+      throw new TypeError('ALNS 算子权重有误。');
+    }
     const random = randomForSolver(seed);
     const results = [];
     for (const [run, { id, value, iterations }] of runs.entries()) {
@@ -54,7 +58,7 @@
       let best = current;
       let temperature = 0.11;
       const cooling = (temperature - 0.012) / Math.max(1, iterations);
-      const weights = operators.map(() => 1);
+      const weights = operatorWeights ?? operators.map(() => 1);
 
       for (let iteration = 0; iteration < iterations; iteration++) {
         await checkpoint?.();
@@ -74,7 +78,9 @@
           reward = candidate.value < current.value ? 3 : 1;
           current = candidate;
         }
-        weights[operator] = 0.85 * weights[operator] + (1 - 0.85) * reward;
+        weights[operator] = operatorWeights
+          ? Math.max(0.05, 0.85 * weights[operator] + (1 - 0.85) * reward)
+          : 0.85 * weights[operator] + (1 - 0.85) * reward;
       }
       results.push(best);
     }

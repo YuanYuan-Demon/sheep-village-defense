@@ -161,10 +161,13 @@
     for (let slot = 0; slot < recipe.count; slot++) {
       const wait = checkpoint?.();
       if (wait) await wait;
-      const type = recipe.types[slot % recipe.types.length];
-      const gems = type === 'xiangqianta' ? B.availableGems(stock) : [];
-      const gem = gems[(recipe.gemOffset ?? 0) % gems.length] ?? '';
-      if (type === 'xiangqianta' && !gem) continue;
+      const role = recipe.roles?.[slot];
+      const type = role?.type ?? recipe.types[slot % recipe.types.length];
+      const gems = B.availableGems(stock);
+      const gem = role?.color
+        ? gems.find((item) => item.startsWith(role.color)) ?? ''
+        : type === 'xiangqianta' ? gems[(recipe.gemOffset ?? 0) % gems.length] ?? '' : '';
+      if ((type === 'xiangqianta' || role?.control) && !gem) continue;
       const current = estimate(paths);
       const price = B.towers[type].price;
       const ranked = [];
@@ -203,7 +206,7 @@
       if (routes !== best.trial) routeKeys = groundKeys(best.trial);
       routes = best.trial;
       paths = best.walks;
-      armed.push({ tower, type, x: best.x, y: best.y });
+      armed.push({ tower, type, x: best.x, y: best.y, control: role?.control ?? false });
       left -= best.cost;
       if (gem) stock[gem]--;
     }
@@ -235,15 +238,36 @@
       }
     }
 
-    const upgrades = armed.filter(({ type, tower }) =>
-      !recipe.support || type !== 'xiangqianta' || !/^(hong|lv)/.test(tower.gem));
-    distribute((upgrades.length ? upgrades : armed).map(({ tower, type, x, y }, i) => {
+    const upgrades = armed.filter(({ type, tower, control }) =>
+      !control && (!recipe.support || type !== 'xiangqianta' || !/^(hong|lv)/.test(tower.gem)));
+    distribute((recipe.roles || upgrades.length ? upgrades : armed).map(({ tower, type, x, y }, i) => {
       const unit = towerGeometry(candidate, type, x, y, tower.gem);
       const share = Math.max(.1, fieldScore(paths, paths.map((path) => evaluation.exposure(unit, path))));
       return { tower, share: share * (recipe.focus && i === 0 ? 2.5 : 1) };
     }), left);
     equip(candidate, routes, paths, stock, evaluation.exposure);
     return { candidate, routes, last: armed.at(-1) };
+  }
+
+  // Generic role-based seeds: reserve inexpensive frost towers before allocating
+  // upgrade money. No map coordinates or player layout are embedded here.
+  function controlRecipes(caps) {
+    const blue = Object.entries(caps.gems ?? {}).reduce((n, [gem, count]) =>
+      n + (gem.startsWith('lan') ? count : 0), 0);
+    if (!blue || caps.silver < 3 * B.towers.shaota.price + B.towers.sandanta.price) return [];
+    const primary = { type: 'shaota', color: 'zi' };
+    const scatter = { type: 'sandanta', color: 'lan', control: true };
+    const socket = { type: 'xiangqianta', color: 'lan', control: true };
+    const yellow = B.availableGems(caps.gems).some((gem) => gem.startsWith('huang'))
+      ? [{ type: 'xiangqianta', color: 'huang' }] : [];
+    const make = (roles) => ({ count: roles.length, roles, types: roles.map(({ type }) => type), focus: true });
+    // Two distinct constructions with reserved control; remaining money goes to
+    // the damage roles. A scarce gem is consumed once, never duplicated.
+    return [
+      make([primary, scatter, primary, ...yellow, ...Array.from({ length: Math.min(2, blue - 1) }, () => scatter),
+        ...(blue >= 4 ? [socket] : [])]),
+      make([primary, socket, ...yellow, primary, ...Array.from({ length: Math.min(3, blue - 1) }, () => scatter)]),
+    ];
   }
 
   async function* generate(board, caps, context) {
@@ -259,6 +283,7 @@
     const sentry = ['shaota'];
     const mainMix = air ? ['shaota', 'sandanta'] : ['shaota', 'paota'];
     const recipes = [
+      ...controlRecipes(caps),
       { count: 1, types: sentry }, { count: 2, types: sentry, focus: true }, { count: 4, types: sentry },
       { count: 3, types: mainMix },
     ];
