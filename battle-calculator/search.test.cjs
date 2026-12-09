@@ -955,3 +955,56 @@ test('统计筛选每第八个挑战者绕过启发式，仍须完整复测', as
   assert.equal(result.timed.reviewed, 2);
   assert.equal(result.review.stats.wins, 480);
 });
+
+
+test('呼噜噜村玩家挂机阵成本、地空路径与功能塔消融基准', async () => {
+  const board = structuredClone(require('./layouts/呼噜噜村-玩家挂机阵6w.json'));
+  const routes = S.canEvaluate(board);
+  assert.equal(B.budget(board.cells).total, 64802);
+  assert.ok(S.withinBudget(B.budget(board.cells), board.limits));
+  board.limits = { ...board.limits, samples: 32, randomBossSamples: 64, bossSamples: 8 };
+  const full = await S.evaluateLayout(board);
+  assert.deepEqual([full.stats.wins, full.randomBoss.stats.wins, full.boss.stats.wins], [32, 62, 8]);
+  const withoutIce = structuredClone(board);
+  for (const key of ['D4', 'D6', 'J4']) withoutIce.cells[key] = { type: 'wall' };
+  assert.deepEqual(S.canEvaluate(withoutIce), routes);
+  assert.equal(B.budget(withoutIce.cells).total, 64232);
+  const reduced = await S.evaluateLayout(withoutIce);
+  assert.deepEqual([reduced.stats.wins, reduced.randomBoss.stats.wins, reduced.boss.stats.wins], [32, 53, 8]);
+  const withoutYellow = structuredClone(board);
+  withoutYellow.cells.D5 = { type: 'wall' };
+  assert.deepEqual(S.canEvaluate(withoutYellow), routes);
+  const noYellow = await S.evaluateLayout(withoutYellow);
+  assert.deepEqual([noYellow.stats.wins, noYellow.randomBoss.stats.wins, noYellow.boss.stats.wins], [0, 0, 0]);
+});
+
+test('通用冰控种子为主力分配升级预算，不升级预留一级控制塔', async () => {
+  const board = structuredClone(require('./layouts/呼噜噜村-玩家挂机阵6w.json'));
+  board.cells = {};
+  const caps = board.limits;
+  const evaluation = globalThis.SolverEvaluation.create(board, B.maps[board.scenario.map]);
+  const positions = [];
+  for (let y = 0; y < board.height; y++) for (let x = 0; x < board.width; x++) {
+    if (B.canBuild(board, x, y)) positions.push([B.cellKey(x, y), x, y]);
+  }
+  const canUseRoutes = (routes) => routes.ground.every(Boolean) && routes.air.every(Boolean);
+  let seed = 1;
+  const next = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 2 ** 32);
+  const iterator = globalThis.SolverSeeds.generate(board, caps, { positions, next, canUseRoutes, evaluation, topologySeeds: [] });
+  try {
+    for (let i = 0; i < 2; i++) {
+      const { value: candidate, done } = await iterator.next();
+      assert.equal(done, false);
+      assert.ok(S.withinBudget(B.budget(candidate.cells), caps));
+      assert.ok(S.canEvaluate(candidate));
+      const towers = Object.values(candidate.cells).filter((cell) => cell.type !== 'wall');
+      const control = towers.filter((cell) => cell.gem?.startsWith('lan'));
+      assert.equal(control.length, 4);
+      assert.ok(control.every((cell) => cell.level === 1));
+      assert.equal(towers.filter((cell) => cell.type === 'shaota' && cell.gem === 'zi2').length, 2);
+      assert.ok(towers.some((cell) => cell.type === 'xiangqianta' && cell.gem === 'huang2' && cell.level > 1));
+    }
+  } finally {
+    await iterator.return();
+  }
+});
