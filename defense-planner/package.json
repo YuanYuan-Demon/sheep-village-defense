@@ -7,9 +7,9 @@
   },
   "scripts": {
     "start": "node server/serve.cjs",
-    "test": "node --test",
+    "test": "cd tests && node --test",
     "build:data": "node scripts/build-data.cjs",
     "build:site": "node scripts/stage-site.cjs",
-    "test:python": "node scripts/test-python.cjs"
+    "test:python": "node scripts/compare-python.cjs"
   }
 }

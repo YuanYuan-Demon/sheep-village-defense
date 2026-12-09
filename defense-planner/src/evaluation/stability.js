@@ -6,7 +6,7 @@
     require('../optimizer/solver-evaluation.js');
     require('../optimizer/solver-seeds.js');
     require('../optimizer/solver-neighborhoods.js');
-    require('./solver.js');
+    require('../optimizer/solver.js');
   }
 
   const B = globalThis.Battle;
