@@ -348,7 +348,8 @@
     if (rules.focusCandidate) {
       const focused = globalThis.SolverNeighborhoods.create({ ...context, refining: true })[0];
       operators.push({ name: '失败路线定向补强', propose: async (entry, round) => {
-        entry.focus ??= await rules.focusCandidate(entry);
+        // Refresh on each focused proposal: a previously explored parent may now be the verified incumbent.
+        entry.focus = await rules.focusCandidate(entry);
         return focused.propose(entry, round);
       } });
     }
