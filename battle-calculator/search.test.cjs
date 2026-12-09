@@ -202,7 +202,8 @@ test('持续搜索到时返回完成复测的强阵，并舍弃复测中的候�
     if (time === 900) time = 1000;
   });
   assert.deepEqual(result.board.cells, board.cells);
-  assert.deepEqual(result.timed, { rounds: 9, tested: 0, reviewed: 1, seconds: 1, timedOut: true });
+  const { rounds, tested, reviewed, seconds, timedOut } = result.timed;
+  assert.deepEqual({ rounds, tested, reviewed, seconds, timedOut }, { rounds: 9, tested: 0, reviewed: 1, seconds: 1, timedOut: true });
   assert.equal(result.review.stats.waves, 2);
   assert.equal(result.review.randomBoss.stats.waves, 1);
   assert.equal(result.review.boss.stats.waves, 1);
@@ -853,4 +854,50 @@ test('本地与离线页面统一搜索入口，保留两种目标', () => {
     assert.match(html, /value="economy">达标最低成本/);
     assert.doesNotMatch(html, /id="(?:timed-search|economy-search|refine)"/);
   }
+});
+
+
+test('逐级复测复用前缀并与直接完整评估一致', async (t) => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n##.#####\n########'));
+  board.cells = { C2: { type: 'shaota', level: 1 } };
+  const caps = { ...board.limits, silver: 100, gems: {}, samples: 70, randomBossSamples: 0, bossSamples: 0, searchSeconds: 1 };
+  let time = 0;
+  t.mock.method(performance, 'now', () => time);
+  const expected = await S.evaluateLayout({ ...board, limits: caps });
+  t.mock.method(globalThis.LayoutSolver, 'evolve', async (_, __, ___, check) => {
+    time = 1000;
+    await check();
+  });
+  const result = await S.search({ ...board, searchMode: 'timed' }, caps, .99);
+  assert.deepEqual(result.review, expected);
+  assert.equal(result.timed.reviewWaves, caps.samples);
+  assert.equal(result.timed.reviewed, 1);
+});
+
+test('100% 目标下候选一旦数学上无法超越即提前筛除，不改变达标旧阵', async (t) => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n##.#####\n########'));
+  board.cells = { C2: { type: 'shaota', level: 1 } };
+  const caps = { ...board.limits, silver: 100, gems: {}, samples: 128, randomBossSamples: 0, bossSamples: 0, searchSeconds: 1 };
+  let time = 0;
+  let simulations = 0;
+  t.mock.method(performance, 'now', () => time);
+  // Only the initial reference passes. Every candidate wave fails.
+  t.mock.method(B, 'simulate', () => {
+    const pass = simulations++ < caps.samples;
+    return { leaks: pass ? 0 : 1, pending: 0, leakHP: pass ? 0 : 10, minMargin: 1 };
+  });
+  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
+    assert.equal(await verify({ ...candidate, cells: {} }), false);
+    assert.equal(await verify({ ...candidate, cells: {} }), false); // Cached rejection.
+    time = 1000;
+    await check();
+  });
+  const result = await S.search({ ...board, searchMode: 'economy' }, caps, 1);
+  assert.deepEqual(result.board.cells, board.cells);
+  assert.equal(result.review.stats.wins, caps.samples);
+  assert.equal(result.timed.reviewed, 1);
+  assert.equal(result.timed.screened, 1);
+  assert.equal(result.timed.heuristicRejected, 0);
+  assert.equal(result.timed.reviewWaves, caps.samples + 16);
+  assert.equal(simulations, caps.samples + 16);
 });
