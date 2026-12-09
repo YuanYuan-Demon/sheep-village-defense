@@ -72,3 +72,16 @@ test('offline calculator embeds the updated budget UI', () => {
   const offline = read('对战计算器-离线版.html');
   if (!offline.includes(read('app.js').trim()) || !offline.includes(read('style.css').trim()) || !offline.includes('id="gem-add-toggle"')) throw new Error('Offline budget UI is out of sync');
 });
+
+
+test('all 30 gem icons use embedded original Flash vector artwork', () => {
+  const css = fs.readFileSync(path.join(__dirname, 'style.css'), 'utf8');
+  for (const id of Object.keys(globalThis.BattleData.gems)) {
+    const selector = '.gem-icon.gem-' + id.slice(0, -1) + '.gem-tier-' + id.at(-1) + ' { background-image: url("data:image/svg+xml,';
+    const start = css.indexOf(selector);
+    if (start < 0) throw new Error('Missing gem icon: ' + id);
+    const svg = decodeURIComponent(css.slice(start + selector.length, css.indexOf('");', start)));
+    if (!svg.startsWith('<svg ') || !svg.includes('<path ') || !svg.endsWith('</svg>')) throw new Error('Invalid SVG: ' + id);
+  }
+  if (css.includes('clip-path: polygon(')) throw new Error('Placeholder gem artwork remains');
+});
