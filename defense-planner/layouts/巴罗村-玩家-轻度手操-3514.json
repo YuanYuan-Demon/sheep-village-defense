@@ -1,0 +1,127 @@
+{
+  "schema": 2,
+  "width": 10,
+  "height": 5,
+  "terrain": [
+    [
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      32
+    ],
+    [
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      31,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ]
+  ],
+  "entry": null,
+  "exit": null,
+  "cells": {
+    "D2": {
+      "type": "wall"
+    },
+    "F2": {
+      "type": "wall"
+    },
+    "G2": {
+      "type": "wall"
+    },
+    "I2": {
+      "type": "wall"
+    },
+    "D4": {
+      "type": "wall"
+    },
+    "F4": {
+      "type": "wall"
+    },
+    "G4": {
+      "type": "wall"
+    },
+    "E2": {
+      "type": "xiangqianta",
+      "level": 7,
+      "gem": "hong1"
+    },
+    "H2": {
+      "type": "shaota",
+      "level": 12,
+      "gem": ""
+    },
+    "E4": {
+      "type": "shaota",
+      "level": 10,
+      "gem": ""
+    },
+    "H4": {
+      "type": "shaota",
+      "level": 10,
+      "gem": ""
+    }
+  },
+  "baseline": {},
+  "scenario": {
+    "map": "m1",
+    "score": 39
+  },
+  "limits": {
+    "silver": 3583,
+    "target": 99,
+    "samples": 512,
+    "gems": {
+      "hong1": 1
+    },
+    "supports": false
+  },
+  "report": null
+}
