@@ -688,6 +688,11 @@
       const { seconds, rounds, reviewed } = report.timed;
       if (report.timed.economy) line(report.timed.metTarget ? '省钱搜索：全部启用波型样本达标' : '省钱搜索：未找到全部启用波型达标阵', !report.timed.metTarget);
       line('持续搜索 ' + seconds.toFixed(1) + ' 秒 · ' + formatNumber(rounds) + ' 轮迭代 · ' + formatNumber(reviewed) + ' 阵完成复测');
+      if (report.timed.screened !== undefined) {
+        const { screened, heuristicRejected, reviewWaves, trainingWaves } = report.timed;
+        line('提前筛除 ' + formatNumber(screened) + ' 阵（统计筛选 ' + formatNumber(heuristicRejected) + '）');
+        line('实际仿真波数：训练 ' + formatNumber(trainingWaves) + ' · 复测 ' + formatNumber(reviewWaves));
+      }
     }
     if (!S.withinBudget(report.budget, state.limits)) line('当前阵容不满足银币、宝石或支援建筑限制。', true);
     const target = state.limits.target / 100;
@@ -780,7 +785,8 @@
         const found = await S.search(source, board.limits, board.limits.target / 100, checkpoint, async (count, stage, detail) => {
           if (timing) {
             showStatus('剩余 ' + detail.remaining + ' 秒 · 已迭代 ' + formatNumber(detail.rounds)
-              + ' 轮 · ' + formatNumber(detail.reviewed) + ' 阵完成复测');
+              + ' 轮 · ' + formatNumber(detail.reviewed) + ' 阵完成复测'
+              + (detail.screened === undefined ? '' : ' · ' + formatNumber(detail.screened) + ' 阵提前筛除'));
           } else if (refining) {
             showStatus(count ? '第 ' + count + ' 轮 · ' + stage : '正在诊断当前阵容。');
             await yieldToPage();
