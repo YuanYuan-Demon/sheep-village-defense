@@ -417,10 +417,9 @@
     $('cell-type').value = cell?.type ?? '';
     $('cell-type').disabled = gate;
     $('cell-level').disabled = !tower;
-    $('cell-gem').disabled = !tower;
     $('cell-level').value = tower ? cell.level : '';
     $('cell-level').max = tower ? B.towers[cell.type].lev_max : 100;
-    $('cell-gem').value = tower ? cell.gem : '';
+    renderCellGemPicker(Boolean(tower), tower ? cell.gem : '');
     const [x, y] = B.position(selected);
     let affected = 0;
     for (const button of $('board').querySelectorAll('.tower')) {
@@ -533,6 +532,102 @@
     }
     renderGemCatalog();
     renderGemBudget();
+  }
+
+  const cellGemOptions = new Map();
+
+  function appendGemName(element, id) {
+    if (id) element.append(createGemIcon(id), gemNames[id]);
+    else element.append('无');
+  }
+
+  function closeCellGemPicker(restoreFocus = false) {
+    $('cell-gem-menu').hidden = true;
+    $('cell-gem').setAttribute('aria-expanded', 'false');
+    if (restoreFocus && !$('cell-gem').disabled) $('cell-gem').focus();
+  }
+
+  function renderCellGemPicker(enabled, id) {
+    const trigger = $('cell-gem');
+    trigger.disabled = !enabled;
+    closeCellGemPicker();
+    const value = $('cell-gem-value');
+    value.replaceChildren();
+    appendGemName(value, id || '');
+    for (const [gem, button] of cellGemOptions) {
+      button.setAttribute('aria-pressed', String(gem === (id || '')));
+    }
+  }
+
+  function chooseCellGem(id) {
+    const cell = state.cells[selected];
+    if ($('cell-gem').disabled || !cell || !B.towerTypes.includes(cell.type)) {
+      closeCellGemPicker();
+      return;
+    }
+    if (id && !Object.hasOwn(gemNames, id)) return;
+    if ((cell.gem || '') !== id) {
+      cell.gem = id;
+      updateBoard();
+    }
+    closeCellGemPicker(true);
+  }
+
+  function initCellGemPicker() {
+    const trigger = $('cell-gem');
+    const menu = $('cell-gem-menu');
+    const picker = $('cell-gem-picker');
+    for (const id of ['', ...Object.keys(gemNames)]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'cell-gem-option';
+      appendGemName(button, id);
+      button.setAttribute('aria-pressed', 'false');
+      button.addEventListener('click', () => chooseCellGem(id));
+      menu.append(button);
+      cellGemOptions.set(id, button);
+    }
+    function openPicker() {
+      if (trigger.disabled) return;
+      menu.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      const current = state.cells[selected]?.gem || '';
+      cellGemOptions.get(current)?.focus();
+    }
+    trigger.addEventListener('click', () => {
+      if (menu.hidden) openPicker();
+      else closeCellGemPicker(true);
+    });
+    trigger.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        openPicker();
+      }
+    });
+    picker.addEventListener('keydown', (event) => {
+      if (menu.hidden) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeCellGemPicker(true);
+        return;
+      }
+      const buttons = [...cellGemOptions.values()];
+      const index = buttons.indexOf(document.activeElement);
+      if (index < 0) return;
+      const next = event.key === 'ArrowDown' ? (index + 1) % buttons.length
+        : event.key === 'ArrowUp' ? (index + buttons.length - 1) % buttons.length
+        : event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : -1;
+      if (next >= 0) {
+        event.preventDefault();
+        buttons[next].focus();
+      }
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (!menu.hidden && !picker.contains(event.target)) closeCellGemPicker();
+    });
+    document.addEventListener('focusin', (event) => {
+      if (!menu.hidden && !picker.contains(event.target)) closeCellGemPicker();
+    });
   }
 
   function renderScenario() {
@@ -954,7 +1049,7 @@
   supportOptions.label = '节日建筑';
   options(supportOptions, Object.entries(B.supports).map(([id, support]) => [id, support.name]));
   $('cell-type').append(supportOptions);
-  options($('cell-gem'), [['', '无'], ...Object.entries(gemNames)]);
+  initCellGemPicker();
   initGemBudget();
 
   document.querySelector('.toolset').addEventListener('click', (event) => {
@@ -987,11 +1082,6 @@
     const input = $('cell-level');
     if (input.disabled || !input.value || !input.reportValidity()) return;
     state.cells[selected].level = input.valueAsNumber;
-    updateBoard();
-  });
-  $('cell-gem').addEventListener('change', () => {
-    if ($('cell-gem').disabled) return;
-    state.cells[selected].gem = $('cell-gem').value;
     updateBoard();
   });
   for (const key of ['entry', 'exit']) {

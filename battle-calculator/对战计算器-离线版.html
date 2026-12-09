@@ -172,6 +172,16 @@ textarea { resize: vertical; line-height: 1.5; }
   display: grid; grid-template-columns: auto minmax(75px, 1fr) minmax(54px, .7fr) minmax(90px, 1.2fr);
   gap: 8px; padding: 8px 0 3px;
 }
+.cell-gem-field { display: grid; gap: 5px; min-width: 0; color: var(--muted); font-size: .88rem; }
+.cell-gem-picker { position: relative; min-width: 0; }
+.cell-gem-trigger { display: flex; align-items: center; justify-content: space-between; gap: 4px; width: 100%; min-width: 0; min-height: 36px; padding: 6px 8px; color: var(--text); text-align: left; }
+#cell-gem-value { display: flex; align-items: center; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.cell-gem-chevron { flex: 0 0 auto; width: 7px; height: 7px; margin: 0 2px 3px 0; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.cell-gem-trigger[aria-expanded="true"] .cell-gem-chevron { transform: rotate(225deg); margin-bottom: -3px; }
+#cell-gem-menu { position: absolute; z-index: 20; top: calc(100% + 4px); right: 0; width: max(100%, 184px); max-height: min(320px, 50vh); overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--inset); box-shadow: 0 8px 24px #0008; }
+.cell-gem-option { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 32px; padding: 4px 7px; border: 1px solid transparent; background: transparent; color: var(--text); text-align: left; }
+.cell-gem-option[aria-pressed="true"] { background: var(--panel); border-color: var(--accent); color: var(--accent); }
+.cell-gem-option .gem-icon, #cell-gem-value .gem-icon { width: 1.65em; height: 1.65em; }
 .selected-label { display: grid; align-content: center; gap: 3px; font-size: .78rem; color: var(--muted); }
 .selected-label strong { font-size: 1rem; color: var(--accent); }
 .selected-support { grid-column: 1 / -1; color: var(--muted); font-size: .82rem; }
@@ -346,7 +356,15 @@ textarea { resize: vertical; line-height: 1.5; }
           <div class="selected-label"><span>选中格</span><strong id="selected-cell">B2</strong></div>
           <label>设施 <select id="cell-type"></select></label>
           <label>塔等级 <input id="cell-level" type="number" min="1" max="100"></label>
-          <label>镶嵌 <select id="cell-gem"></select></label>
+          <div class="cell-gem-field">
+            <span id="cell-gem-label">镶嵌</span>
+            <div id="cell-gem-picker" class="cell-gem-picker">
+              <button id="cell-gem" class="cell-gem-trigger" type="button" aria-labelledby="cell-gem-label cell-gem-value" aria-expanded="false" aria-controls="cell-gem-menu" disabled>
+                <span id="cell-gem-value">无</span><span class="cell-gem-chevron" aria-hidden="true"></span>
+              </button>
+              <div id="cell-gem-menu" role="group" aria-label="选择镶嵌宝石" hidden></div>
+            </div>
+          </div>
           <p id="selected-support" class="selected-support" hidden></p>
         </div>
         <figure id="board-wrap" class="board-wrap" aria-labelledby="board-heading">
@@ -3361,10 +3379,9 @@ globalThis.TerrainData = {"m0A":[[20,14,14,14,14,10,14,14,14,10,14,14,31],[20,14
     $('cell-type').value = cell?.type ?? '';
     $('cell-type').disabled = gate;
     $('cell-level').disabled = !tower;
-    $('cell-gem').disabled = !tower;
     $('cell-level').value = tower ? cell.level : '';
     $('cell-level').max = tower ? B.towers[cell.type].lev_max : 100;
-    $('cell-gem').value = tower ? cell.gem : '';
+    renderCellGemPicker(Boolean(tower), tower ? cell.gem : '');
     const [x, y] = B.position(selected);
     let affected = 0;
     for (const button of $('board').querySelectorAll('.tower')) {
@@ -3477,6 +3494,102 @@ globalThis.TerrainData = {"m0A":[[20,14,14,14,14,10,14,14,14,10,14,14,31],[20,14
     }
     renderGemCatalog();
     renderGemBudget();
+  }
+
+  const cellGemOptions = new Map();
+
+  function appendGemName(element, id) {
+    if (id) element.append(createGemIcon(id), gemNames[id]);
+    else element.append('无');
+  }
+
+  function closeCellGemPicker(restoreFocus = false) {
+    $('cell-gem-menu').hidden = true;
+    $('cell-gem').setAttribute('aria-expanded', 'false');
+    if (restoreFocus && !$('cell-gem').disabled) $('cell-gem').focus();
+  }
+
+  function renderCellGemPicker(enabled, id) {
+    const trigger = $('cell-gem');
+    trigger.disabled = !enabled;
+    closeCellGemPicker();
+    const value = $('cell-gem-value');
+    value.replaceChildren();
+    appendGemName(value, id || '');
+    for (const [gem, button] of cellGemOptions) {
+      button.setAttribute('aria-pressed', String(gem === (id || '')));
+    }
+  }
+
+  function chooseCellGem(id) {
+    const cell = state.cells[selected];
+    if ($('cell-gem').disabled || !cell || !B.towerTypes.includes(cell.type)) {
+      closeCellGemPicker();
+      return;
+    }
+    if (id && !Object.hasOwn(gemNames, id)) return;
+    if ((cell.gem || '') !== id) {
+      cell.gem = id;
+      updateBoard();
+    }
+    closeCellGemPicker(true);
+  }
+
+  function initCellGemPicker() {
+    const trigger = $('cell-gem');
+    const menu = $('cell-gem-menu');
+    const picker = $('cell-gem-picker');
+    for (const id of ['', ...Object.keys(gemNames)]) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'cell-gem-option';
+      appendGemName(button, id);
+      button.setAttribute('aria-pressed', 'false');
+      button.addEventListener('click', () => chooseCellGem(id));
+      menu.append(button);
+      cellGemOptions.set(id, button);
+    }
+    function openPicker() {
+      if (trigger.disabled) return;
+      menu.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      const current = state.cells[selected]?.gem || '';
+      cellGemOptions.get(current)?.focus();
+    }
+    trigger.addEventListener('click', () => {
+      if (menu.hidden) openPicker();
+      else closeCellGemPicker(true);
+    });
+    trigger.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        openPicker();
+      }
+    });
+    picker.addEventListener('keydown', (event) => {
+      if (menu.hidden) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeCellGemPicker(true);
+        return;
+      }
+      const buttons = [...cellGemOptions.values()];
+      const index = buttons.indexOf(document.activeElement);
+      if (index < 0) return;
+      const next = event.key === 'ArrowDown' ? (index + 1) % buttons.length
+        : event.key === 'ArrowUp' ? (index + buttons.length - 1) % buttons.length
+        : event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : -1;
+      if (next >= 0) {
+        event.preventDefault();
+        buttons[next].focus();
+      }
+    });
+    document.addEventListener('pointerdown', (event) => {
+      if (!menu.hidden && !picker.contains(event.target)) closeCellGemPicker();
+    });
+    document.addEventListener('focusin', (event) => {
+      if (!menu.hidden && !picker.contains(event.target)) closeCellGemPicker();
+    });
   }
 
   function renderScenario() {
@@ -3898,7 +4011,7 @@ globalThis.TerrainData = {"m0A":[[20,14,14,14,14,10,14,14,14,10,14,14,31],[20,14
   supportOptions.label = '节日建筑';
   options(supportOptions, Object.entries(B.supports).map(([id, support]) => [id, support.name]));
   $('cell-type').append(supportOptions);
-  options($('cell-gem'), [['', '无'], ...Object.entries(gemNames)]);
+  initCellGemPicker();
   initGemBudget();
 
   document.querySelector('.toolset').addEventListener('click', (event) => {
@@ -3931,11 +4044,6 @@ globalThis.TerrainData = {"m0A":[[20,14,14,14,14,10,14,14,14,10,14,14,31],[20,14
     const input = $('cell-level');
     if (input.disabled || !input.value || !input.reportValidity()) return;
     state.cells[selected].level = input.valueAsNumber;
-    updateBoard();
-  });
-  $('cell-gem').addEventListener('change', () => {
-    if ($('cell-gem').disabled) return;
-    state.cells[selected].gem = $('cell-gem').value;
     updateBoard();
   });
   for (const key of ['entry', 'exit']) {

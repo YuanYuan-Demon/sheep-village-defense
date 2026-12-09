@@ -165,6 +165,16 @@ textarea { resize: vertical; line-height: 1.5; }
   display: grid; grid-template-columns: auto minmax(75px, 1fr) minmax(54px, .7fr) minmax(90px, 1.2fr);
   gap: 8px; padding: 8px 0 3px;
 }
+.cell-gem-field { display: grid; gap: 5px; min-width: 0; color: var(--muted); font-size: .88rem; }
+.cell-gem-picker { position: relative; min-width: 0; }
+.cell-gem-trigger { display: flex; align-items: center; justify-content: space-between; gap: 4px; width: 100%; min-width: 0; min-height: 36px; padding: 6px 8px; color: var(--text); text-align: left; }
+#cell-gem-value { display: flex; align-items: center; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
+.cell-gem-chevron { flex: 0 0 auto; width: 7px; height: 7px; margin: 0 2px 3px 0; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.cell-gem-trigger[aria-expanded="true"] .cell-gem-chevron { transform: rotate(225deg); margin-bottom: -3px; }
+#cell-gem-menu { position: absolute; z-index: 20; top: calc(100% + 4px); right: 0; width: max(100%, 184px); max-height: min(320px, 50vh); overflow: auto; padding: 4px; border: 1px solid var(--line); border-radius: 6px; background: var(--inset); box-shadow: 0 8px 24px #0008; }
+.cell-gem-option { display: flex; align-items: center; gap: 6px; width: 100%; min-height: 32px; padding: 4px 7px; border: 1px solid transparent; background: transparent; color: var(--text); text-align: left; }
+.cell-gem-option[aria-pressed="true"] { background: var(--panel); border-color: var(--accent); color: var(--accent); }
+.cell-gem-option .gem-icon, #cell-gem-value .gem-icon { width: 1.65em; height: 1.65em; }
 .selected-label { display: grid; align-content: center; gap: 3px; font-size: .78rem; color: var(--muted); }
 .selected-label strong { font-size: 1rem; color: var(--accent); }
 .selected-support { grid-column: 1 / -1; color: var(--muted); font-size: .82rem; }
