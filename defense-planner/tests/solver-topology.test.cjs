@@ -1,10 +1,10 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-require('./data.js');
-require('./terrain-data.js');
-require('./battle.js');
-require('./solver-topology.js');
+require('../src/data/data.js');
+require('../src/data/terrain-data.js');
+require('../src/simulation/battle.js');
+require('../src/optimizer/solver-topology.js');
 
 const B = globalThis.Battle;
 const { cuts } = globalThis.SolverTopology;

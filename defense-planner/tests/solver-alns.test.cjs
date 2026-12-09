@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { runAlns } = require('./solver-alns.js');
+const { runAlns } = require('../src/optimizer/solver-alns.js');
 const config = { operators: ['a', 'b', 'c'], runs: [{ id: 0, value: 1, iterations: 8 }, { id: 10, value: 1, iterations: 4 }], seed: 0x5c3de452 };
 async function trace(run, seed = config.seed) {
   const calls = [];
@@ -20,7 +20,7 @@ test('默认种子保留旧浏览器 ALNS 的完整调度轨迹', async () => {
 });
 test('Node 与浏览器执行相同引擎和多种种子', async () => {
   const context = vm.createContext({});
-  vm.runInContext(fs.readFileSync(require.resolve('./solver-alns.js'), 'utf8'), context);
+  vm.runInContext(fs.readFileSync(require.resolve('../src/optimizer/solver-alns.js'), 'utf8'), context);
   for (const seed of [0, 1, 0x5c3de452, Number.MAX_SAFE_INTEGER]) {
     assert.deepEqual(await trace(runAlns, seed), await trace(context.SolverAlns.runAlns, seed));
     assert.deepEqual(await trace(runAlns, seed), await trace(runAlns, seed));
@@ -35,7 +35,7 @@ test('ALNS 拒绝非法输入和非法候选并传播取消', async () => {
   await assert.rejects(runAlns(config, async () => { throw new Error('must not run'); }, () => { throw stop; }), e => e === stop);
 });
 test('可选 Python 参考实现的等迭代轨迹对照', { skip: process.env.SHEEP_COMPARE_PYTHON !== '1' }, async () => {
-  const python = require('./alns-bridge.cjs').runAlns;
+  const python = require('../experiments/python-alns/alns-bridge.cjs').runAlns;
   assert.deepEqual(await trace(runAlns), await trace(python));
 });
 

@@ -1,0 +1,15 @@
+{
+  "name": "sheep-village-defense-planner",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server/serve.cjs",
+    "test": "node --test",
+    "build:data": "node scripts/build-data.cjs",
+    "build:site": "node scripts/stage-site.cjs",
+    "test:python": "node scripts/test-python.cjs"
+  }
+}

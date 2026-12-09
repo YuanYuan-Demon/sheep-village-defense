@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const launchHint = '请在项目根目录运行 node battle-calculator/serve.cjs，再打开终端显示的本地地址。';
+  const launchHint = '请在项目根目录运行 node defense-planner/server/serve.cjs，再打开终端显示的本地地址。';
 
   async function search(board, caps, target, checkpoint, progress, signal) {
     if (globalThis.location?.protocol === 'file:') throw new Error(launchHint);

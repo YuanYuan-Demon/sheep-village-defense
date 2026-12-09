@@ -1,10 +1,10 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-require('./data.js');
-require('./terrain-data.js');
-require('./battle.js');
-require('./stability.js');
+require('../src/data/data.js');
+require('../src/data/terrain-data.js');
+require('../src/simulation/battle.js');
+require('../src/evaluation/stability.js');
 
 const B = globalThis.Battle;
 const S = globalThis.Stability;
@@ -68,7 +68,7 @@ test('关底保留卡西村双 BOSS 编队，并报告坦克尔村的缺失数�
 });
 
 test('卡西村关底点名只切换射程内的塔，逐帧与批量回放一致', () => {
-  const board = require('./layouts/卡西村-玩家挂机三塔基准.json');
+  const board = require('../layouts/卡西村-玩家挂机三塔基准.json');
   const { plan, order, config } = S.prepareBossBattle(board);
   const selectFocus = ({ frame }) => frame === 60 ? 1 : [350, 1600].includes(frame) ? 4 : undefined;
   const watches = [];
@@ -94,7 +94,7 @@ test('卡西村关底点名只切换射程内的塔，逐帧与批量回放一�
 });
 
 test('卡西村三塔阵复现录像里的 140 点直伤和 42 点毒伤，关底挂机零漏', async () => {
-  const board = require('./layouts/卡西村-玩家挂机三塔基准.json');
+  const board = require('../layouts/卡西村-玩家挂机三塔基准.json');
   const { plan, order, config } = S.prepareBossBattle(board);
   const bossHits = new Map();
   const result = B.simulate(plan, order, { ...config, onEvent(event) {
@@ -171,7 +171,7 @@ test('卡西村银币低于挂机参考阵造价时，仍可降级复用路线�
 });
 
 test('卡西村挂机阵直接补强后普通波零漏，两类 BOSS 通关数不下降', async () => {
-  const { cells, terrain, limits } = require('./layouts/卡西村-红绿蓝各两颗以内-挂机阵.json');
+  const { cells, terrain, limits } = require('../layouts/卡西村-红绿蓝各两颗以内-挂机阵.json');
   const caps = { ...limits, silver: 30000, randomBossSamples: 128, bossSamples: 64 };
   const original = structuredClone(cells);
   const board = { ...S.loadBoard('m2A', terrain), cells, limits: caps };
@@ -187,7 +187,7 @@ test('卡西村挂机阵直接补强后普通波零漏，两类 BOSS 通关数�
 });
 
 test('持续搜索到时返回完成复测的强阵，并舍弃复测中的候选', async (t) => {
-  const board = require('./layouts/卡西村-红绿蓝各两颗以内-挂机阵.json');
+  const board = require('../layouts/卡西村-红绿蓝各两颗以内-挂机阵.json');
   const caps = { ...board.limits, silver: 30000, samples: 2, randomBossSamples: 1, bossSamples: 1, searchSeconds: 1 };
   let time = 0;
   t.mock.method(performance, 'now', () => time);
@@ -846,7 +846,7 @@ test('统一限时入口为已复测阵容提供失败路线诊断', async (t) =
 test('本地页面保留统一搜索入口及两种目标', () => {
   const fs = require('node:fs');
   const path = require('node:path');
-  const html = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
+  const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
   assert.match(html, /id="run"[^>]*>自动优化阵容/);
   assert.match(html, /id="search-objective"/);
   assert.match(html, /value="timed">预算内最强防御/);
@@ -956,7 +956,7 @@ test('统计筛选每第八个挑战者绕过启发式，仍须完整复测', as
 
 
 test('呼噜噜村玩家挂机阵成本、地空路径与功能塔消融基准', async () => {
-  const board = structuredClone(require('./layouts/呼噜噜村-玩家挂机阵6w.json'));
+  const board = structuredClone(require('../layouts/呼噜噜村-玩家挂机阵6w.json'));
   const routes = S.canEvaluate(board);
   assert.equal(B.budget(board.cells).total, 64802);
   assert.ok(S.withinBudget(B.budget(board.cells), board.limits));
@@ -977,7 +977,7 @@ test('呼噜噜村玩家挂机阵成本、地空路径与功能塔消融基准',
 });
 
 test('通用冰控种子为主力分配升级预算，不升级预留一级控制塔', async () => {
-  const board = structuredClone(require('./layouts/呼噜噜村-玩家挂机阵6w.json'));
+  const board = structuredClone(require('../layouts/呼噜噜村-玩家挂机阵6w.json'));
   board.cells = {};
   const caps = board.limits;
   const evaluation = globalThis.SolverEvaluation.create(board, B.maps[board.scenario.map]);

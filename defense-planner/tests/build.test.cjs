@@ -1,0 +1,58 @@
+'use strict';
+const assert = require('node:assert/strict');
+const { execFileSync, spawn } = require('node:child_process');
+const { once } = require('node:events');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const test = require('node:test');
+const root = path.resolve(__dirname, '..');
+const read = file => fs.readFileSync(file, 'utf8');
+const local = file => path.resolve(root, file);
+const run = (script, ...args) => execFileSync(process.execPath, [local('scripts/' + script), ...args], { cwd: root });
+const assets = html => [...html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="([^"]+)"/g)].map(m => m[1]);
+
+test('站点构建保留页面资源、Worker 和核心脚本的相对路径', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sheep-site-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  run('stage-site.cjs', dir);
+  const dist = path.join(dir, 'dist');
+  const html = read(path.join(dist, 'index.html'));
+  assert.match(html, /web\/site-search\.js/);
+  assert.doesNotMatch(html, /browser-search\.js/);
+  for (const name of assets(html)) assert.ok(fs.existsSync(path.join(dist, name)), name);
+  const worker = path.join(dist, 'web/site-search-worker.js');
+  const imports = read(worker).match(/importScripts\(([\s\S]*?)\);/)[1];
+  for (const [, name] of imports.matchAll(/'([^']+)'/g)) assert.ok(fs.existsSync(path.resolve(path.dirname(worker), name)), name);
+});
+
+test('本地服务根入口与页面目录入口均可加载白名单资源', { timeout: 15000 }, async t => {
+  const child = spawn(process.execPath, [local('server/serve.cjs'), '0'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+  const exited = once(child, 'exit');
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+    await exited;
+  });
+  const address = await new Promise((resolve, reject) => {
+    let buffer = '';
+    child.stdout.on('data', chunk => {
+      buffer += chunk;
+      const match = buffer.match(/http:\/\/127\.0\.0\.1:\d+\//);
+      if (match) resolve(match[0]);
+    });
+    child.once('error', reject);
+    child.once('exit', code => reject(new Error('服务提前退出：' + code)));
+    child.stderr.on('data', chunk => { if (chunk.length) reject(new Error(String(chunk))); });
+  });
+  for (const entry of ['', 'web/index.html']) {
+    const url = new URL(entry, address);
+    const response = await fetch(url);
+    assert.equal(response.status, 200);
+    for (const name of assets(await response.text())) {
+      const asset = await fetch(new URL(name, url));
+      assert.equal(asset.status, 200, name);
+      await asset.arrayBuffer();
+    }
+  }
+  assert.equal((await fetch(new URL('server/serve.cjs', address))).status, 404);
+});
