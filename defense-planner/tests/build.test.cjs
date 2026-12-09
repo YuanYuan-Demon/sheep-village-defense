@@ -56,3 +56,16 @@ test('本地服务根入口与页面目录入口均可加载白名单资源', { 
   }
   assert.equal((await fetch(new URL('server/serve.cjs', address))).status, 404);
 });
+
+test('迁移后的评估入口可在独立 Node 进程加载全部求解依赖', () => {
+  const code = [
+    "const assert = require('node:assert/strict')",
+    "require('./src/data/data.js')",
+    "require('./src/data/terrain-data.js')",
+    "require('./src/simulation/battle.js')",
+    "require('./src/evaluation/stability.js')",
+    "assert.equal(typeof globalThis.LayoutSolver.evolve, 'function')",
+    "assert.equal(typeof globalThis.Stability.search, 'function')",
+  ].join(';');
+  execFileSync(process.execPath, ['-e', code], { cwd: root, stdio: 'pipe' });
+});
