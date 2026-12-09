@@ -1,0 +1,787 @@
+{
+  "format": "player-layout-candidate-v1",
+  "status": "needs-review",
+  "sourceImage": "docs/guides/保卫羊村全地图阵型推荐 2026.12.assets/00-02.jpg",
+  "sourceLabel": "福利阵",
+  "sourcePanelCost": null,
+  "candidateMapId": "mfx2",
+  "width": 14,
+  "height": 11,
+  "terrain": [
+    [
+      20,
+      20,
+      20,
+      20,
+      20,
+      32,
+      20,
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20,
+      20
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20,
+      20
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      31
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20,
+      20
+    ]
+  ],
+  "cells": {
+    "E3": {
+      "type": "wall"
+    },
+    "L4": {
+      "type": "wall"
+    },
+    "L5": {
+      "type": "wall"
+    },
+    "L6": {
+      "type": "wall"
+    },
+    "L7": {
+      "type": "wall"
+    },
+    "K8": {
+      "type": "wall"
+    },
+    "K9": {
+      "type": "wall"
+    },
+    "K10": {
+      "type": "wall"
+    },
+    "L11": {
+      "type": "wall"
+    },
+    "B2": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "C2": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "D2": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "lv"
+    },
+    "A3": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "B3": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "C3": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "D3": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "K3": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "B4": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "C4": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "F4": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "G4": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "H4": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "I4": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "J4": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "K4": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "B5": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "lv"
+    },
+    "C5": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "F5": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "G5": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "H5": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "I5": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "J5": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "K5": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "A6": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "zi"
+    },
+    "C6": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "D6": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "F6": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "G6": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "H6": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "I6": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "J6": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "K6": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "A7": {
+      "type": "sandanta",
+      "level": 130,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "C7": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "zi"
+    },
+    "D7": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "lv"
+    },
+    "E7": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "F7": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "G7": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "H7": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "I7": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "J7": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "K7": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "B8": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "zi"
+    },
+    "C8": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "huang"
+    },
+    "D8": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "E8": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "F8": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "G8": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "H8": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "I8": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "J8": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "A9": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "zi"
+    },
+    "B9": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "lan"
+    },
+    "C9": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "D9": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "lv"
+    },
+    "E9": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "F9": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "G9": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "H9": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "I9": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "J9": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "A10": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "zi"
+    },
+    "D10": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "E10": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "F10": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "G10": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "H10": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "I10": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "J10": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "B11": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "C11": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "D11": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "E11": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "F11": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "G11": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "H11": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "I11": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "J11": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "K11": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "lv"
+    }
+  },
+  "issues": {
+    "mapSupported": false,
+    "unbuildableCells": [],
+    "groundRouteLengths": [
+      null
+    ],
+    "unknownGemQuality": [
+      "B2",
+      "C2",
+      "D2",
+      "A3",
+      "B3",
+      "C3",
+      "D3",
+      "K3",
+      "B4",
+      "C4",
+      "F4",
+      "G4",
+      "H4",
+      "I4",
+      "J4",
+      "K4",
+      "B5",
+      "C5",
+      "F5",
+      "G5",
+      "H5",
+      "I5",
+      "J5",
+      "K5",
+      "A6",
+      "C6",
+      "D6",
+      "F6",
+      "G6",
+      "H6",
+      "I6",
+      "J6",
+      "K6",
+      "A7",
+      "C7",
+      "D7",
+      "E7",
+      "F7",
+      "G7",
+      "H7",
+      "I7",
+      "J7",
+      "K7",
+      "B8",
+      "C8",
+      "D8",
+      "E8",
+      "F8",
+      "G8",
+      "H8",
+      "I8",
+      "J8",
+      "A9",
+      "B9",
+      "C9",
+      "D9",
+      "E9",
+      "F9",
+      "G9",
+      "H9",
+      "I9",
+      "J9",
+      "A10",
+      "D10",
+      "E10",
+      "F10",
+      "G10",
+      "H10",
+      "I10",
+      "J10",
+      "B11",
+      "C11",
+      "D11",
+      "E11",
+      "F11",
+      "G11",
+      "H11",
+      "I11",
+      "J11",
+      "K11"
+    ]
+  },
+  "remark": "原图有树木遮挡、砍树状态和相邻塔重叠，树木未转录。宝石品质原攻略未指定，gem为null，gemColor仅记录可见颜色。"
+}

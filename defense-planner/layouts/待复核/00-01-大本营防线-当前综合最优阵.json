@@ -1,0 +1,779 @@
+{
+  "format": "player-layout-candidate-v1",
+  "status": "needs-review",
+  "sourceImage": "docs/guides/保卫羊村全地图阵型推荐 2026.12.assets/00-01.jpg",
+  "sourceLabel": "当前综合最优阵",
+  "sourcePanelCost": null,
+  "candidateMapId": "mfx1",
+  "width": 14,
+  "height": 11,
+  "terrain": [
+    [
+      20,
+      20,
+      20,
+      20,
+      20,
+      32,
+      20,
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20,
+      20
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20,
+      20
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      31
+    ],
+    [
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20,
+      20
+    ]
+  ],
+  "cells": {
+    "J1": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "K1": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "lv"
+    },
+    "L1": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "M1": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "A2": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "B2": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "G2": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "L2": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "lv"
+    },
+    "M2": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "A3": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "lv"
+    },
+    "D3": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "lv"
+    },
+    "E3": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "zi"
+    },
+    "F3": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "zi"
+    },
+    "G3": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "lan"
+    },
+    "I3": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "zi"
+    },
+    "J3": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "huang"
+    },
+    "L3": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "lan"
+    },
+    "M3": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "C4": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "lan"
+    },
+    "I4": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "lv"
+    },
+    "J4": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "zi"
+    },
+    "L4": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "M4": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "B5": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "C5": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "huang"
+    },
+    "E5": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "F5": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "huang"
+    },
+    "G5": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "H5": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "zi"
+    },
+    "L5": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "M5": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "C6": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "lan"
+    },
+    "E6": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "F6": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "lan"
+    },
+    "G6": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "H6": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "huang"
+    },
+    "J6": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "zi"
+    },
+    "K6": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "zi"
+    },
+    "L6": {
+      "type": "panlong"
+    },
+    "M6": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "huang"
+    },
+    "A7": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "E7": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "lv"
+    },
+    "J7": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "zi"
+    },
+    "K7": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "L7": {
+      "type": "sandanta",
+      "level": 130,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "M7": {
+      "type": "sandanta",
+      "level": 130,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "A8": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "B8": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "C8": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "D8": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "huang"
+    },
+    "E8": {
+      "type": "niulang"
+    },
+    "G8": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "huang"
+    },
+    "H8": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "huang"
+    },
+    "I8": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "J8": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "zi"
+    },
+    "K8": {
+      "type": "sandanta",
+      "level": 130,
+      "gem": null,
+      "gemColor": "lv"
+    },
+    "L8": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "lan"
+    },
+    "A9": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "B9": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "C9": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "D9": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "E9": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "G9": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "huang"
+    },
+    "H9": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "huang"
+    },
+    "I9": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "lan"
+    },
+    "J9": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "zi"
+    },
+    "K9": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "zi"
+    },
+    "L9": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "A10": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "B10": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "C10": {
+      "type": "panlong"
+    },
+    "D10": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "E10": {
+      "type": "bodongta",
+      "level": 100,
+      "gem": null,
+      "gemColor": "lv"
+    },
+    "A11": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "B11": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "C11": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "D11": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "huang"
+    },
+    "E11": {
+      "type": "zhinv"
+    },
+    "F11": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "lan"
+    },
+    "G11": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "huang"
+    },
+    "H11": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "I11": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "huang"
+    },
+    "J11": {
+      "type": "paota",
+      "level": 110,
+      "gem": null,
+      "gemColor": "hong"
+    },
+    "K11": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "hei"
+    },
+    "L11": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": null,
+      "gemColor": "lan"
+    }
+  },
+  "issues": {
+    "mapSupported": false,
+    "unbuildableCells": [],
+    "groundRouteLengths": [
+      48
+    ],
+    "unknownGemQuality": [
+      "J1",
+      "K1",
+      "L1",
+      "M1",
+      "A2",
+      "B2",
+      "G2",
+      "L2",
+      "M2",
+      "A3",
+      "D3",
+      "E3",
+      "F3",
+      "G3",
+      "I3",
+      "J3",
+      "L3",
+      "M3",
+      "C4",
+      "I4",
+      "J4",
+      "L4",
+      "M4",
+      "B5",
+      "C5",
+      "E5",
+      "F5",
+      "G5",
+      "H5",
+      "L5",
+      "M5",
+      "C6",
+      "E6",
+      "F6",
+      "G6",
+      "H6",
+      "J6",
+      "K6",
+      "M6",
+      "A7",
+      "E7",
+      "J7",
+      "K7",
+      "L7",
+      "M7",
+      "A8",
+      "B8",
+      "C8",
+      "D8",
+      "G8",
+      "H8",
+      "I8",
+      "J8",
+      "K8",
+      "L8",
+      "A9",
+      "B9",
+      "C9",
+      "D9",
+      "E9",
+      "G9",
+      "H9",
+      "I9",
+      "J9",
+      "K9",
+      "L9",
+      "A10",
+      "B10",
+      "D10",
+      "E10",
+      "A11",
+      "B11",
+      "C11",
+      "D11",
+      "F11",
+      "G11",
+      "H11",
+      "I11",
+      "J11",
+      "K11",
+      "L11"
+    ]
+  },
+  "remark": "原图为对手防线；mfx1/mfx2原始网格相同，候选地图ID不代表已确认。攻略给出满配与准满配两种品质，原图单塔品质未确认，gem为null，gemColor记录可见颜色。"
+}
