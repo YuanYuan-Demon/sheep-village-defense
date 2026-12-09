@@ -484,6 +484,91 @@
     return focus;
   }
 
+  function rememberFailure(failures, label, wave, simulation) {
+    if (!failures.has(label)) failures.set(label, []);
+    const pool = failures.get(label);
+    if (pool.length < 8) pool.push({ wave, simulation });
+  }
+
+  // Bounded local beam: single edits, then a second upgrade on promising edits.
+  // Screening mixes known failures with separate seeded controls; only complete
+  // three-family review may accept a result. Review samples used for diagnosis
+  // are no longer independent evidence of generalization.
+  async function polishBudget(initial, caps, target, canUseRoutes, review, checkpoint, progress) {
+    let best = initial;
+    let tested = 0;
+    if (!initial.failures.length || initial.cost >= caps.silver
+        || !Object.values(initial.board.cells).some(cell => Object.hasOwn(B.towers, cell.type))) {
+      return { best, tested };
+    }
+    const map = B.maps[initial.board.scenario.map];
+    const evaluation = globalThis.SolverEvaluation.create(initial.board, map);
+    const variants = globalThis.SolverNeighborhoods.budgetVariants;
+    const control = [
+      ...initial.failures.map(({ wave }) => wave),
+      ...sampleWaves(map, 16, 0xa644b6c1),
+      ...(initial.review.randomBoss.stats ? sampleRandomBossWaves(map, 12, 0xe7dce5c2) : []),
+      ...(initial.review.boss.stats ? sampleBossWaves(map, 4, 0xdaded802) : []),
+    ];
+    const seen = new Set([layoutKey(initial.board.cells)]);
+    const screened = [];
+    const rank = (a, b) => b.trial.wins - a.trial.wins || a.trial.pending - b.trial.pending
+      || a.trial.leaks - b.trial.leaks || a.trial.leakHP - b.trial.leakHP || a.cost - b.cost;
+    async function gather(candidates, limit) {
+      const legal = [];
+      for (const board of candidates) {
+        await checkpoint?.();
+        const key = layoutKey(board.cells);
+        if (seen.has(key)) continue;
+        const valid = validateCandidate(board, caps, canUseRoutes);
+        if (!valid) continue;
+        seen.add(key);
+        legal.push({ board, routes: valid.routes, cost: valid.budget.total });
+      }
+      if (legal.length > limit) {
+        for (const entry of legal) {
+          entry.quick = evaluation.inspect(entry.board, entry.routes).score;
+          await checkpoint?.();
+        }
+        legal.sort((a, b) => b.quick - a.quick || a.cost - b.cost);
+      }
+      for (const entry of legal.slice(0, limit)) {
+        entry.trial = await prepareEvaluator(entry.board, entry.routes)(control, checkpoint);
+        screened.push(entry);
+        tested++;
+        await progress?.(tested, '剩余预算精调');
+      }
+    }
+    await gather(variants(initial, caps), 128);
+    const beam = screened.sort(rank).slice(0, 12);
+    function* combinations() {
+      for (const entry of beam) yield* variants(entry, caps, true);
+    }
+    await gather(combinations(), 48);
+
+    const impossible = Symbol('精调候选无法改善');
+    for (const entry of screened.sort(rank).slice(0, 12)) {
+      const incumbent = reviewModes(best.review);
+      const failures = new Map();
+      let report;
+      try {
+        report = await review.progressive(entry.board, [1, 2, 0], checkpoint,
+          (label, wave, simulation) => rememberFailure(failures, label, wave, simulation),
+          (partial, totals) => {
+            const upper = screeningModes(partial, totals);
+            if (incumbent.some((before, i) => before && upper[i].wins < before.wins)
+                || !incumbent.some((before, i) => before && upper[i].wins > before.wins)) throw impossible;
+          });
+      } catch (error) {
+        if (error !== impossible) throw error;
+        continue;
+      }
+      const candidate = { ...entry, review: report, failures: [...failures.values()].flat() };
+      if (improvesReviewed(candidate, best, target)) best = candidate;
+    }
+    return { best, tested };
+  }
+
   async function refine(board, caps, canUseRoutes, review, checkpoint, progress) {
     if (!Object.values(board.cells).some((cell) => Object.hasOwn(B.towers, cell.type))) {
       throw new Error('请先建造或载入一个阵容，再迭代补强。');
@@ -518,8 +603,11 @@
       ...(best.review.randomBoss.stats ? sampleRandomBossWaves(map, 6, 0xe7dce5c2) : []),
       ...(best.review.boss.stats ? sampleBossWaves(map, 4, 0xdaded802) : []),
     ];
-    let tested = 0;
-    let improved = 0;
+    const initial = best;
+    const polished = await polishBudget(initial, caps, 1, canUseRoutes, review, checkpoint, progress);
+    best = polished.best;
+    let tested = polished.tested;
+    let improved = best !== initial ? 1 : 0;
     const compare = (a, b) => b.wins - a.wins || a.pending - b.pending
       || (a.bossLeaks ?? 0) - (b.bossLeaks ?? 0) || a.leaks - b.leaks || a.leakHP - b.leakHP
       || (a.margin === b.margin ? 0 : b.margin > a.margin ? 1 : -1);
@@ -749,7 +837,10 @@
       await progress?.(found.tested, source ? '复测保底阵' : '复测搜索阵');
       const candidate = { ...searchBoard, cells };
       if (!validateCandidate(candidate, caps, canUseRoutes)) continue;
-      const result = { board: candidate, review: await review(candidate, () => checkpoint),
+      const failures = new Map();
+      const report = await review(candidate, () => checkpoint,
+        (label, wave, simulation) => rememberFailure(failures, label, wave, simulation));
+      const result = { board: candidate, review: report, failures: [...failures.values()].flat(),
         source, cost: B.budget(cells).total };
       if (source) {
         if (!bestReference || improvesReviewed(result, bestReference, target)) bestReference = result;
@@ -757,9 +848,14 @@
     }
     const eligible = bestReference
       ? [bestReference, ...alternatives.filter((entry) => noWinRegression(entry, bestReference))] : alternatives;
-    const best = eligible.sort((a, b) => compareReviewed(a, b, target))[0];
-    if (!best) throw new Error('预算内没有通过合法性检查的候选阵容。');
-    return { board: best.board, tested: found.tested, review: best.review, searchStats: found.searchStats,
+    const initial = eligible.sort((a, b) => compareReviewed(a, b, target))[0];
+    if (!initial) throw new Error('预算内没有通过合法性检查的候选阵容。');
+    // Keep the protected-reference retention contract in fixed search. Explicit
+    // refinement or timed defense search can still improve a retained reference.
+    const { best, tested } = initial.source ? { best: initial, tested: 0 }
+      : await polishBudget(initial, caps, target, canUseRoutes, review, checkpoint,
+        (count, stage) => progress?.(found.tested + count, stage));
+    return { board: best.board, tested: found.tested + tested, review: best.review, searchStats: found.searchStats,
       retainedReference: best.source ?? null };
   }
 

@@ -345,6 +345,10 @@
     const next = random(Math.floor(Math.random() * 2 ** 32));
     const context = { caps, next, checkpoint, positions, evaluation, canUseRoutes, topologySeeds: [] };
     const operators = globalThis.SolverNeighborhoods.create(context);
+    if (!rules.economy) operators.push({
+      name: '剩余预算精调',
+      propose: entry => globalThis.SolverNeighborhoods.budgetVariants(entry, caps),
+    });
     if (rules.focusCandidate) {
       const focused = globalThis.SolverNeighborhoods.create({ ...context, refining: true })[0];
       operators.push({ name: '失败路线定向补强', propose: async (entry, round) => {

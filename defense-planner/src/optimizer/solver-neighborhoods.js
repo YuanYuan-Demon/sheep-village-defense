@@ -200,6 +200,28 @@
     return { ...entry.board, cells: { ...entry.board.cells, [key]: upgrade } };
   }
 
+  // Keep occupied cells and gem assignments unchanged. Spend only unused silver.
+  // Offer the maximum affordable level and its neighbor, leaving room for a second edit.
+  function* budgetVariants({ board, cost }, caps, upgradesOnly = false) {
+    const room = caps.silver - cost;
+    if (room <= 0) return;
+    for (const [key, cell] of Object.entries(board.cells)) {
+      const wall = cell.type === 'wall';
+      if (wall ? upgradesOnly : !Object.hasOwn(B.towers, cell.type)) continue;
+      const types = wall ? B.towerTypes.filter(type => type !== 'xiangqianta') : [cell.type];
+      for (const type of types) {
+        const available = room + cellPrice(cell);
+        const min = wall ? 1 : cell.level + 1;
+        if (min > B.towers[type].lev_max || towerPrices[type][min] > available) continue;
+        const max = levelFor(type, available);
+        for (const level of upgradesOnly ? [max] : [max, max - 1]) {
+          if (level < min) continue;
+          yield { ...board, cells: { ...board.cells, [key]: { type, level, gem: cell.gem || '' } } };
+        }
+      }
+    }
+  }
+
   function* wallReassignments(entry, evaluation) {
     const { board, routes } = entry;
     const walls = Object.keys(board.cells).filter((key) => board.cells[key].type === 'wall');
@@ -649,5 +671,5 @@
     ];
   }
 
-  globalThis.SolverNeighborhoods = { create, economies, economyVariants, gemSwaps, gemPolish, wallReassignments };
+  globalThis.SolverNeighborhoods = { create, economies, economyVariants, gemSwaps, gemPolish, wallReassignments, budgetVariants };
 })();
