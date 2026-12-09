@@ -1,0 +1,303 @@
+{
+  "schema": 2,
+  "width": 13,
+  "height": 10,
+  "terrain": [
+    [
+      31,
+      20,
+      10,
+      10,
+      14,
+      14,
+      14,
+      14,
+      14,
+      14,
+      14,
+      14,
+      17
+    ],
+    [
+      14,
+      20,
+      10,
+      10,
+      17,
+      14,
+      17,
+      17,
+      17,
+      10,
+      10,
+      14,
+      17
+    ],
+    [
+      14,
+      20,
+      10,
+      10,
+      17,
+      10,
+      10,
+      10,
+      14,
+      10,
+      10,
+      14,
+      17
+    ],
+    [
+      14,
+      14,
+      10,
+      10,
+      17,
+      10,
+      10,
+      10,
+      17,
+      14,
+      17,
+      14,
+      17
+    ],
+    [
+      14,
+      10,
+      10,
+      10,
+      17,
+      10,
+      10,
+      10,
+      17,
+      10,
+      10,
+      14,
+      14
+    ],
+    [
+      14,
+      10,
+      10,
+      10,
+      17,
+      10,
+      10,
+      10,
+      17,
+      10,
+      10,
+      10,
+      14
+    ],
+    [
+      17,
+      14,
+      17,
+      14,
+      17,
+      10,
+      10,
+      10,
+      17,
+      20,
+      10,
+      20,
+      14
+    ],
+    [
+      17,
+      14,
+      10,
+      10,
+      14,
+      10,
+      10,
+      10,
+      17,
+      20,
+      32,
+      20,
+      14
+    ],
+    [
+      17,
+      14,
+      10,
+      10,
+      17,
+      17,
+      17,
+      14,
+      17,
+      20,
+      20,
+      20,
+      14
+    ],
+    [
+      17,
+      14,
+      14,
+      14,
+      14,
+      14,
+      14,
+      14,
+      14,
+      14,
+      14,
+      14,
+      14
+    ]
+  ],
+  "entry": null,
+  "exit": null,
+  "cells": {
+    "C1": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hei1"
+    },
+    "C2": {
+      "type": "xiangqianta",
+      "level": 20,
+      "gem": "lan3"
+    },
+    "C3": {
+      "type": "shaota",
+      "level": 100,
+      "gem": "zi3"
+    },
+    "C4": {
+      "type": "shaota",
+      "level": 100,
+      "gem": "zi3"
+    },
+    "C5": {
+      "type": "paota",
+      "level": 100,
+      "gem": "lv4"
+    },
+    "C6": {
+      "type": "xiangqianta",
+      "level": 20,
+      "gem": "lan3"
+    },
+    "B5": {
+      "type": "sandanta",
+      "level": 1,
+      "gem": "lan3"
+    },
+    "F3": {
+      "type": "shaota",
+      "level": 100,
+      "gem": "zi3"
+    },
+    "F4": {
+      "type": "xiangqianta",
+      "level": 30,
+      "gem": "lan4"
+    },
+    "F5": {
+      "type": "zhinv"
+    },
+    "F6": {
+      "type": "xiangqianta",
+      "level": 50,
+      "gem": "zi4"
+    },
+    "F7": {
+      "type": "paota",
+      "level": 100,
+      "gem": "lv4"
+    },
+    "H4": {
+      "type": "shaota",
+      "level": 100,
+      "gem": "zi3"
+    },
+    "H5": {
+      "type": "paota",
+      "level": 100,
+      "gem": "lv4"
+    },
+    "H6": {
+      "type": "niulang"
+    },
+    "H7": {
+      "type": "paota",
+      "level": 100,
+      "gem": "hei3"
+    },
+    "H8": {
+      "type": "xiangqianta",
+      "level": 25,
+      "gem": "lan4"
+    },
+    "J2": {
+      "type": "xiangqianta",
+      "level": 10,
+      "gem": "lan3"
+    },
+    "K2": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hei1"
+    },
+    "K3": {
+      "type": "paota",
+      "level": 100,
+      "gem": "lv4"
+    },
+    "K5": {
+      "type": "shaota",
+      "level": 100,
+      "gem": "zi3"
+    },
+    "L6": {
+      "type": "xiangqianta",
+      "level": 10,
+      "gem": "lan3"
+    },
+    "C8": {
+      "type": "xiangqianta",
+      "level": 10,
+      "gem": "lan3"
+    },
+    "C9": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hei1"
+    },
+    "D9": {
+      "type": "xiangqianta",
+      "level": 10,
+      "gem": "lan3"
+    }
+  },
+  "baseline": {},
+  "scenario": {
+    "map": "m0C",
+    "score": 1599
+  },
+  "limits": {
+    "silver": 499255,
+    "target": 99,
+    "samples": 512,
+    "gems": {
+      "hei1": 3,
+      "lan3": 7,
+      "zi3": 5,
+      "lv4": 4,
+      "lan4": 2,
+      "zi4": 1,
+      "hei3": 1
+    },
+    "supports": true
+  },
+  "report": null
+}

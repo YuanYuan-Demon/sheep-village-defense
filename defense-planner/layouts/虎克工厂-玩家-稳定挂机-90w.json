@@ -1,0 +1,340 @@
+{
+  "schema": 2,
+  "width": 13,
+  "height": 11,
+  "terrain": [
+    [
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      31,
+      20
+    ],
+    [
+      31,
+      10,
+      10,
+      14,
+      14,
+      14,
+      10,
+      14,
+      14,
+      14,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      10,
+      10,
+      10,
+      17,
+      10,
+      10,
+      10,
+      17,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      10,
+      10,
+      10,
+      17,
+      14,
+      14,
+      14,
+      17,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      10,
+      10,
+      10,
+      17,
+      50,
+      10,
+      50,
+      17,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      10,
+      10,
+      10,
+      17,
+      14,
+      14,
+      14,
+      17,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      17,
+      17,
+      17,
+      17,
+      50,
+      10,
+      50,
+      17,
+      17,
+      17,
+      17,
+      20
+    ],
+    [
+      20,
+      10,
+      51,
+      51,
+      51,
+      52,
+      52,
+      52,
+      51,
+      51,
+      51,
+      10,
+      20
+    ],
+    [
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      10,
+      51,
+      51,
+      10,
+      10,
+      10,
+      10,
+      10,
+      51,
+      51,
+      10,
+      20
+    ],
+    [
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      52,
+      10,
+      10,
+      10,
+      10,
+      10,
+      32
+    ]
+  ],
+  "entry": null,
+  "exit": null,
+  "cells": {
+    "C2": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hei1"
+    },
+    "C3": {
+      "type": "sandanta",
+      "level": 1,
+      "gem": "lan2"
+    },
+    "C4": {
+      "type": "sandanta",
+      "level": 1,
+      "gem": "lan2"
+    },
+    "C5": {
+      "type": "sandanta",
+      "level": 1,
+      "gem": "lan2"
+    },
+    "F3": {
+      "type": "sandanta",
+      "level": 1,
+      "gem": "lan2"
+    },
+    "G3": {
+      "type": "xiangqianta",
+      "level": 50,
+      "gem": "huang3"
+    },
+    "K2": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hei1"
+    },
+    "K3": {
+      "type": "sandanta",
+      "level": 1,
+      "gem": "lan2"
+    },
+    "K4": {
+      "type": "sandanta",
+      "level": 130,
+      "gem": "lv4"
+    },
+    "G5": {
+      "type": "xiangqianta",
+      "level": 15,
+      "gem": "lan3"
+    },
+    "J6": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hei1"
+    },
+    "K6": {
+      "type": "panlong"
+    },
+    "L6": {
+      "type": "sandanta",
+      "level": 1,
+      "gem": "lan2"
+    },
+    "G7": {
+      "type": "sandanta",
+      "level": 1,
+      "gem": "lan2"
+    },
+    "E8": {
+      "type": "paota",
+      "level": 110,
+      "gem": "lv4"
+    },
+    "E9": {
+      "type": "panlong"
+    },
+    "E10": {
+      "type": "sandanta",
+      "level": 1,
+      "gem": "lan2"
+    },
+    "E11": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hei1"
+    },
+    "I8": {
+      "type": "paota",
+      "level": 110,
+      "gem": "lv4"
+    },
+    "J8": {
+      "type": "niulang"
+    },
+    "K8": {
+      "type": "xiangqianta",
+      "level": 50,
+      "gem": "zi3"
+    },
+    "L8": {
+      "type": "shaota",
+      "level": 100,
+      "gem": "zi2"
+    },
+    "G9": {
+      "type": "xiangqianta",
+      "level": 50,
+      "gem": "huang3"
+    },
+    "H9": {
+      "type": "xiangqianta",
+      "level": 50,
+      "gem": "zi3"
+    },
+    "G10": {
+      "type": "xiangqianta",
+      "level": 25,
+      "gem": "lan4"
+    },
+    "J10": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": "zi3"
+    },
+    "K10": {
+      "type": "xiangqianta",
+      "level": 25,
+      "gem": "lan4"
+    },
+    "I11": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": "zi3"
+    },
+    "J11": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": "zi3"
+    },
+    "K11": {
+      "type": "zhinv"
+    }
+  },
+  "baseline": {},
+  "scenario": {
+    "map": "m12B",
+    "score": 959
+  },
+  "limits": {
+    "silver": 959436,
+    "target": 99,
+    "samples": 512,
+    "gems": {
+      "hei1": 4,
+      "lan2": 8,
+      "huang3": 2,
+      "lv4": 3,
+      "lan3": 1,
+      "zi3": 5,
+      "zi2": 1,
+      "lan4": 2
+    },
+    "supports": true
+  },
+  "report": null
+}

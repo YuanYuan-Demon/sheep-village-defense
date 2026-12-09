@@ -1,0 +1,509 @@
+{
+  "format": "player-layout-candidate-v1",
+  "status": "needs-review",
+  "sourceImage": "docs/guides/保卫羊村全地图阵型推荐 2026.12.assets/43-01.jpg",
+  "sourceLabel": "严谨挂机-136w",
+  "sourcePanelCost": 1360000,
+  "candidateMapId": "m6w4",
+  "width": 15,
+  "height": 14,
+  "terrain": [
+    [
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      32,
+      20,
+      20
+    ],
+    [
+      20,
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      31,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      18,
+      44,
+      18,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      41,
+      20,
+      42,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      18,
+      43,
+      18,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      32
+    ],
+    [
+      20,
+      20,
+      20,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      20
+    ],
+    [
+      20,
+      20,
+      20,
+      20,
+      10,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20
+    ],
+    [
+      20,
+      20,
+      20,
+      20,
+      31,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20,
+      20
+    ]
+  ],
+  "cells": {
+    "D2": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hei1"
+    },
+    "E2": {
+      "type": "xiangqianta",
+      "level": 25,
+      "gem": "lan3"
+    },
+    "F2": {
+      "type": "paota",
+      "level": 1,
+      "gem": "huang4"
+    },
+    "G2": {
+      "type": "xiangqianta",
+      "level": 25,
+      "gem": "lan3"
+    },
+    "H2": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hei1"
+    },
+    "L2": {
+      "type": "shaota",
+      "level": 100,
+      "gem": "zi3"
+    },
+    "G3": {
+      "type": "xiangqianta",
+      "level": 50,
+      "gem": "huang4"
+    },
+    "J3": {
+      "type": "xiangqianta",
+      "level": 50,
+      "gem": "huang4"
+    },
+    "M3": {
+      "type": "xiangqianta",
+      "level": 25,
+      "gem": "lan3"
+    },
+    "E4": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": "huang4"
+    },
+    "G4": {
+      "type": "niulang"
+    },
+    "I4": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": "huang4"
+    },
+    "J4": {
+      "type": "panlong"
+    },
+    "K4": {
+      "type": "xiangqianta",
+      "level": 25,
+      "gem": "lan3"
+    },
+    "M4": {
+      "type": "shaota",
+      "level": 100,
+      "gem": "zi3"
+    },
+    "E5": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hei1"
+    },
+    "G5": {
+      "type": "xiangqianta",
+      "level": 25,
+      "gem": "lan3"
+    },
+    "J5": {
+      "type": "paota",
+      "level": 110,
+      "gem": "hei4"
+    },
+    "K5": {
+      "type": "paota",
+      "level": 100,
+      "gem": "lv4"
+    },
+    "M5": {
+      "type": "xiangqianta",
+      "level": 25,
+      "gem": "lan3"
+    },
+    "E6": {
+      "type": "panlong"
+    },
+    "G6": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": "huang4"
+    },
+    "K6": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hei1"
+    },
+    "L6": {
+      "type": "xiangqianta",
+      "level": 25,
+      "gem": "lan3"
+    },
+    "E7": {
+      "type": "shaota",
+      "level": 100,
+      "gem": "zi3"
+    },
+    "L7": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hei1"
+    },
+    "M7": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hei1"
+    },
+    "N7": {
+      "type": "paota",
+      "level": 1,
+      "gem": "huang4"
+    },
+    "E8": {
+      "type": "xiangqianta",
+      "level": 50,
+      "gem": "huang4"
+    },
+    "F8": {
+      "type": "xiangqianta",
+      "level": 25,
+      "gem": "lan3"
+    },
+    "G8": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hei1"
+    },
+    "M8": {
+      "type": "paota",
+      "level": 1,
+      "gem": "huang4"
+    },
+    "N8": {
+      "type": "paota",
+      "level": 1,
+      "gem": "huang4"
+    },
+    "E9": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hei1"
+    },
+    "J9": {
+      "type": "shaota",
+      "level": 100,
+      "gem": "zi3"
+    },
+    "N9": {
+      "type": "paota",
+      "level": 1,
+      "gem": "huang4"
+    },
+    "E10": {
+      "type": "shaota",
+      "level": 100,
+      "gem": "huang3"
+    },
+    "G10": {
+      "type": "sandanta",
+      "level": 1,
+      "gem": "lan3"
+    },
+    "H10": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": "huang4"
+    },
+    "I10": {
+      "type": "xiangqianta",
+      "level": 25,
+      "gem": "lan3"
+    },
+    "J10": {
+      "type": "zhinv"
+    },
+    "K10": {
+      "type": "xiangqianta",
+      "level": 60,
+      "gem": "huang4"
+    },
+    "L10": {
+      "type": "xiangqianta",
+      "level": 50,
+      "gem": "huang4"
+    },
+    "N10": {
+      "type": "paota",
+      "level": 1,
+      "gem": "huang4"
+    },
+    "E11": {
+      "type": "shaota",
+      "level": 100,
+      "gem": "lv4"
+    },
+    "H11": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hei1"
+    },
+    "L11": {
+      "type": "xiangqianta",
+      "level": 25,
+      "gem": "lan3"
+    },
+    "N11": {
+      "type": "xiangqianta",
+      "level": 10,
+      "gem": "lan3"
+    },
+    "F12": {
+      "type": "xiangqianta",
+      "level": 25,
+      "gem": "lan3"
+    },
+    "J12": {
+      "type": "xiangqianta",
+      "level": 25,
+      "gem": "lan3"
+    },
+    "N12": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hei1"
+    }
+  },
+  "issues": {
+    "mapSupported": true,
+    "unbuildableCells": [],
+    "groundRouteLengths": [
+      null,
+      null
+    ],
+    "unknownGemQuality": []
+  },
+  "remark": "原图分辨率低且边缘裁切；当前候选使两个地面入口均无路，需复核网格偏移、传送规则或塔位。"
+}
