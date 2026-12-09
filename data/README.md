@@ -49,6 +49,8 @@ rg -n '"id":"m2A"' data/maps/terrain.jsonl
 
 ## 来源
 
+项目中的 Vue 数据工具通过 [维护 Fork](https://github.com/YuanYuan-Demon/tdsheepvillage-view) 子模块引用；原始游戏数据的来源与固定提交仍按下面的上游记录保留。
+
 - [保卫羊村小工具固定提交](https://github.com/QuadnucYard/tdsheepvillage-view/tree/4184867ce7c47696e288f30aeaa8b5f203c70561)
 - [塔属性与计算代码](https://github.com/QuadnucYard/tdsheepvillage-view/blob/4184867ce7c47696e288f30aeaa8b5f203c70561/src/tdsheep/module/unit/Tower.ts) · [配置字段与攻速换算](https://github.com/QuadnucYard/tdsheepvillage-view/blob/4184867ce7c47696e288f30aeaa8b5f203c70561/src/tdsheep/command/unit.ts) · [狼属性与血量计算代码](https://github.com/QuadnucYard/tdsheepvillage-view/blob/4184867ce7c47696e288f30aeaa8b5f203c70561/src/tdsheep/module/unit/Monster.ts)
 - 地图记录的 `source` 保存地图 SWF 的下载地址、导出类名、字节数和 SHA-256。地块规则取自主客户端的 `LandformData` 常量和判定方法。[卡西村 SWF](https://tdsheep.tdsheepvillage.com/static/images/swf/gameUI/dynamic/m2A.swf) · [主客户端 SWF](https://tdsheep.tdsheepvillage.com/static/images/swf/MainClass.swf)

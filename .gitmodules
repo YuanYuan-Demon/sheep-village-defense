@@ -1,0 +1,4 @@
+[submodule "tdsheepvillage-view"]
+	path = tdsheepvillage-view
+	url = https://github.com/YuanYuan-Demon/tdsheepvillage-view.git
+	branch = sheep-village-defense

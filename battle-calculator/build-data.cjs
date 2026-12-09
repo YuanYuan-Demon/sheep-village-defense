@@ -1,6 +1,10 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const originalConfig = require('../tdsheepvillage-view/src/assets/sys_config.json');
+const originalConfigPath = path.join(__dirname, '../tdsheepvillage-view/src/assets/sys_config.json');
+if (!fs.existsSync(originalConfigPath)) {
+  throw new Error('缺少数据工具子模块，请在仓库根目录执行 git submodule update --init --recursive');
+}
+const originalConfig = require(originalConfigPath);
 
 const readRows = (file) => fs.readFileSync(path.join(__dirname, '../data', file), 'utf8')
   .trim().split(/\r?\n/).map(JSON.parse);
