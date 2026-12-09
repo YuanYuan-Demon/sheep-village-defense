@@ -581,11 +581,15 @@
       const failures = new Map();
       let report;
       try {
-        report = await review(candidate, () => check, economy && meets(best) ? (label) => {
-          const failed = (failures.get(label) ?? 0) + 1;
-          failures.set(label, failed);
-          if (label === '普通波' ? (counts.samples - failed) / counts.samples < target : failed > 0) throw rejected;
-        } : undefined);
+        const failureCounts = new Map();
+        report = await review(candidate, () => check, (label, wave, simulation) => {
+          const failed = (failureCounts.get(label) ?? 0) + 1;
+          failureCounts.set(label, failed);
+          if (!failures.has(label)) failures.set(label, []);
+          if (failures.get(label).length < 8) failures.get(label).push({ wave, simulation });
+          if (economy && meets(best)
+              && (label === '普通波' ? (counts.samples - failed) / counts.samples < target : failed > 0)) throw rejected;
+        });
       } catch (error) {
         if (error !== rejected) throw error;
         reviewed.add(key);
@@ -594,12 +598,16 @@
       await check();
       reviewed.add(key);
       counters.reviewed++;
-      const entry = { board: candidate, review: report, cost, key };
+      const entry = { board: candidate, review: report, cost, key, failures: [...failures.values()].flat() };
       if (!best || (economy ? compareEconomy({ cost, modes: reviewModes(report) }, { cost: best.cost, modes: reviewModes(best.review) }, target) < 0
         : improvesReviewed(entry, best, target))) best = entry;
       return best === entry;
     }
 
+    // Replay failures only for the accepted incumbent; other parents use their weakest quick-score route.
+    const focusCandidate = (entry) => focusRoutes({ ...entry,
+      failures: best?.key === layoutKey(entry.board.cells) ? best.failures : [],
+    }, check);
     const map = B.maps[board.scenario.map];
     const waveBatches = [
       ...sampleWaves(map, 8, 0x3ad3bd23),
@@ -611,7 +619,7 @@
       // Reference order is saved result, current board, known guide, baseline.
       // Preserve the previous verified result before accepting alternatives.
       for (const { cells } of rules.references) await verify({ ...board, cells });
-      await globalThis.LayoutSolver.evolve(board, caps, { ...rules, waveBatches }, check, verify, counters);
+      await globalThis.LayoutSolver.evolve(board, caps, { ...rules, waveBatches, focusCandidate }, check, verify, counters);
     } catch (error) {
       if (error !== expired) throw error;
       timedOut = true;
