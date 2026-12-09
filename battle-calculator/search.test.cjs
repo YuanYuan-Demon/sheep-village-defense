@@ -901,3 +901,27 @@ test('100% 目标下候选一旦数学上无法超越即提前筛除，不改变
   assert.equal(result.timed.reviewWaves, caps.samples + 16);
   assert.equal(simulations, caps.samples + 16);
 });
+
+
+test('全部波次已完成的失败阵仍计入完整复测数', async (t) => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n##.#####\n########'));
+  board.cells = { C2: { type: 'shaota', level: 1 } };
+  const caps = { ...board.limits, silver: 100, gems: {}, samples: 2, randomBossSamples: 0, bossSamples: 0, searchSeconds: 1 };
+  let time = 0;
+  let simulations = 0;
+  t.mock.method(performance, 'now', () => time);
+  t.mock.method(B, 'simulate', () => {
+    const pass = simulations++ < 2;
+    return { leaks: pass ? 0 : 1, pending: 0, leakHP: pass ? 0 : 10, minMargin: 1 };
+  });
+  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
+    assert.equal(await verify({ ...candidate, cells: {} }), false);
+    time = 1000;
+    await check();
+  });
+  const result = await S.search({ ...board, searchMode: 'economy' }, caps, 1);
+  assert.equal(result.timed.reviewed, 2);
+  assert.equal(result.timed.screened, 0);
+  assert.equal(result.timed.reviewWaves, 4);
+  assert.equal(result.review.stats.wins, 2);
+});
