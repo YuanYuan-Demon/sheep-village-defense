@@ -1,6 +1,6 @@
 # 玩家通关录像校准索引
 
-收集日期：2026-12-11。48 条记录（含分P、待解析合集入口及用户提供元数据），22 个不同BV号。索引是来源清单，不是原版逐帧验证结果。仅保存来源及简短事实元数据，不下载或转载视频。
+收集日期：2026-12-11。90 条记录（含分P、待解析合集入口及合集视频级条目），64 个不同BV号。索引是来源清单，不是原版逐帧验证结果。仅保存来源及简短事实元数据，不下载或转载视频。
 
 ## 优先校准目标
 
@@ -60,8 +60,53 @@
 | P2 | 拉帕斯村 | [极限省钱阵关底视频](https://www.bilibili.com/video/BV1LsYdzJE5u/) | — | unknown | forum-link-only |
 | P1 | 弗兰克镇 | [75w弹簧狼相关分P](https://www.bilibili.com/video/BV16XNme6ETm/?p=2) | — | manual-related | forum-link-only |
 | P1 | 鲁姆车间 | [174w弹簧狼相关录像](https://www.bilibili.com/video/BV1zxBrYDEGC/) | — | manual-related | forum-link-only |
+| P0 | 烈焰熔炉 | [144w挂机阵 by山羊](https://www.bilibili.com/video/BV1TEad6nErK/) | — | no-manual-reported | collection-metadata |
+| P1 | 凯奇镇 | [【保卫羊村】凯奇镇 16w挂机阵](https://www.bilibili.com/video/BV14LKi68EvU/) | — | no-manual-reported | collection-metadata |
+| P1 | 菲洛克村 | [【保卫羊村】菲洛克村 21w挂机阵](https://www.bilibili.com/video/BV1Fh356BEgo/) | — | no-manual-reported | collection-metadata |
+| P1 | 艾伊尔村 | [【保卫羊村】艾伊尔村挂机阵 32w](https://www.bilibili.com/video/BV1Zfhj6REsd/) | — | no-manual-reported | collection-metadata |
+| P1 | 拉帕斯村 | [【保卫羊村】拉帕斯村挂机阵 102w](https://www.bilibili.com/video/BV1xHHv6hEAM/) | — | no-manual-reported | collection-metadata |
+| P1 | 雷尼尔村 | [【保卫羊村】雷尼尔村 46w 整活挂机阵](https://www.bilibili.com/video/BV1zoGd6REic/) | — | no-manual-reported | collection-metadata |
+| P1 | 坦克尔村 | [【保卫羊村】坦克尔村 96w挂机阵](https://www.bilibili.com/video/BV16MEf62EvJ/) | — | no-manual-reported | collection-metadata |
+| P1 | 坦克尔村 | [【保卫羊村】坦克尔村挂机阵2.0版 89w](https://www.bilibili.com/video/BV1V8Yh6fEW7/) | — | no-manual-reported | collection-metadata |
+| P1 | 莫诺雷村 | [【保卫羊村】莫诺雷村 51w 省宝石挂机阵](https://www.bilibili.com/video/BV1jubr6JEpJ/) | — | no-manual-reported | collection-metadata |
+| P1 | 奥兹玛村 | [【保卫羊村】奥兹玛村 49w挂机阵](https://www.bilibili.com/video/BV1Wqj96vEcx/) | — | no-manual-reported | collection-metadata |
+| P1 | 塔特村 | [【保卫羊村】塔特村 83w挂机阵](https://www.bilibili.com/video/BV1TTKa6nEKG/) | — | no-manual-reported | collection-metadata |
+| P1 | 赤火地带 | [【保卫羊村】赤火地带 67w挂机阵](https://www.bilibili.com/video/BV1VpMB6nEzX/) | — | no-manual-reported | collection-metadata |
+| P1 | 银蛇之巅 | [【保卫羊村】银蛇之巅挂机养老阵 169w/161w 无需断变身](https://www.bilibili.com/video/BV1ibtp6fEwK/) | — | no-manual-reported | collection-metadata |
+| P1 | 齿轮工厂 | [【保卫羊村】齿轮工厂挂机阵 44w](https://www.bilibili.com/video/BV1EXp76gE2z/) | — | no-manual-reported | collection-metadata |
+| P1 | 虎克工厂 | [【保卫羊村】虎克工厂挂机阵 90w](https://www.bilibili.com/video/BV1a5HN6RErT/) | — | no-manual-reported | collection-metadata |
+| P1 | 斯贝斯镇 | [【保卫羊村】斯贝斯镇 94w挂机阵](https://www.bilibili.com/video/BV1q1ax6JEiK/) | — | no-manual-reported | collection-metadata |
+| P1 | 弗兰克镇 | [【保卫羊村】弗兰克镇挂机阵 100w](https://www.bilibili.com/video/BV1tC4U6HEre/) | — | no-manual-reported | collection-metadata |
+| P1 | 克勒蒙村 | [【保卫羊村】克勒蒙村 234w挂机阵](https://www.bilibili.com/video/BV1hqbb6rE6s/) | — | no-manual-reported | collection-metadata |
+| P1 | 金沙桥 | [【保卫羊村】金沙桥 84w挂机阵](https://www.bilibili.com/video/BV18Zgd6TEmH/) | — | no-manual-reported | collection-metadata |
+| P1 | 梨花冰场 | [【保卫羊村】梨花冰场挂机阵 180w 极高稳定性](https://www.bilibili.com/video/BV1K2bK6TEVE/) | — | no-manual-reported | collection-metadata |
+| P1 | 卡西村 | [【保卫羊村】卡西村 6666 0漏0机关](https://www.bilibili.com/video/BV1ELTF6mEwv/) | — | unknown | collection-metadata |
+| P1 | 艾伊尔村 | [【保卫羊村】艾伊尔村 27w 无黄炮无机关](https://www.bilibili.com/video/BV1E9bp6iEFt/) | — | unknown | collection-metadata |
+| P1 | 拉卡维村 | [【保卫羊村】拉卡维村 77w 中心对称美观阵](https://www.bilibili.com/video/BV1hSVB68EqV/) | — | unknown | collection-metadata |
+| P1 | 钓鱼岛 | [【保卫羊村】从零开始的钓鱼岛生活 33w 0漏0机关](https://www.bilibili.com/video/BV1m1jT6kEHb/) | — | unknown | collection-metadata |
+| P0 | 烈焰熔炉 | [【保卫羊村】烈焰熔炉 124w 轻中度手操](https://www.bilibili.com/video/BV1DzYg6wEq4/) | — | manual-related | collection-metadata |
+| P1 | 特洛伊岛 | [【保卫羊村】特洛伊岛 235w](https://www.bilibili.com/video/BV1Sdn66UEMg/) | — | unknown | collection-metadata |
+| P1 | 斯蒂尔镇 | [【保卫羊村】斯蒂尔镇 75w 省宝石平民阵](https://www.bilibili.com/video/BV15tbB6zEHZ/) | — | unknown | collection-metadata |
+| P1 | 拉瓦锡镇 | [【保卫羊村】拉瓦锡镇 69w/66w](https://www.bilibili.com/video/BV1ud8R6EEiY/) | — | unknown | collection-metadata |
+| P1 | 佛里特镇 | [【保卫羊村】佛里特镇 52w](https://www.bilibili.com/video/BV1BgeH6yEho/) | — | unknown | collection-metadata |
+| P1 | 泰威尔镇 | [【保卫羊村】泰威尔镇 64w](https://www.bilibili.com/video/BV12yHP65Eev/) | — | unknown | collection-metadata |
+| P1 | 泰勒斯镇 | [【保卫羊村】泰勒斯镇 71w 0漏0机关](https://www.bilibili.com/video/BV1sFpb6LEJu/) | — | unknown | collection-metadata |
+| P1 | 鲁姆车间 | [【保卫羊村】鲁姆车间 1919810造价](https://www.bilibili.com/video/BV15ib96JE2n/) | — | unknown | collection-metadata |
+| P1 | 楼兰城 | [【保卫羊村】楼兰城 76w](https://www.bilibili.com/video/BV1GCKi63E9A/) | — | unknown | collection-metadata |
+| P1 | 远古冰川 | [【保卫羊村】远古冰川 209w 低难度手操阵](https://www.bilibili.com/video/BV13Yu56JEay/) | — | manual-related | collection-metadata |
+| P1 | 缠怨谷 | [【保卫羊村】缠怨谷 84w](https://www.bilibili.com/video/BV1d7HF6jEaZ/) | — | unknown | collection-metadata |
+| P1 | 金沙桥 | [【保卫羊村】金沙桥 55w](https://www.bilibili.com/video/BV1LjyYz2EWw/) | — | unknown | collection-metadata |
+| P2 | 多地图 | [童年神作！从夯到拉锐评保卫羊村所有塔和宝石搭配](https://www.bilibili.com/video/BV1eBd7B1EdF/) | — | unknown | collection-metadata |
+| P2 | 卡西村 | [【保卫羊村】卡西村噩梦110波 保姆级教学](https://www.bilibili.com/video/BV1hzKn6ZEx5/) | — | unknown | collection-metadata |
+| P2 | 卡西村 | [【保卫羊村】卡西村噩梦 156波 不带不开箱](https://www.bilibili.com/video/BV1FmEw69EXU/) | — | unknown | collection-metadata |
+| P1 | 斯蒂尔镇 | [【保卫羊村】斯蒂尔镇 139w严谨挂机阵 by山羊](https://www.bilibili.com/video/BV1vpap6BEaB/) | — | no-manual-reported | collection-metadata |
+| P1 | 拉瓦锡镇 | [【保卫羊村】拉瓦锡镇挂机阵 115w by山羊](https://www.bilibili.com/video/BV1pCp76jEvS/) | — | no-manual-reported | collection-metadata |
+| P1 | 鲁姆车间 | [【保卫羊村】鲁姆车间挂机阵 231w by山羊](https://www.bilibili.com/video/BV1eAHv6CEYV/) | — | no-manual-reported | collection-metadata |
+| P1 | 梨花冰场 | [【保卫羊村】梨花冰场挂机阵 184w by山羊](https://www.bilibili.com/video/BV11Had67EdQ/) | — | no-manual-reported | collection-metadata |
 
-| P0 | 烈焰熔炉 | [144w挂机阵 by山羊](https://www.bilibili.com/video/BV1TEad6nErK/) | — | no-manual-reported | user-metadata |
+## TIME时光能倒流合集（8670291）
+
+来源：[合集](https://space.bilibili.com/400654598/lists/8670291?type=season)；用户上传的本地 API 导出 collection-8670291.json 共43个不同BV，合计40943秒（11小时22分23秒）；42条新增，1条补全烈焰熔炉144w。所有43条保留，包括教学、噩梦波次、手操阵及非最低成本阵，不作为独立通关证据。时间为 UTC+8 日期；作者名来自合集归属与视频标题，不混淆UP主与阵容作者。双造价标题使用 reportedCostSilverOptions，保留完整标题；没有明确造价的数字不推断。collection-metadata 指用户导出目录支持的元数据，不代表画面验证、可播放性或实际通关。目录没有分P清单，partStatus=unknown；当前采集器仅按裸BV取P1，不等于下载完整视频的所有分P。建议先补全分P后再开展全量校准。合集包括烈焰熔炉124w手操对照、山羊署名五阵、同地图多个阵容、卡西村噩梦110/156波及塔宝石教学，按独立证据类型分别使用。
 
 ## 字段和证据等级
 
