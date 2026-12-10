@@ -320,3 +320,12 @@ textarea { resize: vertical; line-height: 1.5; }
 .evaluation-wave-fill.is-target { background: var(--accent); }
 .evaluation-wave-fill.is-failed { background: var(--red); }
 .evaluation-overview .evaluation-wave-detail { color: var(--muted); margin: 0; font-variant-numeric: tabular-nums; }
+
+/* Collapsible frontline map picker: group buttons do not change the map. */
+.map-picker-field { display: grid; gap: 5px; min-width: 0; }
+#map-menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; right: 0; max-height: min(420px, 60vh); overflow: auto; padding: 5px; background: var(--inset); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 24px #0008; }
+.map-group + .map-group { margin-top: 4px; }
+.map-group-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; text-align: left; font-weight: 650; }
+.map-group-toggle::before { content: ''; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); flex: 0 0 auto; }
+.map-group-toggle[aria-expanded="true"]::before { transform: rotate(45deg); }
+.map-group-list { display: grid; gap: 2px; padding: 4px 0 4px 12px; }

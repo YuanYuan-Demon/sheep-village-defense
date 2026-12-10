@@ -13,9 +13,9 @@ require('../src/evaluation/stability.js');
 const app = fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
 
-function editorHarness() {
+function editorHarness(extraMaps = {}) {
   // Exercise the actual editor handlers with game rules, without browser rendering.
-  const marker = "  options($('map'), Object.entries(B.maps).map(([id, map]) =>";
+  const marker = '  initMapPicker();';
   const boot = app.indexOf(marker);
   assert.notEqual(boot, -1);
   const elements = new Map();
@@ -26,16 +26,30 @@ function editorHarness() {
     dataset,
     setAttribute(name, value) { this[name] = value; },
   }));
+  let focused;
+  const documentListeners = {};
   const element = () => ({
-    classList: { toggle() {} }, replaceChildren() {},
+    children: [], dataset: {}, listeners: {}, hidden: false,
+    classList: { toggle() {} },
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
+    setAttribute(name, value) { this[name] = value; },
+    addEventListener(name, fn) { this.listeners[name] = fn; },
+    click() { this.listeners.click?.({ target: this }); },
+    focus() { focused = this; },
+    contains(target) { return target === this || this.children.some(child => child.contains?.(target)); },
     querySelectorAll: () => [], querySelector: () => ({ focus() {} }),
   });
   let saved;
   let approved = true;
   const context = {
-    Battle: globalThis.Battle, Stability: globalThis.Stability, BattleData: globalThis.BattleData,
+    Battle: { ...globalThis.Battle, maps: { ...globalThis.Battle.maps, ...extraMaps } },
+    Stability: globalThis.Stability, BattleData: globalThis.BattleData,
     structuredClone,
+    Option: function Option(text, value) { this.text = text; this.value = value; },
     document: {
+      createElement: element,
+      addEventListener(name, fn) { documentListeners[name] = fn; },
       getElementById(id) {
         if (!elements.has(id)) elements.set(id, element());
         return elements.get(id);
@@ -48,9 +62,14 @@ function editorHarness() {
   vm.runInNewContext(app.slice(0, boot) + `
     renderBoard = () => {};
     renderEditor = () => {};
-    globalThis.editor = { editCell, changeTool, clearBoard, getState: () => state };
+    renderScenario = () => syncMapPicker();
+    globalThis.editor = { editCell, changeTool, clearBoard, getState: () => state,
+      mapPicker() { initMapPicker(); return $('map-menu'); },
+      groups: () => mapGroupControls, element: $,
+      syncMapPicker };
   })();`, context);
-  return { ...context.editor, buttons, saved: () => saved, approve: value => { approved = value; } };
+  return { ...context.editor, buttons, saved: () => saved, approve: value => { approved = value; },
+    focused: () => focused, documentListeners };
 }
 
 test('清空入口在阵型编辑工具栏，不依赖棋盘尺寸设置', () => {
@@ -114,4 +133,95 @@ test('清空支持取消，确认后保留底阵、地图和预算并保存', ()
   assert.equal(JSON.stringify(editor.saved()), preserved);
   editor.editCell('B1');
   assert.equal(state.cells.B1.type, 'paota');
+});
+
+test('前线关卡按四大图和攻略顺序分组，覆盖所有已支持地图且保留原 ID', () => {
+  const editor = editorHarness();
+  editor.getState().scenario.map = 'm0Y';
+  const picker = editor.mapPicker();
+  assert.equal(editor.element('map-value').textContent, globalThis.Battle.maps.m0Y.name
+    + (globalThis.Stability.terrainData.m0Y ? '' : ' · 需地形'));
+  const expected = [
+    ['第一大图', '巴罗村 比丘村 卡西村 呼噜噜村 安蒂亚村 菲洛克村 凯奇镇 艾伊尔村 拉帕斯村 沃夫沼泽 麦恩矿山'],
+    ['第二大图', '埃特纳村 雷尼尔村 拉卡维村 坦克尔村 莫诺雷村 奥兹玛村 西利村 塔特村 苏兰德城 赤火地带 烈焰熔炉 银蛇之巅 特洛伊岛 钓鱼岛'],
+    ['第三大图', '齿轮工厂 虎克工厂 斯蒂尔镇 拉瓦锡镇 佛里特镇 斯贝斯镇 泰威尔镇 泰勒斯镇 克勒蒙村 鲁姆车间 弗兰克镇 生命森林'],
+    ['第四大图', '香树镇 远古冰川 缠怨谷 金沙桥 楼兰城 梨花冰场 凌绽雪原 枫威瀑布'],
+  ];
+  const groups = editor.groups();
+  assert.equal(picker.children.length, 4);
+  assert.deepEqual(Array.from(groups, group => [group.label,
+    group.list.children.map(option => globalThis.Battle.maps[option.dataset.map].name).join(' ')]), expected);
+  const options = Array.from(groups).flatMap(group => group.list.children);
+  const ids = options.map(option => option.dataset.map);
+  assert.equal(ids.length, new Set(ids).size);
+  assert.deepEqual([...ids].sort(), Object.keys(globalThis.Battle.maps).sort());
+  for (const option of options) {
+    const id = option.dataset.map;
+    assert.equal(option.textContent, globalThis.Battle.maps[id].name
+      + (globalThis.Stability.terrainData[id] ? '' : ' · 需地形'));
+  }
+});
+
+test('新增但未分类的地图放到其他关卡，不会从选择器消失', () => {
+  const editor = editorHarness({ futureMap: { name: '测试新图' } });
+  editor.mapPicker();
+  const group = editor.groups().at(-1);
+  assert.equal(group.label, '其他关卡');
+  assert.equal(group.list.children.length, 1);
+  assert.equal(group.list.children[0].dataset.map, 'futureMap');
+  assert.equal(group.list.children[0].textContent, '测试新图 · 需地形');
+});
+
+test('地图选择器真实支持独立展开和折叠，分类点击不更换地图', () => {
+  const editor = editorHarness();
+  const menu = editor.mapPicker();
+  const trigger = editor.element('map');
+  const [first, second, third, fourth] = editor.groups();
+  assert.equal(menu.hidden, true);
+  trigger.click();
+  assert.equal(menu.hidden, false);
+  assert.equal(trigger['aria-expanded'], 'true');
+  assert.equal(first.list.hidden, false);
+  assert.equal(second.list.hidden, true);
+  second.toggle.click();
+  assert.equal(second.list.hidden, false);
+  assert.equal(second.toggle['aria-expanded'], 'true');
+  assert.equal(first.list.hidden, false);
+  second.toggle.click();
+  first.toggle.click();
+  assert.ok([first, second, third, fourth].every(group => group.list.hidden));
+  assert.equal(editor.getState().scenario.map, 'm2');
+  assert.equal(editor.saved(), undefined);
+  let prevented = false;
+  editor.element('map-picker').listeners.keydown({ key: 'Escape', preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(menu.hidden, true);
+  assert.equal(editor.focused(), trigger);
+  trigger.click();
+  editor.documentListeners.pointerdown({ target: {} });
+  assert.equal(menu.hidden, true);
+});
+
+test('选择关卡复用原加载逻辑，关闭菜单，重复选择当前地图保留阵容', () => {
+  const editor = editorHarness();
+  const menu = editor.mapPicker();
+  const trigger = editor.element('map');
+  const [first] = editor.groups();
+  const current = first.list.children.find(button => button.dataset.map === 'm2');
+  const next = first.list.children.find(button => button.dataset.map === 'm2A');
+  const before = JSON.stringify(editor.getState());
+  trigger.click();
+  current.click();
+  assert.equal(menu.hidden, true);
+  assert.equal(JSON.stringify(editor.getState()), before);
+  assert.equal(editor.saved(), undefined);
+  trigger.click();
+  next.click();
+  assert.equal(editor.getState().scenario.map, 'm2A');
+  assert.equal(editor.saved().scenario.map, 'm2A');
+  assert.equal(menu.hidden, true);
+  assert.equal(next['aria-pressed'], 'true');
+  assert.equal(current['aria-pressed'], 'false');
+  assert.equal(editor.focused(), trigger);
+  assert.equal(editor.element('map-value').textContent, '卡西村');
 });

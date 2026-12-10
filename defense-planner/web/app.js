@@ -213,6 +213,118 @@
     control.replaceChildren(...values.map(([value, label]) => new Option(label, value)));
   }
 
+  // Frontline display order follows the chapter/order in 羊村布阵工具/data.js
+  // and docs/guides/保卫羊村全地图阵型推荐 2026.12.md, not the raw map index.
+  // The two defence maps (mfx1/mfx2) are not supported by the current planner.
+  const frontlineGroups = [
+    ['第一大图', ['m1', 'm2', 'm2A', 'm2B', 'm3', 'm4B', 'm4A', 'm5', 'm6', 'm0A', 'm0B']],
+    ['第二大图', ['m7', 'm8A', 'm8B', 'm8C', 'm9A', 'm9B', 'm9C', 'm10', 'm11', 'm0C', 'm0E', 'm0D', 'm0F', 'm0Y']],
+    ['第三大图', ['m12A', 'm12B', 'm13A', 'm13B', 'm14A', 'm15', 'm14B', 'm16', 'm0G', 'm0H', 'm0I', 'm0J']],
+    ['第四大图', ['m888', 'm17', 'm18', 'm4Bw4', 'm6w4', 'm9Cw4', 'm11w4', 'm2Bw4']],
+  ];
+
+  const mapGroupControls = [];
+  const mapOptionButtons = new Map();
+
+  function mapLabel(id) {
+    return B.maps[id].name + (S.terrainData[id] ? '' : ' · 需地形');
+  }
+
+  function setMapGroupOpen(group, open) {
+    group.list.hidden = !open;
+    group.toggle.setAttribute('aria-expanded', String(open));
+  }
+
+  function syncMapPicker() {
+    const id = state.scenario.map;
+    $('map-value').textContent = mapLabel(id);
+    for (const [key, button] of mapOptionButtons) {
+      button.setAttribute('aria-pressed', String(key === id));
+    }
+  }
+
+  function setMapPickerOpen(open, restoreFocus = false) {
+    $('map-menu').hidden = !open;
+    $('map').setAttribute('aria-expanded', String(open));
+    if (open) {
+      for (const group of mapGroupControls) {
+        setMapGroupOpen(group, group.ids.includes(state.scenario.map));
+      }
+      mapOptionButtons.get(state.scenario.map)?.focus();
+    } else if (restoreFocus) {
+      $('map').focus();
+    }
+  }
+
+  function chooseMap(id) {
+    if (!Object.hasOwn(B.maps, id)) return;
+    // Clicking the current map must not discard the edited layout.
+    if (id !== state.scenario.map) {
+      const board = S.loadBoard(id);
+      const plan = validatePlan({ ...board, limits: state.limits });
+      $('terrain-input').value = '';
+      replacePlan(plan, board.terrain || board.scenario.map === 'm2'
+        ? '已载入关卡地形。' : '此关需要自定义地形。请打开棋盘设置录入。');
+    }
+    setMapPickerOpen(false, true);
+  }
+
+  function initMapPicker() {
+    const remaining = new Set(Object.keys(B.maps));
+    const sections = [];
+    mapGroupControls.length = 0;
+    mapOptionButtons.clear();
+    function appendGroup(label, ids) {
+      const available = ids.filter(id => remaining.delete(id));
+      if (!available.length) return;
+      const section = document.createElement('div');
+      section.className = 'map-group';
+      const toggle = document.createElement('button');
+      toggle.type = 'button';
+      toggle.className = 'map-group-toggle';
+      toggle.textContent = label + '（' + available.length + '）';
+      const list = document.createElement('div');
+      list.className = 'map-group-list';
+      list.id = 'map-group-' + sections.length;
+      list.setAttribute('role', 'group');
+      list.setAttribute('aria-label', label);
+      toggle.setAttribute('aria-controls', list.id);
+      const group = { label, ids: available, toggle, list };
+      toggle.addEventListener('click', () => setMapGroupOpen(group, list.hidden));
+      for (const id of available) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'cell-gem-option map-option';
+        button.dataset.map = id;
+        button.textContent = mapLabel(id);
+        button.addEventListener('click', () => chooseMap(id));
+        list.append(button);
+        mapOptionButtons.set(id, button);
+      }
+      setMapGroupOpen(group, available.includes(state.scenario.map));
+      section.append(toggle, list);
+      sections.push(section);
+      mapGroupControls.push(group);
+    }
+    for (const [label, ids] of frontlineGroups) appendGroup(label, ids);
+    appendGroup('其他关卡', [...remaining]);
+    $('map-menu').replaceChildren(...sections);
+    syncMapPicker();
+    $('map').addEventListener('click', () => setMapPickerOpen($('map-menu').hidden));
+    $('map-picker').addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !$('map-menu').hidden) {
+        event.preventDefault();
+        setMapPickerOpen(false, true);
+      }
+    });
+    function closeOutside(event) {
+      if (!$('map-menu').hidden && !$('map-picker').contains(event.target)) setMapPickerOpen(false);
+    }
+    document.addEventListener('pointerdown', closeOutside);
+    document.addEventListener('focusin', closeOutside);
+    setMapPickerOpen(false);
+  }
+
   function boardBounds() {
     if (state.terrain) return { left: 0, top: 0, cols: state.width, rows: state.height };
     const endpoints = [B.outside(state.entry), B.outside(state.exit)];
@@ -755,7 +867,7 @@
   }
 
   function renderScenario() {
-    $('map').value = state.scenario.map;
+    syncMapPicker();
     const map = B.maps[state.scenario.map];
     $('score').value = state.scenario.score;
     $('score').max = map.scoreMax - 1;
@@ -1267,8 +1379,7 @@
     }
   }
 
-  options($('map'), Object.entries(B.maps).map(([id, map]) =>
-    [id, map.name + (S.terrainData[id] ? '' : ' · 需地形')]));
+  initMapPicker();
   initBuildTools();
   initCellBuildingPicker();
   initCellGemPicker();
@@ -1341,12 +1452,6 @@
     } catch (error) {
       showBoardNotice(error.message, true);
     }
-  });
-  $('map').addEventListener('change', () => {
-    const board = S.loadBoard($('map').value);
-    $('terrain-input').value = '';
-    replacePlan(validatePlan({ ...board, limits: state.limits }), board.terrain || board.scenario.map === 'm2'
-      ? '已载入关卡地形。' : '此关需要自定义地形。请打开棋盘设置录入。');
   });
   for (const key of ['score', 'silver', 'target', ...sampleFields]) {
     $(key).addEventListener('change', () => {

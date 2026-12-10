@@ -122,7 +122,15 @@
           <h2 id="scenario-heading">阵容搜索与稳定率</h2>
         </div>
         <form id="run-form">
-          <label>前线关卡 <select id="map"></select></label>
+          <div class="map-picker-field">
+            <label id="map-label" for="map">前线关卡</label>
+            <div id="map-picker" class="cell-gem-picker">
+              <button id="map" class="cell-gem-trigger" type="button" aria-labelledby="map-label map-value" aria-expanded="false" aria-controls="map-menu">
+                <span id="map-value"></span><span class="cell-gem-chevron" aria-hidden="true"></span>
+              </button>
+              <div id="map-menu" role="group" aria-label="选择前线关卡" hidden></div>
+            </div>
+          </div>
           <div class="fields">
             <label>积分 <input id="score" type="number" min="0" max="10000" required></label>
             <label>普通波样本数 <input id="samples" type="number" min="1" max="10000" required></label>
