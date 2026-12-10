@@ -1,11 +1,11 @@
 # 玩家通关录像校准索引
 
-收集日期：2026-12-11。48 条记录（含分P、待解析合集入口及用户提供待核验链接），22 个不同BV号。索引是来源清单，不是原版逐帧验证结果。仅保存来源及简短事实元数据，不下载或转载视频。
+收集日期：2026-12-11。48 条记录（含分P、待解析合集入口及用户提供元数据），22 个不同BV号。索引是来源清单，不是原版逐帧验证结果。仅保存来源及简短事实元数据，不下载或转载视频。
 
 ## 优先校准目标
 
 - P0 香树镇：882w录像不同于仓库914w阵，不得直接比胜负。先重建视频阵容，核对强化、引狼和操作。P1为关底、P6武生狼、P9异变科里尔；作者说明关底及武生狼需手操，不能视作挂机证据。
-- P0 烈焰熔炉：尚未找到144w正片；狼辛赛高的合集目录有该地图，当前入口实际是凯奇镇。克勒蒙村P5标注1848进度、28.6w天空萝莉、无手操，优先跨图核对死亡转生血量/位置/时间，不能替代烈焰熔炉整波校准。
+- P0 烈焰熔炉：用户提供 [144w 挂机阵 by山羊](https://www.bilibili.com/video/BV1TEad6nErK/)，标题匹配目标地图与造价；优先核对是否与仓库144w严谨挂机阵一致，再记录转生、空降、击退及实际漏狼。标题中的挂机并不独立证明全波无手操。狼辛赛高合集入口仍为导航；克勒蒙村P5可辅助跨图核对天空萝莉转生。
 - P1 弹簧狼、群疗、沉默、死路与地形：使用弗兰克镇、鲁姆车间、远古冰川等对照。
 - P2 早期原版及低成本关底录像：用于基础血量、技能校准；不得把原版和怀旧版、关底卖塔与挂机阵混为一谈。
 
@@ -61,11 +61,11 @@
 | P1 | 弗兰克镇 | [75w弹簧狼相关分P](https://www.bilibili.com/video/BV16XNme6ETm/?p=2) | — | manual-related | forum-link-only |
 | P1 | 鲁姆车间 | [174w弹簧狼相关录像](https://www.bilibili.com/video/BV1zxBrYDEGC/) | — | manual-related | forum-link-only |
 
-| 待分类 | 未确认 | [用户提供链接（标题待核实）](https://www.bilibili.com/video/BV1TEad6nErK/) | — | unknown | user-link-only |
+| P0 | 烈焰熔炉 | [144w挂机阵 by山羊](https://www.bilibili.com/video/BV1TEad6nErK/) | — | no-manual-reported | user-metadata |
 
 ## 字段和证据等级
 
-机器可读文件： [video-index.jsonl](video-index.jsonl)。每行一个唯一录像分P/入口。未提供的字段不猜测；reportedBossHP、reportedScore、reportedCostSilver、reportedLeaks均为标题/作者/论坛报告值，非画面测量；“w”按万换算，可能为近似值。metadata-only 表示检索到视频标题、简介或分P元数据；forum-link-only 表示核对了论坛出链，视频页面本轮未能直接打开；collection-pointer 仅为合集导航；user-link-only 为用户提供链接但尚无法获取视频元数据，untriaged 表示验证优先级尚未判定。所有记录均未逐帧观看，无法保证当前可播放。no-manual-reported 为作者明确标注无手操，不是独立核实；unknown 不得当作挂机。
+机器可读文件： [video-index.jsonl](video-index.jsonl)。每行一个唯一录像分P/入口。未提供的字段不猜测；reportedBossHP、reportedScore、reportedCostSilver、reportedLeaks均为标题/作者/论坛报告值，非画面测量；“w”按万换算，可能为近似值。metadata-only 表示检索到视频标题、简介或分P元数据；forum-link-only 表示核对了论坛出链，视频页面本轮未能直接打开；collection-pointer 仅为合集导航；user-link-only 为用户提供链接但尚无法获取视频元数据；user-metadata 为用户提供标题等元数据、尚未独立核实；untriaged 表示验证优先级尚未判定。所有记录均未逐帧观看，无法保证当前可播放。no-manual-reported 为作者明确标注无手操，不是独立核实；unknown 不得当作挂机。
 
 ## 逐事件观察模板
 
