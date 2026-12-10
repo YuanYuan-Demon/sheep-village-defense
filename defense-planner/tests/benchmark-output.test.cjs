@@ -1,0 +1,24 @@
+'use strict';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { createOutput } = require('../scripts/benchmark-output.cjs');
+test('每次基准独立目录，逐条落盘，阵容可读取且相对路径可定位', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sheep-benchmark-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const options = { strategy: 'adaptive', mode: 'economy', seed: 12345 };
+  const a = createOutput(root, options), b = createOutput(root, options);
+  assert.notEqual(a.dir, b.dir);
+  a.append({ type: 'environment' });
+  const layout = { schema: 2, cells: {}, report: null };
+  const layoutFile = a.saveLayout('aiyier-32w', 1, layout);
+  a.append({ type: 'run', layoutFile, layoutStatus: 'unverified' });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(a.dir, layoutFile), 'utf8')), layout);
+  const records = fs.readFileSync(a.report, 'utf8').trim().split('\n').map(JSON.parse);
+  assert.equal(records.length, 2);
+  assert.equal(records[1].layoutFile, layoutFile);
+  assert.throws(() => a.saveLayout('../bad', 1, layout));
+  assert.ok(!fs.existsSync(b.report));
+});

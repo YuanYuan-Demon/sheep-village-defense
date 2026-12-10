@@ -191,3 +191,17 @@ test('未结算单位与漏狼同样触发逐波剪枝', async t => {
   assert.equal(result.timed.profile.reviewScheduling.mathematicalRejected, 1);
   assert.equal(result.review.stats.pending, 0);
 });
+
+test('复杂地图基准使用玩家真实总造价和库存，支持旧/新调度对照', () => {
+  for (const [name, map, silver] of [['aiyier-32w', 'm5', 378716], ['andiya-10w', 'm3', 105196]]) {
+    const { board, caps } = workload(name, 'timed');
+    assert.equal(board.scenario.map, map);
+    assert.equal(B.budget(board.cells).total, silver);
+    assert.equal(caps.silver, silver);
+    assert.ok(S.withinBudget(B.budget(board.cells), caps));
+  }
+  assert.equal(parse(['--strategy', 'legacy']).strategy, 'legacy');
+  assert.equal(parse(['--cost', 'work', '--samples', '8']).samples, 8);
+  assert.throws(() => parse(['--strategy', 'unknown']));
+  assert.equal(parse(['--disable-ucb'])['disable-ucb'], true);
+});

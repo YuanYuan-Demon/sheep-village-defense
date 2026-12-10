@@ -752,15 +752,22 @@
     if (caps.searchSeed !== undefined && (!Number.isInteger(caps.searchSeed) || caps.searchSeed < 0 || caps.searchSeed > 0xffffffff)) {
       throw new Error('搜索种子须为 0 至 4294967295 的整数。');
     }
+    if (caps.alnsStrategy !== undefined && !['legacy', 'adaptive'].includes(caps.alnsStrategy)) throw new Error('ALNS 策略无效。');
+    if (caps.alnsCost !== undefined && !['time', 'work'].includes(caps.alnsCost)) throw new Error('ALNS 成本模式无效。');
+    if (caps.alnsAblation !== undefined && (!caps.alnsAblation || typeof caps.alnsAblation !== 'object'
+        || Array.isArray(caps.alnsAblation) || Object.entries(caps.alnsAblation).some(([key, value]) =>
+          !['ucb', 'timeReward', 'dynamicDestroy', 'escape'].includes(key) || typeof value !== 'boolean'))) {
+      throw new Error('ALNS 消融配置无效。');
+    }
     const started = performance.now();
     const deadline = started + seconds * 1000;
-    // Opt-in wall-clock instrumentation; no additional clock reads when disabled.
+    // Opt-in diagnostics; adaptive scheduling measures its own time independently.
     const profile = caps.profile === true ? {
       searchSeed: null,
       stages: { trainingMs: 0, reviewMs: 0, candidatePrepMs: 0, operatorMs: 0 },
       reviews: { calls: 0, complete: 0, screened: 0, duplicate: 0, invalid: 0, interrupted: 0, improved: 0 },
       reviewScheduling: { priorityWaves: 0, mathematicalRejected: 0, statisticalRejected: 0, costRejected: 0 },
-      sources: {},
+      sources: {}, convergence: [],
     } : null;
     function profileSource(name) {
       if (!profile) return null;
@@ -891,7 +898,12 @@
       if (trace) trace.outcome = 'complete';
       const entry = { board: candidate, review: report, cost, key, failures: [...failures.values()].flat() };
       if (!best || (economy ? compareEconomy({ cost, modes: reviewModes(report) }, { cost: best.cost, modes: reviewModes(best.review) }, target) < 0
-        : improvesReviewed(entry, best, target))) best = entry;
+        : improvesReviewed(entry, best, target))) {
+        best = entry;
+        if (profile) profile.convergence.push({ elapsedMs: performance.now() - started, rounds: counters.rounds,
+          cost, metTarget: meets(best), ...defenseObjective(reviewModes(report), target),
+          modes: reviewModes(report).map(mode => mode && { wins: mode.wins, waves: mode.waves }) });
+      }
       return best === entry;
     }
 
@@ -916,7 +928,14 @@
       // Reference order is saved result, current board, known guide, baseline.
       // Preserve the previous verified result before accepting alternatives.
       for (const { cells } of rules.references) await verify({ ...board, cells }, true);
-      await globalThis.LayoutSolver.evolve(board, caps, { ...rules, waveBatches: trainingBatches(), focusCandidate, profile, profileSource }, check, verify, counters);
+      const validationBatches = caps.alnsStrategy === 'legacy' ? [] : [
+        sampleWaves(map, 6, 0x962aee15),
+        (caps.randomBossSamples ?? sampleDefaults.randomBossSamples) ? sampleRandomBossWaves(map, 4, 0x5a77c8a3) : [],
+        (caps.bossSamples ?? sampleDefaults.bossSamples) ? sampleBossWaves(map, 2, 0xf4137d91) : [],
+      ];
+      const verifiedStatus = () => ({ key: best?.key, metTarget: meets(best) });
+      await globalThis.LayoutSolver.evolve(board, caps, { ...rules, waveBatches: trainingBatches(), validationBatches,
+        verifiedStatus, focusCandidate, profile, profileSource, started, deadline }, check, verify, counters);
     } catch (error) {
       if (error !== expired) throw error;
       timedOut = true;

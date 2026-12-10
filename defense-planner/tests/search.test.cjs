@@ -13,6 +13,15 @@ test('正式复测默认样本数为 512／128／64', () => {
   assert.deepEqual(S.sampleDefaults, { samples: 512, randomBossSamples: 128, bossSamples: 64 });
 });
 
+test('直接 BOSS 评估支持显式覆盖默认样本数', async () => {
+  const boss = await S.evaluateBoss(S.loadBoard('m1'), undefined, 3);
+  assert.equal(boss.stats.waves, 3);
+  assert.equal(boss.stats.bossLeaks, 3);
+  const randomBoss = await S.evaluateRandomBoss(S.loadBoard('m6w4'), undefined, 5);
+  assert.equal(randomBoss.stats.waves, 5);
+  assert.equal(randomBoss.stats.bossLeaks, 5);
+});
+
 test('雕像规则：数量上限与实际银币、通关造价分别计算', () => {
   const cells = {
     B2: { type: 'niulang' }, C2: { type: 'zhinv' },
@@ -180,9 +189,10 @@ test('巴罗村关底按固定顺序出狼，随从按满进度缩放且大犬�
   const lowScore = await S.evaluateBoss({ ...board, scenario: { ...board.scenario, score: 0 } });
   assert.deepEqual(lowScore, report);
   assert.equal(report.score, map.scoreMax);
-  assert.equal(report.stats.waves, 16);
-  assert.equal(report.stats.bossLeaks, 16);
-  assert.equal(report.stats.leakHP, 16 * (8000 + 4 * escort));
+  const count = S.sampleDefaults.bossSamples;
+  assert.equal(report.stats.waves, count);
+  assert.equal(report.stats.bossLeaks, count);
+  assert.equal(report.stats.leakHP, count * (8000 + 4 * escort));
 });
 
 test('关底保留卡西村双 BOSS 编队，并报告坦克尔村的缺失数据', async () => {
@@ -252,7 +262,7 @@ test('卡西村三塔阵复现录像里的 140 点直伤和 42 点毒伤，关�
   ]);
   assert.equal(result.defeated, 12);
   const { stats } = await S.evaluateBoss(board);
-  assert.equal(stats.waves, 16);
+  assert.equal(stats.waves, S.sampleDefaults.bossSamples);
   assert.equal(stats.wins, stats.waves);
 });
 
@@ -503,8 +513,9 @@ test('随机 BOSS 按配置抽强度与入队位置，单列胜负且保留普�
   assert.deepEqual(spawns.slice(0, 2).map(({ hp, boss }) => [hp, boss]), [[174, false], [777, true]]);
   assert.equal(result.bossLeaks, 1);
   const report = await S.evaluateRandomBoss(S.loadBoard('m6w4'));
-  assert.equal(report.stats.waves, 32);
-  assert.equal(report.stats.bossLeaks, 32);
+  const count = S.sampleDefaults.randomBossSamples;
+  assert.equal(report.stats.waves, count);
+  assert.equal(report.stats.bossLeaks, count);
   assert.equal(report.score, map.scoreMax - 1);
 });
 
