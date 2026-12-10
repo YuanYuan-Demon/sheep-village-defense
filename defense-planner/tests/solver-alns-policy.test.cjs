@@ -51,12 +51,32 @@ test('关闭动态破坏和逃逸不会改变规模或阶段', () => {
   assert.equal(c.shouldRestart(1), false);
 });
 
-test('路径循环反馈可以提前触发探索', () => {
+test('近期异路线回访能在未达到停滞阈值前触发探索', () => {
   const c = createController(['a'], { deterministic: true });
   c.observeBest(1);
-  // Keep resetting global stagnation with an improvement, then generate
-  // repeated topology events. The metric remains separately observable.
-  c.observe(0, base, { signature: 'b', value: .8 }, true, { ...info, topologyRevisit: true });
-  assert.equal(c.stats.topologyRevisits, 1);
-  assert.equal(c.stats.bestValue, .8);
+  let current = base;
+  for (let i = 0; i < 7; i++) {
+    const candidate = { signature: 'improvement-' + i, value: .9 - i * .01 };
+    c.observe(0, current, candidate, true, { ...info, topologyRevisit: true });
+    current = candidate;
+  }
+  assert.equal(c.stats.phase, 'intensify');
+  c.observe(0, current, { signature: 'revisit', value: current.value }, true, { ...info, topologyRevisit: true });
+  assert.equal(c.stats.topologyRevisits, 8);
+  assert.equal(c.stats.stagnation, 1);
+  assert.equal(c.stats.phase, 'explore');
+});
+test('Discounted UCB 偏向高收益且只选择兼容动作', () => {
+  const c = createController(['good', 'bad', 'unavailable'], { deterministic: true, escape: false });
+  c.observeBest(100);
+  let current = { signature: 'seed', value: 100 };
+  for (let i = 0; i < 80; i++) {
+    const arm = c.select([0, 1], () => 0);
+    const candidate = arm === 0 ? { signature: 'next-' + i, value: current.value - .1 } : null;
+    c.observe(arm, current, candidate, Boolean(candidate), info);
+    if (candidate) current = candidate;
+  }
+  assert.ok(c.stats.operators[0].calls > c.stats.operators[1].calls);
+  assert.ok(c.stats.operators[1].calls > 0);
+  assert.equal(c.stats.operators[2].calls, 0);
 });
