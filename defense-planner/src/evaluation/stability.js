@@ -235,8 +235,14 @@
     const map = B.maps[board.scenario.map];
     const plan = B.prepare(board, routes);
     const config = waveConfig(board, map);
-    return async (waves, checkpoint, result = stats(), onFailure) => {
+    return async (waves, checkpoint, result = stats(), onFailure, onResult, replay) => {
       for (const wave of waves) {
+        // Earlier priority probes are incorporated in canonical order without
+        // rerunning the battle or counting another completed simulation.
+        if (replay?.has(wave)) {
+          addResult(result, replay.get(wave));
+          continue;
+        }
         const { order, entranceRolls, combatSeed, bossWave, randomBossIndex,
           difficulty = config.difficulty, density, soloEntrance } = wave;
         const score = bossWave ? map.scoreMax : randomBossIndex !== undefined
@@ -249,6 +255,7 @@
         if (onFailure && (test.leaks || test.pending)) onFailure(wave, simulation);
         const wait = checkpoint?.();
         if (wait) await wait;
+        onResult?.(wave, test);
       }
       return result;
     };
@@ -313,22 +320,56 @@
       return { seed: reviewSeeds.ordinary.toString(16).padStart(8, '0'), stats, randomBoss, boss };
     };
 
-    // Every stage extends the exact same seeded samples, never resimulating a prefix.
-    // Only the completed report can become the returned incumbent.
-    review.progressive = async (candidate, order, checkpoint, onFailure, onStage) => {
+    // Exact upper bounds use every simulated wave. Statistical screening uses
+    // only the original seeded prefixes, never the biased priority-probe sample.
+    // Accumulate the report in canonical order (including probe results) so that
+    // even floating-point leakHP totals match an ordinary full evaluation.
+    let reviewPositions;
+    review.progressive = async (candidate, order, checkpoint, onFailure, {
+      onWave, onStage, priorityWaves = [], onPriority, orderStage,
+    } = {}) => {
       const run = prepareEvaluator(candidate, canEvaluate(candidate));
       const groups = [ordinary, mixed, final];
       const labels = ['普通波', '随机 BOSS 混合波', '关底 BOSS'];
       const totals = groups.map((waves) => waves.length);
       const partial = groups.map((waves) => waves.length ? stats() : null);
+      const actual = totals.map(total => total ? { waves: 0, wins: 0 } : null);
+      let remaining = goal(totals);
+      const replay = groups.map(() => new Map());
+      const remember = index => (wave, simulation) => onFailure?.(labels[index], wave, simulation);
+      function observed(index, priority = false) {
+        return (wave, test) => {
+          if (priority) {
+            replay[index].set(wave, test);
+            onPriority?.();
+          }
+          const current = actual[index];
+          current.waves++;
+          const failed = test.leaks || test.pending;
+          if (!failed) current.wins++;
+          remaining--;
+          // Success never lowers the optimistic upper bound. Preserve complete
+          // review accounting even when the final wave fails.
+          if (failed && remaining) onWave?.(actual, totals);
+        };
+      }
+      const requested = [...new Set(priorityWaves)];
+      if (requested.length) reviewPositions ??= groups.map(waves => new Map(waves.map((wave, index) => [wave, index])));
       for (const limit of [16, 64, 256, 1024, Infinity]) {
-        for (const index of order) {
+        for (const index of orderStage?.(actual, totals) ?? order) {
           const current = partial[index];
           if (!current || current.waves >= Math.min(limit, totals[index])) continue;
+          // A tight family must not wait behind probes from a looser family.
+          // Probe each family just before its first canonical prefix.
+          if (limit === 16 && requested.length) {
+            const positions = reviewPositions[index];
+            const probes = requested.filter(wave => positions.has(wave))
+              .sort((a, b) => positions.get(a) - positions.get(b));
+            if (probes.length) await run(probes, checkpoint, stats(), remember(index), observed(index, true));
+          }
           await run(groups[index].slice(current.waves, limit), checkpoint, current,
-            (wave, simulation) => onFailure?.(labels[index], wave, simulation));
-          // A completed report counts as a full review even if it loses the comparison.
-          if (partial.some((item, i) => item && item.waves < totals[i])) onStage?.(partial, totals);
+            remember(index), observed(index), replay[index]);
+          if (remaining) onStage?.(partial, totals);
         }
       }
       return {
@@ -556,10 +597,14 @@
       try {
         report = await review.progressive(entry.board, [1, 2, 0], checkpoint,
           (label, wave, simulation) => rememberFailure(failures, label, wave, simulation),
-          (partial, totals) => {
-            const upper = screeningModes(partial, totals);
-            if (incumbent.some((before, i) => before && upper[i].wins < before.wins)
-                || !incumbent.some((before, i) => before && upper[i].wins > before.wins)) throw impossible;
+          {
+            priorityWaves: best.failures.map(({ wave }) => wave),
+            orderStage: (partial, totals) => reviewOrder(partial, totals, incumbent, target, false),
+            onWave: (partial, totals) => {
+              const upper = screeningModes(partial, totals);
+              if (incumbent.some((before, i) => before && upper[i].wins < before.wins)
+                  || !incumbent.some((before, i) => before && upper[i].wins > before.wins)) throw impossible;
+            },
           });
       } catch (error) {
         if (error !== impossible) throw error;
@@ -684,6 +729,22 @@
       || (Math.abs(possible.worst - current.worst) <= 1e-12 && possible.total > current.total + 1e-12);
   }
 
+  // Prioritize families with the smallest remaining loss allowance. In economy
+  // mode use the incumbent's worst target deficit for ordering only; rejection
+  // still uses the shared lexicographic deficit bound.
+  function reviewOrder(partial, totals, incumbent, target, economy) {
+    const worst = economy && incumbent ? defenseObjective(incumbent, target).worst : 0;
+    const slack = i => {
+      if (!totals[i]) return Infinity;
+      if (!incumbent?.[i]) return totals[i];
+      const allowance = economy
+        ? totals[i] * (1 - Math.max(0, (i === 0 ? target : 1) - worst))
+        : totals[i] - incumbent[i].wins;
+      return allowance - (partial[i].waves - partial[i].wins);
+    };
+    return [1, 2, 0].sort((a, b) => slack(a) - slack(b));
+  }
+
   async function searchTimed(board, caps, target, rules, checkpoint, progress, signal) {
     caps = { ...caps, gems: caps.gems ?? {} };
     const seconds = caps.searchSeconds ?? defaultSearchSeconds;
@@ -698,6 +759,7 @@
       searchSeed: null,
       stages: { trainingMs: 0, reviewMs: 0, candidatePrepMs: 0, operatorMs: 0 },
       reviews: { calls: 0, complete: 0, screened: 0, duplicate: 0, invalid: 0, interrupted: 0, improved: 0 },
+      reviewScheduling: { priorityWaves: 0, mathematicalRejected: 0, statisticalRejected: 0, costRejected: 0 },
       sources: {},
     } : null;
     function profileSource(name) {
@@ -731,6 +793,16 @@
     }
 
     const review = prepareReview(board, caps);
+    // Per-search, bounded recency pool; only actual failures from this exact
+    // seeded review set enter it. No training samples or other searches leak in.
+    const recentFailures = new Map();
+    function trackFailure(label, wave) {
+      if (!recentFailures.has(label)) recentFailures.set(label, new Set());
+      const pool = recentFailures.get(label);
+      pool.delete(wave);
+      pool.add(wave);
+      if (pool.size > 8) pool.delete(pool.values().next().value);
+    }
     function verify(candidate, reference = false, origin = reference ? '参考阵' : '初始种子') {
       if (!profile) return verifyCandidate(candidate, reference);
       return measureReview(candidate, reference, origin);
@@ -775,35 +847,41 @@
       if (economy && meets(best) && cost > best.cost) {
         reviewed.add(key);
         counters.screened++;
+        if (profile) profile.reviewScheduling.costRejected++;
         if (trace) trace.outcome = 'screened';
         return false;
       }
       const failures = new Map();
       const incumbent = best && reviewModes(best.review);
-      // Prioritize the weak wave family. If tied, try mixed and boss before ordinary.
-      const priority = [1, 2, 0].sort((a, b) => {
-        const deficit = (i) => incumbent?.[i] ? 1 - incumbent[i].wins / incumbent[i].waves : 0;
-        return deficit(b) - deficit(a);
-      });
+      // References keep canonical prefixes; challengers probe recent failure
+      // cases before extending the same formal sample set.
+      const priorityWaves = incumbent && !reference ? [...recentFailures.values()].flatMap(pool => [...pool]) : [];
       const useHeuristic = Boolean(incumbent && !reference && ++challengers % 8 !== 0);
       let report;
       try {
-        report = await review.progressive(candidate, priority, () => {
+        report = await review.progressive(candidate, [1, 2, 0], () => {
           counters.reviewWaves++;
           return check();
         }, (label, wave, simulation) => {
-          if (!failures.has(label)) failures.set(label, []);
-          if (failures.get(label).length < 8) failures.get(label).push({ wave, simulation });
-        }, (partial, totals) => {
-          if (!incumbent) return;
-          if (cannotImprove(screeningModes(partial, totals), incumbent, target, economy)) throw rejected;
-          if (useHeuristic && cannotImprove(screeningModes(partial, totals, true), incumbent, target, economy)) throw heuristicRejected;
+          rememberFailure(failures, label, wave, simulation);
+          trackFailure(label, wave);
+        }, {
+          priorityWaves,
+          onPriority: profile ? () => { profile.reviewScheduling.priorityWaves++; } : undefined,
+          orderStage: (partial, totals) => reviewOrder(partial, totals, incumbent, target, economy),
+          onWave: incumbent ? (partial, totals) => {
+            if (cannotImprove(screeningModes(partial, totals), incumbent, target, economy)) throw rejected;
+          } : undefined,
+          onStage: useHeuristic ? (partial, totals) => {
+            if (cannotImprove(screeningModes(partial, totals, true), incumbent, target, economy)) throw heuristicRejected;
+          } : undefined,
         });
       } catch (error) {
         if (error !== rejected && error !== heuristicRejected) throw error;
         reviewed.add(key);
         counters.screened++;
         if (error === heuristicRejected) counters.heuristicRejected++;
+        if (profile) profile.reviewScheduling[error === rejected ? 'mathematicalRejected' : 'statisticalRejected']++;
         if (trace) trace.outcome = 'screened';
         return false;
       }
