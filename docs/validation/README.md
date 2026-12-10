@@ -72,3 +72,42 @@
 每次观看记录：视频ID与分P、游戏版本、进度/难度/入口、实际阵容与强化、开局前是否切塔、手操行为与时刻、波序、视频时间戳、游戏帧或相对时间、狼类型、血量前后、位置、事件名称、可见性/置信度、关联截图（仅在授权允许时）、仿真输入与提交、首次分歧、待复核项。不能从剪辑或倍速视频直接推算游戏帧；未见事件不能当作不存在。
 
 参考：[极限省钱阵论坛原帖](https://www.tdsheepvillage.com/forum.php?mod=viewthread&tid=541)、[塔与宝石技巧](https://www.tdsheepvillage.com/forum.php?mod=viewthread&tid=24)。后者是玩家机制描述，需独立校准。原始录像保留作者署名与出处，不上传未授权视频文件。
+
+
+## 本地 Video Collector
+
+工具与索引分离，不修改游戏规则、布局或 Battle Trace。默认离线预览，不访问网络或写入文件；需要实际采集时，仅在获得作者授权或具备合法下载权且符合平台规则的范围内操作。不会自动读取浏览器 cookies、凭据、绕过平台限制或下载整个合集。没有分P的链接默认仅取 P1，合集导航入口排除；需要其他分P时应先补充索引。用户提供的待核验链接可显式选择进行元数据探测。
+
+依赖 Node.js 20+、yt-dlp、FFmpeg（含 ffprobe），工具均须在 PATH。Windows 可使用：
+
+```powershell
+winget install yt-dlp.yt-dlp
+winget install Gyan.FFmpeg
+```
+
+从 defense-planner 目录运行（npm run --silent 避免额外 npm 输出）：
+
+```powershell
+# 默认仅列出计划
+npm run --silent video:collect -- --priority P0
+# 探测用户提供的视频，保存元数据、不下载视频
+npm run --silent video:collect -- --id BV1TEad6nErK --probe
+# 已获得授权后，下载单个分P
+npm run --silent video:collect -- --id BV1Kph66BEwL-p9 --download --authorized
+# 已获得对应范围全部授权后，按地图批量采集
+npm run --silent video:collect -- --map "香树镇" --download --authorized
+# 仅重新尝试上次失败的下载（仍需确认授权）
+npm run --silent video:collect -- --retry-failed --download --authorized
+```
+
+可重复 --id，支持 --priority P0/P1/P2/untriaged、--map 精确匹配、--limit N、--all、--index PATH（自定义合法 JSONL）。过滤条件交集；--all 表示显式允许全索引范围但不取消其他过滤。网络操作必须指定范围，下载必须额外指定 --authorized。默认串行、有限重试，保留 yt-dlp .part 文件用于续传。清晰度取当前可访问的最佳视频与音频，MP4 优先合并，必要时 MKV；不承诺 1080p。工具不读取个人登录信息。
+
+仓库根目录 video-cache/（Git 忽略）保存：
+
+- BVxxx-pN/video.扩展名：最终视频；video.info.json：yt-dlp 元数据；部分文件保留以供续传。
+- BVxxx-pN/result.json：最新下载结果；probe.json：独立元数据探测结果。
+- attempts.jsonl：追加的本地采集记录，含分P、状态、来源、最终文件、尺寸、时长、字节数或失败原因。
+
+只有最终视频存在、元数据可读且 ffprobe 验证视频流及正时长才记 complete；再次运行复查后跳过。未完成、不完整或多个最终文件均不算成功。ffprobe 不保证所有帧可解码或分P内容正确，需看片复核。默认不覆盖已存在文件，若确认最终文件损坏，先人工移走损坏文件再重试；不要删除需要续传的 .part。退出码 1 表示失败或至少一条采集失败。网络输出可能含 yt-dlp 日志，attempts.jsonl 是结构化结果源。正常退出自动释放锁；被强制终止留下 .collector.lock 时，确认无采集进程后手动删除。元数据可能含临时媒体地址，勿公开或提交。不要同时运行多个采集进程。
+
+测试：`node --test tests/video-collector.test.cjs`。测试不联网，模拟下载器/文件系统；实际B站媒体访问、清晰度、平台限制及续传需本地验证。仅收集媒体不等于完成逐帧校准。
