@@ -2,7 +2,7 @@
   'use strict';
 
   const B = globalThis.Battle;
-  const { runAlns } = typeof module !== 'undefined' && module.exports
+  const { runAlns, createAlnsScheduler } = typeof module !== 'undefined' && module.exports
     ? require('./solver-alns.js')
     : globalThis.SolverAlns;
 
@@ -504,10 +504,23 @@
     await reviewCandidate();
     if (!positions.length || caps.silver < B.towers.shaota.price) return;
 
-    // Short ALNS runs alternate the verified champion and diverse restarts.
-    // Keep deadline checks and full-review acceptance outside the annealing objective.
+    // Keep learning and the last accepted state across short batches.
+    // Full-review acceptance remains outside the annealing objective.
     let restart = 0;
-    const operatorWeights = operators.map(() => 1);
+    let continuation = null;
+    const names = operators.map(({ name }) => name);
+    const scheduler = createAlnsScheduler(names);
+    if (profile) profile.alns = scheduler.stats;
+    const routeKey = entry => JSON.stringify([entry.routes.ground, entry.routes.air]);
+    // Preserve a small route archive independent of the top training-ranked pool.
+    const routeArchive = new Map();
+    const rememberRoute = entry => {
+      const key = routeKey(entry);
+      const previous = routeArchive.get(key);
+      if (!previous || rank(entry, previous) < 0) routeArchive.set(key, entry);
+      if (routeArchive.size > 8) routeArchive.delete(routeArchive.keys().next().value);
+    };
+    pool.forEach(rememberRoute);
     const value = (entry) => {
       if (rules.economy) {
         const { worst, total } = defenseObjective(modes(entry, 'training'), target);
@@ -519,7 +532,12 @@
     for (;;) {
       await checkpoint();
       if (rules.economy && await compressChampion()) counters.rounds++;
-      const parent = restart++ % 2 === 0 ? (champion ?? pool[0]) : pool[Math.floor(next() * pool.length)];
+      const incumbent = champion ?? pool[0];
+      const phase = restart++ % 3;
+      const different = [...routeArchive.values()].filter(entry => routeKey(entry) !== routeKey(incumbent));
+      const parents = different.length ? different : pool;
+      const parent = phase === 0 ? incumbent : phase === 1 && continuation
+        ? continuation : parents[Math.floor(next() * parents.length)];
       const entries = [parent];
       const state = (entry) => {
         let id = entries.indexOf(entry);
@@ -527,22 +545,26 @@
         return { id, value: value(entry) };
       };
       await runAlns({
-        operators: operators.map(({ name }) => name),
+        operators: names,
         runs: [{ ...state(parent), iterations: 12 }],
-        seed: Math.floor(next() * 2 ** 32), operatorWeights,
-      }, async ({ operator, id }) => {
+        seed: Math.floor(next() * 2 ** 32), scheduler,
+      }, async ({ operator, id, explore }) => {
         const current = entries[id];
         const round = counters.rounds + 1;
         const options = [];
+        const proposed = new Set();
+        let generated = 0;
         const origin = operators[operator].name;
         const source = sourceStats(origin);
         const started = profile ? performance.now() : 0;
         if (source) source.calls++;
         try {
           for (const candidate of await operators[operator].propose(current, round)) {
+            generated++;
             if (source) source.generated++;
             const entry = proposal(candidate, origin);
-            if (entry) {
+            if (entry && !proposed.has(entry.signature)) {
+              proposed.add(entry.signature);
               options.push(entry);
               if (source) source.legal++;
             }
@@ -558,15 +580,24 @@
         }
         const cheap = rules.economy ? [...options].sort((a, b) => a.cost - b.cost)[0] : options[1];
         const trained = [];
-        for (const entry of [options[0], cheap, options[Math.floor(next() * options.length)]]) {
+        const choices = [options[0], cheap];
+        if (explore) {
+          const remaining = options.filter(entry => !choices.includes(entry));
+          choices.push(remaining[Math.floor(next() * remaining.length)]);
+        }
+        for (const entry of choices) {
           if (!entry || seen.has(entry.signature)) continue;
           await train(entry);
+          rememberRoute(entry);
           trained.push(entry);
         }
         counters.rounds = round;
         if (rules.economy || round % 4 === 0 || waiting.length >= 8) await reviewCandidate();
-        return state(trained.sort(rank)[0] ?? current);
+        const selected = trained.sort(rank)[0] ?? current;
+        return { ...state(selected), work: 1 + generated / 16 + 2 * trained.length,
+          novelTopology: routeKey(selected) !== routeKey(current) };
       }, checkpoint);
+      continuation = entries[scheduler.last.id];
       await reviewCandidate();
     }
   }
