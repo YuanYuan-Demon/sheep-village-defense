@@ -12,7 +12,11 @@ test('并发参数默认串行、支持 auto 并限制实际任务数', () => {
   assert.equal(parse([]).jobs, 1);
   assert.equal(parse(['--jobs', '8']).jobs, 8);
   assert.equal(parse(['--jobs', 'auto']).jobs, 'auto');
-  for (const bad of ['0', '-1', '1.5', '257', 'foo']) assert.throws(() => parse(['--jobs', bad]), /Invalid --jobs/);
+  for (const bad of ['0', '1.5', '257', 'foo']) assert.throws(() => parse(['--jobs', bad]), /Invalid --jobs/);
+  // Node parseArgs rejects a separate dash-prefixed argument before our
+  // range validation. Use the inline form to exercise our negative check.
+  assert.throws(() => parse(['--jobs=-1']), /Invalid --jobs/);
+  assert.throws(() => parse(['--jobs', '-1']), { code: 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE' });
   assert.equal(resolveJobs('auto', 8, 20), 8);
   assert.equal(resolveJobs(8, 2, 20), 2);
   assert.equal(resolveJobs(1, 8, 20), 1);
