@@ -51,7 +51,12 @@
     "wolf_skills": 221,
     "wolf_skill_levels": 779,
     "wolf_cards": 69,
-    "wolf_items": 95
+    "wolf_items": 95,
+    "general_cards": 82,
+    "trap_items": 20,
+    "barriers": 13,
+    "exchange_entries": 48,
+    "worker_types": 5
   },
   "record_shape": {
     "id": "原始配置对象的键。在同类数据集内唯一，塔和地图须带模式查询。",
@@ -263,6 +268,66 @@
       "format": "json",
       "sections": 5,
       "description": "前线与噩梦的狼难度倍率、合成及相关模式设置，各段独立标明来源。"
+    },
+    {
+      "file": "towers/walls.json",
+      "format": "json",
+      "sections": 2,
+      "description": "前线与噩梦墙体建筑配置。"
+    },
+    {
+      "file": "maps/barriers.json",
+      "format": "json",
+      "sections": 1,
+      "description": "地形障碍物、范围、效果与拆除消耗配置。"
+    },
+    {
+      "file": "items/catalog.json",
+      "format": "json",
+      "sections": 2,
+      "description": "普通卡片、宝箱、礼包、塔经验书及陷阱等道具原始配置。"
+    },
+    {
+      "file": "items/exchanges.json",
+      "format": "json",
+      "sections": 1,
+      "description": "道具兑换关系、配方、数量与限制。"
+    },
+    {
+      "file": "progression/rewards.json",
+      "format": "json",
+      "sections": 8,
+      "description": "每日、分享、赠礼、等级、通关、在线、用户奖励和噩梦宝箱配置（含空表）。"
+    },
+    {
+      "file": "progression/tasks.json",
+      "format": "json",
+      "sections": 2,
+      "description": "任务内容、顺序及引导原始配置。"
+    },
+    {
+      "file": "progression/workers.json",
+      "format": "json",
+      "sections": 1,
+      "description": "苦工等级、力量与价格。"
+    },
+    {
+      "file": "other/events.json",
+      "format": "json",
+      "sections": 1,
+      "description": "活动及抽奖等 ploy 原始配置。"
+    },
+    {
+      "file": "other/system-settings.json",
+      "format": "json",
+      "sections": 60,
+      "description": "除已由 rules.json 收录的两项宝石合成参数外，全部 system_simple 字段。"
+    },
+    {
+      "file": "other/client-config.json",
+      "format": "json",
+      "sections": 6,
+      "description": "广播、消息、返回码、版本与客户端开关等原始配置（含空表）。"
     }
   ],
   "known_gaps": [
@@ -300,5 +365,19 @@
       "description": "该子弹 ID 在同版 bullet 中没有定义，塔和宝石当前引用的技能包不涉及本项。"
     }
   ],
-  "documentation": "README.md"
+  "documentation": "README.md",
+  "source_coverage": {
+    "json_sources": [
+      "sys_config",
+      "dream_config",
+      "dream_waves",
+      "wavegen_freq"
+    ],
+    "policy": "按清单中的 JSON Pointer 与记录 ID 重建原始 JSON；保留所有字段、空表、数组顺序及原始数值，重复路径或遗漏均应导致检查失败。原始配置不等同于当前服务端生效规则。",
+    "localization": {
+      "submodule_path": "src/assets/string_cn.xml",
+      "existing_archive": "../archive/flash-original/xmlFile/string_cn.xml",
+      "note": "固定子模块文件与既有归档文本一致，不重复提取。"
+    }
+  }
 }

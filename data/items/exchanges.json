@@ -1,0 +1,1002 @@
+{
+  "exchange_properties": {
+    "source": "sys_config",
+    "json_pointer": "/exchange_properties",
+    "data": {
+      "baozhatong3": {
+        "baozhatong3_1": {
+          "bind_exchange": -1,
+          "index": 150,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_baozha": 2
+            },
+            "snarp": {
+              "baozhatong1": 3,
+              "baozhatong2": 3
+            }
+          },
+          "type": "snarp"
+        }
+      },
+      "baozhatong4": {
+        "baozhatong4_1": {
+          "bind_exchange": -1,
+          "gold": 100000,
+          "index": 190,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_baozha": 10
+            },
+            "snarp": {
+              "baozhatong3": 3
+            }
+          },
+          "type": "snarp"
+        }
+      },
+      "bushoujia3": {
+        "bushoujia3_1": {
+          "bind_exchange": -1,
+          "index": 130,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_qiangwei": 2
+            },
+            "snarp": {
+              "bushoujia1": 3,
+              "bushoujia2": 3
+            }
+          },
+          "type": "snarp"
+        }
+      },
+      "bushoujia4": {
+        "bushoujia4_1": {
+          "bind_exchange": -1,
+          "gold": 100000,
+          "index": 170,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_qiangwei": 10
+            },
+            "snarp": {
+              "bushoujia3": 3
+            }
+          },
+          "type": "snarp"
+        }
+      },
+      "cuantiandan3": {
+        "cuantiandan3_1": {
+          "bind_exchange": -1,
+          "index": 140,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_baozha": 4
+            },
+            "snarp": {
+              "cuantiandan2": 3
+            }
+          },
+          "type": "snarp"
+        }
+      },
+      "cuantiandan4": {
+        "cuantiandan4_1": {
+          "bind_exchange": -1,
+          "gold": 100000,
+          "index": 180,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_baozha": 10
+            },
+            "snarp": {
+              "cuantiandan3": 3
+            }
+          },
+          "type": "snarp"
+        }
+      },
+      "dicicao3": {
+        "dicicao3_1": {
+          "bind_exchange": -1,
+          "index": 120,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_qiangwei": 2
+            },
+            "snarp": {
+              "dicicao1": 3,
+              "dicicao2": 3
+            }
+          },
+          "type": "snarp"
+        }
+      },
+      "dicicao4": {
+        "dicicao4_1": {
+          "bind_exchange": -1,
+          "gold": 100000,
+          "index": 160,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_qiangwei": 10
+            },
+            "snarp": {
+              "dicicao3": 3
+            }
+          },
+          "type": "snarp"
+        }
+      },
+      "dqcyl_card": {
+        "dqcyl_card_1": {
+          "bind_exchange": 1,
+          "gold": 666666,
+          "index": 4,
+          "invite_score": 66,
+          "num": 1,
+          "properties": {
+            "gem": {
+              "hei4": 6,
+              "huang4": 6,
+              "lan4": 6
+            }
+          },
+          "type": "wc"
+        }
+      },
+      "guoqing1": {
+        "guoqing1_5": {
+          "bind_exchange": -1,
+          "index": 338,
+          "num": 5,
+          "properties": {
+            "card": {
+              "za_baozha": 5
+            }
+          },
+          "type": "snarp"
+        }
+      },
+      "haojiao_sd1": {
+        "haojiao_sd1_1": {
+          "bind_exchange": -1,
+          "gold": 10000,
+          "index": -12,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_song_drop": 1,
+              "za_xingchen": 5
+            }
+          },
+          "type": "card"
+        }
+      },
+      "hong5": {
+        "hong5_1": {
+          "bind_exchange": -1,
+          "gold": 50000,
+          "index": 15,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_nianzhuo": 7
+            },
+            "gem": {
+              "hong4": 3
+            }
+          },
+          "type": "gem"
+        }
+      },
+      "huang5": {
+        "huang5_1": {
+          "bind_exchange": -1,
+          "gold": 50000,
+          "index": 16,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_shiguang": 7
+            },
+            "gem": {
+              "huang4": 3
+            }
+          },
+          "type": "gem"
+        }
+      },
+      "huangjinl_card": {
+        "huangjinl_card_1": {
+          "bind_exchange": 1,
+          "index": -11,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_cun_drop": 10,
+              "za_huan_drop": 10,
+              "za_le_drop": 10,
+              "za_song_drop": 10,
+              "za_yang_drop": 10
+            }
+          },
+          "type": "wc"
+        }
+      },
+      "lan5": {
+        "lan5_1": {
+          "bind_exchange": -1,
+          "gold": 50000,
+          "index": 13,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_xingchen": 7
+            },
+            "gem": {
+              "lan4": 3
+            }
+          },
+          "type": "gem"
+        }
+      },
+      "lv5": {
+        "lv5_1": {
+          "bind_exchange": -1,
+          "gold": 50000,
+          "index": 17,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_baozha": 7
+            },
+            "gem": {
+              "lv4": 3
+            }
+          },
+          "type": "gem"
+        }
+      },
+      "lyql_card": {
+        "lyql_card_1": {
+          "bind_exchange": 1,
+          "index": 1,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_nianzhuo": 49,
+              "za_shiguang": 49,
+              "za_xingchen": 49
+            },
+            "wc": {
+              "al_card": 7
+            }
+          },
+          "type": "wc"
+        }
+      },
+      "mc": {
+        "mc_1": {
+          "bind_exchange": -1,
+          "index": 102,
+          "num": 5,
+          "properties": {
+            "card": {
+              "tiegao": 5,
+              "za_jinggang": 3
+            }
+          },
+          "type": "card"
+        },
+        "mc_2": {
+          "bind_exchange": -1,
+          "gold": 5000,
+          "index": -30,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_jinggang": 9,
+              "za_jinyang": 1
+            }
+          },
+          "type": "card"
+        },
+        "mc_3": {
+          "bind_exchange": -1,
+          "index": 32,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_beizi_drop": 5,
+              "za_qiangwei": 9
+            }
+          },
+          "type": "card"
+        },
+        "mc_ex": {
+          "bind_exchange": -1,
+          "index": 32,
+          "num": 1,
+          "properties": {
+            "card": {
+              "mc_score": 1
+            }
+          },
+          "type": "card"
+        }
+      },
+      "sb_Burst_Z1": {
+        "sb_Burst_Z1_1": {
+          "bind_exchange": 1,
+          "gold": 300000,
+          "index": 9,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_baozha": 30
+            },
+            "tame": {
+              "sb_Blink_A": 6
+            }
+          },
+          "type": "tame"
+        }
+      },
+      "sb_Cloud_Z3": {
+        "sb_Cloud_Z3_1": {
+          "bind_exchange": 1,
+          "gold": 300000,
+          "index": 10,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_jinggang": 15,
+              "za_nianzhuo": 15
+            },
+            "tame": {
+              "sb_Divide_A": 6
+            }
+          },
+          "type": "tame"
+        }
+      },
+      "sb_Divide_Z3": {
+        "sb_Divide_Z3_1": {
+          "bind_exchange": 1,
+          "gold": 300000,
+          "index": 12,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_baozha": 30
+            },
+            "tame": {
+              "sb_Divide_A": 6
+            }
+          },
+          "type": "tame"
+        }
+      },
+      "sb_Sprint_B": {
+        "sb_Sprint_B_1": {
+          "bind_exchange": 1,
+          "index": 11,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_baozhen_drop": 5,
+              "za_beizi_drop": 5,
+              "za_bitong_drop": 5,
+              "za_gangbi_drop": 5
+            },
+            "tame": {
+              "sb_Blink_A": 1
+            }
+          },
+          "type": "tame"
+        }
+      },
+      "sb_Summon_Z4": {
+        "sb_Summon_Z4_1": {
+          "bind_exchange": 1,
+          "gold": 300000,
+          "index": 13,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_baozha": 30
+            },
+            "tame": {
+              "sb_Shield_A": 3,
+              "sb_Summon_A": 3
+            }
+          },
+          "type": "tame"
+        }
+      },
+      "shengdan1": {
+        "shengdan1_5": {
+          "bind_exchange": -1,
+          "index": 337,
+          "num": 5,
+          "properties": {
+            "card": {
+              "za_jinggang": 5
+            }
+          },
+          "type": "snarp"
+        }
+      },
+      "texp_A": {
+        "texp_A_1": {
+          "bind_exchange": -1,
+          "index": 202,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_xingchen": 4
+            }
+          },
+          "type": "card"
+        }
+      },
+      "texp_B": {
+        "texp_B_1": {
+          "bind_exchange": -1,
+          "index": 220,
+          "num": 1,
+          "properties": {
+            "card": {
+              "texp_A": 3,
+              "za_xingchen": 9
+            }
+          },
+          "type": "card"
+        },
+        "texp_B_2": {
+          "bind_exchange": -1,
+          "index": 230,
+          "num": 3,
+          "properties": {
+            "card": {
+              "texp_A": 10,
+              "za_xingchen": 18
+            }
+          },
+          "type": "card"
+        }
+      },
+      "texp_C": {
+        "texp_C_1": {
+          "bind_exchange": -1,
+          "index": -260,
+          "num": 1,
+          "properties": {
+            "card": {
+              "texp_B": 5,
+              "za_xingchen": 9
+            }
+          },
+          "type": "card"
+        },
+        "texp_C_2": {
+          "bind_exchange": -1,
+          "index": 270,
+          "num": 3,
+          "properties": {
+            "card": {
+              "texp_B": 10,
+              "za_xingchen": 18
+            }
+          },
+          "type": "card"
+        },
+        "texp_C_3": {
+          "bind_exchange": -1,
+          "index": 272,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_gangbi_drop": 5,
+              "za_xingchen": 9
+            }
+          },
+          "type": "card"
+        }
+      },
+      "tiegao": {
+        "tiegao_1": {
+          "bind_exchange": -1,
+          "index": -110,
+          "num": 5,
+          "properties": {
+            "card": {
+              "mc": 10,
+              "za_jinggang": 9
+            }
+          },
+          "type": "card"
+        },
+        "tiegao_2": {
+          "bind_exchange": -1,
+          "gold": 1000,
+          "index": -330,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_jinggang": 9,
+              "za_jinyang": 1
+            }
+          },
+          "type": "card"
+        },
+        "tiegao_3": {
+          "bind_exchange": -1,
+          "index": 112,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_baozhen_drop": 5,
+              "za_jinggang": 9
+            }
+          },
+          "type": "card"
+        }
+      },
+      "tt_A": {
+        "tt_A_1": {
+          "bind_exchange": -1,
+          "index": 293,
+          "num": 15,
+          "properties": {
+            "tame": {
+              "tt_B": 5
+            }
+          },
+          "type": "tame"
+        }
+      },
+      "tt_B": {
+        "tt_B_1": {
+          "bind_exchange": -1,
+          "index": 300,
+          "num": 5,
+          "properties": {
+            "tame": {
+              "tt_A": 15
+            }
+          },
+          "type": "tame"
+        }
+      },
+      "tt_C": {
+        "tt_C_1": {
+          "bind_exchange": -1,
+          "index": 310,
+          "num": 5,
+          "properties": {
+            "card": {
+              "za_nianzhuo": 9,
+              "za_shiguang": 19,
+              "za_xingchen": 19
+            },
+            "tame": {
+              "tt_B": 15
+            }
+          },
+          "type": "tame"
+        }
+      },
+      "tt_D": {
+        "tt_D_1": {
+          "bind_exchange": -1,
+          "index": 320,
+          "num": 5,
+          "properties": {
+            "card": {
+              "za_nianzhuo": 19,
+              "za_shiguang": 29,
+              "za_xingchen": 29
+            },
+            "tame": {
+              "tt_C": 15
+            }
+          },
+          "type": "tame"
+        },
+        "tt_D_2": {
+          "bind_exchange": -1,
+          "gold": 50000,
+          "index": -19,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_huan_drop": 2,
+              "za_le_drop": 2,
+              "za_nianzhuo": 10,
+              "za_song_drop": 2
+            }
+          },
+          "type": "tame"
+        }
+      },
+      "tunvl_card": {
+        "tunvl_card_1": {
+          "bind_exchange": 1,
+          "index": 3,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_jinggang": 49
+            },
+            "gem": {
+              "huang5": 5
+            },
+            "tame": {
+              "sb_ResistPoison_A": 10
+            },
+            "wc": {
+              "bml_card": 10
+            }
+          },
+          "type": "wc"
+        }
+      },
+      "wexp_A": {
+        "wexp_A_1": {
+          "bind_exchange": -1,
+          "index": 212,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_shiguang": 4
+            }
+          },
+          "type": "tame"
+        }
+      },
+      "wexp_B": {
+        "wexp_B_1": {
+          "bind_exchange": -1,
+          "index": 240,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_shiguang": 9
+            },
+            "tame": {
+              "wexp_A": 3
+            }
+          },
+          "type": "tame"
+        },
+        "wexp_B_2": {
+          "bind_exchange": -1,
+          "index": 250,
+          "num": 3,
+          "properties": {
+            "card": {
+              "za_shiguang": 18
+            },
+            "tame": {
+              "wexp_A": 10
+            }
+          },
+          "type": "tame"
+        }
+      },
+      "wexp_C": {
+        "wexp_C_1": {
+          "bind_exchange": -1,
+          "index": -280,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_shiguang": 9
+            },
+            "tame": {
+              "wexp_B": 5
+            }
+          },
+          "type": "tame"
+        },
+        "wexp_C_2": {
+          "bind_exchange": -1,
+          "index": 290,
+          "num": 3,
+          "properties": {
+            "card": {
+              "za_shiguang": 18
+            },
+            "tame": {
+              "wexp_B": 10
+            }
+          },
+          "type": "tame"
+        },
+        "wexp_C_3": {
+          "bind_exchange": -1,
+          "index": 292,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_bitong_drop": 5,
+              "za_shiguang": 9
+            }
+          },
+          "type": "tame"
+        }
+      },
+      "wexp_D": {
+        "wexp_D_1": {
+          "bind_exchange": -1,
+          "gold": 100000,
+          "index": 18,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_shiguang": 9
+            }
+          },
+          "type": "tame"
+        }
+      },
+      "xuel_card": {
+        "xuel_card_1": {
+          "bind_exchange": 1,
+          "index": 2,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_qiangwei": 49
+            },
+            "gem": {
+              "lan5": 3
+            },
+            "tame": {
+              "sb_ResistFrost_A": 10,
+              "sb_ResistLight_A": 10
+            },
+            "wc": {
+              "wkl_card": 10
+            }
+          },
+          "type": "wc"
+        }
+      },
+      "yuanxiao1": {
+        "yuanxiao1_5": {
+          "bind_exchange": -1,
+          "index": 339,
+          "num": 5,
+          "properties": {
+            "card": {
+              "za_qiangwei": 5
+            }
+          },
+          "type": "snarp"
+        }
+      },
+      "za_baozha": {
+        "za_baozha_1": {
+          "bind_exchange": -1,
+          "index": 333,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_bitong_drop": 1
+            }
+          },
+          "type": "card"
+        },
+        "za_baozha_5": {
+          "bind_exchange": -1,
+          "index": 334,
+          "num": 5,
+          "properties": {
+            "card": {
+              "za_bitong_drop": 5
+            }
+          },
+          "type": "card"
+        }
+      },
+      "za_baozhen_drop": {
+        "za_baozhen_drop_1": {
+          "bind_exchange": -1,
+          "index": 323,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_jinggang": 1
+            }
+          },
+          "type": "card"
+        },
+        "za_baozhen_drop_5": {
+          "bind_exchange": -1,
+          "index": 324,
+          "num": 5,
+          "properties": {
+            "card": {
+              "za_jinggang": 5
+            }
+          },
+          "type": "card"
+        }
+      },
+      "za_beizi_drop": {
+        "za_beizi_drop_1": {
+          "bind_exchange": -1,
+          "index": 321,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_xingchen": 1
+            }
+          },
+          "type": "card"
+        },
+        "za_beizi_drop_5": {
+          "bind_exchange": -1,
+          "index": 322,
+          "num": 5,
+          "properties": {
+            "card": {
+              "za_xingchen": 5
+            }
+          },
+          "type": "card"
+        }
+      },
+      "za_bitong_drop": {
+        "za_bitong_drop_1": {
+          "bind_exchange": -1,
+          "index": 325,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_baozha": 1
+            }
+          },
+          "type": "card"
+        },
+        "za_bitong_drop_5": {
+          "bind_exchange": -1,
+          "index": 326,
+          "num": 5,
+          "properties": {
+            "card": {
+              "za_baozha": 5
+            }
+          },
+          "type": "card"
+        }
+      },
+      "za_gangbi_drop": {
+        "za_gangbi_drop_1": {
+          "bind_exchange": -1,
+          "index": 327,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_shiguang": 1
+            }
+          },
+          "type": "card"
+        },
+        "za_gangbi_drop_5": {
+          "bind_exchange": -1,
+          "index": 328,
+          "num": 5,
+          "properties": {
+            "card": {
+              "za_shiguang": 5
+            }
+          },
+          "type": "card"
+        }
+      },
+      "za_jinggang": {
+        "za_jingang_1": {
+          "bind_exchange": -1,
+          "index": 331,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_baozhen_drop": 1
+            }
+          },
+          "type": "card"
+        },
+        "za_jinggang_5": {
+          "bind_exchange": -1,
+          "index": 332,
+          "num": 5,
+          "properties": {
+            "card": {
+              "za_baozhen_drop": 5
+            }
+          },
+          "type": "card"
+        }
+      },
+      "za_shiguang": {
+        "za_shiguang_1": {
+          "bind_exchange": -1,
+          "index": 335,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_gangbi_drop": 1
+            }
+          },
+          "type": "card"
+        },
+        "za_shiguang_5": {
+          "bind_exchange": -1,
+          "index": 336,
+          "num": 5,
+          "properties": {
+            "card": {
+              "za_gangbi_drop": 5
+            }
+          },
+          "type": "card"
+        }
+      },
+      "za_xingchen": {
+        "za_xingchen_1": {
+          "bind_exchange": -1,
+          "index": 329,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_beizi_drop": 1
+            }
+          },
+          "type": "card"
+        },
+        "za_xingchen_5": {
+          "bind_exchange": -1,
+          "index": 330,
+          "num": 5,
+          "properties": {
+            "card": {
+              "za_beizi_drop": 5
+            }
+          },
+          "type": "card"
+        }
+      },
+      "zi5": {
+        "zi5_1": {
+          "bind_exchange": -1,
+          "gold": 50000,
+          "index": 14,
+          "num": 1,
+          "properties": {
+            "card": {
+              "za_jinggang": 7
+            },
+            "gem": {
+              "zi4": 3
+            }
+          },
+          "type": "gem"
+        }
+      }
+    }
+  }
+}
