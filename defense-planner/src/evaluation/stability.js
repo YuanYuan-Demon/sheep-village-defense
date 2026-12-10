@@ -243,6 +243,29 @@
     };
   }
 
+  function replayConfig(config, map, wave) {
+    const { entranceRolls, combatSeed, bossWave, randomBossIndex,
+      difficulty = config.difficulty, density, soloEntrance } = wave;
+    const score = bossWave ? map.scoreMax : randomBossIndex !== undefined
+      ? Math.min(config.score, map.scoreMax - 1) : config.score;
+    return { ...config, score, entranceRolls, combatSeed, bossWave, randomBossIndex, difficulty, density, soloEntrance };
+  }
+
+  // Use the very same sampler, route validation and wave configuration as formal review.
+  function prepareTraceReview(board, mode, count, { terminationPolicy = 'adaptive' } = {}) {
+    const samplers = { ordinary: sampleWaves, randomBoss: sampleRandomBossWaves, boss: sampleBossWaves };
+    if (!Object.hasOwn(samplers, mode)) throw new Error('无效的追踪波型');
+    if (!Number.isInteger(count) || count < 1 || count > maxSamples) throw new Error('无效的追踪样本数');
+    const map = B.maps[board.scenario.map];
+    const plan = B.prepare(board, canEvaluate(board));
+    const config = { ...waveConfig(board, map), terminationPolicy };
+    const seed = reviewSeeds[mode];
+    const waves = samplers[mode](map, count, seed);
+    return { plan, seed, waves: waves.map(wave => ({
+      order: [...wave.order], config: replayConfig(config, map, wave),
+    })) };
+  }
+
   function prepareEvaluator(board, routes, { terminationPolicy = 'adaptive' } = {}) {
     const map = B.maps[board.scenario.map];
     const plan = B.prepare(board, routes);
@@ -255,13 +278,8 @@
           addResult(result, replay.get(wave));
           continue;
         }
-        const { order, entranceRolls, combatSeed, bossWave, randomBossIndex,
-          difficulty = config.difficulty, density, soloEntrance } = wave;
-        const score = bossWave ? map.scoreMax : randomBossIndex !== undefined
-          ? Math.min(config.score, map.scoreMax - 1) : config.score;
-        const simulation = {
-          ...config, score, entranceRolls, combatSeed, bossWave, randomBossIndex, difficulty, density, soloEntrance,
-        };
+        const { order } = wave;
+        const simulation = replayConfig(config, map, wave);
         const test = B.simulate(plan, order, simulation);
         addResult(result, test);
         if (onFailure && (test.leaks || test.pending)) onFailure(wave, simulation);
@@ -1021,7 +1039,7 @@
   }
 
   globalThis.Stability = {
-    terrainData, validateTerrain, parseTerrain, loadBoard, mapWarnings, canEvaluate, prepareBossBattle,
+    terrainData, validateTerrain, parseTerrain, loadBoard, mapWarnings, canEvaluate, prepareBossBattle, prepareTraceReview,
     sampleWaves, sampleBossWaves, sampleRandomBossWaves, evaluate, evaluateBoss, evaluateRandomBoss, evaluateLayout,
     confidence, search, withinBudget, validateCandidate, compareCandidates, compareEconomy, sampleDefaults, maxSamples, defaultSearchSeconds, maxSearchSeconds,
     routeMetrics: globalThis.SolverEvaluation.routeMetrics,

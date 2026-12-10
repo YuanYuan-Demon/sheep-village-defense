@@ -403,7 +403,7 @@
       childAhead = .75, phase = 0, castOffset = 0, castTime = 37,
       castStopExtra = 0, castInterval = 250, burnShift = 0, entranceRule = 1, entranceRolls = [],
       combatSeed = 0x63da0b17, cannonLifetime = 100, bossWave = false, randomBossIndex, onEvent, selectFocus,
-      terminationPolicy = 'adaptive',
+      terminationPolicy = 'adaptive', traceInterval = 0,
     } = config;
     const entrances = routes.ground.length;
     const solo = entranceRule !== 0 && soloEntrance !== undefined;
@@ -477,7 +477,7 @@
       wolf.invincible = terrain?.[Math.round(wolf.y)]?.[Math.round(wolf.x)] === 21;
     }
 
-    function spawn(id, entrance, progress, frame, summoned = false, child, initialBoss = false) {
+    function spawn(id, entrance, progress, frame, summoned = false, child, initialBoss = false, queueIndex) {
       const data = wolves[id];
       const flying = data.movement === '飞行';
       let route = child ? child.route : (flying ? routes.air : routes.ground)[entrance];
@@ -511,8 +511,9 @@
         leaks++;
         leakHP += hp;
         if (boss) bossLeaks++;
-        onEvent?.({ frame, type: 'spawn', wolf: activeWolves.length, id, entrance, hp });
-        onEvent?.({ frame, type: 'leak', wolf: activeWolves.length, hp });
+        onEvent?.({ frame, type: 'spawn', wolf: activeWolves.length, id, entrance, hp, maxHP, boss, multiplier,
+          queueIndex, parent: child?.parent, summoned, airborne, routeLength: 0 });
+        onEvent?.({ frame, type: 'leak', wolf: activeWolves.length, hp, boss, reason: 'no-route' });
         activeWolves.push({ hp: 0 });
         return;
       }
@@ -537,7 +538,8 @@
       if (data.slowf) auraWolves.push(wolf);
       alive++;
       onEvent?.({ frame, type: 'spawn', wolf: wolf.index, id, entrance, hp, maxHP, x: wolf.x, y: wolf.y,
-        airborne, bottom, boss, cloneOf: wolf.cloneOf?.index });
+        airborne, bottom, boss, cloneOf: wolf.cloneOf?.index, parent: child?.parent, summoned,
+        queueIndex, multiplier, progress: wolf.progress, finish: wolf.finish, route: route.map(point => [...point]) });
       return wolf;
     }
 
@@ -554,7 +556,7 @@
           : (groundLayer ??= routeLayer(board, false, terrain ? terrainLandmarks(board) : undefined));
         const child = pathFromPoint(board, layer, wolf.x - (nextY - y) / step * offset, wolf.y + (nextX - x) / step * offset);
         const spawned = spawn(id, wolf.entrance, child.progress, frame, summoned,
-          { ...child, ...clone, multiplier, boss: !clone && !summoned && wolf.boss && index === 0 });
+          { ...child, ...clone, multiplier, parent: wolf.index, boss: !clone && !summoned && wolf.boss && index === 0 });
         if (clone && spawned) (wolf.clones ??= []).push(spawned);
       }
     }
@@ -566,10 +568,11 @@
       wolf.stopped = 0;
     }
 
-    function defeat(wolf) {
+    function defeat(wolf, frame) {
       alive--;
       defeated++;
       minMargin = Math.min(minMargin, wolf.finish - wolf.progress);
+      onEvent?.({ frame, type: 'defeat', wolf: wolf.index, id: wolf.id, boss: wolf.boss, progress: wolf.progress, finish: wolf.finish });
     }
 
     function discardClone(wolf, frame) {
@@ -591,7 +594,7 @@
       clearDependents(wolf, frame);
       const { burst, reborn, revive } = wolf.data;
       if (!burst && !reborn && !wolf.revives) {
-        defeat(wolf);
+        defeat(wolf, frame);
         return;
       }
       dying.push({ wolf, burstAt: burst ? statusFrame(frame, .5) : Infinity,
@@ -617,14 +620,14 @@
           }
           state.burstAt = Infinity;
           if (rebornAt === Infinity && reviveAt === Infinity) {
-            defeat(wolf);
+            defeat(wolf, frame);
             dying.splice(index, 1);
             continue;
           }
         }
         if (frame === rebornAt) {
           onEvent?.({ frame, type: 'reborn', wolf: wolf.index });
-          defeat(wolf);
+          defeat(wolf, frame);
           spawnNear(wolf, wolf.data.reborn, wolf.multiplier, frame, false);
         } else if (frame === reviveAt) {
           wolf.revives--;
@@ -666,7 +669,8 @@
 
     function takeDamage(wolf, hit, frame, tower, source) {
       wolf.hp -= hit;
-      onEvent?.({ frame, type: 'damage', wolf: wolf.index, tower: tower?.key, source, damage: hit, hp: Math.max(0, wolf.hp) });
+      onEvent?.({ frame, type: 'damage', wolf: wolf.index, tower: tower?.key, source, damage: hit, hp: Math.max(0, wolf.hp),
+        x: wolf.x, y: wolf.y, progress: wolf.progress, burn: wolf.burn });
       if (wolf.hp <= 0) die(wolf, frame);
     }
 
@@ -956,7 +960,8 @@
           leaks++;
           leakHP += wolf.hp;
           if (wolf.boss) bossLeaks++;
-          onEvent?.({ frame, type: 'leak', wolf: wolf.index, hp: wolf.hp });
+          onEvent?.({ frame, type: 'leak', wolf: wolf.index, hp: wolf.hp, boss: wolf.boss,
+            reason: 'exit', progress: wolf.progress, finish: wolf.finish, lastX: wolf.x, lastY: wolf.y });
           clearDependents(wolf, frame);
           wolf.hp = 0;
           alive--;
@@ -1260,7 +1265,7 @@
           const entrance = solo ? soloEntrance : entranceRule === 0 ? index : entranceRule < 0
             ? Math.floor((entranceRolls[spawned] ?? 0) * entrances)
             : Math.floor(spawned / entranceRule) % entrances;
-          spawn(order[spawned], entrance, 0, frame, false, undefined, spawned === randomBossIndex);
+          spawn(order[spawned], entrance, 0, frame, false, undefined, spawned === randomBossIndex, spawned);
           spawned++;
         }
       }
@@ -1276,6 +1281,18 @@
       fireTowers(frame);
       moveBullets(frame);
       if (piercingBullets.length) movePiercingBullets(frame);
+      if (onEvent && traceInterval > 0 && frame % traceInterval === 0) {
+        for (const wolf of activeWolves) {
+          if (wolf.hp <= 0) continue;
+          onEvent({ frame, type: 'state', wolf: wolf.index, hp: wolf.hp, x: wolf.x, y: wolf.y,
+            progress: wolf.progress, finish: wolf.finish, speed: wolf.speed, bottom: wolf.bottom,
+            airborne: wolf.airborne, invincible: wolf.invincible, burn: wolf.burn,
+            poison: wolf.poison.map(effect => ({ ...effect })), shield: shieldAt(wolf, frame),
+            casting: wolf.casting?.skill.kind, stoppedUntil: wolf.stopped, stunnedUntil: wolf.stunnedUntil,
+            silencedUntil: wolf.silencedUntil, frightenedUntil: wolf.frightenedUntil,
+            invisibleUntil: wolf.invisibleUntil, sprintUntil: wolf.sprintUntil, tauntUntil: wolf.tauntUntil });
+        }
+      }
       if (terminationPolicy === 'adaptive' && frame + 1 === frameLimit && frameLimit < hardFrameLimit
           && (alive > 0 || spawned < order.length)) {
         const current = progressSnapshot();
@@ -1306,6 +1323,18 @@
       pendingProgress += Math.max(0, Math.min(1, progress));
     };
     if (pending) {
+      if (onEvent) {
+        for (const wolf of activeWolves) {
+          if (wolf.hp > 0 && !wolf.cloneOf) onEvent({ frame, type: 'pending', wolf: wolf.index,
+            id: wolf.id, boss: wolf.boss, reason: 'alive', hp: wolf.hp, progress: wolf.progress, finish: wolf.finish });
+        }
+        for (const { wolf, burstAt, rebornAt, reviveAt } of dying) onEvent({ frame, type: 'pending',
+          wolf: wolf.index, id: wolf.id, boss: wolf.boss, reason: 'death-settlement',
+          burstAt, rebornAt, reviveAt });
+        for (let index = spawned; index < order.length; index++) onEvent({ frame, type: 'pending',
+          queueIndex: index, id: order[index], reason: 'not-spawned',
+          boss: index === randomBossIndex || (bossWave && wolves[order[index]].pop >= 100) });
+      }
       for (const wolf of activeWolves) {
         if (wolf.hp > 0 && !wolf.cloneOf) account(wolf.hp, wolf.boss, wolf.progress / wolf.finish);
       }
