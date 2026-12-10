@@ -261,7 +261,15 @@
     const config = { ...waveConfig(board, map), terminationPolicy };
     const seed = reviewSeeds[mode];
     const waves = samplers[mode](map, count, seed);
-    return { plan, seed, waves: waves.map(wave => ({
+    let unavailableReason = null;
+    if (!waves.length) {
+      if (mode === 'boss') {
+        const { missing } = describeBossWave(map);
+        unavailableReason = missing.length ? 'missing-boss-data' : 'no-boss-wave';
+      } else if (mode === 'randomBoss') unavailableReason = 'no-random-boss';
+      else throw new Error('普通波抽样为空。');
+    }
+    return { plan, seed, unavailableReason, waves: waves.map(wave => ({
       order: [...wave.order], config: replayConfig(config, map, wave),
     })) };
   }

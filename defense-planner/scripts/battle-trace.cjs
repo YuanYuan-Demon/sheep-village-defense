@@ -22,7 +22,8 @@ function main() {
   const modes = args.mode === 'all' ? ['ordinary', 'randomBoss', 'boss'] : [args.mode];
   if (modes.some(mode => !['ordinary', 'randomBoss', 'boss'].includes(mode))) throw Error('Invalid --mode');
   if (args.sample !== undefined && modes.length !== 1) throw Error('--sample requires a single --mode');
-  const defaults = { ordinary: 512, randomBoss: 128, boss: 64 };
+  const { samples, randomBossSamples, bossSamples } = globalThis.Stability.sampleDefaults;
+  const defaults = { ordinary: samples, randomBoss: randomBossSamples, boss: bossSamples };
   const maxTraces = integer(args['max-traces'], 'max-traces', 0, 10000);
   const interval = integer(args.interval, 'interval', 0, 100000);
   const maxEvents = integer(args['max-events'], 'max-events', 0, 10000000);
@@ -30,9 +31,16 @@ function main() {
   const emit = row => fs.writeSync(1, JSON.stringify(row, (_, value) =>
     typeof value === 'number' && !Number.isFinite(value) ? String(value) : value) + '\n');
   for (const mode of modes) {
-    const count = args.samples === undefined ? defaults[mode] : integer(args.samples, 'samples', 1, 10000);
+    const count = args.samples === undefined ? defaults[mode] : integer(args.samples, 'samples', 1, globalThis.Stability.maxSamples);
     const selected = args.sample === undefined ? null : integer(args.sample, 'sample', 0, count - 1);
-    const { plan, seed, waves } = review(board, mode, count);
+    const { plan, seed, waves, unavailableReason } = review(board, mode, count);
+    if (unavailableReason) {
+      if (args.mode !== 'all') throw Error('Wave mode is unavailable: ' + mode + ' (' + unavailableReason + ')');
+      emit({ type: 'mode-summary', mode, seed, status: 'unavailable', reason: unavailableReason,
+        requested: count, scanned: 0, failed: null, traced: 0, leaks: null, pendingWaves: null });
+      continue;
+    }
+    assert.equal(waves.length, count, 'Trace sample count must match requested count');
     if (selected !== null && selected >= waves.length) throw Error('Sample is not available');
     let scanned = 0, failed = 0, traced = 0, leaks = 0, pendingWaves = 0;
     for (const [sample, { order, config }] of waves.entries()) {
@@ -52,7 +60,8 @@ function main() {
       emit({ type: 'wave-end', ...key, ...report });
       traced++;
     }
-    emit({ type: 'mode-summary', mode, seed, scanned, failed, traced, leaks, pendingWaves });
+    emit({ type: 'mode-summary', mode, seed, status: 'complete', requested: count,
+      scanned, failed, traced, leaks, pendingWaves });
   }
 }
 try { main(); } catch (error) { console.error(error.stack); process.exitCode = 1; }

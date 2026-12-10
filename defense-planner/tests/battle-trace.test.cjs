@@ -106,3 +106,56 @@ test('香树镇关底样本中实际漏出的武生狼血量收支可核对', ()
   assert.equal(damage, 308564);
   assert.equal(wolf.hp + heal - damage, history.find(event => event.type === 'leak').hp);
 });
+
+test('不可用波型不是零漏；CLI all 明确跳过，单独请求则失败', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { spawnSync } = require('node:child_process');
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n........\n########'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'battle-trace-'));
+  try {
+    const layout = path.join(dir, 'layout.json');
+    fs.writeFileSync(layout, JSON.stringify(board));
+    const unavailable = review(board, 'randomBoss', 1);
+    assert.equal(unavailable.unavailableReason, 'no-random-boss');
+    assert.equal(unavailable.waves.length, 0);
+    const cli = path.join(__dirname, '../scripts/battle-trace.cjs');
+    const run = mode => spawnSync(process.execPath, [cli, '--layout', layout, '--mode', mode,
+      '--samples', '1', '--max-traces', '0'], { encoding: 'utf8' });
+    const one = run('randomBoss');
+    assert.notEqual(one.status, 0);
+    assert.match(one.stderr, /no-random-boss/);
+    const all = run('all');
+    assert.equal(all.status, 0, all.stderr);
+    const summaries = all.stdout.trim().split(/\r?\n/).map(JSON.parse);
+    assert.equal(summaries.length, 3);
+    const skipped = summaries.find(row => row.mode === 'randomBoss');
+    assert.equal(skipped.status, 'unavailable');
+    assert.equal(skipped.requested, 1);
+    assert.equal(skipped.scanned, 0);
+    assert.equal(skipped.leaks, null);
+    assert.equal(skipped.failed, null);
+    assert.ok(summaries.filter(row => row.mode !== 'randomBoss').every(row => row.status === 'complete' && row.scanned === 1));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('长度为1的无效路线保留实际长度，事件路线为独立快照', () => {
+  const plan = B.prepare(S.loadBoard('m1', S.parseTerrain('S......E\n........\n########')));
+  const order = ['xiaohuil'];
+  const config = { score: 39, difficulty: 1.3, spacing: 50 };
+  const broken = { ...plan, routes: { ...plan.routes, ground: [[[0, 0]]] } };
+  const events = [];
+  const report = traceWave(broken, order, config, { write: event => events.push(event) });
+  assert.equal(events.find(event => event.type === 'spawn').routeLength, 1);
+  assert.equal(report.routeLeaks.length, 1);
+  const baseline = B.simulate(plan, order, config);
+  const original = structuredClone(plan.routes);
+  const traced = traceWave(plan, order, config, { write(event) {
+    if (event.type === 'spawn' && event.route) event.route[0][0] = -999;
+  } });
+  assert.deepEqual(traced.result, baseline);
+  assert.deepEqual(plan.routes, original);
+});

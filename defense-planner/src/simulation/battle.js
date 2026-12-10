@@ -512,7 +512,7 @@
         leakHP += hp;
         if (boss) bossLeaks++;
         onEvent?.({ frame, type: 'spawn', wolf: activeWolves.length, id, entrance, hp, maxHP, boss, multiplier,
-          queueIndex, parent: child?.parent, summoned, airborne, routeLength: 0 });
+          queueIndex, parent: child?.parent, summoned, airborne, routeLength: route?.length ?? 0 });
         onEvent?.({ frame, type: 'leak', wolf: activeWolves.length, hp, boss, reason: 'no-route' });
         activeWolves.push({ hp: 0 });
         return;
