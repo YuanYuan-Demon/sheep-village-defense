@@ -195,6 +195,7 @@
     const gems = {};
     const supportCounts = {};
     let total = 0;
+    let panelCost = 0;
     let incremental = 0;
     for (const [key, cell] of Object.entries(cells)) {
       const old = baseline[key];
@@ -207,12 +208,15 @@
         if (old?.type !== cell.type) incremental += support.price;
         supportCounts[cell.type] = (supportCounts[cell.type] ?? 0) + 1;
       } else {
-        total += towerCost(cell.type, 0, cell.level);
+        const cost = towerCost(cell.type, 0, cell.level);
+        total += cost;
+        panelCost += cost;
         incremental += towerCost(cell.type, old?.type === cell.type ? old.level : 0, cell.level);
         if (cell.gem) gems[cell.gem] = (gems[cell.gem] ?? 0) + 1;
       }
     }
-    return { total, incremental, gems, supports: supportCounts };
+    // The clearance panel counts towers only; resource limits use total.
+    return { total, panelCost, incremental, gems, supports: supportCounts };
   }
 
   function inAura(support, x, y, towerX, towerY) {
