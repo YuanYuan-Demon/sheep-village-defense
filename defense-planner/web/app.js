@@ -213,6 +213,37 @@
     control.replaceChildren(...values.map(([value, label]) => new Option(label, value)));
   }
 
+  // Frontline display order follows the chapter/order in 羊村布阵工具/data.js
+  // and docs/guides/保卫羊村全地图阵型推荐 2026.12.md, not the raw map index.
+  // The two defence maps (mfx1/mfx2) are not supported by the current planner.
+  const frontlineGroups = [
+    ['第一大图', ['m1', 'm2', 'm2A', 'm2B', 'm3', 'm4B', 'm4A', 'm5', 'm6', 'm0A', 'm0B']],
+    ['第二大图', ['m7', 'm8A', 'm8B', 'm8C', 'm9A', 'm9B', 'm9C', 'm10', 'm11', 'm0C', 'm0E', 'm0D', 'm0F', 'm0Y']],
+    ['第三大图', ['m12A', 'm12B', 'm13A', 'm13B', 'm14A', 'm15', 'm14B', 'm16', 'm0G', 'm0H', 'm0I', 'm0J']],
+    ['第四大图', ['m888', 'm17', 'm18', 'm4Bw4', 'm6w4', 'm9Cw4', 'm11w4', 'm2Bw4']],
+  ];
+
+  function initMapPicker() {
+    const control = $('map');
+    const remaining = new Set(Object.keys(B.maps));
+    const groups = [];
+    function appendGroup(label, ids) {
+      const group = document.createElement('optgroup');
+      group.label = label;
+      for (const id of ids) {
+        if (!remaining.delete(id)) continue;
+        const name = B.maps[id].name + (S.terrainData[id] ? '' : ' · 需地形');
+        group.append(new Option(name, id));
+      }
+      if (group.children.length) groups.push(group);
+    }
+    for (const [label, ids] of frontlineGroups) appendGroup(label, ids);
+    // Do not silently hide new maps when runtime data is updated.
+    appendGroup('其他关卡', [...remaining]);
+    control.replaceChildren(...groups);
+    control.value = state.scenario.map;
+  }
+
   function boardBounds() {
     if (state.terrain) return { left: 0, top: 0, cols: state.width, rows: state.height };
     const endpoints = [B.outside(state.entry), B.outside(state.exit)];
@@ -1267,8 +1298,7 @@
     }
   }
 
-  options($('map'), Object.entries(B.maps).map(([id, map]) =>
-    [id, map.name + (S.terrainData[id] ? '' : ' · 需地形')]));
+  initMapPicker();
   initBuildTools();
   initCellBuildingPicker();
   initCellGemPicker();

@@ -13,9 +13,9 @@ require('../src/evaluation/stability.js');
 const app = fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
 
-function editorHarness() {
+function editorHarness(extraMaps = {}) {
   // Exercise the actual editor handlers with game rules, without browser rendering.
-  const marker = "  options($('map'), Object.entries(B.maps).map(([id, map]) =>";
+  const marker = '  initMapPicker();';
   const boot = app.indexOf(marker);
   assert.notEqual(boot, -1);
   const elements = new Map();
@@ -27,15 +27,21 @@ function editorHarness() {
     setAttribute(name, value) { this[name] = value; },
   }));
   const element = () => ({
-    classList: { toggle() {} }, replaceChildren() {},
+    children: [],
+    classList: { toggle() {} },
+    append(...children) { this.children.push(...children); },
+    replaceChildren(...children) { this.children = children; },
     querySelectorAll: () => [], querySelector: () => ({ focus() {} }),
   });
   let saved;
   let approved = true;
   const context = {
-    Battle: globalThis.Battle, Stability: globalThis.Stability, BattleData: globalThis.BattleData,
+    Battle: { ...globalThis.Battle, maps: { ...globalThis.Battle.maps, ...extraMaps } },
+    Stability: globalThis.Stability, BattleData: globalThis.BattleData,
     structuredClone,
+    Option: function Option(text, value) { this.text = text; this.value = value; },
     document: {
+      createElement: element,
       getElementById(id) {
         if (!elements.has(id)) elements.set(id, element());
         return elements.get(id);
@@ -48,7 +54,8 @@ function editorHarness() {
   vm.runInNewContext(app.slice(0, boot) + `
     renderBoard = () => {};
     renderEditor = () => {};
-    globalThis.editor = { editCell, changeTool, clearBoard, getState: () => state };
+    globalThis.editor = { editCell, changeTool, clearBoard, getState: () => state,
+      mapPicker() { initMapPicker(); return $('map'); } };
   })();`, context);
   return { ...context.editor, buttons, saved: () => saved, approve: value => { approved = value; } };
 }
@@ -114,4 +121,37 @@ test('清空支持取消，确认后保留底阵、地图和预算并保存', ()
   assert.equal(JSON.stringify(editor.saved()), preserved);
   editor.editCell('B1');
   assert.equal(state.cells.B1.type, 'paota');
+});
+
+test('前线关卡按四大图和攻略顺序分组，覆盖所有已支持地图且保留原 ID', () => {
+  const editor = editorHarness();
+  editor.getState().scenario.map = 'm0Y';
+  const picker = editor.mapPicker();
+  assert.equal(picker.value, 'm0Y');
+  const expected = [
+    ['第一大图', '巴罗村 比丘村 卡西村 呼噜噜村 安蒂亚村 菲洛克村 凯奇镇 艾伊尔村 拉帕斯村 沃夫沼泽 麦恩矿山'],
+    ['第二大图', '埃特纳村 雷尼尔村 拉卡维村 坦克尔村 莫诺雷村 奥兹玛村 西利村 塔特村 苏兰德城 赤火地带 烈焰熔炉 银蛇之巅 特洛伊岛 钓鱼岛'],
+    ['第三大图', '齿轮工厂 虎克工厂 斯蒂尔镇 拉瓦锡镇 佛里特镇 斯贝斯镇 泰威尔镇 泰勒斯镇 克勒蒙村 鲁姆车间 弗兰克镇 生命森林'],
+    ['第四大图', '香树镇 远古冰川 缠怨谷 金沙桥 楼兰城 梨花冰场 凌绽雪原 枫威瀑布'],
+  ];
+  assert.deepEqual(picker.children.map(group => [group.label,
+    group.children.map(option => globalThis.Battle.maps[option.value].name).join(' ')]), expected);
+  const options = picker.children.flatMap(group => group.children);
+  const ids = options.map(option => option.value);
+  assert.equal(ids.length, new Set(ids).size);
+  assert.deepEqual([...ids].sort(), Object.keys(globalThis.Battle.maps).sort());
+  for (const option of options) {
+    const id = option.value;
+    assert.equal(option.text, globalThis.Battle.maps[id].name
+      + (globalThis.Stability.terrainData[id] ? '' : ' · 需地形'));
+  }
+});
+
+test('新增但未分类的地图放到其他关卡，不会从选择器消失', () => {
+  const picker = editorHarness({ futureMap: { name: '测试新图' } }).mapPicker();
+  const group = picker.children.at(-1);
+  assert.equal(group.label, '其他关卡');
+  assert.equal(group.children.length, 1);
+  assert.equal(group.children[0].value, 'futureMap');
+  assert.equal(group.children[0].text, '测试新图 · 需地形');
 });
