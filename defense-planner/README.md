@@ -17,7 +17,7 @@ npm run build:site
 - 本地页面：通过本地服务地址访问，不直接打开 HTML 执行自动布阵。
 - 从当前源码构建的站点位于 `dist/`，不提交生成目录。
 - 数据生成：初始化仓库子模块后运行 `npm run build:data`。
-- Python ALNS 仅用于可选对照实验：在 `experiments/python-alns/` 建立 .venv 并安装 requirements.txt，然后运行 `npm run test:python`。
+- 历史 Python ALNS 实验源码保留供参考，不属于运行依赖或自动测试。
 
 ## 性能基准（Node.js，无额外依赖）
 
@@ -45,7 +45,7 @@ npm run benchmark -- --case kaxi-22k-large --mode review --repeat 3
 | server | Node HTTP 服务及工作线程 |
 | scripts | 数据及构建脚本 |
 | tests | 回归测试 |
-| experiments | Python ALNS 对照 |
+| experiments | 历史 Python ALNS 实验归档 |
 | layouts | 可导入阵容 |
 
 当前迁移保留全局脚本接口和算法实现；后续再独立拆分评估、仿真和求解调度。
