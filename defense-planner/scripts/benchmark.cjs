@@ -5,6 +5,8 @@ const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const { createOutput } = require('./benchmark-output.cjs');
+const { isMainThread } = require('node:worker_threads');
+const { runJobs, runWorker, resolveJobs } = require('./benchmark-parallel.cjs');
 
 require('../src/data/data.js');
 require('../src/data/terrain-data.js');
@@ -73,6 +75,7 @@ function parse(argv) {
     case: { type: 'string', default: 'kaxi-22k' },
     seconds: { type: 'string', default: '60' },
     repeat: { type: 'string', default: '1' },
+    jobs: { type: 'string', default: '1' },
     seed: { type: 'string', default: '12345' },
     mode: { type: 'string', default: 'timed' },
     strategy: { type: 'string', default: 'adaptive' },
@@ -95,6 +98,11 @@ function parse(argv) {
     if (!/^\d+$/.test(values[key])) throw new Error('Invalid --' + key);
     values[key] = Number(values[key]);
     if (!Number.isInteger(values[key]) || values[key] < min || values[key] > max) throw new Error('Invalid --' + key);
+  }
+  if (values.jobs !== 'auto') {
+    if (!/^\d+$/.test(values.jobs) || Number(values.jobs) < 1 || Number(values.jobs) > 256)
+      throw new Error('Invalid --jobs (1–256 or auto)');
+    values.jobs = Number(values.jobs);
   }
   selectCases(values.case);
   if (!['timed', 'economy', 'review'].includes(values.mode)) throw new Error('Invalid --mode');
@@ -133,13 +141,20 @@ async function run(name, options, repetition, output) {
     alnsAblation: { ucb: !options['disable-ucb'], timeReward: !options['disable-time-reward'],
       dynamicDestroy: !options['disable-dynamic-destroy'], escape: !options['disable-escape'] } });
   board.limits = caps;
-  const cpu = process.cpuUsage();
+  // process.cpuUsage includes all worker threads. In parallel, use thread CPU
+  // accounting when the installed Node version supports it; never attribute
+  // process-wide CPU usage to an individual map.
+  const cpuUsage = isMainThread ? process.cpuUsage.bind(process)
+    : typeof process.threadCpuUsage === 'function' ? process.threadCpuUsage.bind(process) : null;
+  const cpu = cpuUsage?.();
+  const cpuScope = isMainThread ? 'process' : cpuUsage ? 'thread' : 'unavailable';
+  const startedAt = new Date().toISOString();
   const started = performance.now();
   const result = options.mode === 'review'
     ? { board, review: await S.evaluateLayout(board) }
     : await S.search({ ...board, searchMode: options.mode }, caps, target);
   const elapsedMs = performance.now() - started;
-  const cpuTime = process.cpuUsage(cpu);
+  const cpuTime = cpuUsage?.(cpu);
   const budget = result.board ? B.budget(result.board.cells) : null;
   const cost = budget?.total ?? null;
   if (result.board) assert.ok(S.withinBudget(B.budget(result.board.cells), caps), 'over budget');
@@ -162,7 +177,8 @@ async function run(name, options, repetition, output) {
     layoutFile = output.saveLayout(name, repetition, exported);
   }
   return { type: 'run', case: name, repetition, mode: options.mode, target, caps,
-    map: board.scenario.map, fixture: cases[name].fixture, initialCost: B.budget(board.cells).total, elapsedMs, cpuMs: (cpuTime.user + cpuTime.system) / 1000,
+    map: board.scenario.map, fixture: cases[name].fixture, initialCost: B.budget(board.cells).total, startedAt, elapsedMs,
+    cpuMs: cpuTime ? (cpuTime.user + cpuTime.system) / 1000 : null, cpuScope,
     cost, panelCost: budget?.panelCost ?? null, report, timed, completeReview: Boolean(report), metTarget,
     layoutStatus: !result.board ? 'none' : !report ? 'unverified' : metTarget ? 'verified-target' : 'verified-below-target', layoutFile,
     reviewWavesPerSecond: (timed ? timed.reviewWaves : report ?
@@ -185,7 +201,7 @@ function consoleLine(record) {
 async function main(argv = process.argv.slice(2)) {
   const options = parse(argv);
   if (options.help) {
-    console.log('npm run benchmark -- --case <name|core|group1|group2|group3|group4|historical|extended|all> --seconds 60 --repeat 3 --seed 12345 --mode timed|economy|review [--strategy adaptive|legacy] [--cost time|work] [--samples N --random-boss-samples N --boss-samples N] [--disable-ucb] [--disable-time-reward] [--disable-dynamic-destroy] [--disable-escape] [--no-profile] [--output-dir PATH] [--no-save] [--jsonl]');
+    console.log('npm run benchmark -- --case <name|core|group1|group2|group3|group4|historical|extended|all> --seconds 60 --repeat 3 [--jobs 1|auto|N] --seed 12345 --mode timed|economy|review [--strategy adaptive|legacy] [--cost time|work] [--samples N --random-boss-samples N --boss-samples N] [--disable-ucb] [--disable-time-reward] [--disable-dynamic-destroy] [--disable-escape] [--no-profile] [--output-dir PATH] [--no-save] [--jsonl]');
     console.log('用例：' + Object.keys(cases).join(', '));
     for (const [name, selected] of Object.entries(suites)) console.log(name + ': ' + selected.join(', '));
     return;
@@ -198,6 +214,11 @@ async function main(argv = process.argv.slice(2)) {
     gitCommit = git(['rev-parse', 'HEAD']);
     gitDirty = Boolean(git(['status', '--porcelain']));
   } catch { /* Benchmark also supports exported source without Git. */ }
+  const selected = selectCases(options.case);
+  const tasks = selected.flatMap(name => Array.from({ length: options.repeat }, (_, i) => ({ name, repetition: i + 1 })))
+    .map((task, index) => ({ ...task, index: index + 1 }));
+  const availableParallelism = os.availableParallelism();
+  const jobs = resolveJobs(options.jobs, tasks.length, availableParallelism);
   const output = options['no-save'] ? null : createOutput(path.resolve(options['output-dir']), options);
   const emit = record => {
     output?.append(record);
@@ -205,20 +226,31 @@ async function main(argv = process.argv.slice(2)) {
     if (line !== null) console.log(line);
   };
   if (output) console.error('基准结果目录：' + output.dir);
+  if (!options.jsonl) console.log('并发任务：' + jobs + ' / ' + tasks.length + ' 个用例');
   emit({ type: 'environment', schema: 2, gitCommit, gitDirty, node: process.version, platform: process.platform,
     arch: process.arch, cpu: os.cpus()[0]?.model ?? null, logicalCpus: os.cpus().length, options,
-    outputDir: output?.dir ?? null });
-  const selected = selectCases(options.case);
-  const total = selected.length * options.repeat;
+    availableParallelism, jobs, taskCount: tasks.length, outputDir: output?.dir ?? null });
   let completed = 0;
-  for (const name of selected) {
-    for (let i = 1; i <= options.repeat; i++) {
-      if (!options.jsonl) console.log('[' + (completed + 1) + '/' + total + '] ' + name + ' 开始');
-      try { emit(await run(name, options, i, output)); completed++; }
-      catch (error) { emit({ type: 'error', case: name, repetition: i, message: error.message }); throw error; }
-    }
-  }
-  if (!options.jsonl) console.log('全部完成：' + completed + '/' + total + ' 个用例。');
+  await runJobs(tasks, jobs, async task => {
+    if (jobs === 1) return { record: await run(task.name, options, task.repetition, output), layout: null };
+    return runWorker(path.join(__dirname, 'benchmark-worker.cjs'), { task, options });
+  }, {
+    onStart(task) {
+      if (!options.jsonl) console.log('[' + task.index + '/' + tasks.length + '] ' + task.name
+        + (options.repeat > 1 ? ' #' + task.repetition : '') + ' 开始');
+    },
+    onComplete(task, { record, layout }) {
+      // Only the coordinator writes files. Worker results are independent and
+      // the archive is appended in completion order, with a stable task index.
+      if (output && layout) record.layoutFile = output.saveLayout(task.name, task.repetition, layout);
+      emit({ ...record, jobs, taskIndex: task.index });
+      completed++;
+    },
+    onError(task, error) {
+      emit({ type: 'error', case: task.name, repetition: task.repetition, taskIndex: task.index, jobs, message: error.message });
+    },
+  });
+  if (!options.jsonl) console.log('全部完成：' + completed + '/' + tasks.length + ' 个用例。');
 }
 
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
