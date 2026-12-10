@@ -474,6 +474,7 @@
 
     const budget = B.budget(state.cells, state.baseline);
     $('full-cost').textContent = formatNumber(budget.total);
+    $('panel-cost').textContent = formatNumber(budget.panelCost);
     $('extra-cost').textContent = formatNumber(budget.incremental);
     const gems = Object.entries(budget.gems).map(([gem, count]) => {
       const item = document.createElement('b');
@@ -1136,6 +1137,7 @@
     const map = B.maps[report.map ?? state.scenario.map];
     meta.textContent = map.name + ' · 银币预算 ' + formatNumber(state.limits.silver)
       + ' · 实际造价 ' + formatNumber(report.budget.total)
+      + ' · 通关造价（仅塔） ' + formatNumber(report.budget.panelCost ?? B.budget(state.cells).panelCost)
       + (report.timed ? ' · 搜索 ' + report.timed.seconds.toFixed(1) + ' 秒' : '');
     overview.append(heading, meta);
 

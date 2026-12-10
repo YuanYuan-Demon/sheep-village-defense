@@ -9,6 +9,121 @@ require('../src/evaluation/stability.js');
 const B = globalThis.Battle;
 const S = globalThis.Stability;
 
+test('雕像规则：数量上限与实际银币、通关造价分别计算', () => {
+  const cells = {
+    B2: { type: 'niulang' }, C2: { type: 'zhinv' },
+    D2: { type: 'panlong' }, E2: { type: 'panlong' },
+    F2: { type: 'denglou' }, B3: { type: 'wall' },
+    C3: { type: 'shaota', level: 10, gem: 'lv2' },
+  };
+  const towerCost = B.towerCost('shaota', 0, 10);
+  const budget = B.budget(cells);
+  assert.equal(budget.panelCost, towerCost);
+  assert.equal(budget.total, towerCost + 55554 + 15 + B.wallCost);
+  assert.equal(B.budget(cells, cells).incremental, 0);
+  const caps = { silver: budget.total + 100000, gems: { lv2: 1 }, supports: true };
+  assert.ok(S.withinBudget(budget, caps));
+  assert.equal(S.withinBudget(budget, { ...caps, silver: towerCost }), false);
+  const terrain = S.parseTerrain('S.....E\n.......\n.......\n.......');
+  const board = { ...S.loadBoard('m1', terrain), cells };
+  const routeOK = (routes) => routes.ground.every(Boolean) && routes.air.every(Boolean);
+  assert.ok(S.validateCandidate(board, caps, routeOK));
+  for (const type of ['niulang', 'zhinv', 'panlong']) {
+    const over = { ...cells, G3: { type } };
+    assert.equal(S.withinBudget(B.budget(over), caps), false);
+    assert.equal(S.validateCandidate({ ...board, cells: over }, caps, routeOK), null);
+  }
+  assert.ok(S.withinBudget(B.budget({ ...cells, G3: { type: 'denglou' } }), caps));
+});
+
+test('雕像规则：十字两格边界、重复攻速光环不叠加、异类光环共存', () => {
+  const { panlong, niulang, zhinv, denglou } = B.supports;
+  for (const support of [panlong, niulang, zhinv]) {
+    for (const [dx, dy] of [[1, 0], [-2, 0], [0, 2], [0, -1]]) {
+      assert.ok(B.inAura(support, 3, 3, 3 + dx, 3 + dy));
+    }
+    for (const [dx, dy] of [[0, 0], [1, 1], [3, 0], [0, -3], [2, 2]]) {
+      assert.equal(B.inAura(support, 3, 3, 3 + dx, 3 + dy), false);
+    }
+  }
+  assert.equal(B.inAura(denglou, 3, 3, 4, 3), false);
+  const terrain = S.parseTerrain('S.....E\n.......\n.......\n.......\n.......\n.......\n.......');
+  const board = S.loadBoard('m1', terrain);
+  const tower = { D4: { type: 'shaota', level: 20 } };
+  const stats = (extra) => B.prepare({ ...board, cells: { ...tower, ...extra } }).roster[0];
+  const base = stats({});
+  const one = stats({ C4: { type: 'panlong' } });
+  const two = stats({ C4: { type: 'panlong' }, E4: { type: 'panlong' } });
+  assert.ok(one.cooldown < base.cooldown);
+  assert.equal(two.cooldown, one.cooldown);
+  const all = stats({ C4: { type: 'panlong' }, E4: { type: 'panlong' },
+    D2: { type: 'niulang' }, D6: { type: 'zhinv' } });
+  assert.equal(all.cooldown, one.cooldown);
+  assert.equal(all.damage, Math.ceil(base.damage * 1.2));
+  assert.equal(all.range, Math.ceil(base.range * 1000 * 1.2) / 1000);
+});
+
+test('雕像规则：达到上限仍可调位，交换墙位不改变资源和路线，支持经济拆除', () => {
+  const terrain = S.parseTerrain('S.......E\n.........\n.........\n.........');
+  const cells = { B3: { type: 'niulang' }, G3: { type: 'shaota', level: 20, gem: 'lv2' },
+    F3: { type: 'wall' } };
+  const board = { ...S.loadBoard('m1', terrain), cells };
+  const cost = B.budget(cells).total;
+  const caps = { silver: cost, gems: { lv2: 1 }, supports: true };
+  const routes = B.findRoutes(board);
+  const routeOK = (r) => r.ground.every(Boolean) && r.air.every(Boolean);
+  const positions = [[5, 2], [6, 2]].map(([x, y]) => [B.cellKey(x, y), x, y]);
+  const evaluation = { profile: [] };
+  const entry = { board, routes, cost, quick: { keys: new Map([['G3', 10]]) } };
+  const operators = globalThis.SolverNeighborhoods.create({ caps, evaluation, positions,
+    next: () => .5, canUseRoutes: routeOK });
+  const proposals = operators.find(({ name }) => name === '光环支援').propose(entry);
+  const swapped = proposals.find(({ cells }) => cells.F3?.type === 'niulang' && cells.B3?.type === 'wall');
+  assert.ok(swapped);
+  assert.deepEqual(B.budget(swapped.cells), B.budget(cells));
+  assert.deepEqual(B.findRoutes(swapped), routes);
+  assert.ok(S.validateCandidate(swapped, caps, routeOK));
+  const cheaper = [...globalThis.SolverNeighborhoods.economyVariants(entry, caps)]
+    .find(({ cells }) => cells.B3?.type === 'wall');
+  assert.ok(cheaper);
+  assert.equal(B.budget(cheaper.cells).total, cost - B.supports.niulang.price + B.wallCost);
+  assert.ok(S.validateCandidate(cheaper, caps, routeOK));
+  assert.ok(globalThis.SolverNeighborhoods.create({ caps: { ...caps, supports: false },
+    evaluation, positions, next: () => .5, canUseRoutes: routeOK }).every(({ name }) => name !== '光环支援'));
+});
+
+
+test('雕像规则：雕像与输出塔联合换位保持库存、造价与拓扑', () => {
+  const terrain = S.parseTerrain('S.......E\n.........\n.........\n.........');
+  const cells = {
+    A3: { type: 'niulang' }, B3: { type: 'shaota', level: 20, gem: 'lv2' },
+    D3: { type: 'shaota', level: 30, gem: 'hong2' },
+  };
+  const board = { ...S.loadBoard('m1', terrain), cells };
+  const cost = B.budget(cells).total;
+  const caps = { silver: cost, gems: { lv2: 1, hong2: 1 }, supports: true };
+  const routes = B.findRoutes(board);
+  const routeOK = (r) => r.ground.every(Boolean) && r.air.every(Boolean);
+  const positions = [['B3', 1, 2]];
+  const evaluation = { profile: [] };
+  const entry = { board, routes, cost, quick: { keys: new Map([['B3', 10], ['D3', 20]]) } };
+  const options = { caps, evaluation, positions, next: () => .5, canUseRoutes: routeOK };
+  const operators = globalThis.SolverNeighborhoods.create(options);
+  const proposed = operators.find(({ name }) => name === '光环支援').propose(entry);
+  const swapped = proposed.find(({ cells }) => cells.B3?.type === 'niulang');
+  assert.ok(swapped);
+  assert.deepEqual(swapped.cells.A3, cells.B3);
+  assert.deepEqual(swapped.cells.D3, cells.D3);
+  assert.deepEqual(B.budget(swapped.cells), B.budget(cells));
+  assert.deepEqual(B.findRoutes(swapped), routes);
+  assert.ok(S.validateCandidate(swapped, caps, routeOK));
+  const before = B.prepare(board, routes).roster.find(({ key }) => key === 'D3');
+  const after = B.prepare(swapped, routes).roster.find(({ key }) => key === 'D3');
+  assert.equal(after.damage, Math.ceil(before.damage * 1.2));
+  assert.ok(globalThis.SolverNeighborhoods.create({ ...options, refining: true })
+    .some(({ propose }) => propose.name === 'reinforce'));
+});
+
 test('每张前线图的普通波频数与狼池对齐，原版地形可寻路', () => {
   for (const [id, map] of Object.entries(B.maps)) {
     const board = S.loadBoard(id);
