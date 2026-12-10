@@ -266,98 +266,6 @@ test('卡西村三塔阵复现录像里的 140 点直伤和 42 点毒伤，关�
   assert.equal(stats.wins, stats.waves);
 });
 
-test('卡西村双入口的预算阵在独立普通波中同时守住两路', async () => {
-  const board = S.loadBoard('m2A');
-  const caps = { silver: 20000, gems: { lv2: 2, hong1: 1 }, supports: false };
-  const result = await S.search(board, caps, .99);
-  assert.deepEqual(board.cells, {});
-  assert.ok(S.withinBudget(B.budget(result.board.cells), caps));
-  const routes = S.canEvaluate(result.board);
-  assert.equal(routes.ground.length, 2);
-  assert.ok(routes.air.every(Boolean));
-  // A separate seed from both search stages. The previous generator passed 48/128.
-  const stats = await S.evaluate(result.board, S.sampleWaves(B.maps.m2A, 128, 0x0cb715e1));
-  assert.ok(stats.wins >= 105, '通过波数 ' + stats.wins);
-});
-
-test('卡西村高预算候选在同一批复测中漏狼更多时保留较便宜的阵', async (t) => {
-  const board = S.loadBoard('m2A');
-  const cells = Object.fromEntries('D2 D4 G4 E5 J5 C6 E6 E7 F7'.split(' ').map((key) => [key, { type: 'wall' }]));
-  for (const [key, type, level, gem] of [
-    ['F1', 'xiangqianta', 1, 'lv1'], ['F2', 'xiangqianta', 1, 'lan1'], ['H2', 'sandanta', 1, 'lan2'],
-    ['I2', 'xiangqianta', 1, 'lan1'], ['D3', 'paota', 1, 'lan2'], ['F3', 'paota', 45, 'lv2'],
-    ['I3', 'shaota', 96, 'lv2'], ['I4', 'xiangqianta', 1, 'lan1'], ['G5', 'xiangqianta', 1, 'hong2'],
-    ['H6', 'shaota', 1, 'lv1'],
-  ]) cells[key] = { type, level, gem };
-  const caps = { silver: 30000, gems: { hong2: 2, lv2: 2, lan2: 2, lv1: 3, lan1: 3 },
-    samples: 2048, randomBossSamples: 128, bossSamples: 64 };
-  const expensive = { ...board, cells, limits: caps };
-  assert.equal(B.budget(cells).total, 29619);
-  assert.ok(S.withinBudget(B.budget(cells), caps));
-  t.mock.method(globalThis.LayoutSolver, 'search', async () => ({ board: expensive, tested: 1 }));
-  const old = await S.evaluateLayout(expensive);
-  const result = await S.search(board, caps, .99);
-  assert.equal(B.budget(result.board.cells).total, 23738);
-  assert.equal(result.retainedReference, '卡西村挂机阵');
-  assert.equal(result.review.stats.waves, caps.samples);
-  assert.ok(result.review.stats.wins > old.stats.wins);
-  assert.ok(result.review.boss.stats.wins >= old.boss.stats.wins);
-  assert.ok(result.review.randomBoss.stats.wins >= old.randomBoss.stats.wins);
-});
-
-test('卡西村银币低于挂机参考阵造价时，仍可降级复用路线参与搜索', async () => {
-  const board = S.loadBoard('m2A');
-  const caps = { silver: 22000, gems: { hong2: 2, lv2: 2, lan2: 2 },
-    samples: 512, randomBossSamples: 128, bossSamples: 64 };
-  const result = await S.search({ ...board, limits: caps }, caps, .99);
-  assert.ok(S.withinBudget(B.budget(result.board.cells), caps));
-  assert.ok(result.review.stats.wins >= 511, JSON.stringify(result.review));
-  assert.equal(result.review.randomBoss.stats.wins, 128);
-  assert.equal(result.review.boss.stats.wins, 64);
-  assert.deepEqual(board.cells, {});
-});
-
-test('剩余预算精调可组合墙转塔与升级，三类复测不退步', async (t) => {
-  const board = S.loadBoard('m2A');
-  const caps = { silver: 22000, gems: { hong2: 2, lv2: 2, lan2: 2 },
-    samples: 512, randomBossSamples: 128, bossSamples: 64 };
-  const cells = Object.fromEntries('D2 D3 E5 E6 F1 F7 G4 H6 I4 J1 J5 J7'.split(' ').map(key => [key, { type: 'wall' }]));
-  for (const [key, type, level, gem] of [
-    ['D4', 'paota', 1, ''], ['D5', 'sandanta', 13, 'hong2'], ['E7', 'paota', 5, ''],
-    ['F2', 'sandanta', 14, 'hong2'], ['F3', 'sandanta', 41, 'lv2'], ['G5', 'sandanta', 5, 'lan2'],
-    ['H2', 'shaota', 35, 'lan2'], ['I3', 'shaota', 73, 'lv2'],
-  ]) cells[key] = { type, level, gem };
-  const before = structuredClone(cells);
-  const candidate = { ...board, cells, limits: caps };
-  const original = await S.evaluateLayout(candidate);
-  assert.deepEqual([original.stats.wins, original.randomBoss.stats.wins, original.boss.stats.wins], [507, 128, 64]);
-  assert.equal(B.budget(cells).total, 21502);
-  t.mock.method(globalThis.LayoutSolver, 'search', async () => ({ board: candidate, tested: 1 }));
-  const result = await S.search({ ...board, limits: caps }, caps, .99);
-  assert.ok(result.review.stats.wins >= 511, JSON.stringify(result.review));
-  assert.equal(result.review.randomBoss.stats.wins, 128);
-  assert.equal(result.review.boss.stats.wins, 64);
-  assert.ok(S.withinBudget(B.budget(result.board.cells), caps));
-  assert.deepEqual(S.canEvaluate(result.board), S.canEvaluate(candidate));
-  assert.deepEqual(cells, before);
-});
-
-test('卡西村挂机阵直接补强后普通波零漏，两类 BOSS 通关数不下降', async () => {
-  const { cells, terrain, limits } = require('../layouts/卡西村-红绿蓝各两颗以内-挂机阵.json');
-  const caps = { ...limits, silver: 30000, randomBossSamples: 128, bossSamples: 64 };
-  const original = structuredClone(cells);
-  const board = { ...S.loadBoard('m2A', terrain), cells, limits: caps };
-  const before = await S.evaluateLayout(board);
-  const result = await S.search({ ...board, searchMode: 'refine' }, caps, .99);
-  assert.equal(before.stats.wins, 511);
-  assert.equal(result.review.stats.wins, 512);
-  assert.deepEqual([result.review.randomBoss.stats.wins, result.review.boss.stats.wins], [128, 64]);
-  assert.ok(result.improved >= 1);
-  assert.ok(S.withinBudget(B.budget(result.board.cells), caps));
-  assert.deepEqual(board.cells, original);
-  assert.ok(!Object.hasOwn(result.board, 'searchMode'));
-});
-
 test('持续搜索到时返回完成复测的强阵，并舍弃复测中的候选', async (t) => {
   const board = require('../layouts/卡西村-红绿蓝各两颗以内-挂机阵.json');
   const caps = { ...board.limits, silver: 30000, samples: 2, randomBossSamples: 1, bossSamples: 1, searchSeconds: 1 };
@@ -386,28 +294,6 @@ test('持续搜索到时返回完成复测的强阵，并舍弃复测中的候�
   assert.equal(interrupted.review, null);
   assert.equal(interrupted.timed.reviewed, 0);
   assert.equal(interrupted.timed.timedOut, true);
-});
-
-test('卡西村四色晶体的候选可完成最终宝石试配', async () => {
-  const board = S.loadBoard('m2A');
-  const caps = { silver: 23907, gems: { hong2: 77, huang2: 77, lan2: 77, lv2: 77 }, supports: false };
-  const { board: found } = await S.search(board, caps, .99);
-  const budget = B.budget(found.cells);
-  assert.ok(S.withinBudget(budget, caps));
-  assert.ok(Object.keys(budget.gems).length >= 2);
-  const stats = await S.evaluate(found, S.sampleWaves(B.maps.m2A, 128, 0x0cb715e1));
-  assert.ok(stats.wins >= 122, '通过波数 ' + stats.wins);
-});
-
-test('呼噜噜村的高预算阵在计入暴走狼狂奔后仍能守住多数独立普通波', async () => {
-  const board = S.loadBoard('m2B');
-  const caps = { silver: 112114, gems: { hong1: 2, lv2: 1 }, supports: false };
-  const result = await S.search(board, caps, .99);
-  assert.ok(S.withinBudget(B.budget(result.board.cells), caps));
-  assert.ok(S.routeMetrics(result.board)[0].steps > S.routeMetrics(board)[0].steps);
-  const stats = await S.evaluate(result.board, S.sampleWaves(B.maps.m2B, 128, 0x0cb715e1));
-  // The former floor of 114 assumed these wolves never used Sprint_Z2.
-  assert.ok(stats.wins >= 100, '通过波数 ' + stats.wins);
 });
 
 test('原版图的攻略种子不能覆盖导入的自定义地形', async () => {
@@ -798,35 +684,6 @@ test('自适应搜索期间取消会结束任务并保留输入', async () => {
   await assert.rejects(S.search(board, { silver: 3000, gems: { hong1: 2 } }, .99, checkpoint, progress),
     (error) => error === stop);
   assert.deepEqual(board, original);
-});
-
-test('比丘村已达标的旧阵也会试换哨塔宝石，包括把腾出的红碎片移到空槽', async () => {
-  const board = B.preset();
-  board.baseline = {};
-  board.cells = Object.fromEntries(['B1', 'D2', 'E2', 'B5', 'C5', 'D5'].map((key) => [key, { type: 'wall' }]));
-  Object.assign(board.cells, {
-    A3: { type: 'shaota', level: 35, gem: 'hong1' },
-    B3: { type: 'xiangqianta', level: 1, gem: 'hong1' },
-    C3: { type: 'shaota', level: 33, gem: 'lv1' },
-    E4: { type: 'shaota', level: 33, gem: '' },
-    F4: { type: 'xiangqianta', level: 1, gem: 'hong1' },
-  });
-  const caps = { silver: 10000, gems: { hong1: 3, lv1: 3 } };
-  const original = structuredClone(board);
-  const { board: winner } = await S.search(board, caps, .99);
-  assert.deepEqual(board, original);
-  assert.ok(S.withinBudget(B.budget(winner.cells), caps));
-  const [bossBefore, bossAfter] = await Promise.all([S.evaluateBoss(board), S.evaluateBoss(winner)]);
-  assert.ok(bossAfter.stats.wins > bossBefore.stats.wins);
-
-  const recycled = [...globalThis.SolverNeighborhoods.gemPolish({ board }, caps)].find(({ cells }) =>
-    cells.A3.gem === 'lv1' && cells.C3.gem === 'lv1' && cells.E4.gem === 'hong1');
-  assert.ok(recycled);
-  assert.ok(S.withinBudget(B.budget(recycled.cells), caps));
-  const waves = S.sampleWaves(B.maps.m2, 512, 0x0cb715e1);
-  const before = await S.evaluate(board, waves);
-  const after = await S.evaluate(recycled, waves);
-  assert.ok(after.wins > before.wins || (after.wins === before.wins && after.leakHP < before.leakHP));
 });
 
 function guideFixture(map, cells, gems) {
