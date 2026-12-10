@@ -1442,8 +1442,6 @@
     state.baseline = structuredClone(state.cells);
     updateBoard('已将当前阵型设为底阵。');
   });
-  $('restore-preset').addEventListener('click', () =>
-    replacePlan(validatePlan(B.preset()), '已载入 8,306 银币挂机阵。'));
   $('apply-terrain').addEventListener('click', () => {
     try {
       const terrain = S.parseTerrain($('terrain-input').value);

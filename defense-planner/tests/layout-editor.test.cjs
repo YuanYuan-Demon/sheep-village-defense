@@ -225,3 +225,14 @@ test('选择关卡复用原加载逻辑，关闭菜单，重复选择当前地�
   assert.equal(editor.focused(), trigger);
   assert.equal(editor.element('map-value').textContent, '卡西村');
 });
+
+test('主界面仅保留通用阵容导入导出，不提供比丘村专用载入按钮', () => {
+  assert.ok(!html.includes('restore-preset'));
+  assert.ok(!app.includes('restore-preset'));
+  assert.ok(html.includes('id="export"'));
+  assert.ok(html.includes('id="import"'));
+  assert.ok(html.includes('id="import-file"'));
+  assert.ok(app.includes("$('import').addEventListener"));
+  assert.ok(app.includes("$('export').addEventListener"));
+  assert.ok(app.includes('return validatePlan(B.preset());'));
+});
