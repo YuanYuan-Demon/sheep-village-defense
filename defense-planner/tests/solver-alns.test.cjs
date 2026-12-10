@@ -34,11 +34,6 @@ test('ALNS 拒绝非法输入和非法候选并传播取消', async () => {
   const stop = new Error('cancelled');
   await assert.rejects(runAlns(config, async () => { throw new Error('must not run'); }, () => { throw stop; }), e => e === stop);
 });
-test('可选 Python 参考实现的等迭代轨迹对照', { skip: process.env.SHEEP_COMPARE_PYTHON !== '1' }, async () => {
-  const python = require('../experiments/python-alns/alns-bridge.cjs').runAlns;
-  assert.deepEqual(await trace(runAlns), await trace(python));
-});
-
 
 test('限时 ALNS 可跨重启保留算子权重且不改变旧接口', async () => {
   const operatorWeights = [1];

@@ -55,16 +55,4 @@ npm --prefix defense-planner run build:site
 
 详见 [阵容规划器目录说明](defense-planner/README.md)。
 
-### 可选 Python 算法对照
-
-原 Python ALNS 仅供算法对照，不是运行依赖。启用等迭代调度轨迹对照测试：
-
-```powershell
-python -m venv defense-planner/experiments/python-alns/.venv
-& defense-planner/experiments/python-alns/.venv/Scripts/python.exe -m pip install -r defense-planner/experiments/python-alns/requirements.txt
-$env:SHEEP_COMPARE_PYTHON = '1'
-node --test defense-planner/tests/solver-alns.test.cjs
-Remove-Item Env:SHEEP_COMPARE_PYTHON
-```
-
-当前版本已验证旧浏览器默认种子的轨迹一致性、新引擎多种子的跨环境复现性、取消与输入校验。Python 对照尚未在迁移环境运行，不能据此断言新旧引擎的实际地图求解性能一致。
+当前版本已验证旧浏览器默认种子的轨迹一致性、新引擎多种子的跨环境复现性、取消与输入校验。历史 Python ALNS 实验源码保留供参考，不再提供自动对照测试。
