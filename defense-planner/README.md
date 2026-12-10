@@ -32,7 +32,7 @@ npm run benchmark -- --case kaxi-22k-large --mode review --repeat 3
 
 限时模式的 `searchSeed` 固定 ALNS 随机序列，但墙钟截止时完成的迭代数受机器负载影响，不能保证完全复现；固定阵复测用于比较单波仿真吞吐量（reviewWavesPerSecond）。建议同机、相同 Node 版本、同一参数运行至少 3 次，并记录 Git 提交；不以单次耗时作为性能断言。
 
-性能统计默认只在 benchmark 开启，常规搜索通过 `caps.profile: true` 可选启用，输出在 `result.timed.profile`。记录训练、复测、候选准备、算子提案墙钟耗时及各来源的候选、训练和实际替换 incumbent 次数。算子提案时间包含其中的候选准备，不可直接相加；计时包含检查点和调度等待，不等同 CPU 时间。复测计数包括中断前已完成波次；完整复测、筛除、重复、非法和中断分开计数。初始 incumbent 计为一次改善。使用 `--no-profile` 进行不带埋点的对照。
+性能统计默认只在 benchmark 开启，常规搜索通过 `caps.profile: true` 可选启用，输出在 `result.timed.profile`。记录训练、复测、候选准备、算子提案墙钟耗时及各来源的候选、训练和实际替换 incumbent 次数。算子提案时间包含其中的候选准备，不可直接相加；计时包含检查点和调度等待，不等同 CPU 时间。复测计数包括中断前已完成波次；完整复测、筛除、重复、非法和中断分开计数。初始 incumbent 计为一次改善。`timed.profile.reviewScheduling` 分别记录已通过检查点的优先试打波数、数学剪枝、统计剪枝和成本剪枝次数（截止中断的最后一波可能只计入总复测波数）。使用 `--no-profile` 进行不带埋点的对照。
 
 ## 目录
 
