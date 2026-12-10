@@ -2,9 +2,11 @@
   'use strict';
 
   const B = globalThis.Battle;
-  const { runAlns, createAlnsScheduler } = typeof module !== 'undefined' && module.exports
+  const { runAlns } = typeof module !== 'undefined' && module.exports
     ? require('./solver-alns.js')
     : globalThis.SolverAlns;
+  const { createController } = typeof module !== 'undefined' && module.exports
+    ? require('./solver-alns-policy.js') : globalThis.SolverAlnsPolicy;
 
   const passed = (stats) => stats.wins / stats.waves;
   const margin = (stats) => stats.wins ? stats.margin : 0;
@@ -347,7 +349,8 @@
     const profile = rules.profile;
     const sourceStats = name => rules.profileSource?.(name);
     if (profile) profile.searchSeed = searchSeed;
-    const context = { caps, next, checkpoint, positions, evaluation, canUseRoutes, topologySeeds: [] };
+    const adaptive = caps.alnsStrategy !== 'legacy';
+    const context = { caps, next, checkpoint, positions, evaluation, canUseRoutes, topologySeeds: [], adaptive };
     const operators = globalThis.SolverNeighborhoods.create(context);
     if (!rules.economy) operators.push({
       name: '剩余预算精调',
@@ -362,6 +365,9 @@
       } });
     }
     let pool = [];
+    const routeArchive = new Map();
+    const routeKey = entry => entry.routeKey ??= JSON.stringify([entry.routes.ground, entry.routes.air]);
+    let controller = null;
     let champion = null;
     let compressionKey, compression;
     const waiting = [];
@@ -425,6 +431,15 @@
       pool.push(entry);
       pool.sort(rank);
       pool = diverse(pool, 8);
+      if (adaptive) {
+        const key = routeKey(entry);
+        const prior = routeArchive.get(key);
+        if (!prior || rank(entry, prior) < 0) {
+          routeArchive.delete(key);
+          routeArchive.set(key, entry);
+        }
+        if (routeArchive.size > 8) routeArchive.delete(routeArchive.keys().next().value);
+      }
       waiting.push(entry);
       waiting.sort(rank);
       if (waiting.length > 12) waiting.pop();
@@ -432,7 +447,10 @@
 
     async function reviewCandidate() {
       const entry = waiting.shift();
-      if (entry && await review(entry.board, false, entry.origin)) champion = entry;
+      if (entry && await review(entry.board, false, entry.origin)) {
+        champion = entry;
+        controller?.reviewImproved(entry.action, entry.phase);
+      }
     }
 
     async function compressChampion() {
@@ -470,17 +488,23 @@
       if (entry) await train(entry);
     }
     if (rules.economy) for (let i = 0; i < 8 && await compressChampion(); i++) await checkpoint();
-    if (positions.length && caps.silver >= B.towers.shaota.price) {
+    // Leave time for the search chain when a legal trained seed already exists.
+    const seedDeadline = rules.started + (rules.deadline - rules.started) * .35;
+    let seedCount = 0;
+    const seedRoom = () => !adaptive || !pool.length ||
+      (seedCount < 6 && performance.now() < seedDeadline);
+    if (positions.length && caps.silver >= B.towers.shaota.price && seedRoom()) {
       const empty = { ...board, cells: {} };
       const wallLimit = Math.min(10, Math.floor(caps.silver * .17 / B.wallCost));
       const seedLayouts = globalThis.SolverSeeds.generate(board, caps, context);
       for await (const candidate of seedLayouts) {
         const entry = proposal(candidate);
-        if (entry) await train(entry);
+        if (entry) { await train(entry); seedCount++; }
         if (!counters.reviewed && waiting.length >= 3) await reviewCandidate();
         await checkpoint();
+        if (!seedRoom()) break;
       }
-      if (wallLimit) {
+      if (wallLimit && seedRoom()) {
         const cuts = await globalThis.SolverTopology.cuts(empty, wallLimit, next, canUseRoutes, checkpoint);
         context.topologySeeds = cuts.slice(0, 4).map((cut) => {
           const cells = Object.fromEntries(cut.map((key) => [key, { type: 'wall' }]));
@@ -489,8 +513,9 @@
         if (context.topologySeeds.length) {
           for await (const candidate of globalThis.SolverSeeds.generate(board, caps, context)) {
             const entry = proposal(candidate);
-            if (entry) await train(entry);
+            if (entry) { await train(entry); seedCount++; }
             await checkpoint();
+            if (!seedRoom()) break;
           }
         }
       }
@@ -504,23 +529,10 @@
     await reviewCandidate();
     if (!positions.length || caps.silver < B.towers.shaota.price) return;
 
-    // Keep learning and the last accepted state across short batches.
-    // Full-review acceptance remains outside the annealing objective.
+    // Short ALNS runs alternate the verified champion and diverse restarts.
+    // Keep deadline checks and full-review acceptance outside the annealing objective.
     let restart = 0;
-    let continuation = null;
-    const names = operators.map(({ name }) => name);
-    const scheduler = createAlnsScheduler(names);
-    if (profile) profile.alns = scheduler.stats;
-    const routeKey = entry => JSON.stringify([entry.routes.ground, entry.routes.air]);
-    // Preserve a small route archive independent of the top training-ranked pool.
-    const routeArchive = new Map();
-    const rememberRoute = entry => {
-      const key = routeKey(entry);
-      const previous = routeArchive.get(key);
-      if (!previous || rank(entry, previous) < 0) routeArchive.set(key, entry);
-      if (routeArchive.size > 8) routeArchive.delete(routeArchive.keys().next().value);
-    };
-    pool.forEach(rememberRoute);
+    const operatorWeights = operators.map(() => 1);
     const value = (entry) => {
       if (rules.economy) {
         const { worst, total } = defenseObjective(modes(entry, 'training'), target);
@@ -529,15 +541,97 @@
       }
       return objectiveValue(entry, target, caps.silver, defenseObjective, true);
     };
+    if (adaptive) {
+      const names = operators.map(({ name }) => name);
+      controller = createController(names, { deterministic: caps.alnsCost === 'work', ...caps.alnsAblation });
+      if (profile) profile.alns = controller.stats;
+      let current = champion ?? pool[0];
+      controller.observeBest(Math.min(...pool.map(value), value(current)));
+      const recentRoutes = new Set([routeKey(current)]);
+      let iteration = 0;
+      for (;;) {
+        await checkpoint();
+        if (rules.economy && iteration % 4 === 0 && await compressChampion()) {
+          counters.rounds++;
+          controller.observeBest(value(champion));
+        }
+        if (controller.shouldRestart(value(current))) {
+          const different = [...routeArchive.values()].filter(e => routeKey(e) !== routeKey(current)).sort(rank);
+          current = different.length ? different[Math.floor(next() * Math.min(3, different.length))] : champion ?? pool[0];
+          controller.restart();
+        }
+        const policy = controller.settings();
+        const eligible = operators.map((op, index) => ({ op, index }))
+          .filter(({ op }) => !op.eligible || op.eligible(current)).map(({ index }) => index);
+        const action = controller.select(eligible, next);
+        const op = operators[action], origin = op.name, source = sourceStats(origin);
+        const phase = controller.stats.phase;
+        const began = performance.now(), wavesBefore = counters.trainingWaves;
+        // A bounded proposal stage; global checkpoint remains authoritative.
+        const proposalEnd = began + Math.max(20, Math.min(500, (rules.deadline - began) * .08));
+        let generated = 0, duplicates = 0, removedWalls = 0, removedTowers = 0;
+        const options = [], signatures = new Set();
+        if (source) source.calls++;
+        try {
+          const output = await op.propose(current, ++iteration, policy);
+          const candidates = op.joint ? output.candidates : output;
+          removedWalls = output.removedWalls ?? 0; removedTowers = output.removedTowers ?? 0;
+          for (const candidate of candidates) {
+            generated++; if (source) source.generated++;
+            const signature = layoutKey(candidate.cells);
+            if (seen.has(signature) || signatures.has(signature)) duplicates++;
+            else {
+              signatures.add(signature);
+              const entry = proposal(candidate, origin);
+              if (entry) {
+                entry.action = action; entry.phase = phase;
+                options.push(entry); if (source) source.legal++;
+              }
+            }
+            await checkpoint();
+            if (generated >= policy.candidates || performance.now() >= proposalEnd) break;
+          }
+          options.sort((a, b) => b.quick.score - a.quick.score);
+        } finally {
+          if (source) {
+            const elapsed = performance.now() - began;
+            source.operatorMs += elapsed; profile.stages.operatorMs += elapsed;
+          }
+        }
+        const cheap = rules.economy ? [...options].sort((a, b) => a.cost - b.cost)[0] : options[1];
+        const remaining = options.filter(e => e !== options[0] && e !== cheap);
+        const choices = new Set([options[0], cheap,
+          ...(policy.train > 2 ? [remaining[Math.floor(next() * remaining.length)]] : [])]);
+        const trained = [];
+        for (const entry of choices) {
+          if (!entry || seen.has(entry.signature)) continue;
+          await train(entry);
+          trained.push(entry);
+        }
+        const candidate = trained.sort((a, b) => value(a) - value(b) || rank(a, b))[0];
+        const from = { signature: current.signature, value: value(current) };
+        const to = candidate && { signature: candidate.signature, value: value(candidate) };
+        const accepted = controller.accept(from, to, next);
+        const novel = candidate && !recentRoutes.has(routeKey(candidate));
+        const elapsedMs = performance.now() - began;
+        controller.observe(action, from, to, accepted, { elapsedMs,
+          work: 1 + generated / 16 + (counters.trainingWaves - wavesBefore),
+          generated, legal: options.length, trained: trained.length, duplicates, novel, removedWalls, removedTowers });
+        if (accepted) {
+          current = candidate;
+          const key = routeKey(current);
+          recentRoutes.delete(key); recentRoutes.add(key);
+          if (recentRoutes.size > 16) recentRoutes.delete(recentRoutes.values().next().value);
+        }
+        counters.rounds++;
+        if (rules.economy || iteration % 4 === 0 || waiting.length >= 8) await reviewCandidate();
+      }
+    }
+    // Legacy timed comparator retained for A/B benchmarks and regression.
     for (;;) {
       await checkpoint();
       if (rules.economy && await compressChampion()) counters.rounds++;
-      const incumbent = champion ?? pool[0];
-      const phase = restart++ % 3;
-      const different = [...routeArchive.values()].filter(entry => routeKey(entry) !== routeKey(incumbent));
-      const parents = different.length ? different : pool;
-      const parent = phase === 0 ? incumbent : phase === 1 && continuation
-        ? continuation : parents[Math.floor(next() * parents.length)];
+      const parent = restart++ % 2 === 0 ? (champion ?? pool[0]) : pool[Math.floor(next() * pool.length)];
       const entries = [parent];
       const state = (entry) => {
         let id = entries.indexOf(entry);
@@ -545,26 +639,22 @@
         return { id, value: value(entry) };
       };
       await runAlns({
-        operators: names,
+        operators: operators.map(({ name }) => name),
         runs: [{ ...state(parent), iterations: 12 }],
-        seed: Math.floor(next() * 2 ** 32), scheduler,
-      }, async ({ operator, id, explore }) => {
+        seed: Math.floor(next() * 2 ** 32), operatorWeights,
+      }, async ({ operator, id }) => {
         const current = entries[id];
         const round = counters.rounds + 1;
         const options = [];
-        const proposed = new Set();
-        let generated = 0;
         const origin = operators[operator].name;
         const source = sourceStats(origin);
         const started = profile ? performance.now() : 0;
         if (source) source.calls++;
         try {
           for (const candidate of await operators[operator].propose(current, round)) {
-            generated++;
             if (source) source.generated++;
             const entry = proposal(candidate, origin);
-            if (entry && !proposed.has(entry.signature)) {
-              proposed.add(entry.signature);
+            if (entry) {
               options.push(entry);
               if (source) source.legal++;
             }
@@ -580,24 +670,15 @@
         }
         const cheap = rules.economy ? [...options].sort((a, b) => a.cost - b.cost)[0] : options[1];
         const trained = [];
-        const choices = [options[0], cheap];
-        if (explore) {
-          const remaining = options.filter(entry => !choices.includes(entry));
-          choices.push(remaining[Math.floor(next() * remaining.length)]);
-        }
-        for (const entry of choices) {
+        for (const entry of [options[0], cheap, options[Math.floor(next() * options.length)]]) {
           if (!entry || seen.has(entry.signature)) continue;
           await train(entry);
-          rememberRoute(entry);
           trained.push(entry);
         }
         counters.rounds = round;
         if (rules.economy || round % 4 === 0 || waiting.length >= 8) await reviewCandidate();
-        const selected = trained.sort(rank)[0] ?? current;
-        return { ...state(selected), work: 1 + generated / 16 + 2 * trained.length,
-          novelTopology: routeKey(selected) !== routeKey(current) };
+        return state(trained.sort(rank)[0] ?? current);
       }, checkpoint);
-      continuation = entries[scheduler.last.id];
       await reviewCandidate();
     }
   }

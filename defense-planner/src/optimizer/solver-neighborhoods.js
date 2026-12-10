@@ -238,7 +238,7 @@
     }
   }
 
-  function create({ caps, next, positions, evaluation, canUseRoutes, checkpoint, refining = false }) {
+  function create({ caps, next, positions, evaluation, canUseRoutes, checkpoint, refining = false, adaptive = false }) {
     const { towerGeometry } = globalThis.SolverEvaluation;
     const pick = (values, count = values.length) => values[Math.floor(next() * Math.min(count, values.length))];
     const randomized = (values, count) => values.map((value) => ({ value, roll: next() }))
@@ -683,6 +683,89 @@
       return proposals;
     }
 
+    // A partial layout is never evaluated as a final candidate until the normal
+    // legality gate in solver.js. Recompute paths and quick metrics after removal.
+    function destroyRegion(entry, policy, randomRegion) {
+      const { board } = entry;
+      const walls = Object.entries(board.cells).filter(([, c]) => c.type === 'wall');
+      const towers = strongerTowers(entry);
+      const occupied = [...walls, ...towers];
+      if (!occupied.length) return null;
+      const anchor = B.position(randomRegion ? pick(occupied)[0] : (walls.length ? pick(walls)[0] : towers.at(-1)[0]));
+      const distance = key => {
+        const [x, y] = B.position(key);
+        return Math.abs(x - anchor[0]) + Math.abs(y - anchor[1]);
+      };
+      const order = ([a], [b]) => distance(a) - distance(b);
+      const wallCount = Math.min(12, walls.length, Math.ceil(walls.length * policy.wall));
+      // On all-tower mazes the towers themselves are the topology. Preserve at
+      // least one, and do not remove support structures in this first version.
+      const towerCount = Math.min(8, Math.max(0, towers.length - 1), Math.ceil(towers.length * policy.tower));
+      const weak = towers.slice(1).reverse();
+      const selected = [...walls.sort(order).slice(0, wallCount),
+        ...(randomRegion ? weak.sort(order) : weak).slice(0, towerCount)];
+      if (!selected.length) return null;
+      const cells = { ...board.cells };
+      for (const [key] of selected) delete cells[key];
+      const partial = { ...board, cells };
+      const routes = B.findRoutes(partial);
+      if (!canUseRoutes(routes)) return null;
+      return { board: partial, routes, quick: evaluation.inspect(partial, routes),
+        cost: B.budget(cells).total, removedWalls: wallCount, removedTowers: towerCount };
+    }
+
+    function destroyResources(entry, policy) {
+      const towers = strongerTowers(entry).slice(1).reverse().filter(([, cell]) => cell.level > 1 || cell.gem);
+      const selected = towers.slice(0, Math.min(8, Math.ceil(towers.length * policy.tower)));
+      if (!selected.length) return null;
+      const cells = { ...entry.board.cells };
+      for (const [key, cell] of selected) {
+        cells[key] = cell.type === 'xiangqianta'
+          ? { ...cell, level: 1 } : { ...cell, level: Math.max(1, Math.floor(cell.level / 2)), gem: '' };
+      }
+      const board = { ...entry.board, cells };
+      return { board, routes: entry.routes, quick: evaluation.inspect(board, entry.routes),
+        cost: B.budget(cells).total, removedWalls: 0, removedTowers: 0 };
+    }
+
+    async function repairMaze(partial, policy) {
+      const { board, cost } = partial;
+      const room = caps.silver - cost;
+      const maxWalls = Math.min(12, Math.floor(room / B.wallCost), Math.max(2, partial.removedWalls + partial.removedTowers + 2));
+      const cuts = await globalThis.SolverTopology.cuts(board, maxWalls, next, canUseRoutes, checkpoint, policy.trials);
+      const repaired = cuts.slice(0, 3).map(cut => ({ ...board, cells: { ...board.cells,
+        ...Object.fromEntries(cut.map(key => [key, { type: 'wall' }])) } }));
+      // Route changes require fresh coverage before firepower repair.
+      const candidates = [];
+      for (const candidate of repaired) {
+        const routes = B.findRoutes(candidate);
+        if (!canUseRoutes(routes)) continue;
+        const entry = { board: candidate, routes, cost: B.budget(candidate.cells).total,
+          quick: evaluation.inspect(candidate, routes) };
+        candidates.push(candidate, ...addFirepower(entry).slice(0, 4));
+        await checkpoint?.();
+      }
+      return candidates;
+    }
+
+    function jointActions() {
+      const pairs = [
+        ['区域拆除', '迷宫修复', entry => Boolean(Object.keys(entry.board.cells).length), (entry, p) => destroyRegion(entry, p, true), repairMaze],
+        ['弱塔与墙拆除', '火力修复', entry => towerEntries(entry.board).length > 1, (entry, p) => destroyRegion(entry, p, false), addFirepower],
+        ['区域拆除', '集火修复', entry => towerEntries(entry.board).length > 1, (entry, p) => destroyRegion(entry, p, true), concentrate],
+        ['资源释放', '预算修复', entry => towerEntries(entry.board).some(([, c]) => c.level > 1), destroyResources, (entry, p) => [...budgetVariants(entry, caps)].slice(0, p.candidates)],
+      ];
+      return pairs.map(([destroy, repair, eligible, remove, rebuild]) => ({
+        name: destroy + ' + ' + repair, eligible, joint: true,
+        async propose(entry, round, policy) {
+          const partial = remove(entry, policy);
+          if (!partial) return { candidates: [], removedWalls: 0, removedTowers: 0 };
+          const candidates = await rebuild(partial, policy);
+          return { candidates, removedWalls: partial.removedWalls, removedTowers: partial.removedTowers };
+        },
+      }));
+    }
+
     if (refining) return [
       { propose: reinforceWeakPath },
       { propose: redistribute },
@@ -692,7 +775,7 @@
       { propose: (entry, round) => round % 2 ? frostAndCannons(entry) : rebuildMaze(entry, round) },
       ...(caps.supports ? [{ propose: reinforce }] : []),
     ];
-    return [
+    const composite = [
       { name: '迷宫重构', propose: rebuildMaze },
       { name: '集火调位', propose: concentrate },
       { name: '前群后单补火力', propose: addFirepower },
@@ -707,6 +790,7 @@
         ? [{ name: '宝石重配', propose: gemCoverage }] : []),
       ...(caps.supports ? [{ name: '光环支援', propose: reinforce }] : []),
     ];
+    return adaptive ? composite.concat(jointActions()) : composite;
   }
 
   globalThis.SolverNeighborhoods = { create, economies, economyVariants, gemSwaps, gemPolish, wallReassignments, budgetVariants };

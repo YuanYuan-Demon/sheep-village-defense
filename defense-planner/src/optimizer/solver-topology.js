@@ -90,7 +90,7 @@
     return keys.filter((_, index) => reachable[index * 2] && !reachable[index * 2 + 1]);
   }
 
-  async function cuts(board, maxWalls, next, routesValid, checkpoint) {
+  async function cuts(board, maxWalls, next, routesValid, checkpoint, maxTrials = 48) {
     if (maxWalls < 1) return [];
     const base = B.findRoutes(board);
     if (!routesValid(base)) return [];
@@ -106,7 +106,7 @@
       const alternatives = [new Set()];
       const seen = new Set(['']);
       let found = 0;
-      for (let trial = 0; trial < alternatives.length && trial < 48 && found < 6; trial++) {
+      for (let trial = 0; trial < alternatives.length && trial < maxTrials && found < 6; trial++) {
         const wait = checkpoint?.();
         if (wait) await wait;
         const banned = alternatives[trial];

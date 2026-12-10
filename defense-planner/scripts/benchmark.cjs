@@ -13,6 +13,10 @@ const B = globalThis.Battle;
 const S = globalThis.Stability;
 
 const cases = {
+  'aiyier-32w': { map: 'm5', fixture: '../layouts/艾伊尔村-玩家-稳定挂机-32w.json', useFixture: true,
+    caps: { silver: 378716, supports: true, samples: 512, randomBossSamples: 128, bossSamples: 64 } },
+  'andiya-10w': { map: 'm3', fixture: '../layouts/安蒂亚村-玩家-严谨挂机-10w.json', useFixture: true,
+    caps: { silver: 105196, supports: false, samples: 512, randomBossSamples: 128, bossSamples: 64 } },
   'kaxi-22k': { map: 'm2A', fixture: '../layouts/卡西村-红绿蓝各两颗以内-挂机阵.json',
     caps: { silver: 22000, gems: { hong2: 2, lv2: 2, lan2: 2 }, supports: false,
       samples: 512, randomBossSamples: 128, bossSamples: 64 } },
@@ -30,6 +34,11 @@ function parse(argv) {
     repeat: { type: 'string', default: '1' },
     seed: { type: 'string', default: '12345' },
     mode: { type: 'string', default: 'timed' },
+    strategy: { type: 'string', default: 'adaptive' },
+    cost: { type: 'string', default: 'time' },
+    samples: { type: 'string' },
+    'random-boss-samples': { type: 'string' },
+    'boss-samples': { type: 'string' },
     'no-profile': { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h' },
   } });
@@ -41,6 +50,12 @@ function parse(argv) {
   }
   if (values.case !== 'all' && !Object.hasOwn(cases, values.case)) throw new Error('Unknown --case');
   if (!['timed', 'economy', 'review'].includes(values.mode)) throw new Error('Invalid --mode');
+  if (!['adaptive', 'legacy'].includes(values.strategy) || !['time', 'work'].includes(values.cost)) throw new Error('Invalid ALNS strategy/cost');
+  for (const [key, min] of [['samples', 1], ['random-boss-samples', 0], ['boss-samples', 0]]) {
+    if (values[key] === undefined) continue;
+    if (!/^\d+$/.test(values[key]) || Number(values[key]) < min || Number(values[key]) > S.maxSamples) throw new Error('Invalid --' + key);
+    values[key] = Number(values[key]);
+  }
   return values;
 }
 
@@ -62,7 +77,12 @@ function summary(report) {
 async function run(name, options, repetition) {
   const { board, caps } = workload(name, options.mode);
   const target = .99;
-  Object.assign(caps, { searchSeconds: options.seconds, searchSeed: options.seed, profile: !options['no-profile'] });
+  for (const [option, key] of [['samples', 'samples'], ['random-boss-samples', 'randomBossSamples'], ['boss-samples', 'bossSamples']]) {
+    if (options[option] !== undefined) caps[key] = options[option];
+  }
+  Object.assign(caps, { searchSeconds: options.seconds, searchSeed: options.seed, profile: !options['no-profile'],
+    alnsStrategy: options.strategy, alnsCost: options.cost });
+  board.limits = caps;
   const cpu = process.cpuUsage();
   const started = performance.now();
   const result = options.mode === 'review'
@@ -90,7 +110,7 @@ async function run(name, options, repetition) {
 async function main(argv = process.argv.slice(2)) {
   const options = parse(argv);
   if (options.help) {
-    console.log('npm run benchmark -- --case kaxi-22k|kaxi-22k-large|hululu-70k|all --seconds 60 --repeat 3 --seed 12345 --mode timed|economy|review [--no-profile]');
+    console.log('npm run benchmark -- --case aiyier-32w|andiya-10w|kaxi-22k|kaxi-22k-large|hululu-70k|all --seconds 60 --repeat 3 --seed 12345 --mode timed|economy|review [--strategy adaptive|legacy] [--cost time|work] [--samples N --random-boss-samples N --boss-samples N] [--no-profile]');
     return;
   }
   let gitCommit = null, gitDirty = null;

@@ -752,9 +752,11 @@
     if (caps.searchSeed !== undefined && (!Number.isInteger(caps.searchSeed) || caps.searchSeed < 0 || caps.searchSeed > 0xffffffff)) {
       throw new Error('搜索种子须为 0 至 4294967295 的整数。');
     }
+    if (caps.alnsStrategy !== undefined && !['legacy', 'adaptive'].includes(caps.alnsStrategy)) throw new Error('ALNS 策略无效。');
+    if (caps.alnsCost !== undefined && !['time', 'work'].includes(caps.alnsCost)) throw new Error('ALNS 成本模式无效。');
     const started = performance.now();
     const deadline = started + seconds * 1000;
-    // Opt-in wall-clock instrumentation; no additional clock reads when disabled.
+    // Opt-in diagnostics; adaptive scheduling measures its own time independently.
     const profile = caps.profile === true ? {
       searchSeed: null,
       stages: { trainingMs: 0, reviewMs: 0, candidatePrepMs: 0, operatorMs: 0 },
@@ -916,7 +918,7 @@
       // Reference order is saved result, current board, known guide, baseline.
       // Preserve the previous verified result before accepting alternatives.
       for (const { cells } of rules.references) await verify({ ...board, cells }, true);
-      await globalThis.LayoutSolver.evolve(board, caps, { ...rules, waveBatches: trainingBatches(), focusCandidate, profile, profileSource }, check, verify, counters);
+      await globalThis.LayoutSolver.evolve(board, caps, { ...rules, waveBatches: trainingBatches(), focusCandidate, profile, profileSource, started, deadline }, check, verify, counters);
     } catch (error) {
       if (error !== expired) throw error;
       timedOut = true;
