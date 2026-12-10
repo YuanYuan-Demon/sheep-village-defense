@@ -342,7 +342,11 @@
     const evaluation = globalThis.SolverEvaluation.create(board, map);
     const positions = buildablePositions(board);
     const allowed = new Set(positions.map(([key]) => key));
-    const next = random(Math.floor(Math.random() * 2 ** 32));
+    const searchSeed = caps.searchSeed ?? Math.floor(Math.random() * 2 ** 32);
+    const next = random(searchSeed);
+    const profile = rules.profile;
+    const sourceStats = name => rules.profileSource?.(name);
+    if (profile) profile.searchSeed = searchSeed;
     const context = { caps, next, checkpoint, positions, evaluation, canUseRoutes, topologySeeds: [] };
     const operators = globalThis.SolverNeighborhoods.create(context);
     if (!rules.economy) operators.push({
@@ -364,16 +368,46 @@
     const seen = new Set();
     const rank = (a, b) => compareCandidates({ cost: a.cost, modes: modes(a, 'training') }, { cost: b.cost, modes: modes(b, 'training') }, target) || b.quick.score - a.quick.score;
 
-    function proposal(candidate) {
+    function proposal(candidate, origin = '初始种子') {
+      const started = profile ? performance.now() : 0;
+      try {
+        return prepareProposal(candidate, origin);
+      } finally {
+        if (profile) profile.stages.candidatePrepMs += performance.now() - started;
+      }
+    }
+
+    function prepareProposal(candidate, origin) {
       const signature = layoutKey(candidate.cells);
       if (seen.has(signature) || Object.keys(candidate.cells).some((key) => !allowed.has(key))) return null;
       const valid = validateCandidate(candidate, caps, canUseRoutes);
       if (!valid) return null;
       const { budget, routes } = valid;
-      return { board: candidate, cost: budget.total, routes, signature, quick: evaluation.inspect(candidate, routes) };
+      return { board: candidate, cost: budget.total, routes, signature, origin, quick: evaluation.inspect(candidate, routes) };
     }
 
-    async function train(entry) {
+    function train(entry) {
+      if (!profile) return trainEntry(entry);
+      return measureTraining(entry);
+    }
+
+    async function measureTraining(entry) {
+      const source = sourceStats(entry.origin);
+      const started = performance.now();
+      const waves = counters.trainingWaves;
+      const tested = counters.tested;
+      try {
+        return await trainEntry(entry);
+      } finally {
+        const elapsed = performance.now() - started;
+        profile.stages.trainingMs += elapsed;
+        source.trainingMs += elapsed;
+        source.trainingWaves += counters.trainingWaves - waves;
+        source.trained += counters.tested - tested;
+      }
+    }
+
+    async function trainEntry(entry) {
       const run = prepareEvaluator(entry.board, entry.routes);
       const ordinary = waveBatches.filter((wave) => !wave.bossWave && wave.randomBossIndex === undefined);
       const mixed = waveBatches.filter((wave) => wave.randomBossIndex !== undefined);
@@ -398,7 +432,7 @@
 
     async function reviewCandidate() {
       const entry = waiting.shift();
-      if (entry && await review(entry.board)) champion = entry;
+      if (entry && await review(entry.board, false, entry.origin)) champion = entry;
     }
 
     async function compressChampion() {
@@ -412,23 +446,23 @@
         await checkpoint();
         const step = compression.next();
         if (step.done) return false;
-        const entry = proposal(step.value);
+        const entry = proposal(step.value, '省钱压缩');
         if (!entry) continue;
         await train(entry);
         // Full review is the only authority for accepting a cheaper result.
         const index = waiting.indexOf(entry);
         if (index >= 0) waiting.splice(index, 1);
-        if (await review(entry.board)) champion = entry;
+        if (await review(entry.board, false, entry.origin)) champion = entry;
         return true;
       }
       return false;
     }
 
     for (const { cells } of references) {
-      const entry = proposal({ ...board, cells });
+      const entry = proposal({ ...board, cells }, '参考阵');
       if (!entry) continue;
       await train(entry);
-      if (await review(entry.board)) champion = entry;
+      if (await review(entry.board, false, entry.origin)) champion = entry;
     }
     for (const cells of [board.cells, board.baseline, referenceSeed].filter(Boolean)) {
       if (!Object.keys(cells).length) continue;
@@ -500,12 +534,28 @@
         const current = entries[id];
         const round = counters.rounds + 1;
         const options = [];
-        for (const candidate of await operators[operator].propose(current, round)) {
-          const entry = proposal(candidate);
-          if (entry) options.push(entry);
-          await checkpoint();
+        const origin = operators[operator].name;
+        const source = sourceStats(origin);
+        const started = profile ? performance.now() : 0;
+        if (source) source.calls++;
+        try {
+          for (const candidate of await operators[operator].propose(current, round)) {
+            if (source) source.generated++;
+            const entry = proposal(candidate, origin);
+            if (entry) {
+              options.push(entry);
+              if (source) source.legal++;
+            }
+            await checkpoint();
+          }
+          options.sort((a, b) => b.quick.score - a.quick.score);
+        } finally {
+          if (source) {
+            const elapsed = performance.now() - started;
+            source.operatorMs += elapsed;
+            profile.stages.operatorMs += elapsed;
+          }
         }
-        options.sort((a, b) => b.quick.score - a.quick.score);
         const cheap = rules.economy ? [...options].sort((a, b) => a.cost - b.cost)[0] : options[1];
         const trained = [];
         for (const entry of [options[0], cheap, options[Math.floor(next() * options.length)]]) {
