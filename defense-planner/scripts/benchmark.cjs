@@ -26,6 +26,12 @@ const cases = {
       samples: 2048, randomBossSamples: 256, bossSamples: 128 } },
   'hululu-70k': { map: 'm2B', fixture: '../layouts/呼噜噜村-玩家挂机阵6w.json', useFixture: true,
     caps: { silver: 70000, supports: false, samples: 512, randomBossSamples: 128, bossSamples: 64 } },
+  'lapas-102w': { map: 'm6', fixture: '../layouts/拉帕斯村-玩家-普通挂机-102w.json', useFixture: true,
+    caps: { silver: 1080075, supports: true, samples: 512, randomBossSamples: 128, bossSamples: 64 } },
+  'wolf-swamp-28w': { map: 'm0A', fixture: '../layouts/沃夫沼泽-玩家-普通挂机-28w.json', useFixture: true,
+    caps: { silver: 318802, supports: true, samples: 512, randomBossSamples: 128, bossSamples: 64 } },
+  'maien-mine-46w': { map: 'm0B', fixture: '../layouts/麦恩矿山-玩家-严谨挂机-46w.json', useFixture: true,
+    caps: { silver: 519241, supports: true, samples: 512, randomBossSamples: 128, bossSamples: 64 } },
   'flame-furnace-144w': { map: 'm0E', fixture: '../layouts/烈焰熔炉-玩家-严谨挂机-144w.json', useFixture: true,
     caps: { silver: 1493857, supports: true, samples: 512, randomBossSamples: 128, bossSamples: 64 } },
   'silver-snake-169w': { map: 'm0D', fixture: '../layouts/银蛇之巅-玩家-稳定挂机-169w.json', useFixture: true,
@@ -43,7 +49,7 @@ const cases = {
 // Keep historical workloads unchanged, and offer a balanced cross-region
 // suite without repeating the same map for different sample sizes.
 const groups = {
-  group1: ['aiyier-32w', 'andiya-10w'],
+  group1: ['lapas-102w', 'wolf-swamp-28w'],
   group2: ['flame-furnace-144w', 'silver-snake-169w'],
   group3: ['hook-factory-90w', 'life-forest-398w'],
   group4: ['fengwei-20w', 'xiangshu-914w'],
@@ -52,6 +58,7 @@ const suites = {
   ...groups,
   core: Object.values(groups).flat(),
   historical: ['aiyier-32w', 'andiya-10w', 'kaxi-22k', 'kaxi-22k-large', 'hululu-70k'],
+  extended: ['maien-mine-46w'],
   all: Object.keys(cases),
 };
 
@@ -178,7 +185,7 @@ function consoleLine(record) {
 async function main(argv = process.argv.slice(2)) {
   const options = parse(argv);
   if (options.help) {
-    console.log('npm run benchmark -- --case <name|core|group1|group2|group3|group4|historical|all> --seconds 60 --repeat 3 --seed 12345 --mode timed|economy|review [--strategy adaptive|legacy] [--cost time|work] [--samples N --random-boss-samples N --boss-samples N] [--disable-ucb] [--disable-time-reward] [--disable-dynamic-destroy] [--disable-escape] [--no-profile] [--output-dir PATH] [--no-save] [--jsonl]');
+    console.log('npm run benchmark -- --case <name|core|group1|group2|group3|group4|historical|extended|all> --seconds 60 --repeat 3 --seed 12345 --mode timed|economy|review [--strategy adaptive|legacy] [--cost time|work] [--samples N --random-boss-samples N --boss-samples N] [--disable-ucb] [--disable-time-reward] [--disable-dynamic-destroy] [--disable-escape] [--no-profile] [--output-dir PATH] [--no-save] [--jsonl]');
     console.log('用例：' + Object.keys(cases).join(', '));
     for (const [name, selected] of Object.entries(suites)) console.log(name + ': ' + selected.join(', '));
     return;
