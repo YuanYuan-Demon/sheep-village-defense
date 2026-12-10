@@ -1,6 +1,6 @@
 # 玩家通关录像校准索引
 
-收集日期：2026-12-11。47 条记录（含分P与待解析合集入口），21 个不同BV号。索引是来源清单，不是原版逐帧验证结果。仅保存来源及简短事实元数据，不下载或转载视频。
+收集日期：2026-12-11。48 条记录（含分P、待解析合集入口及用户提供待核验链接），22 个不同BV号。索引是来源清单，不是原版逐帧验证结果。仅保存来源及简短事实元数据，不下载或转载视频。
 
 ## 优先校准目标
 
@@ -61,9 +61,11 @@
 | P1 | 弗兰克镇 | [75w弹簧狼相关分P](https://www.bilibili.com/video/BV16XNme6ETm/?p=2) | — | manual-related | forum-link-only |
 | P1 | 鲁姆车间 | [174w弹簧狼相关录像](https://www.bilibili.com/video/BV1zxBrYDEGC/) | — | manual-related | forum-link-only |
 
+| 待分类 | 未确认 | [用户提供链接（标题待核实）](https://www.bilibili.com/video/BV1TEad6nErK/) | — | unknown | user-link-only |
+
 ## 字段和证据等级
 
-机器可读文件： [video-index.jsonl](video-index.jsonl)。每行一个唯一录像分P/入口。未提供的字段不猜测；reportedBossHP、reportedScore、reportedCostSilver、reportedLeaks均为标题/作者/论坛报告值，非画面测量；“w”按万换算，可能为近似值。metadata-only 表示检索到视频标题、简介或分P元数据；forum-link-only 表示核对了论坛出链，视频页面本轮未能直接打开；collection-pointer 仅为合集导航。所有记录均未逐帧观看，无法保证当前可播放。no-manual-reported 为作者明确标注无手操，不是独立核实；unknown 不得当作挂机。
+机器可读文件： [video-index.jsonl](video-index.jsonl)。每行一个唯一录像分P/入口。未提供的字段不猜测；reportedBossHP、reportedScore、reportedCostSilver、reportedLeaks均为标题/作者/论坛报告值，非画面测量；“w”按万换算，可能为近似值。metadata-only 表示检索到视频标题、简介或分P元数据；forum-link-only 表示核对了论坛出链，视频页面本轮未能直接打开；collection-pointer 仅为合集导航；user-link-only 为用户提供链接但尚无法获取视频元数据，untriaged 表示验证优先级尚未判定。所有记录均未逐帧观看，无法保证当前可播放。no-manual-reported 为作者明确标注无手操，不是独立核实；unknown 不得当作挂机。
 
 ## 逐事件观察模板
 
