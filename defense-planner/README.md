@@ -17,7 +17,8 @@ npm run build:site
 - 本地页面：通过本地服务地址访问，不直接打开 HTML 执行自动布阵。
 - 从当前源码构建的站点位于 `dist/`，不提交生成目录。
 - 数据生成：初始化仓库子模块后运行 `npm run build:data`。
-- 历史 Python ALNS 实验源码保留供参考，不属于运行依赖或自动测试。
+- [玩家布局总索引](layouts/玩家布局总索引.md) 区分可导入阵容与待复核记录；原攻略标签不代表模拟器已验证通过。
+- 实际总造价包含墙、塔、节日建筑；通关造价（仅塔）按攻略口径估算，不参与预算约束。
 
 ## 性能基准（Node.js，无额外依赖）
 
@@ -45,7 +46,6 @@ npm run benchmark -- --case kaxi-22k-large --mode review --repeat 3
 | server | Node HTTP 服务及工作线程 |
 | scripts | 数据及构建脚本 |
 | tests | 回归测试 |
-| experiments | 历史 Python ALNS 实验归档 |
 | layouts | 可导入阵容 |
 
-当前迁移保留全局脚本接口和算法实现；后续再独立拆分评估、仿真和求解调度。
+核心脚本供 Node 服务和浏览器 Worker 共同使用。当前支持范围、兼容接口及模型限制见[算法架构](../docs/当前算法架构.md)和[战斗模拟设计](../docs/战斗模拟设计.md)。历史实验与旧修复说明见[归档](../archive/algorithm-history/README.md)。

@@ -17,7 +17,7 @@
 | 项目 | 本地入口 |
 | --- | --- |
 | 羊村布阵工具 | [打开页面](羊村布阵工具/index.html) · [使用说明](羊村布阵工具/README.md) |
-| 阵容规划器 | [本地启动与自动布阵](#运行阵容规划器) |
+| 阵容规划器（正式求解器） | [本地启动与自动布阵](#运行阵容规划器) · [目录说明](defense-planner/README.md) · [玩家布局索引](defense-planner/layouts/玩家布局总索引.md) |
 | 保卫羊村数据小工具 | [Vue 项目说明](https://github.com/YuanYuan-Demon/tdsheepvillage-view/blob/180693b883083c5b21c3b221a36d653ae28e65f0/README.md)，在该项目目录运行 `npm run dev` 启动 |
 
 ## 初始化数据工具子模块
@@ -33,7 +33,7 @@ git submodule update --init --recursive
 
 ## 运行阵容规划器
 
-正式求解器仅需要 Node.js 20+，无需安装 Python。在项目根目录执行：
+阵容规划器运行、回归测试和站点构建只需要 Node.js 20+，无需安装 npm 依赖或 Python。在项目根目录执行：
 
 ```powershell
 npm --prefix defense-planner start
@@ -55,4 +55,6 @@ npm --prefix defense-planner run build:site
 
 详见 [阵容规划器目录说明](defense-planner/README.md)。
 
-当前版本已验证旧浏览器默认种子的轨迹一致性、新引擎多种子的跨环境复现性、取消与输入校验。历史 Python ALNS 实验源码保留供参考，不再提供自动对照测试。
+首次使用默认巴罗村原版空地图；切换关卡保留预算并清空阵容和底阵。可导入玩家布局或自行布阵。预算按实际总造价校验，通关造价（仅塔）独立展示。
+
+性能测试使用 `npm --prefix defense-planner run benchmark`，参数见[目录说明](defense-planner/README.md#性能基准nodejs无额外依赖)。旧实现和修复记录仅作[历史归档](archive/algorithm-history/README.md)，不属于现行运行或测试入口。
