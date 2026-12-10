@@ -26,7 +26,40 @@ const cases = {
       samples: 2048, randomBossSamples: 256, bossSamples: 128 } },
   'hululu-70k': { map: 'm2B', fixture: '../layouts/呼噜噜村-玩家挂机阵6w.json', useFixture: true,
     caps: { silver: 70000, supports: false, samples: 512, randomBossSamples: 128, bossSamples: 64 } },
+  'flame-furnace-144w': { map: 'm0E', fixture: '../layouts/烈焰熔炉-玩家-严谨挂机-144w.json', useFixture: true,
+    caps: { silver: 1493857, supports: true, samples: 512, randomBossSamples: 128, bossSamples: 64 } },
+  'silver-snake-169w': { map: 'm0D', fixture: '../layouts/银蛇之巅-玩家-稳定挂机-169w.json', useFixture: true,
+    caps: { silver: 1747933, supports: true, samples: 512, randomBossSamples: 128, bossSamples: 64 } },
+  'hook-factory-90w': { map: 'm12B', fixture: '../layouts/虎克工厂-玩家-稳定挂机-90w.json', useFixture: true,
+    caps: { silver: 959436, supports: true, samples: 512, randomBossSamples: 128, bossSamples: 64 } },
+  'life-forest-398w': { map: 'm0J', fixture: '../layouts/生命森林-玩家-稳定挂机-398w.json', useFixture: true,
+    caps: { silver: 4001853, supports: true, samples: 512, randomBossSamples: 128, bossSamples: 64 } },
+  'fengwei-20w': { map: 'm2Bw4', fixture: '../layouts/枫威瀑布-玩家-普通挂机-20w.json', useFixture: true,
+    caps: { silver: 211260, supports: true, samples: 512, randomBossSamples: 128, bossSamples: 64 } },
+  'xiangshu-914w': { map: 'm888', fixture: '../layouts/香树镇-玩家-严谨挂机-914w.json', useFixture: true,
+    caps: { silver: 9195138, supports: true, samples: 512, randomBossSamples: 128, bossSamples: 64 } },
 };
+
+// Keep historical workloads unchanged, and offer a balanced cross-region
+// suite without repeating the same map for different sample sizes.
+const groups = {
+  group1: ['aiyier-32w', 'andiya-10w'],
+  group2: ['flame-furnace-144w', 'silver-snake-169w'],
+  group3: ['hook-factory-90w', 'life-forest-398w'],
+  group4: ['fengwei-20w', 'xiangshu-914w'],
+};
+const suites = {
+  ...groups,
+  core: Object.values(groups).flat(),
+  historical: ['aiyier-32w', 'andiya-10w', 'kaxi-22k', 'kaxi-22k-large', 'hululu-70k'],
+  all: Object.keys(cases),
+};
+
+function selectCases(name) {
+  if (Object.hasOwn(suites, name)) return [...suites[name]];
+  if (Object.hasOwn(cases, name)) return [name];
+  throw new Error('Unknown --case');
+}
 
 function parse(argv) {
   const { values } = parseArgs({ args: argv, options: {
@@ -56,7 +89,7 @@ function parse(argv) {
     values[key] = Number(values[key]);
     if (!Number.isInteger(values[key]) || values[key] < min || values[key] > max) throw new Error('Invalid --' + key);
   }
-  if (values.case !== 'all' && !Object.hasOwn(cases, values.case)) throw new Error('Unknown --case');
+  selectCases(values.case);
   if (!['timed', 'economy', 'review'].includes(values.mode)) throw new Error('Invalid --mode');
   if (!['adaptive', 'legacy'].includes(values.strategy) || !['time', 'work'].includes(values.cost)) throw new Error('Invalid ALNS strategy/cost');
   for (const [key, min] of [['samples', 1], ['random-boss-samples', 0], ['boss-samples', 0]]) {
@@ -122,7 +155,7 @@ async function run(name, options, repetition, output) {
     layoutFile = output.saveLayout(name, repetition, exported);
   }
   return { type: 'run', case: name, repetition, mode: options.mode, target, caps,
-    initialCost: B.budget(board.cells).total, elapsedMs, cpuMs: (cpuTime.user + cpuTime.system) / 1000,
+    map: board.scenario.map, fixture: cases[name].fixture, initialCost: B.budget(board.cells).total, elapsedMs, cpuMs: (cpuTime.user + cpuTime.system) / 1000,
     cost, panelCost: budget?.panelCost ?? null, report, timed, completeReview: Boolean(report), metTarget,
     layoutStatus: !result.board ? 'none' : !report ? 'unverified' : metTarget ? 'verified-target' : 'verified-below-target', layoutFile,
     reviewWavesPerSecond: (timed ? timed.reviewWaves : report ?
@@ -145,7 +178,9 @@ function consoleLine(record) {
 async function main(argv = process.argv.slice(2)) {
   const options = parse(argv);
   if (options.help) {
-    console.log('npm run benchmark -- --case aiyier-32w|andiya-10w|kaxi-22k|kaxi-22k-large|hululu-70k|all --seconds 60 --repeat 3 --seed 12345 --mode timed|economy|review [--strategy adaptive|legacy] [--cost time|work] [--samples N --random-boss-samples N --boss-samples N] [--disable-ucb] [--disable-time-reward] [--disable-dynamic-destroy] [--disable-escape] [--no-profile] [--output-dir PATH] [--no-save] [--jsonl]');
+    console.log('npm run benchmark -- --case <name|core|group1|group2|group3|group4|historical|all> --seconds 60 --repeat 3 --seed 12345 --mode timed|economy|review [--strategy adaptive|legacy] [--cost time|work] [--samples N --random-boss-samples N --boss-samples N] [--disable-ucb] [--disable-time-reward] [--disable-dynamic-destroy] [--disable-escape] [--no-profile] [--output-dir PATH] [--no-save] [--jsonl]');
+    console.log('用例：' + Object.keys(cases).join(', '));
+    for (const [name, selected] of Object.entries(suites)) console.log(name + ': ' + selected.join(', '));
     return;
   }
   let gitCommit = null, gitDirty = null;
@@ -166,7 +201,7 @@ async function main(argv = process.argv.slice(2)) {
   emit({ type: 'environment', schema: 2, gitCommit, gitDirty, node: process.version, platform: process.platform,
     arch: process.arch, cpu: os.cpus()[0]?.model ?? null, logicalCpus: os.cpus().length, options,
     outputDir: output?.dir ?? null });
-  const selected = options.case === 'all' ? Object.keys(cases) : [options.case];
+  const selected = selectCases(options.case);
   const total = selected.length * options.repeat;
   let completed = 0;
   for (const name of selected) {
@@ -180,4 +215,4 @@ async function main(argv = process.argv.slice(2)) {
 }
 
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { parse, workload, run, summary, consoleLine };
+module.exports = { parse, workload, run, summary, consoleLine, selectCases };
