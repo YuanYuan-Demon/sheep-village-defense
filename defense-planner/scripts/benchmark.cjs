@@ -4,6 +4,7 @@ const os = require('node:os');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { createOutput } = require('./benchmark-output.cjs');
 
 require('../src/data/data.js');
 require('../src/data/terrain-data.js');
@@ -44,6 +45,8 @@ function parse(argv) {
     'disable-dynamic-destroy': { type: 'boolean', default: false },
     'disable-escape': { type: 'boolean', default: false },
     'no-profile': { type: 'boolean', default: false },
+    'output-dir': { type: 'string', default: path.join(__dirname, '..', 'benchmark-results') },
+    'no-save': { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h' },
   } });
   if (values.help) return values;
@@ -78,7 +81,7 @@ function summary(report) {
   return report ? { ordinary: mode(report.stats), randomBoss: mode(report.randomBoss.stats), boss: mode(report.boss.stats) } : null;
 }
 
-async function run(name, options, repetition) {
+async function run(name, options, repetition, output) {
   const { board, caps } = workload(name, options.mode);
   const target = .99;
   for (const [option, key] of [['samples', 'samples'], ['random-boss-samples', 'randomBossSamples'], ['boss-samples', 'bossSamples']]) {
@@ -96,7 +99,8 @@ async function run(name, options, repetition) {
     : await S.search({ ...board, searchMode: options.mode }, caps, target);
   const elapsedMs = performance.now() - started;
   const cpuTime = process.cpuUsage(cpu);
-  const cost = result.board ? B.budget(result.board.cells).total : null;
+  const budget = result.board ? B.budget(result.board.cells) : null;
+  const cost = budget?.total ?? null;
   if (result.board) assert.ok(S.withinBudget(B.budget(result.board.cells), caps), 'over budget');
   const report = summary(result.review);
   if (report) {
@@ -105,9 +109,21 @@ async function run(name, options, repetition) {
     assert.equal(report.boss?.waves ?? 0, caps.bossSamples);
   }
   const timed = result.timed ?? null;
+  const metTarget = report ? report.ordinary.wins / report.ordinary.waves >= target
+    && [report.randomBoss, report.boss].every(stats => !stats || stats.wins === stats.waves) : null;
+  let layoutFile = null;
+  if (output && result.board) {
+    const { searchMode, searchReference, report: oldReport, ...layout } = result.board;
+    const exported = { ...layout, schema: 2, limits: { ...caps, target: target * 100 },
+      report: result.review ? { map: layout.scenario.map, score: layout.scenario.score, difficulty: 1.3,
+        ...result.review, tested: result.tested, timed: timed && { ...timed, profile: undefined },
+        budget: B.budget(layout.cells, layout.baseline), ground: S.routeMetrics(layout) } : null };
+    layoutFile = output.saveLayout(name, repetition, exported);
+  }
   return { type: 'run', case: name, repetition, mode: options.mode, target, caps,
     initialCost: B.budget(board.cells).total, elapsedMs, cpuMs: (cpuTime.user + cpuTime.system) / 1000,
-    cost, report, timed, completeReview: Boolean(report),
+    cost, panelCost: budget?.panelCost ?? null, report, timed, completeReview: Boolean(report), metTarget,
+    layoutStatus: !result.board ? 'none' : !report ? 'unverified' : metTarget ? 'verified-target' : 'verified-below-target', layoutFile,
     reviewWavesPerSecond: (timed ? timed.reviewWaves : report ?
       report.ordinary.waves + (report.randomBoss?.waves ?? 0) + (report.boss?.waves ?? 0) : 0) / (elapsedMs / 1000),
     completeReviewsPerMinute: timed ? timed.reviewed / (elapsedMs / 60000) : null };
@@ -116,7 +132,7 @@ async function run(name, options, repetition) {
 async function main(argv = process.argv.slice(2)) {
   const options = parse(argv);
   if (options.help) {
-    console.log('npm run benchmark -- --case aiyier-32w|andiya-10w|kaxi-22k|kaxi-22k-large|hululu-70k|all --seconds 60 --repeat 3 --seed 12345 --mode timed|economy|review [--strategy adaptive|legacy] [--cost time|work] [--samples N --random-boss-samples N --boss-samples N] [--disable-ucb] [--disable-time-reward] [--disable-dynamic-destroy] [--disable-escape] [--no-profile]');
+    console.log('npm run benchmark -- --case aiyier-32w|andiya-10w|kaxi-22k|kaxi-22k-large|hululu-70k|all --seconds 60 --repeat 3 --seed 12345 --mode timed|economy|review [--strategy adaptive|legacy] [--cost time|work] [--samples N --random-boss-samples N --boss-samples N] [--disable-ucb] [--disable-time-reward] [--disable-dynamic-destroy] [--disable-escape] [--no-profile] [--output-dir PATH] [--no-save]');
     return;
   }
   let gitCommit = null, gitDirty = null;
@@ -127,10 +143,17 @@ async function main(argv = process.argv.slice(2)) {
     gitCommit = git(['rev-parse', 'HEAD']);
     gitDirty = Boolean(git(['status', '--porcelain']));
   } catch { /* Benchmark also supports exported source without Git. */ }
-  console.log(JSON.stringify({ type: 'environment', schema: 1, gitCommit, gitDirty, node: process.version, platform: process.platform,
-    arch: process.arch, cpu: os.cpus()[0]?.model ?? null, logicalCpus: os.cpus().length, options }));
+  const output = options['no-save'] ? null : createOutput(path.resolve(options['output-dir']), options);
+  const emit = record => { output?.append(record); console.log(JSON.stringify(record)); };
+  if (output) console.error('基准结果目录：' + output.dir);
+  emit({ type: 'environment', schema: 2, gitCommit, gitDirty, node: process.version, platform: process.platform,
+    arch: process.arch, cpu: os.cpus()[0]?.model ?? null, logicalCpus: os.cpus().length, options,
+    outputDir: output?.dir ?? null });
   for (const name of options.case === 'all' ? Object.keys(cases) : [options.case]) {
-    for (let i = 1; i <= options.repeat; i++) console.log(JSON.stringify(await run(name, options, i)));
+    for (let i = 1; i <= options.repeat; i++) {
+      try { emit(await run(name, options, i, output)); }
+      catch (error) { emit({ type: 'error', case: name, repetition: i, message: error.message }); throw error; }
+    }
   }
 }
 

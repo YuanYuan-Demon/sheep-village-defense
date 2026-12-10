@@ -11,19 +11,23 @@
 
   // The controller operates only on outcome metadata, not battle/layout objects.
   function createController(names, { deterministic = false, timeReward = true, dynamicDestroy = true,
-    escape = true, ucb = true } = {}) {
+    escape = true, ucb = true, compare = (a, b) => a.value - b.value } = {}) {
     if (!names.length || new Set(names).size !== names.length) throw new TypeError('ALNS 动作有误');
     const arms = names.map(name => ({ name, calls: 0, generated: 0, legal: 0, trained: 0, noOps: 0,
-      accepted: 0, improvements: 0, reviewImprovements: 0, reward: 0, elapsedMs: 0,
+      accepted: 0, improvements: 0, reviewImprovements: 0, reviewCalls: 0, reviewMs: 0, reviewWork: 0, reward: 0, elapsedMs: 0,
       phases: Object.fromEntries(Object.keys(phases).map(p => [p, { n: 0, sum: 0 }])) }));
     const stats = { phase: 'intensify', rounds: 0, stagnation: 0, longestStagnation: 0,
       restarts: 0, transitions: 0, escapeEpisodes: 0, escapeSuccesses: 0,
       acceptedUphill: 0, duplicateOffers: 0, topologyRevisits: 0, removedWalls: 0, removedTowers: 0,
+      formalStagnation: 0, longestFormalStagnation: 0, formalImprovements: 0, formalEscapeImprovements: 0, rebases: 0,
       firstImprovementRound: null, phaseRounds: { intensify: 0, explore: 0, escape: 0 },
       operators: arms, bestValue: null };
-    let best = Infinity, sinceRestart = 0, window = [], deltas = [], costs = [], phaseAge = 0;
-    function observeBest(value) {
-      if (value >= best) return false;
+    let best = Infinity, bestState = null, sinceRestart = 0, window = [], deltas = [], costs = [], phaseAge = 0;
+    function observeBest(input) {
+      const state = typeof input === 'number' ? { value: input } : input;
+      if (bestState && compare(state, bestState) >= 0) return false;
+      const { value } = state;
+      bestState = state;
       if (stats.phase === 'escape') stats.escapeSuccesses++;
       best = value;
       stats.bestValue = value;
@@ -62,15 +66,15 @@
     }
     function accept(current, candidate, random) {
       if (!candidate || candidate.signature === current.signature) return false;
-      const delta = candidate.value - current.value;
-      if (delta <= 0) return true;
+      if (compare(candidate, current) <= 0) return true;
+      const delta = Math.max(.000001, Math.abs(candidate.value - current.value));
       const temperature = clamp(median(deltas) * settings().temperature, .000001, 1.5);
       return random() < Math.exp(-delta / temperature);
     }
     function observe(index, current, candidate, accepted, info) {
       const phase = stats.phase, arm = arms[index], changed = Boolean(candidate && candidate.signature !== current.signature);
-      const improved = changed && candidate.value < current.value;
-      const global = changed && candidate.value < best;
+      const improved = changed && compare(candidate, current) < 0;
+      const global = changed && (!bestState || compare(candidate, bestState) < 0);
       const delta = changed ? Math.abs(candidate.value - current.value) : 0;
       const scale = Math.max(.000001, median(deltas));
       const gain = improved ? Math.min(1, delta / scale) : 0;
@@ -89,14 +93,16 @@
       stats.duplicateOffers += info.duplicates;
       stats.topologyRevisits += Number(Boolean(info.topologyRevisit));
       stats.removedWalls += info.removedWalls ?? 0; stats.removedTowers += info.removedTowers ?? 0;
-      if (accepted && candidate.value > current.value) stats.acceptedUphill++;
+      if (accepted && compare(candidate, current) > 0) stats.acceptedUphill++;
+      stats.formalStagnation++;
+      stats.longestFormalStagnation = Math.max(stats.longestFormalStagnation, stats.formalStagnation);
       if (delta > 0) { deltas.push(delta); if (deltas.length > 16) deltas.shift(); }
       costs.push(cost); if (costs.length > 24) costs.shift();
       window.push({ accepted, changed, duplicate: Boolean(info.topologyRevisit) || info.generated > 0 && info.duplicates / info.generated >= .5 });
       if (window.length > 8) window.shift();
       if (global) {
         if (stats.firstImprovementRound === null) stats.firstImprovementRound = stats.rounds;
-        observeBest(candidate.value);
+        observeBest(candidate);
       } else {
         stats.stagnation++;
         stats.longestStagnation = Math.max(stats.longestStagnation, stats.stagnation);
@@ -122,7 +128,36 @@
       const p = arm.phases[phase];
       p.sum += .15 * Math.min(1, p.n);
     }
-    return { stats, observeBest, settings, select, accept, observe, shouldRestart, restart, reviewImproved };
+    function reviewOutcome(index, phase, improved, elapsedMs, work) {
+      if (index != null) {
+        const arm = arms[index], record = arm.phases[phase];
+        arm.reviewCalls++; arm.reviewMs += elapsedMs; arm.reviewWork += work;
+        // Treat a delayed review as a separate discounted observation. Failed
+        // reviews earn zero; successes are more informative than training gain.
+        const cost = deterministic ? Math.max(1, work) : Math.max(1, elapsedMs);
+        const ref = Math.max(1, median(costs.length ? costs : [cost]));
+        record.n += 1;
+        if (improved) {
+          arm.reviewImprovements++;
+          record.sum += 2 / (timeReward ? Math.sqrt(1 + cost / ref) : 1);
+        }
+      }
+      if (improved) {
+        stats.formalImprovements++;
+        if (stats.phase === 'escape') stats.formalEscapeImprovements++;
+        stats.formalStagnation = 0;
+        sinceRestart = 0; window = [];
+        changePhase('intensify');
+      }
+    }
+    function rebase(state) {
+      bestState = state; best = state.value; stats.bestValue = best;
+      stats.stagnation = 0; sinceRestart = 0; phaseAge = 0; window = []; deltas = [];
+      stats.rebases++;
+      changePhase('intensify');
+      for (const arm of arms) for (const record of Object.values(arm.phases)) { record.n = 0; record.sum = 0; }
+    }
+    return { stats, observeBest, settings, select, accept, observe, shouldRestart, restart, reviewImproved, reviewOutcome, rebase };
   }
   const api = { createController };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
