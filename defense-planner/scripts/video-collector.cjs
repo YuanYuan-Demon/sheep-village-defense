@@ -26,7 +26,7 @@ function parseIndex(text) {
     const part = Number(match[2] || 1);
     if (!Number.isSafeInteger(part)) throw new Error('Invalid part at line ' + (index + 1));
     ids.add(row.id);
-    return [{ ...row, part, key: match[1] + '-p' + part,
+    return [{ ...row, bvid: match[1], part, key: match[1] + '-p' + part,
       url: 'https://www.bilibili.com/video/' + match[1] + '/?p=' + part }];
   });
 }
@@ -38,6 +38,7 @@ function selectRows(rows, options = {}, failed = () => false) {
     throw new Error('Invalid --priority');
   }
   if (options.map && !rows.some(row => row.map === options.map)) throw new Error('Unknown --map: ' + options.map);
+  if (options.collection && !rows.some(row => row.collectionId === options.collection)) throw new Error('Unknown --collection: ' + options.collection);
   const limit = options.limit === undefined ? Infinity : Number(options.limit);
   if (options.limit !== undefined && (!/^[1-9]\d*$/.test(String(options.limit)) || !Number.isSafeInteger(limit))) {
     throw new Error('--limit must be a positive integer');
@@ -47,6 +48,7 @@ function selectRows(rows, options = {}, failed = () => false) {
     && (!ids.size || ids.has(row.id))
     && (!options.map || row.map === options.map)
     && (!options.priority || row.priority === options.priority)
+    && (!options.collection || row.collectionId === options.collection)
     && (!options['retry-failed'] || failed(row)));
   chosen.sort((a, b) => (priorities.get(a.priority) ?? 99) - (priorities.get(b.priority) ?? 99)
     || a.key.localeCompare(b.key, 'en', { numeric: true }));
@@ -59,12 +61,89 @@ function selectRows(rows, options = {}, failed = () => false) {
 }
 
 function validateAction(options) {
-  if (options.download && options.probe) throw new Error('Choose either --download or --probe');
+  if ([options.download, options.probe, options.discover].filter(Boolean).length > 1) throw new Error('Choose either --download, --probe or --discover');
+  if (options['all-parts'] && !(options.download || options.probe || options.discover)) throw new Error('--all-parts requires --download, --probe or --discover; use --discover to inspect parts without downloading');
   if (options.download && !options.authorized) throw new Error('--download requires --authorized for the selected videos');
-  if (options['retry-failed'] && options.probe) throw new Error('--retry-failed applies to downloads');
-  if ((options.download || options.probe) && !(options.all || options.id?.length
-    || options.map || options.priority || options['retry-failed'])) {
-    throw new Error('Choose an explicit scope: --id, --map, --priority, --all or --retry-failed');
+  if (options['retry-failed'] && (options.probe || options.discover)) throw new Error('--retry-failed applies to downloads');
+  if ((options.download || options.probe || options.discover) && !(options.all || options.id?.length
+    || options.map || options.priority || options.collection || options['retry-failed'])) {
+    throw new Error('Choose an explicit scope: --id, --map, --priority, --collection, --all or --retry-failed');
+  }
+}
+
+// Bilibili's public pagelist endpoint returns pages for exactly one BV, not a creator's season.
+function parsePages(payload) {
+  if (payload?.code !== 0 || !Array.isArray(payload.data) || !payload.data.length) {
+    throw new Error('B站分P目录不可用 (code=' + (payload?.code ?? 'unknown') + ')');
+  }
+  const pages = payload.data.map(p => {
+    if (!Number.isSafeInteger(p.page) || p.page < 1 || !Number.isSafeInteger(p.cid) || p.cid < 1
+      || typeof p.part !== 'string' || !Number.isFinite(p.duration) || p.duration <= 0) {
+      throw new Error('Invalid page metadata');
+    }
+    return { page: p.page, cid: p.cid, title: p.part, durationSeconds: p.duration };
+  }).sort((a,b) => a.page-b.page);
+  if (pages.some((p,i) => p.page !== i+1) || new Set(pages.map(p => p.cid)).size !== pages.length) {
+    throw new Error('Non-contiguous or duplicate page metadata');
+  }
+  return pages;
+}
+
+async function fetchPages(bvid, request = fetch) {
+  if (!/^BV[A-Za-z0-9]{10}$/.test(bvid)) throw new Error('Invalid BV');
+  const response = await request('https://api.bilibili.com/x/player/pagelist?bvid=' + bvid, {
+    headers: { Referer: 'https://www.bilibili.com/video/' + bvid + '/' },
+    redirect: 'error', signal: AbortSignal.timeout(20000),
+  });
+  if (!response.ok) throw new Error('B站分P接口 HTTP ' + response.status);
+  return parsePages(await response.json());
+}
+
+// --all-parts expands the selected BV, even if selected by an explicit part ID.
+// Keep known per-part metadata separate from newly discovered parts.
+async function expandParts(selected, index, { lookup = fetchPages, onDiscovery = () => {}, pause = () => Promise.resolve() } = {}) {
+  const groups = new Map();
+  for (const row of selected) {
+    if (!groups.has(row.bvid)) groups.set(row.bvid, []);
+    groups.get(row.bvid).push(row);
+  }
+  const expanded = [], failures = [];
+  for (const [bvid, matches] of groups) {
+    if (expanded.length || failures.length) await pause();
+    const at = new Date().toISOString();
+    try {
+      const pages = await lookup(bvid);
+      // Reject a directory which contradicts an explicitly indexed part; never silently drop known pages.
+      const known = index.filter(row => row.bvid === bvid && row.status !== 'collection-pointer');
+      if (known.some(row => row.part > pages.length)) throw new Error('Discovered directory omits an indexed part');
+      const fallback = known.find(row => row.id === bvid) || matches[0];
+      const base = { map: fallback.map, version: fallback.version, priority: fallback.priority,
+        collectionId: fallback.collectionId, collectionUid: fallback.collectionUid,
+        sourceUrl: fallback.sourceUrl, uploader: fallback.uploader };
+      const next = pages.map(p => {
+        const id = bvid + '-p' + p.page;
+        const explicit = known.find(row => row.id === id);
+        return { ...base, ...(explicit || {}), id, bvid, part: p.page, key: id,
+          url: 'https://www.bilibili.com/video/' + bvid + '/?p=' + p.page,
+          ...(explicit ? {} : { title: p.title, kind: 'unknown', control: 'unknown', status: 'discovered-part' }),
+          partTitle: p.title, cid: p.cid, durationSeconds: p.durationSeconds,
+          partCount: pages.length, partStatus: 'discovered' };
+      });
+      onDiscovery({ bvid, at, status: 'discovered', parts: pages, rows: next });
+      expanded.push(...next);
+    } catch (error) {
+      const report = { bvid, at, status: 'discovery-failed', error: String(error.message || error) };
+      failures.push(report);
+      onDiscovery(report);
+    }
+  }
+  return { rows: expanded, failures, videos: groups.size };
+}
+function verifyIdentity(info, row) {
+  if (!row) return;
+  const expected = row.bvid + '_p' + row.part;
+  if (info.id !== expected && !(row.part === 1 && info.id === row.bvid)) {
+    throw new Error('Video identity mismatch: expected ' + expected + ', got ' + info.id);
   }
 }
 
@@ -92,14 +171,16 @@ function run(exe, args, capture = false, spawn = spawnSync) {
   const result = spawn(exe, args, { shell: false, windowsHide: true,
     stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     ...(capture ? { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 } : {}) });
+  if (result.error?.code === 'ENOENT') throw new Error('缺少依赖 ' + exe + '，请安装并确认已加入 PATH（Windows: winget install --id ' + (exe === 'yt-dlp' ? 'yt-dlp.yt-dlp' : 'Gyan.FFmpeg') + ' -e）');
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(exe + ' exited with ' + (result.signal || result.status));
   return result.stdout;
 }
 
-function verifyMedia(dir, io = fs, command = run) {
+function verifyMedia(dir, io = fs, command = run, row = null) {
   const info = readJson(path.join(dir, 'video.info.json'), io);
   if (!info || typeof info.id !== 'string' || !info.id) throw new Error('Missing or invalid video.info.json');
+  verifyIdentity(info, row);
   const files = io.readdirSync(dir).filter(name => MEDIA.test(name));
   if (files.length !== 1) throw new Error('Expected exactly one final video, found ' + files.length);
   const name = files[0], file = path.join(dir, name);
@@ -124,7 +205,7 @@ function collect(row, dir, { probe = false, io = fs, command = run } = {}) {
       const previous = readJson(receipt, io);
       if (previous?.status === 'complete' && previous.url === row.url) {
         try {
-          const verified = verifyMedia(dir, io, command);
+          const verified = verifyMedia(dir, io, command, row);
           return { ...attempt, ...verified, status: 'skipped-complete' };
         } catch { /* stale receipt is not success; try normal resume */ }
       }
@@ -133,9 +214,10 @@ function collect(row, dir, { probe = false, io = fs, command = run } = {}) {
     if (probe) {
       const info = readJson(path.join(dir, 'video.info.json'), io);
       if (!info || typeof info.id !== 'string' || !info.id) throw new Error('Missing or invalid video.info.json');
+      verifyIdentity(info, row);
       report = { ...attempt, status: 'metadata-only', title: info.title ?? null, extractorId: info.id };
     } else {
-      report = { ...attempt, ...verifyMedia(dir, io, command), status: 'complete' };
+      report = { ...attempt, ...verifyMedia(dir, io, command, row), status: 'complete' };
     }
   } catch (error) {
     report = { ...attempt, status: 'failed', error: String(error.message || error) };
@@ -147,7 +229,10 @@ function collect(row, dir, { probe = false, io = fs, command = run } = {}) {
 const help = [
   'Video Collector (default: offline dry-run, no writes)',
   'node scripts/video-collector.cjs [--id ID ... | --map MAP | --priority P0 | --all]',
-  '  --limit N           limit selected records after filtering/deduplication',
+  '  --limit N           limit selected index records before part discovery',
+  '  --collection ID     select indexed records in one collection',
+  '  --discover          query all pages of selected BV IDs, save local manifests only',
+  '  --all-parts         expand selected BV IDs to every discovered part before probe/download',
   '  --probe             fetch metadata only, not video (explicit scope required)',
   '  --download --authorized  download selected authorized videos (explicit scope required)',
   '  --retry-failed      select prior failed downloads, can combine with filters',
@@ -155,24 +240,27 @@ const help = [
   '  --help              show help',
 ].join('\n');
 
-function main(argv = process.argv.slice(2)) {
+async function main(argv = process.argv.slice(2)) {
   const { values: options } = parseArgs({ args: argv, options: {
     id: { type: 'string', multiple: true }, map: { type: 'string' },
     priority: { type: 'string' }, limit: { type: 'string' }, index: { type: 'string' },
+    collection: { type: 'string' }, discover: { type: 'boolean' }, 'all-parts': { type: 'boolean' },
     all: { type: 'boolean' }, probe: { type: 'boolean' }, download: { type: 'boolean' },
     authorized: { type: 'boolean' }, 'retry-failed': { type: 'boolean' }, help: { type: 'boolean' },
   }, strict: true, allowPositionals: false });
   if (options.help) { console.log(help); return 0; }
   validateAction(options);
   const rows = parseIndex(fs.readFileSync(options.index ?? DEFAULT_INDEX, 'utf8'));
-  const selected = selectRows(rows, options, row => readJson(path.join(CACHE, row.key, 'result.json'))?.status === 'failed');
-  const mode = options.download ? 'download' : options.probe ? 'probe' : 'dry-run';
+  const allParts = options.discover || options['all-parts'];
+  const failed = row => readJson(path.join(CACHE, row.key, 'result.json'))?.status === 'failed';
+  let selected = selectRows(rows, allParts ? { ...options, 'retry-failed': false } : options, failed);
+  const mode = options.download ? 'download' : options.probe ? 'probe' : options.discover ? 'discover' : 'dry-run';
   console.log(JSON.stringify({ type: 'plan', mode, selected: selected.length, cache: CACHE }));
   for (const row of selected) console.log(JSON.stringify({ type: 'selected', id: row.id, key: row.key,
     map: row.map, priority: row.priority, url: row.url }));
   if (mode === 'dry-run' || !selected.length) return 0;
   // Fail early for missing dependencies, before making any changes.
-  run('yt-dlp', ['--version'], true);
+  if (mode !== 'discover') run('yt-dlp', ['--version'], true);
   if (mode === 'download') {
     run('ffmpeg', ['-version'], true);
     run('ffprobe', ['-version'], true);
@@ -182,6 +270,27 @@ function main(argv = process.argv.slice(2)) {
   const fd = fs.openSync(lock, 'wx');
   try {
     let failures = 0;
+    if (allParts) {
+      const dir = path.join(CACHE, 'discovery');
+      fs.mkdirSync(dir, { recursive: true });
+      const result = await expandParts(selected, rows, {
+        pause: () => new Promise(resolve => setTimeout(resolve, 1200)),
+        onDiscovery: report => {
+          writeJson(path.join(dir, report.bvid + '.json'), report);
+          fs.appendFileSync(path.join(CACHE, 'attempts.jsonl'), JSON.stringify({ type: 'discovery', ...report }) + '\n', 'utf8');
+          console.log(JSON.stringify({ type: 'discovery', bvid: report.bvid, status: report.status,
+            parts: report.parts?.length, error: report.error }));
+        }
+      });
+      failures += result.failures.length;
+      selected = options['retry-failed'] ? result.rows.filter(failed) : result.rows;
+      // Persist the complete resolved plan; no media request for BV with failed discovery.
+      writeJson(path.join(dir, 'last-plan.json'), { mode, videos: result.videos,
+        discoveryFailures: result.failures, rows: selected });
+      console.log(JSON.stringify({ type: 'expanded-plan', mode, videos: result.videos,
+        parts: selected.length, discoveryFailures: failures }));
+      if (mode === 'discover') return failures ? 1 : 0;
+    }
     for (const row of selected) {
       const report = collect(row, path.join(CACHE, row.key), { probe: mode === 'probe' });
       if (report.status === 'failed') failures++;
@@ -196,8 +305,7 @@ function main(argv = process.argv.slice(2)) {
   }
 }
 
-module.exports = { parseIndex, selectRows, validateAction, downloaderArgs, verifyMedia, collect, main };
+module.exports = { parseIndex, selectRows, validateAction, parsePages, fetchPages, expandParts, verifyIdentity, downloaderArgs, verifyMedia, collect, main };
 if (require.main === module) {
-  try { process.exitCode = main(); }
-  catch (error) { console.error(error.message); process.exitCode = 1; }
+  main().then(code => { process.exitCode = code; }).catch(error => { console.error(error.message); process.exitCode = 1; });
 }

@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { parseIndex, selectRows, validateAction, downloaderArgs, verifyMedia, collect } = require('../scripts/video-collector.cjs');
+const { parseIndex, selectRows, validateAction, downloaderArgs, verifyMedia, collect, parsePages, fetchPages, expandParts, verifyIdentity } = require('../scripts/video-collector.cjs');
 
 const bv = 'BV1TEad6nErK', other = 'BV1Kph66BEwL';
 const make = (id, part, fields = {}) => ({
@@ -79,7 +79,7 @@ test('成功采集、复查后跳过，丢失最终文件则不误判成功', ()
   const media = path.join(dir, 'video.mp4'), info = path.join(dir, 'video.info.json');
   let downloads = 0;
   const command = exe => {
-    if (exe === 'yt-dlp') { downloads++; files.set(media, 'video'); files.set(info, '{"id":"test"}'); }
+    if (exe === 'yt-dlp') { downloads++; files.set(media, 'video'); files.set(info, JSON.stringify({id: row.bvid + '_p' + row.part})); }
     else return probeResult;
   };
   assert.equal(collect(row, dir, { io, command }).status, 'complete');
@@ -97,7 +97,7 @@ test('下载失败写入可重试状态；探测不生成下载完成状态', ()
   assert.equal(report.status, 'failed');
   assert.equal(JSON.parse(files.get(path.join(dir, 'result.json'))).status, 'failed');
   const probe = collect(row, dir, { io, probe: true, command() {
-    files.set(path.join(dir, 'video.info.json'), '{"id":"test","title":"test"}');
+    files.set(path.join(dir, 'video.info.json'), JSON.stringify({id: row.bvid, title: 'test'}));
   } });
   assert.equal(probe.status, 'metadata-only');
   assert.equal(JSON.parse(files.get(path.join(dir, 'result.json'))).status, 'failed');
@@ -113,4 +113,67 @@ test('部分文件、无视频流、多最终文件均不能通过媒体校验',
   assert.equal(verifyMedia(dir, io, () => probeResult).height, 1080);
   files.set(path.join(dir, 'video.mkv'), 'duplicate');
   assert.throws(() => verifyMedia(dir, io, () => probeResult), /exactly one/);
+});
+
+const samplePages = (count = 2) => ({ code: 0, data: Array.from({length: count}, (_, i) =>
+  ({page: i+1, cid: 101+i, part: 'P'+(i+1), duration: 10+i})) });
+
+test('分P接口拒绝失败、空目录、非连续页码和重复CID', () => {
+  assert.equal(parsePages(samplePages(1))[0].page, 1);
+  assert.deepEqual(parsePages({...samplePages(), data: samplePages().data.reverse()}).map(p => p.page), [1,2]);
+  assert.throws(() => parsePages({code:-404}), /不可用/);
+  assert.throws(() => parsePages({code:0,data:[]}), /不可用/);
+  const bad = samplePages(); bad.data[1].page=3;
+  assert.throws(() => parsePages(bad), /Non-contiguous/);
+  const dup = samplePages(); dup.data[1].cid=101;
+  assert.throws(() => parsePages(dup), /duplicate/);
+});
+
+test('查询只请求指定BV的公开分P接口，HTTP失败不回退P1', async () => {
+  const seen = [];
+  const pages = await fetchPages(bv, async (url, options) => {
+    seen.push(url); assert.equal(options.redirect, 'error');
+    return {ok:true,json:async()=>samplePages(3)};
+  });
+  assert.equal(seen[0], 'https://api.bilibili.com/x/player/pagelist?bvid='+bv);
+  assert.equal(pages.length, 3);
+  await assert.rejects(fetchPages(bv, async()=>({ok:false,status:412})), /HTTP 412/);
+});
+
+test('选集合集过滤，按BV去重发现全部分P，保留已有分P事实但不复制BOSS血量', async () => {
+  const rows = parse(make(bv, undefined, {collectionId:'8670291',reportedCostSilver:1440000}),
+    make(bv, 2, {collectionId:'8670291',reportedBossHP:42}), make(other, 1));
+  const selected = selectRows(rows, {collection:'8670291'});
+  let called = 0;
+  const result = await expandParts(selected, rows, {lookup:async()=>{called++;return parsePages(samplePages(3));}});
+  assert.equal(called, 1);
+  assert.equal(result.rows.length, 3);
+  assert.equal(result.rows[1].reportedBossHP, 42);
+  assert.equal(result.rows[2].reportedBossHP, undefined);
+  assert.equal(result.rows[2].control, 'unknown');
+  assert.equal(result.rows[2].collectionId, '8670291');
+  assert.equal(result.rows[2].url, 'https://www.bilibili.com/video/'+bv+'/?p=3');
+});
+
+test('失败的BV不下载P1，目录遗漏已索引P也失败，其余BV继续', async () => {
+  const rows = parse(make(bv, 3), make(other, 1));
+  const result = await expandParts(rows, rows, {lookup:async()=>parsePages(samplePages(2))});
+  assert.equal(result.failures.length, 1);
+  assert.equal(result.failures[0].bvid, bv);
+  assert.equal(result.rows.length, 2);
+  assert.ok(result.rows.every(r=>r.bvid===other));
+  const failed = await expandParts(rows, rows, {lookup:async()=>{throw Error('offline')}});
+  assert.equal(failed.rows.length, 0);
+  assert.equal(failed.failures.length, 2);
+});
+
+test('发现模式显式范围，下载全部P仍需授权；分P身份不匹配拒绝', () => {
+  validateAction({discover:true,collection:'8670291'});
+  validateAction({download:true,authorized:true,'all-parts':true,collection:'8670291'});
+  assert.throws(()=>validateAction({discover:true}), /scope/);
+  assert.throws(()=>validateAction({'all-parts':true}), /requires/);
+  const [row] = parse(make(bv,2));
+  verifyIdentity({id:bv+'_p2'},row);
+  assert.throws(()=>verifyIdentity({id:bv},row),/identity mismatch/);
+  assert.throws(()=>verifyIdentity({id:other+'_p2'},row),/identity mismatch/);
 });
