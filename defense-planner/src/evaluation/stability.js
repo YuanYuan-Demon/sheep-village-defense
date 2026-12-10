@@ -12,7 +12,7 @@
   const B = globalThis.Battle;
   const terrainData = globalThis.TerrainData;
   const reviewSeeds = { ordinary: 0x0cb715e1, randomBoss: 0x7efb2dac, boss: 0x9f418f35 };
-  const sampleDefaults = { samples: 128, randomBossSamples: 32, bossSamples: 16 };
+  const sampleDefaults = { samples: 512, randomBossSamples: 128, bossSamples: 64 };
   const maxSamples = 10000;
   const defaultSearchSeconds = 60;
   const maxSearchSeconds = 3600;
