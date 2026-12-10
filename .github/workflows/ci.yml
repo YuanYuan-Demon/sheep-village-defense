@@ -1,0 +1,103 @@
+name: Defense planner CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: defense-planner
+    shell: bash
+
+jobs:
+  quick:
+    name: Quick checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check JavaScript syntax
+        run: git ls-files -z -- '*.js' '*.cjs' '*.mjs' | xargs -0 -r -n 1 node --check
+      - name: Lightweight regression tests
+        working-directory: defense-planner/tests
+        run: |
+          node --test --test-concurrency=2 \
+            benchmark-output.test.cjs benchmark-parallel.test.cjs benchmark-suite.test.cjs \
+            build.test.cjs gem-budget.test.cjs layout-editor.test.cjs \
+            solver-alns-policy.test.cjs solver-topology.test.cjs video-collector.test.cjs
+
+  regression:
+    name: Full regression (${{ matrix.shard }}/4)
+    if: github.event_name != 'push'
+    needs: quick
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run native Node.js regression shard
+        working-directory: defense-planner/tests
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: node --test --test-concurrency=2 --test-shard="$SHARD/4"
+
+  gate:
+    name: PR quality gate
+    if: ${{ always() && github.event_name != 'push' }}
+    needs: [quick, regression]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require all checks to pass
+        working-directory: .
+        env:
+          QUICK: ${{ needs.quick.result }}
+          REGRESSION: ${{ needs.regression.result }}
+        run: |
+          printf 'Quick checks: %s\nFull regression: %s\n' "$QUICK" "$REGRESSION"
+          test "$QUICK" = success && test "$REGRESSION" = success
+
+  build:
+    name: Build site
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: quick
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm run build:site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: defense-planner-site
+          path: defense-planner/dist/
+          if-no-files-found: error
+          retention-days: 14
