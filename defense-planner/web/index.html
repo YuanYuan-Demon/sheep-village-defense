@@ -45,7 +45,6 @@
               <label>列数 <input id="width" type="number" min="3" max="12" required></label>
               <label>行数 <input id="height" type="number" min="3" max="12" required></label>
               <button type="submit">调整尺寸</button>
-              <button id="clear-board" type="button">清空阵型</button>
             </form>
             <div id="manual-ends" class="settings-ends">
               <label>入口方向 <select id="entry-dir"></select></label>
@@ -64,10 +63,12 @@
         <p id="board-notice" class="muted" role="status"></p>
         <div class="toolset" role="group" aria-label="阵型编辑工具">
           <button type="button" data-tool="select" aria-pressed="true">选格</button>
+          <div id="build-tools" class="toolset" role="group" aria-label="连续建造防御塔"></div>
           <button type="button" data-tool="wall" aria-pressed="false">放墙</button>
           <button type="button" data-tool="erase" aria-pressed="false">清除</button>
           <button type="button" data-tool="entry" aria-pressed="false">设入口</button>
           <button type="button" data-tool="exit" aria-pressed="false">设出口</button>
+          <button id="clear-board" type="button">清空阵型</button>
         </div>
         <div class="cell-editor">
           <div class="selected-label"><span>选中格</span><strong id="selected-cell">B2</strong></div>
