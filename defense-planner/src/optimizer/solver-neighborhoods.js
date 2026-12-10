@@ -160,7 +160,10 @@
       }
     }
     for (const [key, cell] of Object.entries(cells)) {
-      if (cell.type !== 'wall') continue;
+      if (cell.type !== 'wall' && !Object.hasOwn(B.supports, cell.type)) continue;
+      if (cell.type !== 'wall' && B.supports[cell.type].price > B.wallCost) {
+        yield change(key, { type: 'wall' });
+      }
       const next = { ...cells };
       delete next[key];
       yield { ...board, cells: next };
@@ -643,6 +646,40 @@
           if (trial) proposals.push(trial);
         }
       }
+      // Relocation remains available even when the type limit is reached.
+      // Rank by unique aura contribution; shared validation and simulation
+      // decide whether the proposed layout is legal and useful.
+      for (const [from, cell] of installed) {
+        const support = B.supports[cell.type];
+        if (!support.kind) continue;
+        const otherAuras = installed.filter(([key, other]) =>
+          key !== from && B.supports[other.type].kind === support.kind);
+        const gainAt = (x, y, swappedKey) => sum(towers.map(([key]) => {
+          const spot = B.position(key === swappedKey ? from : key);
+          if (!B.inAura(support, x, y, ...spot)) return 0;
+          const fallback = otherAuras.reduce((best, [otherKey, other]) => {
+            const aura = B.supports[other.type];
+            return B.inAura(aura, ...B.position(otherKey), ...spot)
+              ? Math.max(best, aura.multiplier) : best;
+          }, 1);
+          return (quick.keys.get(key) ?? 0) * Math.max(0, 1 - fallback / support.multiplier);
+        }));
+        const before = gainAt(...B.position(from));
+        const sites = positions.filter(([key]) => key !== from &&
+          (!board.cells[key] || board.cells[key].type === 'wall' || Object.hasOwn(B.towers, board.cells[key].type)))
+          .map(([key, x, y]) => ({ key, gain: gainAt(x, y, key) - before }))
+          .filter(({ gain }) => gain > 0).sort((a, b) => b.gain - a.gain);
+        for (const { key } of sites.slice(0, 2)) {
+          // Wall and tower swaps preserve occupied-cell topology.
+          const destination = board.cells[key];
+          const trial = fund(entry, caps, { [from]: destination ?? null, [key]: cell });
+          if (trial) proposals.push(trial);
+          if (!destination) {
+            const walled = fund(entry, caps, { [from]: { type: 'wall' }, [key]: cell });
+            if (walled) proposals.push(walled);
+          }
+        }
+      }
       return proposals;
     }
 
@@ -653,6 +690,7 @@
       { propose: (entry) => entry.quick.paths.some(({ entrance, group }) => group.air && entry.focus.get(entrance)?.has(true))
         ? reinforceAir(entry) : concentrate(entry) },
       { propose: (entry, round) => round % 2 ? frostAndCannons(entry) : rebuildMaze(entry, round) },
+      ...(caps.supports ? [{ propose: reinforce }] : []),
     ];
     return [
       { name: '迷宫重构', propose: rebuildMaze },
