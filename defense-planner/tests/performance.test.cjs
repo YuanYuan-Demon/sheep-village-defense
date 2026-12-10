@@ -203,4 +203,5 @@ test('复杂地图基准使用玩家真实总造价和库存，支持旧/新调�
   assert.equal(parse(['--strategy', 'legacy']).strategy, 'legacy');
   assert.equal(parse(['--cost', 'work', '--samples', '8']).samples, 8);
   assert.throws(() => parse(['--strategy', 'unknown']));
+  assert.equal(parse(['--disable-ucb'])['disable-ucb'], true);
 });

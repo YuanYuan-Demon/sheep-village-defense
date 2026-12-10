@@ -563,7 +563,12 @@
         const policy = controller.settings();
         const eligible = operators.map((op, index) => ({ op, index }))
           .filter(({ op }) => !op.eligible || op.eligible(current)).map(({ index }) => index);
-        const action = controller.select(eligible, next);
+        // Reserve alternate escape rounds for structural destroy/repair rather
+        // than spending every escape round on incremental composite actions.
+        const structural = eligible.filter(i => operators[i].joint && !operators[i].name.startsWith('资源释放'));
+        const available = controller.stats.phase === 'escape' && iteration % 2 === 0 && structural.length
+          ? structural : eligible;
+        const action = controller.select(available, next);
         const op = operators[action], origin = op.name, source = sourceStats(origin);
         const phase = controller.stats.phase;
         const began = performance.now(), wavesBefore = counters.trainingWaves;
@@ -613,10 +618,11 @@
         const to = candidate && { signature: candidate.signature, value: value(candidate) };
         const accepted = controller.accept(from, to, next);
         const novel = candidate && !recentRoutes.has(routeKey(candidate));
+        const topologyRevisit = Boolean(accepted && routeKey(candidate) !== routeKey(current) && !novel);
         const elapsedMs = performance.now() - began;
         controller.observe(action, from, to, accepted, { elapsedMs,
           work: 1 + generated / 16 + (counters.trainingWaves - wavesBefore),
-          generated, legal: options.length, trained: trained.length, duplicates, novel, removedWalls, removedTowers });
+          generated, legal: options.length, trained: trained.length, duplicates, novel, topologyRevisit, removedWalls, removedTowers });
         if (accepted) {
           current = candidate;
           const key = routeKey(current);

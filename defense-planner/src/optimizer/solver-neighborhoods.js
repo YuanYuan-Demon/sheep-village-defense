@@ -715,8 +715,12 @@
     }
 
     function destroyResources(entry, policy) {
-      const towers = strongerTowers(entry).slice(1).reverse().filter(([, cell]) => cell.level > 1 || cell.gem);
-      const selected = towers.slice(0, Math.min(8, Math.ceil(towers.length * policy.tower)));
+      const towers = strongerTowers(entry).slice(1).reverse()
+        .filter(([, cell]) => cell.level > 1 || (cell.gem && cell.type !== 'xiangqianta'));
+      // Prefer at least one donor with upgrade silver, not just level-one gems.
+      const donor = towers.find(([, cell]) => cell.level > 1);
+      const ordered = donor ? [donor, ...towers.filter(item => item !== donor)] : towers;
+      const selected = ordered.slice(0, Math.min(8, Math.ceil(towers.length * policy.tower)));
       if (!selected.length) return null;
       const cells = { ...entry.board.cells };
       for (const [key, cell] of selected) {
@@ -735,6 +739,20 @@
       const cuts = await globalThis.SolverTopology.cuts(board, maxWalls, next, canUseRoutes, checkpoint, policy.trials);
       const repaired = cuts.slice(0, 3).map(cut => ({ ...board, cells: { ...board.cells,
         ...Object.fromEntries(cut.map(key => [key, { type: 'wall' }])) } }));
+      if (!repaired.length && room >= B.wallCost) {
+        // A cut need not lengthen the route to change its exposure. Try a
+        // bounded set of single-block reroutes before a coverage-only fallback.
+        const shortcuts = [...new Set(partial.routes.ground.filter(Boolean).flat()
+          .map(([x, y]) => B.cellKey(x, y)))].filter(key => !board.cells[key] && B.canBuild(board, ...B.position(key)));
+        for (const key of randomized(shortcuts, Math.min(6, policy.trials))) {
+          const candidate = { ...board, cells: { ...board.cells, [key]: { type: 'wall' } } };
+          const routes = B.findRoutes(candidate);
+          if (canUseRoutes(routes)) repaired.push(candidate);
+          await checkpoint?.();
+          if (repaired.length >= 3) break;
+        }
+      }
+      if (!repaired.length) repaired.push(board);
       // Route changes require fresh coverage before firepower repair.
       const candidates = [];
       for (const candidate of repaired) {
@@ -742,8 +760,18 @@
         if (!canUseRoutes(routes)) continue;
         const entry = { board: candidate, routes, cost: B.budget(candidate.cells).total,
           quick: evaluation.inspect(candidate, routes) };
-        candidates.push(candidate, ...addFirepower(entry).slice(0, 4));
+        if (candidate !== board) candidates.push(candidate);
+        candidates.push(...addFirepower(entry).slice(0, 4));
         await checkpoint?.();
+      }
+      return candidates;
+    }
+
+    function repairResources(entry, policy) {
+      const candidates = gemCoverage(entry).slice(0, Math.min(6, policy.candidates));
+      for (const candidate of budgetVariants(entry, caps)) {
+        if (candidates.length >= policy.candidates) break;
+        candidates.push(candidate);
       }
       return candidates;
     }
@@ -753,7 +781,7 @@
         ['区域拆除', '迷宫修复', entry => Boolean(Object.keys(entry.board.cells).length), (entry, p) => destroyRegion(entry, p, true), repairMaze],
         ['弱塔与墙拆除', '火力修复', entry => towerEntries(entry.board).length > 1, (entry, p) => destroyRegion(entry, p, false), addFirepower],
         ['区域拆除', '集火修复', entry => towerEntries(entry.board).length > 1, (entry, p) => destroyRegion(entry, p, true), concentrate],
-        ['资源释放', '预算修复', entry => towerEntries(entry.board).some(([, c]) => c.level > 1), destroyResources, (entry, p) => [...budgetVariants(entry, caps)].slice(0, p.candidates)],
+        ['资源释放', '预算修复', entry => strongerTowers(entry).slice(1).some(([, c]) => c.level > 1 || (c.gem && c.type !== 'xiangqianta')), destroyResources, repairResources],
       ];
       return pairs.map(([destroy, repair, eligible, remove, rebuild]) => ({
         name: destroy + ' + ' + repair, eligible, joint: true,

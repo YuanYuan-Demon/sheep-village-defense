@@ -754,6 +754,11 @@
     }
     if (caps.alnsStrategy !== undefined && !['legacy', 'adaptive'].includes(caps.alnsStrategy)) throw new Error('ALNS 策略无效。');
     if (caps.alnsCost !== undefined && !['time', 'work'].includes(caps.alnsCost)) throw new Error('ALNS 成本模式无效。');
+    if (caps.alnsAblation !== undefined && (!caps.alnsAblation || typeof caps.alnsAblation !== 'object'
+        || Array.isArray(caps.alnsAblation) || Object.entries(caps.alnsAblation).some(([key, value]) =>
+          !['ucb', 'timeReward', 'dynamicDestroy', 'escape'].includes(key) || typeof value !== 'boolean'))) {
+      throw new Error('ALNS 消融配置无效。');
+    }
     const started = performance.now();
     const deadline = started + seconds * 1000;
     // Opt-in diagnostics; adaptive scheduling measures its own time independently.

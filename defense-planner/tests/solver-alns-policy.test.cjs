@@ -50,3 +50,13 @@ test('关闭动态破坏和逃逸不会改变规模或阶段', () => {
   assert.equal(c.settings().wall, .1);
   assert.equal(c.shouldRestart(1), false);
 });
+
+test('路径循环反馈可以提前触发探索', () => {
+  const c = createController(['a'], { deterministic: true });
+  c.observeBest(1);
+  // Keep resetting global stagnation with an improvement, then generate
+  // repeated topology events. The metric remains separately observable.
+  c.observe(0, base, { signature: 'b', value: .8 }, true, { ...info, topologyRevisit: true });
+  assert.equal(c.stats.topologyRevisits, 1);
+  assert.equal(c.stats.bestValue, .8);
+});

@@ -39,6 +39,10 @@ function parse(argv) {
     samples: { type: 'string' },
     'random-boss-samples': { type: 'string' },
     'boss-samples': { type: 'string' },
+    'disable-ucb': { type: 'boolean', default: false },
+    'disable-time-reward': { type: 'boolean', default: false },
+    'disable-dynamic-destroy': { type: 'boolean', default: false },
+    'disable-escape': { type: 'boolean', default: false },
     'no-profile': { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h' },
   } });
@@ -81,7 +85,9 @@ async function run(name, options, repetition) {
     if (options[option] !== undefined) caps[key] = options[option];
   }
   Object.assign(caps, { searchSeconds: options.seconds, searchSeed: options.seed, profile: !options['no-profile'],
-    alnsStrategy: options.strategy, alnsCost: options.cost });
+    alnsStrategy: options.strategy, alnsCost: options.cost,
+    alnsAblation: { ucb: !options['disable-ucb'], timeReward: !options['disable-time-reward'],
+      dynamicDestroy: !options['disable-dynamic-destroy'], escape: !options['disable-escape'] } });
   board.limits = caps;
   const cpu = process.cpuUsage();
   const started = performance.now();
@@ -110,7 +116,7 @@ async function run(name, options, repetition) {
 async function main(argv = process.argv.slice(2)) {
   const options = parse(argv);
   if (options.help) {
-    console.log('npm run benchmark -- --case aiyier-32w|andiya-10w|kaxi-22k|kaxi-22k-large|hululu-70k|all --seconds 60 --repeat 3 --seed 12345 --mode timed|economy|review [--strategy adaptive|legacy] [--cost time|work] [--samples N --random-boss-samples N --boss-samples N] [--no-profile]');
+    console.log('npm run benchmark -- --case aiyier-32w|andiya-10w|kaxi-22k|kaxi-22k-large|hululu-70k|all --seconds 60 --repeat 3 --seed 12345 --mode timed|economy|review [--strategy adaptive|legacy] [--cost time|work] [--samples N --random-boss-samples N --boss-samples N] [--disable-ucb] [--disable-time-reward] [--disable-dynamic-destroy] [--disable-escape] [--no-profile]');
     return;
   }
   let gitCommit = null, gitDirty = null;

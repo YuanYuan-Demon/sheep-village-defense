@@ -18,7 +18,7 @@
       phases: Object.fromEntries(Object.keys(phases).map(p => [p, { n: 0, sum: 0 }])) }));
     const stats = { phase: 'intensify', rounds: 0, stagnation: 0, longestStagnation: 0,
       restarts: 0, transitions: 0, escapeEpisodes: 0, escapeSuccesses: 0,
-      acceptedUphill: 0, duplicateOffers: 0, removedWalls: 0, removedTowers: 0,
+      acceptedUphill: 0, duplicateOffers: 0, topologyRevisits: 0, removedWalls: 0, removedTowers: 0,
       firstImprovementRound: null, phaseRounds: { intensify: 0, explore: 0, escape: 0 },
       operators: arms, bestValue: null };
     let best = Infinity, sinceRestart = 0, window = [], deltas = [], costs = [], phaseAge = 0;
@@ -87,11 +87,12 @@
       arm.noOps += Number(!changed); arm.accepted += Number(accepted); arm.improvements += Number(improved);
       stats.rounds++; stats.phaseRounds[phase]++; phaseAge++; sinceRestart++;
       stats.duplicateOffers += info.duplicates;
+      stats.topologyRevisits += Number(Boolean(info.topologyRevisit));
       stats.removedWalls += info.removedWalls ?? 0; stats.removedTowers += info.removedTowers ?? 0;
       if (accepted && candidate.value > current.value) stats.acceptedUphill++;
       if (delta > 0) { deltas.push(delta); if (deltas.length > 16) deltas.shift(); }
       costs.push(cost); if (costs.length > 24) costs.shift();
-      window.push({ accepted, changed, duplicate: info.generated > 0 && info.duplicates / info.generated >= .5 });
+      window.push({ accepted, changed, duplicate: Boolean(info.topologyRevisit) || info.generated > 0 && info.duplicates / info.generated >= .5 });
       if (window.length > 8) window.shift();
       if (global) {
         if (stats.firstImprovementRound === null) stats.firstImprovementRound = stats.rounds;
