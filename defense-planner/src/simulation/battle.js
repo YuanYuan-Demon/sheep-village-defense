@@ -1283,7 +1283,10 @@
         // stall. Hard cap still bounds pathological spawning and skill loops.
         const nextSpawn = (Math.floor(frame / spawnInterval) + 1) * spawnInterval;
         const scheduled = (spawned < order.length && nextSpawn < hardFrameLimit)
-          || dying.some(state => Math.min(state.burstAt, state.rebornAt, state.reviveAt) < hardFrameLimit);
+          || dying.some(state => Math.min(state.burstAt, state.rebornAt, state.reviveAt) < hardFrameLimit)
+          || activeWolves.some(wolf => wolf.hp > 0 && !wolf.cloneOf && (
+            (wolf.castAt > frame && wolf.castAt < hardFrameLimit)
+            || (wolf.casting?.end > frame && wolf.casting.end < hardFrameLimit)));
         idleWindows = scheduled || hasProgress(previousProgress, current) ? 0 : idleWindows + 1;
         previousProgress = current;
         if (idleWindows >= idleWindowLimit) limitReason = 'no-progress';

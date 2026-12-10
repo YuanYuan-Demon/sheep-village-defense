@@ -77,3 +77,26 @@ test('固定玩家阵两种终止策略报告记录延长与未结算，且不�
   assert.equal(current.boss.stats.simulatedFrames, 25901);
   assert.deepEqual(board, original);
 });
+
+test('长期无进展的前摇超过安全上限时标记未结算，不判胜也不伪造漏狼', () => {
+  const plan = B.prepare(S.loadBoard('m1', S.parseTerrain('S......E\n........\n########')));
+  const config = { score: 39, difficulty: 1.3, spacing: 50, castTime: 200000, castInterval: 200001 };
+  const result = B.simulate(plan, ['fashil'], config);
+  assert.equal(result.termination, 'no-progress');
+  assert.equal(result.limitReason, 'no-progress');
+  assert.equal(result.frames, result.initialFrameLimit + 2000);
+  assert.equal(result.pendingUnits, 1);
+  assert.equal(result.leaks, 0);
+  assert.ok(result.pendingHP > 0);
+});
+
+test('已排定的长技能前摇不被无进展窗口提前截断', () => {
+  const plan = B.prepare(S.loadBoard('m1', S.parseTerrain('S......E\n........\n########')));
+  const config = { score: 39, difficulty: 1.3, spacing: 50, castTime: 7000, castInterval: 100000 };
+  const result = B.simulate(plan, ['fashil'], config);
+  assert.equal(result.termination, 'complete');
+  assert.equal(result.pending, 0);
+  assert.equal(result.summoned, 1);
+  assert.equal(result.leaks, 2);
+  assert.ok(result.frames > 7000);
+});

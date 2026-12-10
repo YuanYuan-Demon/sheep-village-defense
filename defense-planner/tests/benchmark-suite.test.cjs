@@ -52,3 +52,19 @@ test('核心与扩展套件采用合法玩家阵、实际预算、原库存与�
     assert.equal(S.sampleBossWaves(config, 1, 123).length, 1);
   }
 });
+
+test('校准套件固定 13 个不同地图玩家阵，旧终止策略仅允许直接复测', () => {
+  const names = selectCases('calibration');
+  assert.equal(names.length, 13);
+  assert.equal(new Set(names.map(name => workload(name, 'review').board.scenario.map)).size, 13);
+  for (const name of names) {
+    const { board, caps } = workload(name, 'review');
+    assert.ok(Object.keys(board.cells).length > 0);
+    assert.ok(S.withinBudget(B.budget(board.cells), caps));
+  }
+  assert.equal(parse(['--case', 'calibration', '--mode', 'review']).termination, 'adaptive');
+  assert.equal(parse(['--case', 'calibration', '--mode', 'review', '--termination', 'legacy']).termination, 'legacy');
+  assert.throws(() => parse(['--case', 'calibration']), /require --mode review/);
+  assert.throws(() => parse(['--termination', 'legacy']), /require --mode review/);
+  assert.throws(() => parse(['--termination', 'bad']), /Invalid --termination/);
+});
