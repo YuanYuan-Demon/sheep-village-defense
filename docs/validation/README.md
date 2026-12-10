@@ -60,9 +60,7 @@
 | P2 | 拉帕斯村 | [极限省钱阵关底视频](https://www.bilibili.com/video/BV1LsYdzJE5u/) | — | unknown | forum-link-only |
 | P1 | 弗兰克镇 | [75w弹簧狼相关分P](https://www.bilibili.com/video/BV16XNme6ETm/?p=2) | — | manual-related | forum-link-only |
 | P1 | 鲁姆车间 | [174w弹簧狼相关录像](https://www.bilibili.com/video/BV1zxBrYDEGC/) | — | manual-related | forum-link-only |
-
 | P0 | 烈焰熔炉 | [144w挂机阵 by山羊](https://www.bilibili.com/video/BV1TEad6nErK/) | — | no-manual-reported | collection-metadata |
-
 | P1 | 凯奇镇 | [【保卫羊村】凯奇镇 16w挂机阵](https://www.bilibili.com/video/BV14LKi68EvU/) | — | no-manual-reported | collection-metadata |
 | P1 | 菲洛克村 | [【保卫羊村】菲洛克村 21w挂机阵](https://www.bilibili.com/video/BV1Fh356BEgo/) | — | no-manual-reported | collection-metadata |
 | P1 | 艾伊尔村 | [【保卫羊村】艾伊尔村挂机阵 32w](https://www.bilibili.com/video/BV1Zfhj6REsd/) | — | no-manual-reported | collection-metadata |
