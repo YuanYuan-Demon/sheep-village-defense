@@ -12,11 +12,26 @@ npm test
 npm run build:site
 ```
 
-- 本地服务：打开终端显示的地址。
+- 本地服务：打开终端显示的地址。首次使用默认巴罗村原版空地图；切换关卡加载原版地形与空阵容、空底阵，保留现有预算；刷新恢复已保存的阵容。
+- 阵容导入：通过「导入并评估」选择 `layouts/` 中的 JSON 文件。旧版 8,306 银币比丘村基准阵已归档为 `layouts/比丘村-历史基准阵-8306.json`（旧版手工坐标，不是原版地形），不再自动载入。
 - 本地页面：通过本地服务地址访问，不直接打开 HTML 执行自动布阵。
 - 从当前源码构建的站点位于 `dist/`，不提交生成目录。
 - 数据生成：初始化仓库子模块后运行 `npm run build:data`。
 - Python ALNS 仅用于可选对照实验：在 `experiments/python-alns/` 建立 .venv 并安装 requirements.txt，然后运行 `npm run test:python`。
+
+## 性能基准（Node.js，无额外依赖）
+
+```sh
+npm run benchmark -- --case kaxi-22k-large --seconds 60 --repeat 3 --seed 12345
+npm run benchmark -- --case hululu-70k --seconds 60 --repeat 3 --seed 12345
+npm run benchmark -- --case kaxi-22k-large --mode review --repeat 3
+```
+
+从仓库根目录运行时使用 `npm --prefix defense-planner run benchmark -- ...`。默认输出 JSONL：第一行是环境、Git 提交（及工作区是否有未提交修改）与参数，后续每次运行一行。要保存纯 JSONL，可直接使用 `node defense-planner/scripts/benchmark.cjs ...` 重定向。case 固定地图、预算、宝石和正式样本数；kaxi 从空阵开始，hululu 从已有玩家阵开始。review 模式使用已有合法阵容固定工作量，不进行搜索（必要时抬高评估预算以覆盖该阵造价）。
+
+限时模式的 `searchSeed` 固定 ALNS 随机序列，但墙钟截止时完成的迭代数受机器负载影响，不能保证完全复现；固定阵复测用于比较单波仿真吞吐量（reviewWavesPerSecond）。建议同机、相同 Node 版本、同一参数运行至少 3 次，并记录 Git 提交；不以单次耗时作为性能断言。
+
+性能统计默认只在 benchmark 开启，常规搜索通过 `caps.profile: true` 可选启用，输出在 `result.timed.profile`。记录训练、复测、候选准备、算子提案墙钟耗时及各来源的候选、训练和实际替换 incumbent 次数。算子提案时间包含其中的候选准备，不可直接相加；计时包含检查点和调度等待，不等同 CPU 时间。复测计数包括中断前已完成波次；完整复测、筛除、重复、非法和中断分开计数。初始 incumbent 计为一次改善。使用 `--no-profile` 进行不带埋点的对照。
 
 ## 目录
 

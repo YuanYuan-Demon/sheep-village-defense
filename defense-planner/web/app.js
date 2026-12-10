@@ -23,8 +23,8 @@
     43: '传入', 44: '传出', 45: '传入', 46: '传出', 50: '弹簧', 51: '落点',
     52: '落点', 60: '毒地', 61: '木箱' };
   const defaultLimits = {
-    silver: 8306, target: 99, ...S.sampleDefaults,
-    gems: { hong1: 2, lv2: 1 }, supports: false,
+    silver: 10000, target: 99, ...S.sampleDefaults,
+    gems: {}, supports: false,
   };
   const sampleFields = ['samples', 'randomBossSamples', 'bossSamples'];
   const maxWaveSamples = S.maxSamples;
@@ -128,11 +128,21 @@
     } catch {
       // The application remains usable when the browser blocks storage.
     }
-    return validatePlan(B.preset());
+    return validatePlan(S.loadBoard('m1'));
+  }
+
+  function initialSelection(board) {
+    if (B.canBuild(board, 1, 1)) return 'B2';
+    for (let y = 0; y < board.height; y++) {
+      for (let x = 0; x < board.width; x++) {
+        if (B.canBuild(board, x, y)) return B.cellKey(x, y);
+      }
+    }
+    return 'A1';
   }
 
   let state = load();
-  let selected = 'B2';
+  let selected = initialSelection(state);
   let activeTool = 'select';
   let activeBuilding = '';
   let activeRun = null;
@@ -896,7 +906,7 @@
 
   function replacePlan(plan, message) {
     state = plan;
-    selected = B.canBuild(state, 1, 1) ? 'B2' : 'A1';
+    selected = initialSelection(state);
     changeTool('select');
     renderScenario();
     updateBoard(message);
@@ -1444,8 +1454,6 @@
     state.baseline = structuredClone(state.cells);
     updateBoard('已将当前阵型设为底阵。');
   });
-  $('restore-preset').addEventListener('click', () =>
-    replacePlan(validatePlan(B.preset()), '已载入 8,306 银币挂机阵。'));
   $('apply-terrain').addEventListener('click', () => {
     try {
       const terrain = S.parseTerrain($('terrain-input').value);

@@ -1,0 +1,83 @@
+'use strict';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { parse, workload } = require('../scripts/benchmark.cjs');
+const B = globalThis.Battle;
+const S = globalThis.Stability;
+
+test('性能基准参数和卡西村大样本配置固定，评估模式使用已有合法阵', () => {
+  const options = parse(['--case', 'kaxi-22k-large', '--seed', '0', '--seconds', '60']);
+  assert.equal(options.seed, 0);
+  assert.throws(() => parse(['--seed', '-1']));
+  assert.throws(() => parse(['--seconds', '0']));
+  assert.throws(() => parse(['--case', 'unknown']));
+  const { board, caps } = workload(options.case, 'timed');
+  assert.deepEqual(board.cells, {});
+  assert.deepEqual([caps.samples, caps.randomBossSamples, caps.bossSamples], [2048, 256, 128]);
+  const review = workload(options.case, 'review');
+  assert.ok(S.withinBudget(B.budget(review.board.cells), review.caps));
+});
+
+test('限时性能统计区分完整复测、数学筛除、重复和中断，且不改变结果', async t => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n##.#####\n########'));
+  board.cells = { C2: { type: 'shaota', level: 1 } };
+  const caps = { silver: 100, gems: {}, samples: 128, randomBossSamples: 0, bossSamples: 0,
+    searchSeconds: 1, searchSeed: 12345 };
+  let time = 0, simulations = 0;
+  t.mock.method(performance, 'now', () => time);
+  t.mock.method(B, 'simulate', () => {
+    const pass = simulations++ < caps.samples;
+    time++;
+    return { leaks: pass ? 0 : 1, pending: 0, leakHP: pass ? 0 : 10, minMargin: 1 };
+  });
+  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
+    assert.equal(await verify({ ...candidate, cells: {} }, false, '测试算子'), false);
+    assert.equal(await verify({ ...candidate, cells: {} }, false, '测试算子'), false);
+    time = 1000;
+    await verify({ ...candidate, cells: { C2: { type: 'wall' } } }, false, '测试算子');
+  });
+  const source = { ...board, searchMode: 'timed' };
+  const plain = await S.search(source, caps, .99);
+  assert.equal(plain.timed.profile, undefined);
+  time = 0; simulations = 0;
+  const result = await S.search(source, { ...caps, profile: true }, .99);
+  const { profile, ...timed } = result.timed;
+  assert.deepEqual(timed, plain.timed);
+  assert.deepEqual(result.review, plain.review);
+  assert.deepEqual(result.board, plain.board);
+  assert.deepEqual(profile.reviews, { calls: 4, complete: 1, screened: 1, duplicate: 1, invalid: 0, interrupted: 1, improved: 1 });
+  assert.equal(profile.sources['参考阵'].reviewWaves, 128);
+  assert.equal(profile.sources['测试算子'].reviewWaves, 16);
+  assert.equal(profile.sources['测试算子'].improvements, 0);
+  assert.equal(profile.stages.reviewMs, 144);
+  await assert.rejects(S.search(source, { ...caps, searchSeed: -1 }, .99), /搜索种子/);
+});
+
+test('真实限时调度的算子归因、训练与复测计数守恒，种子零有效', async t => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n........\n########'));
+  board.cells = { C2: { type: 'shaota', level: 1 } };
+  let tick = 0;
+  t.mock.method(performance, 'now', () => tick);
+  t.mock.method(B, 'simulate', () => ({ leaks: 0, pending: 0, leakHP: 0, minMargin: 1 }));
+  const caps = { silver: 200, gems: {}, supports: false, samples: 4,
+    randomBossSamples: 0, bossSamples: 0, searchSeconds: 1, searchSeed: 0, profile: true };
+  const result = await S.search({ ...board, searchMode: 'timed' }, caps, .99, () => { tick++; });
+  const { profile, ...timed } = result.timed;
+  const sources = Object.values(profile.sources);
+  const sum = key => sources.reduce((total, source) => total + source[key], 0);
+  assert.equal(profile.searchSeed, 0);
+  assert.ok(sum('calls') > 0);
+  assert.ok(sources.every(source => source.legal <= source.generated));
+  assert.equal(sum('trained'), timed.tested);
+  assert.equal(sum('trainingWaves'), timed.trainingWaves);
+  assert.equal(sum('reviewCalls'), profile.reviews.calls);
+  assert.equal(sum('reviewWaves'), timed.reviewWaves);
+  assert.equal(sum('completedReviews'), timed.reviewed);
+  assert.equal(sum('improvements'), profile.reviews.improved);
+  assert.equal(sum('trainingMs'), profile.stages.trainingMs);
+  assert.equal(sum('reviewMs'), profile.stages.reviewMs);
+  assert.equal(sum('operatorMs'), profile.stages.operatorMs);
+  assert.equal(timed.timedOut, true);
+  assert.ok(result.review);
+  assert.ok(S.withinBudget(B.budget(result.board.cells), caps));
+});

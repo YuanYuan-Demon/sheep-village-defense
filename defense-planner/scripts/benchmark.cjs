@@ -1,0 +1,112 @@
+'use strict';
+const { parseArgs } = require('node:util');
+const os = require('node:os');
+const { execFileSync } = require('node:child_process');
+const path = require('node:path');
+const assert = require('node:assert/strict');
+
+require('../src/data/data.js');
+require('../src/data/terrain-data.js');
+require('../src/simulation/battle.js');
+require('../src/evaluation/stability.js');
+const B = globalThis.Battle;
+const S = globalThis.Stability;
+
+const cases = {
+  'kaxi-22k': { map: 'm2A', fixture: '../layouts/卡西村-红绿蓝各两颗以内-挂机阵.json',
+    caps: { silver: 22000, gems: { hong2: 2, lv2: 2, lan2: 2 }, supports: false,
+      samples: 512, randomBossSamples: 128, bossSamples: 64 } },
+  'kaxi-22k-large': { map: 'm2A', fixture: '../layouts/卡西村-红绿蓝各两颗以内-挂机阵.json',
+    caps: { silver: 22000, gems: { hong2: 2, lv2: 2, lan2: 2 }, supports: false,
+      samples: 2048, randomBossSamples: 256, bossSamples: 128 } },
+  'hululu-70k': { map: 'm2B', fixture: '../layouts/呼噜噜村-玩家挂机阵6w.json', useFixture: true,
+    caps: { silver: 70000, supports: false, samples: 512, randomBossSamples: 128, bossSamples: 64 } },
+};
+
+function parse(argv) {
+  const { values } = parseArgs({ args: argv, options: {
+    case: { type: 'string', default: 'kaxi-22k' },
+    seconds: { type: 'string', default: '60' },
+    repeat: { type: 'string', default: '1' },
+    seed: { type: 'string', default: '12345' },
+    mode: { type: 'string', default: 'timed' },
+    'no-profile': { type: 'boolean', default: false },
+    help: { type: 'boolean', short: 'h' },
+  } });
+  if (values.help) return values;
+  for (const [key, min, max] of [['seconds', 1, S.maxSearchSeconds], ['repeat', 1, 100], ['seed', 0, 0xffffffff]]) {
+    if (!/^\d+$/.test(values[key])) throw new Error('Invalid --' + key);
+    values[key] = Number(values[key]);
+    if (!Number.isInteger(values[key]) || values[key] < min || values[key] > max) throw new Error('Invalid --' + key);
+  }
+  if (values.case !== 'all' && !Object.hasOwn(cases, values.case)) throw new Error('Unknown --case');
+  if (!['timed', 'economy', 'review'].includes(values.mode)) throw new Error('Invalid --mode');
+  return values;
+}
+
+function workload(name, mode) {
+  const spec = cases[name];
+  const fixture = structuredClone(require(spec.fixture));
+  const board = mode === 'review' || spec.useFixture ? fixture : S.loadBoard(spec.map);
+  const caps = { ...spec.caps, gems: spec.caps.gems ?? fixture.limits.gems };
+  if (mode === 'review') caps.silver = Math.max(caps.silver, B.budget(board.cells).total);
+  return { board: { ...board, limits: caps }, caps };
+}
+
+function summary(report) {
+  const mode = stats => stats && { waves: stats.waves, wins: stats.wins, leaks: stats.leaks,
+    pending: stats.pending, leakHP: stats.leakHP };
+  return report ? { ordinary: mode(report.stats), randomBoss: mode(report.randomBoss.stats), boss: mode(report.boss.stats) } : null;
+}
+
+async function run(name, options, repetition) {
+  const { board, caps } = workload(name, options.mode);
+  const target = .99;
+  Object.assign(caps, { searchSeconds: options.seconds, searchSeed: options.seed, profile: !options['no-profile'] });
+  const cpu = process.cpuUsage();
+  const started = performance.now();
+  const result = options.mode === 'review'
+    ? { board, review: await S.evaluateLayout(board) }
+    : await S.search({ ...board, searchMode: options.mode }, caps, target);
+  const elapsedMs = performance.now() - started;
+  const cpuTime = process.cpuUsage(cpu);
+  const cost = result.board ? B.budget(result.board.cells).total : null;
+  if (result.board) assert.ok(S.withinBudget(B.budget(result.board.cells), caps), 'over budget');
+  const report = summary(result.review);
+  if (report) {
+    assert.equal(report.ordinary.waves, caps.samples);
+    assert.equal(report.randomBoss?.waves ?? 0, caps.randomBossSamples);
+    assert.equal(report.boss?.waves ?? 0, caps.bossSamples);
+  }
+  const timed = result.timed ?? null;
+  return { type: 'run', case: name, repetition, mode: options.mode, target, caps,
+    initialCost: B.budget(board.cells).total, elapsedMs, cpuMs: (cpuTime.user + cpuTime.system) / 1000,
+    cost, report, timed, completeReview: Boolean(report),
+    reviewWavesPerSecond: (timed ? timed.reviewWaves : report ?
+      report.ordinary.waves + (report.randomBoss?.waves ?? 0) + (report.boss?.waves ?? 0) : 0) / (elapsedMs / 1000),
+    completeReviewsPerMinute: timed ? timed.reviewed / (elapsedMs / 60000) : null };
+}
+
+async function main(argv = process.argv.slice(2)) {
+  const options = parse(argv);
+  if (options.help) {
+    console.log('npm run benchmark -- --case kaxi-22k|kaxi-22k-large|hululu-70k|all --seconds 60 --repeat 3 --seed 12345 --mode timed|economy|review [--no-profile]');
+    return;
+  }
+  let gitCommit = null, gitDirty = null;
+  try {
+    const git = args => execFileSync('git', args, {
+      cwd: path.join(__dirname, '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    gitCommit = git(['rev-parse', 'HEAD']);
+    gitDirty = Boolean(git(['status', '--porcelain']));
+  } catch { /* Benchmark also supports exported source without Git. */ }
+  console.log(JSON.stringify({ type: 'environment', schema: 1, gitCommit, gitDirty, node: process.version, platform: process.platform,
+    arch: process.arch, cpu: os.cpus()[0]?.model ?? null, logicalCpus: os.cpus().length, options }));
+  for (const name of options.case === 'all' ? Object.keys(cases) : [options.case]) {
+    for (let i = 1; i <= options.repeat; i++) console.log(JSON.stringify(await run(name, options, i)));
+  }
+}
+
+if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = { parse, workload, run, summary };

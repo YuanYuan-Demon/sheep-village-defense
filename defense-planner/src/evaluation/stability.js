@@ -54,22 +54,24 @@
   }
 
   function loadBoard(mapId, customTerrain) {
-    if (mapId === 'm2' && !customTerrain) return B.preset();
+    if (!Object.hasOwn(B.maps, mapId)) throw new Error('关卡配置无效。');
     const map = B.maps[mapId];
-    const terrain = customTerrain ?? terrainData[mapId];
-    const board = B.preset();
-    if (terrain) {
-      board.terrain = validateTerrain(terrain);
-      board.width = terrain[0].length;
-      board.height = terrain.length;
-    }
-    board.cells = {};
-    board.baseline = {};
-    Object.assign(board.scenario, {
-      map: mapId, score: Math.max(0, map.scoreMax - 1), difficulty: 1.3, spacing: map.spacing,
-      population: map.population, pool: map.wolves.join(' '), wave: map.wolves.join(' '),
-    });
-    return board;
+    const rawTerrain = customTerrain ?? terrainData[mapId];
+    const terrain = rawTerrain ? validateTerrain(rawTerrain) : null;
+    return {
+      width: terrain ? terrain[0].length : 6,
+      height: terrain ? terrain.length : 6,
+      terrain,
+      entry: terrain ? null : { cell: 'A1', dir: 'north', length: 2 },
+      exit: terrain ? null : { cell: 'F5', dir: 'east', length: 1 },
+      cells: {},
+      baseline: {},
+      scenario: {
+        map: mapId, mode: 'single', score: Math.max(0, map.scoreMax - 1),
+        difficulty: 1.3, spacing: map.spacing, timingIndex: 0,
+        population: map.population, pool: map.wolves.join(' '), wave: map.wolves.join(' '),
+      },
+    };
   }
 
   function mapWolfIds(map) {
@@ -686,8 +688,24 @@
     caps = { ...caps, gems: caps.gems ?? {} };
     const seconds = caps.searchSeconds ?? defaultSearchSeconds;
     if (!Number.isInteger(seconds) || seconds < 1 || seconds > maxSearchSeconds) throw new Error('搜索时长无效。');
+    if (caps.searchSeed !== undefined && (!Number.isInteger(caps.searchSeed) || caps.searchSeed < 0 || caps.searchSeed > 0xffffffff)) {
+      throw new Error('搜索种子须为 0 至 4294967295 的整数。');
+    }
     const started = performance.now();
     const deadline = started + seconds * 1000;
+    // Opt-in wall-clock instrumentation; no additional clock reads when disabled.
+    const profile = caps.profile === true ? {
+      searchSeed: null,
+      stages: { trainingMs: 0, reviewMs: 0, candidatePrepMs: 0, operatorMs: 0 },
+      reviews: { calls: 0, complete: 0, screened: 0, duplicate: 0, invalid: 0, interrupted: 0, improved: 0 },
+      sources: {},
+    } : null;
+    function profileSource(name) {
+      if (!profile) return null;
+      return profile.sources[name] ??= { calls: 0, generated: 0, legal: 0, trained: 0,
+        trainingWaves: 0, trainingMs: 0, operatorMs: 0,
+        reviewCalls: 0, completedReviews: 0, reviewWaves: 0, reviewMs: 0, improvements: 0 };
+    }
     const expired = Symbol('搜索时间到');
     const counters = { rounds: 0, tested: 0, reviewed: 0,
       screened: 0, heuristicRejected: 0, reviewWaves: 0, trainingWaves: 0 };
@@ -713,15 +731,51 @@
     }
 
     const review = prepareReview(board, caps);
-    async function verify(candidate, reference = false) {
-      if (!candidate || !validateCandidate(candidate, caps, rules.canUseRoutes)) return false;
+    function verify(candidate, reference = false, origin = reference ? '参考阵' : '初始种子') {
+      if (!profile) return verifyCandidate(candidate, reference);
+      return measureReview(candidate, reference, origin);
+    }
+
+    async function measureReview(candidate, reference, origin) {
+      const started = performance.now();
+      const waves = counters.reviewWaves;
+      const previous = best;
+      const source = profileSource(origin);
+      const trace = { outcome: 'interrupted' };
+      profile.reviews.calls++;
+      source.reviewCalls++;
+      try {
+        return await verifyCandidate(candidate, reference, trace);
+      } finally {
+        const elapsed = performance.now() - started;
+        profile.stages.reviewMs += elapsed;
+        profile.reviews[trace.outcome]++;
+        source.reviewMs += elapsed;
+        source.reviewWaves += counters.reviewWaves - waves;
+        if (trace.outcome === 'complete') source.completedReviews++;
+        if (best !== previous) {
+          profile.reviews.improved++;
+          source.improvements++;
+        }
+      }
+    }
+
+    async function verifyCandidate(candidate, reference, trace) {
+      if (!candidate || !validateCandidate(candidate, caps, rules.canUseRoutes)) {
+        if (trace) trace.outcome = 'invalid';
+        return false;
+      }
       const key = layoutKey(candidate.cells);
-      if (reviewed.has(key)) return best?.key === key;
+      if (reviewed.has(key)) {
+        if (trace) trace.outcome = 'duplicate';
+        return best?.key === key;
+      }
       await check();
       const cost = B.budget(candidate.cells).total;
       if (economy && meets(best) && cost > best.cost) {
         reviewed.add(key);
         counters.screened++;
+        if (trace) trace.outcome = 'screened';
         return false;
       }
       const failures = new Map();
@@ -750,11 +804,13 @@
         reviewed.add(key);
         counters.screened++;
         if (error === heuristicRejected) counters.heuristicRejected++;
+        if (trace) trace.outcome = 'screened';
         return false;
       }
       await check();
       reviewed.add(key);
       counters.reviewed++;
+      if (trace) trace.outcome = 'complete';
       const entry = { board: candidate, review: report, cost, key, failures: [...failures.values()].flat() };
       if (!best || (economy ? compareEconomy({ cost, modes: reviewModes(report) }, { cost: best.cost, modes: reviewModes(best.review) }, target) < 0
         : improvesReviewed(entry, best, target))) best = entry;
@@ -782,7 +838,7 @@
       // Reference order is saved result, current board, known guide, baseline.
       // Preserve the previous verified result before accepting alternatives.
       for (const { cells } of rules.references) await verify({ ...board, cells }, true);
-      await globalThis.LayoutSolver.evolve(board, caps, { ...rules, waveBatches: trainingBatches(), focusCandidate }, check, verify, counters);
+      await globalThis.LayoutSolver.evolve(board, caps, { ...rules, waveBatches: trainingBatches(), focusCandidate, profile, profileSource }, check, verify, counters);
     } catch (error) {
       if (error !== expired) throw error;
       timedOut = true;
@@ -793,6 +849,7 @@
       board: best?.board ?? (validateCandidate(board, caps, rules.canUseRoutes) ? board : null),
       review: best?.review ?? null, tested: counters.tested,
       timed: { ...counters, seconds: (performance.now() - started) / 1000, timedOut,
+        ...(profile ? { profile } : {}),
         ...(economy ? { economy: true, metTarget: meets(best) } : {}) },
     };
   }

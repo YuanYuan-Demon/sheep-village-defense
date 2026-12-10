@@ -1,0 +1,136 @@
+{
+  "schema": 2,
+  "width": 6,
+  "height": 6,
+  "entry": {
+    "cell": "A1",
+    "dir": "north",
+    "length": 2
+  },
+  "exit": {
+    "cell": "F5",
+    "dir": "east",
+    "length": 1
+  },
+  "cells": {
+    "A2": {
+      "type": "wall"
+    },
+    "C2": {
+      "type": "wall"
+    },
+    "E2": {
+      "type": "wall"
+    },
+    "D3": {
+      "type": "wall"
+    },
+    "F4": {
+      "type": "wall"
+    },
+    "D5": {
+      "type": "wall"
+    },
+    "A6": {
+      "type": "wall"
+    },
+    "B2": {
+      "type": "shaota",
+      "level": 50,
+      "gem": "lv2"
+    },
+    "D2": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hong1"
+    },
+    "B4": {
+      "type": "shaota",
+      "level": 27,
+      "gem": ""
+    },
+    "C5": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hong1"
+    },
+    "E5": {
+      "type": "shaota",
+      "level": 13,
+      "gem": ""
+    }
+  },
+  "baseline": {
+    "A2": {
+      "type": "wall"
+    },
+    "C2": {
+      "type": "wall"
+    },
+    "E2": {
+      "type": "wall"
+    },
+    "D3": {
+      "type": "wall"
+    },
+    "F4": {
+      "type": "wall"
+    },
+    "D5": {
+      "type": "wall"
+    },
+    "A6": {
+      "type": "wall"
+    },
+    "B2": {
+      "type": "shaota",
+      "level": 35,
+      "gem": "lv2"
+    },
+    "D2": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hong1"
+    },
+    "B4": {
+      "type": "shaota",
+      "level": 7,
+      "gem": ""
+    },
+    "C5": {
+      "type": "xiangqianta",
+      "level": 1,
+      "gem": "hong1"
+    },
+    "E5": {
+      "type": "shaota",
+      "level": 1,
+      "gem": ""
+    }
+  },
+  "scenario": {
+    "map": "m2",
+    "mode": "single",
+    "score": 99,
+    "difficulty": 1.3,
+    "spacing": 60,
+    "timingIndex": 0,
+    "population": 11,
+    "pool": "dahuil baozul fashil",
+    "wave": "大灰狼 大灰狼 法师狼 法师狼 大灰狼 大灰狼"
+  },
+  "limits": {
+    "silver": 8306,
+    "target": 99,
+    "samples": 128,
+    "randomBossSamples": 32,
+    "bossSamples": 16,
+    "searchSeconds": 60,
+    "gems": {
+      "hong1": 2,
+      "lv2": 1
+    },
+    "supports": false
+  },
+  "report": null
+}
