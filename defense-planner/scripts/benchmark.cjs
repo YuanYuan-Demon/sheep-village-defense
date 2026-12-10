@@ -62,6 +62,7 @@ const suites = {
   historical: ['aiyier-32w', 'andiya-10w', 'kaxi-22k', 'kaxi-22k-large', 'hululu-70k'],
   extended: ['maien-mine-46w'],
   all: Object.keys(cases),
+  calibration: Object.keys(cases).filter(name => name !== 'kaxi-22k-large'),
 };
 
 function selectCases(name) {
@@ -78,6 +79,7 @@ function parse(argv) {
     jobs: { type: 'string', default: '1' },
     seed: { type: 'string', default: '12345' },
     mode: { type: 'string', default: 'timed' },
+    termination: { type: 'string', default: 'adaptive' },
     strategy: { type: 'string', default: 'adaptive' },
     cost: { type: 'string', default: 'time' },
     samples: { type: 'string' },
@@ -106,6 +108,9 @@ function parse(argv) {
   }
   selectCases(values.case);
   if (!['timed', 'economy', 'review'].includes(values.mode)) throw new Error('Invalid --mode');
+  if (!['adaptive', 'legacy'].includes(values.termination)) throw new Error('Invalid --termination');
+  if ((values.case === 'calibration' || values.termination === 'legacy') && values.mode !== 'review')
+    throw new Error('Calibration and legacy termination require --mode review');
   if (!['adaptive', 'legacy'].includes(values.strategy) || !['time', 'work'].includes(values.cost)) throw new Error('Invalid ALNS strategy/cost');
   for (const [key, min] of [['samples', 1], ['random-boss-samples', 0], ['boss-samples', 0]]) {
     if (values[key] === undefined) continue;
@@ -128,7 +133,10 @@ function summary(report) {
   const mode = stats => stats && { waves: stats.waves, wins: stats.wins, leaks: stats.leaks,
     pending: stats.pending, bossLeaks: stats.bossLeaks, leakHP: stats.leakHP,
     pendingUnits: stats.pendingUnits, pendingBosses: stats.pendingBosses, pendingHP: stats.pendingHP,
-    pendingProgress: stats.pendingProgress, frameLimitWaves: stats.frameLimitWaves };
+    pendingProgress: stats.pendingProgress, frameLimitWaves: stats.frameLimitWaves,
+    noProgressWaves: stats.noProgressWaves, extendedWaves: stats.extendedWaves,
+    extendedFrames: stats.extendedFrames, simulatedFrames: stats.simulatedFrames,
+    longestBattleFrames: stats.longestBattleFrames };
   return report ? { ordinary: mode(report.stats), randomBoss: mode(report.randomBoss.stats), boss: mode(report.boss.stats) } : null;
 }
 
@@ -153,7 +161,7 @@ async function run(name, options, repetition, output) {
   const startedAt = new Date().toISOString();
   const started = performance.now();
   const result = options.mode === 'review'
-    ? { board, review: await S.evaluateLayout(board) }
+    ? { board, review: await S.evaluateLayout(board, undefined, { terminationPolicy: options.termination }) }
     : await S.search({ ...board, searchMode: options.mode }, caps, target);
   const elapsedMs = performance.now() - started;
   const cpuTime = cpuUsage?.(cpu);
@@ -174,12 +182,14 @@ async function run(name, options, repetition, output) {
     const { searchMode, searchReference, report: oldReport, ...layout } = result.board;
     const exported = { ...layout, schema: 2, limits: { ...caps, target: target * 100 },
       report: result.review ? { map: layout.scenario.map, score: layout.scenario.score, difficulty: 1.3,
-        ...result.review, tested: result.tested, timed: timed && { ...timed, profile: undefined },
+        ...result.review, terminationPolicy: options.termination ?? 'adaptive',
+        tested: result.tested, timed: timed && { ...timed, profile: undefined },
         budget: B.budget(layout.cells, layout.baseline), ground: S.routeMetrics(layout) } : null };
     layoutFile = output.saveLayout(name, repetition, exported);
   }
   return { type: 'run', case: name, repetition, mode: options.mode, target, caps,
-    map: board.scenario.map, fixture: cases[name].fixture, initialCost: B.budget(board.cells).total, startedAt, elapsedMs,
+    map: board.scenario.map, fixture: cases[name].fixture, terminationPolicy: options.termination ?? 'adaptive',
+    initialCost: B.budget(board.cells).total, startedAt, elapsedMs,
     cpuMs: cpuTime ? (cpuTime.user + cpuTime.system) / 1000 : null, cpuScope,
     cost, panelCost: budget?.panelCost ?? null, report, timed, completeReview: Boolean(report), metTarget,
     layoutStatus: !result.board ? 'none' : !report ? 'unverified' : metTarget ? 'verified-target' : 'verified-below-target', layoutFile,
@@ -203,7 +213,7 @@ function consoleLine(record) {
 async function main(argv = process.argv.slice(2)) {
   const options = parse(argv);
   if (options.help) {
-    console.log('npm run benchmark -- --case <name|core|group1|group2|group3|group4|historical|extended|all> --seconds 60 --repeat 3 [--jobs 1|auto|N] --seed 12345 --mode timed|economy|review [--strategy adaptive|legacy] [--cost time|work] [--samples N --random-boss-samples N --boss-samples N] [--disable-ucb] [--disable-time-reward] [--disable-dynamic-destroy] [--disable-escape] [--no-profile] [--output-dir PATH] [--no-save] [--jsonl]');
+    console.log('npm run benchmark -- --case <name|core|group1|group2|group3|group4|historical|extended|all|calibration> --seconds 60 --repeat 3 [--jobs 1|auto|N] --seed 12345 --mode timed|economy|review [--termination adaptive|legacy (review only for legacy)] [--strategy adaptive|legacy] [--cost time|work] [--samples N --random-boss-samples N --boss-samples N] [--disable-ucb] [--disable-time-reward] [--disable-dynamic-destroy] [--disable-escape] [--no-profile] [--output-dir PATH] [--no-save] [--jsonl]');
     console.log('用例：' + Object.keys(cases).join(', '));
     for (const [name, selected] of Object.entries(suites)) console.log(name + ': ' + selected.join(', '));
     return;
