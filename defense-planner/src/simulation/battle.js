@@ -1242,8 +1242,41 @@
       if (piercingBullets.length) movePiercingBullets(frame);
     }
     const pending = alive + order.length - spawned;
+    // Keep the original termination/win contract. Residual threat counts
+    // actual non-clone units, not the number of unfinished waves. A corpse
+    // with a scheduled revive or rebirth contributes its next form; a
+    // burst-only corpse cannot leak and contributes no remaining HP.
+    let pendingUnits = 0, pendingBosses = 0, pendingHP = 0, pendingProgress = 0;
+    const account = (hp, boss, progress = 0) => {
+      pendingUnits++;
+      pendingBosses += Number(Boolean(boss));
+      pendingHP += hp;
+      pendingProgress += Math.max(0, Math.min(1, progress));
+    };
+    if (pending) {
+      for (const wolf of activeWolves) {
+        if (wolf.hp > 0 && !wolf.cloneOf) account(wolf.hp, wolf.boss, wolf.progress / wolf.finish);
+      }
+      for (const { wolf, rebornAt, reviveAt } of dying) {
+        const progress = wolf.progress / wolf.finish;
+        if (rebornAt !== Infinity && rebornAt <= reviveAt) {
+          wolf.data.reborn.forEach((id, index) => account(
+            Math.max(1, Math.floor(poly(wolves[id].hp_factor, level) * wolf.multiplier)),
+            wolf.boss && index === 0, progress));
+        } else if (reviveAt !== Infinity) {
+          account(Math.max(1, Math.floor(wolf.maxHP * wolf.data.revive[1])), wolf.boss, progress);
+        }
+      }
+      for (let index = spawned; index < order.length; index++) {
+        const data = wolves[order[index]];
+        const boss = index === randomBossIndex || (bossWave && data.pop >= 100);
+        const multiplier = waveHP * (bossWave ? (boss ? 1 : .8) : difficulty);
+        account(Math.max(1, Math.floor(poly(data.hp_factor, level) * multiplier)), boss);
+      }
+    }
     return {
-      leaks, leakHP, pending, minMargin, frames: frame,
+      leaks, leakHP, pending, pendingUnits, pendingBosses, pendingHP, pendingProgress,
+      termination: pending ? 'frame-limit' : 'complete', minMargin, frames: frame,
       summoned: summonedCount, defeated,
       ...(bossWave || randomBossIndex !== undefined ? { bossLeaks } : {}),
     };

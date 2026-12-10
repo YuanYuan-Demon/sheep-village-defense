@@ -126,7 +126,9 @@ function workload(name, mode) {
 
 function summary(report) {
   const mode = stats => stats && { waves: stats.waves, wins: stats.wins, leaks: stats.leaks,
-    pending: stats.pending, bossLeaks: stats.bossLeaks, leakHP: stats.leakHP };
+    pending: stats.pending, bossLeaks: stats.bossLeaks, leakHP: stats.leakHP,
+    pendingUnits: stats.pendingUnits, pendingBosses: stats.pendingBosses, pendingHP: stats.pendingHP,
+    pendingProgress: stats.pendingProgress, frameLimitWaves: stats.frameLimitWaves };
   return report ? { ordinary: mode(report.stats), randomBoss: mode(report.randomBoss.stats), boss: mode(report.boss.stats) } : null;
 }
 

@@ -200,7 +200,8 @@
   }
 
   function stats() {
-    return { waves: 0, wins: 0, pending: 0, leaks: 0, leakHP: 0, margin: Infinity };
+    return { waves: 0, wins: 0, pending: 0, leaks: 0, leakHP: 0, margin: Infinity,
+      pendingUnits: 0, pendingBosses: 0, pendingHP: 0, pendingProgress: 0, frameLimitWaves: 0 };
   }
 
   function addResult(result, test) {
@@ -210,6 +211,11 @@
       result.margin = Math.min(result.margin, test.minMargin);
     }
     if (test.pending) result.pending++;
+    result.pendingUnits = (result.pendingUnits ?? 0) + (test.pendingUnits ?? test.pending ?? 0);
+    result.pendingBosses = (result.pendingBosses ?? 0) + (test.pendingBosses ?? 0);
+    result.pendingHP = (result.pendingHP ?? 0) + (test.pendingHP ?? 0);
+    result.pendingProgress = (result.pendingProgress ?? 0) + (test.pendingProgress ?? 0);
+    result.frameLimitWaves = (result.frameLimitWaves ?? 0) + Number(test.termination === 'frame-limit');
     result.leaks += test.leaks;
     result.leakHP += test.leakHP;
     if (test.bossLeaks !== undefined) result.bossLeaks = (result.bossLeaks ?? 0) + test.bossLeaks;
@@ -422,28 +428,19 @@
     return { worst: Math.max(0, ...deficits), total: deficits.reduce((a, b) => a + b, 0) };
   }
 
+  // Both exact training and formal acceptance use the same objective key.
+  // The defense mode still requires per-family win non-regression at its
+  // acceptance boundary; economy may trade modes under the shared deficits.
   function compareCandidates(a, b, target) {
-    const left = defenseObjective(a.modes, target), right = defenseObjective(b.modes, target);
-    const byDeficit = left.worst - right.worst || left.total - right.total;
-    if (byDeficit) return byDeficit;
-    // Fixed-budget mode seeks the strongest defense, even above the ordinary target.
-    // Once every enabled mode has the same win rate, prefer lower cost.
-    const losses = (entry) => entry.modes.reduce((sum, stats) => sum + (stats?.waves ? 1 - stats.wins / stats.waves : 0), 0);
-    const lossOrder = losses(a) - losses(b);
-    if (lossOrder) return lossOrder;
-    if (a.cost !== b.cost && a.modes.every((stats, i) => !stats || stats.wins / stats.waves === b.modes[i]?.wins / b.modes[i]?.waves)) return a.cost - b.cost;
-    for (const metric of ['pending', 'bossLeaks', 'leaks', 'leakHP']) {
-      const rate = (entry) => entry.modes.reduce((sum, stats) => sum + (stats?.waves ? (stats[metric] ?? 0) / stats.waves : 0), 0);
-      const order = rate(a) - rate(b);
-      if (order) return order;
-    }
-    return a.cost - b.cost;
+    const { defenseKey, compareKeys } = globalThis.LayoutSolver;
+    return compareKeys(defenseKey(a.modes, target, a.cost, defenseObjective),
+      defenseKey(b.modes, target, b.cost, defenseObjective));
   }
 
   function compareEconomy(a, b, target) {
-    const left = defenseObjective(a.modes, target), right = defenseObjective(b.modes, target);
-    if (!left.worst && !right.worst) return a.cost - b.cost || compareCandidates(a, b, target);
-    return compareCandidates(a, b, target);
+    const { defenseKey, compareKeys } = globalThis.LayoutSolver;
+    return compareKeys(defenseKey(a.modes, target, a.cost, defenseObjective, true),
+      defenseKey(b.modes, target, b.cost, defenseObjective, true));
   }
 
   function layoutKey(cells) {
@@ -491,8 +488,10 @@
   function improvesRefinement(candidate, incumbent) {
     const after = defenseModes(candidate);
     const before = defenseModes(incumbent);
-    for (const [metric, direction] of [['wins', 1], ['leaks', -1], ['leakHP', -1]]) {
-      const values = after.map((stats, index) => direction * (stats[metric] - before[index][metric]));
+    const threat = globalThis.LayoutSolver.residualThreat;
+    const vectors = stats => [stats.wins, ...threat(stats).map(n => -n)];
+    for (let metric = 0; metric < 4; metric++) {
+      const values = after.map((stats, index) => vectors(stats)[metric] - vectors(before[index])[metric]);
       if (values.some((value) => value < 0)) return false;
       if (values.some((value) => value > 0)) return true;
     }
@@ -555,8 +554,9 @@
     ];
     const seen = new Set([layoutKey(initial.board.cells)]);
     const screened = [];
-    const rank = (a, b) => b.trial.wins - a.trial.wins || a.trial.pending - b.trial.pending
-      || a.trial.leaks - b.trial.leaks || a.trial.leakHP - b.trial.leakHP || a.cost - b.cost;
+    const { compareKeys, residualThreat } = globalThis.LayoutSolver;
+    const rank = (a, b) => b.trial.wins - a.trial.wins
+      || compareKeys(residualThreat(a.trial), residualThreat(b.trial)) || a.cost - b.cost;
     async function gather(candidates, limit) {
       const legal = [];
       for (const board of candidates) {
@@ -655,8 +655,8 @@
     best = polished.best;
     let tested = polished.tested;
     let improved = best !== initial ? 1 : 0;
-    const compare = (a, b) => b.wins - a.wins || a.pending - b.pending
-      || (a.bossLeaks ?? 0) - (b.bossLeaks ?? 0) || a.leaks - b.leaks || a.leakHP - b.leakHP
+    const { compareKeys, residualThreat } = globalThis.LayoutSolver;
+    const compare = (a, b) => b.wins - a.wins || compareKeys(residualThreat(a), residualThreat(b))
       || (a.margin === b.margin ? 0 : b.margin > a.margin ? 1 : -1);
     for (let round = 1; round <= 3; round++) {
       await progress?.(round, '迭代补强');
@@ -902,7 +902,8 @@
         best = entry;
         if (profile) profile.convergence.push({ elapsedMs: performance.now() - started, rounds: counters.rounds,
           cost, metTarget: meets(best), ...defenseObjective(reviewModes(report), target),
-          modes: reviewModes(report).map(mode => mode && { wins: mode.wins, waves: mode.waves }) });
+          modes: reviewModes(report).map(mode => mode && { wins: mode.wins, waves: mode.waves }),
+          residualRates: globalThis.LayoutSolver.residualRates(reviewModes(report)) });
       }
       return best === entry;
     }
