@@ -92,6 +92,38 @@ test('雕像规则：达到上限仍可调位，交换墙位不改变资源和�
     evaluation, positions, next: () => .5, canUseRoutes: routeOK }).every(({ name }) => name !== '光环支援'));
 });
 
+
+test('雕像规则：雕像与输出塔联合换位保持库存、造价与拓扑', () => {
+  const terrain = S.parseTerrain('S.......E\n.........\n.........\n.........');
+  const cells = {
+    A3: { type: 'niulang' }, B3: { type: 'shaota', level: 20, gem: 'lv2' },
+    D3: { type: 'shaota', level: 30, gem: 'hong2' },
+  };
+  const board = { ...S.loadBoard('m1', terrain), cells };
+  const cost = B.budget(cells).total;
+  const caps = { silver: cost, gems: { lv2: 1, hong2: 1 }, supports: true };
+  const routes = B.findRoutes(board);
+  const routeOK = (r) => r.ground.every(Boolean) && r.air.every(Boolean);
+  const positions = [['B3', 1, 2]];
+  const evaluation = { profile: [] };
+  const entry = { board, routes, cost, quick: { keys: new Map([['B3', 10], ['D3', 20]]) } };
+  const options = { caps, evaluation, positions, next: () => .5, canUseRoutes: routeOK };
+  const operators = globalThis.SolverNeighborhoods.create(options);
+  const proposed = operators.find(({ name }) => name === '光环支援').propose(entry);
+  const swapped = proposed.find(({ cells }) => cells.B3?.type === 'niulang');
+  assert.ok(swapped);
+  assert.deepEqual(swapped.cells.A3, cells.B3);
+  assert.deepEqual(swapped.cells.D3, cells.D3);
+  assert.deepEqual(B.budget(swapped.cells), B.budget(cells));
+  assert.deepEqual(B.findRoutes(swapped), routes);
+  assert.ok(S.validateCandidate(swapped, caps, routeOK));
+  const before = B.prepare(board, routes).roster.find(({ key }) => key === 'D3');
+  const after = B.prepare(swapped, routes).roster.find(({ key }) => key === 'D3');
+  assert.equal(after.damage, Math.ceil(before.damage * 1.2));
+  assert.ok(globalThis.SolverNeighborhoods.create({ ...options, refining: true })
+    .some(({ propose }) => propose.name === 'reinforce'));
+});
+
 test('每张前线图的普通波频数与狼池对齐，原版地形可寻路', () => {
   for (const [id, map] of Object.entries(B.maps)) {
     const board = S.loadBoard(id, S.terrainData[id]);
