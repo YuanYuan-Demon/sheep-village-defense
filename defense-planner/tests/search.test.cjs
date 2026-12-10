@@ -11,14 +11,32 @@ const S = globalThis.Stability;
 
 test('每张前线图的普通波频数与狼池对齐，原版地形可寻路', () => {
   for (const [id, map] of Object.entries(B.maps)) {
-    const board = S.loadBoard(id, S.terrainData[id]);
+    const board = S.loadBoard(id);
     assert.ok(board.terrain, id);
+    assert.deepEqual(board.terrain, S.terrainData[id], id);
+    assert.deepEqual(board.cells, {}, id);
+    assert.deepEqual(board.baseline, {}, id);
+    assert.equal(board.entry, null, id);
+    assert.equal(board.exit, null, id);
+    assert.equal(board.scenario.map, id);
+    assert.equal(board.scenario.score, map.scoreMax - 1, id);
+    assert.equal(board.width, board.terrain[0].length, id);
+    assert.equal(board.height, board.terrain.length, id);
     assert.equal(map.expectedCounts.length, map.wolves.length, id);
     assert.ok(map.expectedCounts.every((n) => Number.isFinite(n) && n >= 0), id);
     const population = map.expectedCounts.reduce((sum, n, i) => sum + n * B.wolves[map.wolves[i]].pop, 0);
     assert.ok(population > 0 && population <= map.population + .01, id);
     assert.ok(S.canEvaluate(board), id);
   }
+});
+
+test('显式自定义地形覆盖关卡原版地形，且不载入历史预设', () => {
+  const terrain = S.parseTerrain('S......E\n##.#####\n########');
+  const board = S.loadBoard('m2', terrain);
+  assert.deepEqual(board.terrain, terrain);
+  assert.deepEqual(board.cells, {});
+  assert.deepEqual(board.baseline, {});
+  assert.throws(() => S.loadBoard('unknown'), /关卡配置无效/);
 });
 
 test('巴罗村关底按固定顺序出狼，随从按满进度缩放且大犬蠢仪狼为 8000 血', async () => {
