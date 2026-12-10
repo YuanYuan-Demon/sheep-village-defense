@@ -9,6 +9,10 @@ require('../src/evaluation/stability.js');
 const B = globalThis.Battle;
 const S = globalThis.Stability;
 
+test('正式复测默认样本数为 512／128／64', () => {
+  assert.deepEqual(S.sampleDefaults, { samples: 512, randomBossSamples: 128, bossSamples: 64 });
+});
+
 test('雕像规则：数量上限与实际银币、通关造价分别计算', () => {
   const cells = {
     B2: { type: 'niulang' }, C2: { type: 'zhinv' },
