@@ -74,3 +74,47 @@ test('正式报告分别聚合未结算波次数与单位数、BOSS、HP，胜�
     report.pendingHP, report.pendingProgress, report.frameLimitWaves], [2,0,2,4,2,100,1,2]);
   assert.deepEqual(L.residualThreat(report), [2,6,114]);
 });
+
+test('烈焰熔炉真实关底未结算 BOSS 保留生命值与进度，不误判为零漏胜利', async () => {
+  const board = structuredClone(require('../layouts/烈焰熔炉-玩家-严谨挂机-144w.json'));
+  board.limits = { ...board.limits, samples: 1, randomBossSamples: 1, bossSamples: 1 };
+  const { boss } = await S.evaluateLayout(board);
+  assert.equal(boss.stats.waves, 1);
+  assert.equal(boss.stats.wins, 0);
+  assert.equal(boss.stats.leaks, 0);
+  assert.equal(boss.stats.pending, 1);
+  assert.equal(boss.stats.pendingUnits, 1);
+  assert.equal(boss.stats.pendingBosses, 1);
+  assert.ok(boss.stats.pendingHP > 0);
+  assert.ok(boss.stats.pendingProgress >= 0 && boss.stats.pendingProgress <= 1);
+  assert.equal(boss.stats.frameLimitWaves, 1);
+});
+
+test('真实限时正式复测拒绝同胜率廉价弱阵并接受更强高价阵', async t => {
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n.......#\n########'));
+  board.cells = { C2: { type: 'shaota', level: 1 } };
+  const caps = { silver: 1000, gems: {}, supports: false, samples: 2,
+    randomBossSamples: 0, bossSamples: 0, searchSeconds: 1, profile: true };
+  let time = 0, phase = 'reference';
+  t.mock.method(performance, 'now', () => time);
+  t.mock.method(B, 'simulate', () => phase === 'weak'
+    ? { leaks: 2, leakHP: 2000, pending: 0, minMargin: 0 }
+    : { leaks: 0, leakHP: 0, pending: 1, pendingUnits: 1,
+      pendingHP: phase === 'reference' ? 100 : 10, termination: 'frame-limit', minMargin: 0 });
+  const strongCells = { C2: { type: 'shaota', level: 2 } };
+  t.mock.method(L, 'evolve', async (candidate, _, rules, check, verify) => {
+    phase = 'weak';
+    assert.equal(await verify({ ...candidate, cells: {} }), false);
+    phase = 'strong';
+    assert.equal(await verify({ ...candidate, cells: strongCells }), true);
+    time = 1000;
+    await check();
+  });
+  const result = await S.search({ ...board, searchMode: 'economy' }, caps, .99);
+  assert.deepEqual(result.board.cells, strongCells);
+  assert.equal(result.review.stats.wins, 0);
+  assert.equal(result.review.stats.pendingHP, 20);
+  assert.equal(result.timed.metTarget, false);
+  assert.equal(result.timed.reviewed, 3);
+  assert.deepEqual(result.timed.profile.convergence.at(-1).residualRates, [0, 1, 10]);
+});
