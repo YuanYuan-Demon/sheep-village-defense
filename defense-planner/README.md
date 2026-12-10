@@ -56,11 +56,13 @@ npm run benchmark -- --case kaxi-22k-large --mode review --repeat 3
 
 ```powershell
 cd defense-planner
-npm run battle:trace -- --layout "layouts/烈焰熔炉-玩家-严谨挂机-144w.json" --mode randomBoss --samples 16 > furnace.jsonl
-npm run battle:trace -- --layout "layouts/香树镇-玩家-严谨挂机-914w.json" --mode all --samples 8 > fragrant-tree.jsonl
-npm run battle:trace -- --layout "layouts/香树镇-玩家-严谨挂机-914w.json" --mode randomBoss --samples 128 --sample 0 > replay.jsonl
+npm run --silent battle:trace -- --layout "layouts/烈焰熔炉-玩家-严谨挂机-144w.json" --mode randomBoss --samples 16 > furnace.jsonl
+npm run --silent battle:trace -- --layout "layouts/香树镇-玩家-严谨挂机-914w.json" --mode all --samples 8 > fragrant-tree.jsonl
+npm run --silent battle:trace -- --layout "layouts/香树镇-玩家-严谨挂机-914w.json" --mode randomBoss --samples 128 --sample 0 > replay.jsonl
 ```
 
 JSONL 包含 wave-start（输入）、按 sequence 排序的事件、wave-end（结果及出口漏狼、无路线漏狼、未结算）、mode-summary。wolf 为波内实例索引，queueIndex 为原始出场顺序，parent 关联衍生单位。state 默认每 25 帧记录一次，--interval 0 关闭状态采样，--max-events 限制每波详细记录（truncated 明示截断，结尾漏狼/未结算汇总仍保留），--max-traces 限制每类失败回放数量。--sample 从 0 起且须指定单一波型。重放强制检查开启追踪与关闭追踪的战斗结果一致。
 
 实际抵达出口标记 reason=exit，无有效路线标记 reason=no-route；两者暂保留现有仿真 leaks 汇总口径。pending 不计实际出口漏狼；普通击杀及死亡技能最终结算记录 defeat。事件是当前模型内部证据，不代表原版机制已验证；随机 BOSS 难度作用范围、特殊地形和技能仍需原版录像或数据校准。诊断抽样不替代完整验收。建议 JSONL 使用 UTF-8 保存（旧版 Windows PowerShell 重定向可能生成 UTF-16）。
+
+首轮固定玩家阵重放证据、对照实验及未核实项见 [Battle Trace 初步校准记录](../docs/Battle%20Trace%20初步校准记录.md)。

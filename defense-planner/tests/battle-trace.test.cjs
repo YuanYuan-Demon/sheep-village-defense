@@ -61,3 +61,48 @@ test('香树镇随机BOSS正式抽样前缀及结果一致', async () => {
   }
   assert.deepEqual({ leaks, pending, wins }, { leaks: formal.leaks, pending: formal.pending, wins: formal.wins });
 });
+
+test('无有效路径事件与实际抵达出口区分，保留原仿真计数', () => {
+  const plan = B.prepare(S.loadBoard('m1', S.parseTerrain('S......E\n........\n########')));
+  const broken = { ...plan, routes: { ...plan.routes, ground: [null] } };
+  const order = ['xiaohuil'];
+  const config = { score: 39, difficulty: 1.3, spacing: 50 };
+  const report = traceWave(broken, order, config);
+  assert.deepEqual(report.result, B.simulate(broken, order, config));
+  assert.equal(report.result.leaks, 1);
+  assert.equal(report.routeLeaks.length, 1);
+  assert.equal(report.exitLeaks.length, 0);
+  assert.equal(report.pending.length, 0);
+});
+
+test('烈焰熔炉随机BOSS转生漏出具有可关联的父子事件链', () => {
+  const { plan, waves: [wave] } = review(furnace, 'randomBoss', 1);
+  const events = [];
+  const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
+  assert.equal(report.result.leaks, 4);
+  assert.equal(report.result.bossLeaks, 1);
+  const leak = report.exitLeaks.find(event => event.boss);
+  const child = events.find(event => event.type === 'spawn' && event.wolf === leak.wolf);
+  const parent = events.find(event => event.type === 'spawn' && event.wolf === child.parent);
+  assert.equal(parent.id, 'daomu6');
+  assert.equal(child.id, 'daomu6X');
+  assert.equal(child.hp, 967599);
+  assert.equal(leak.hp, 937434);
+  assert.ok(events.some(event => event.type === 'reborn' && event.wolf === parent.wolf));
+  assert.equal(report.pending.length, 0);
+});
+
+test('香树镇关底样本中实际漏出的武生狼血量收支可核对', () => {
+  const { plan, waves: [wave] } = review(tree, 'boss', 1);
+  const events = [];
+  const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
+  assert.equal(report.result.bossLeaks, 5);
+  const wolf = events.find(event => event.type === 'spawn' && event.id === 'wushengl_Z' && report.exitLeaks.some(leak => leak.wolf === event.wolf));
+  assert.ok(wolf);
+  const history = events.filter(event => event.wolf === wolf.wolf);
+  const heal = history.filter(event => event.type === 'heal').reduce((total, event) => total + event.recovery, 0);
+  const damage = history.filter(event => event.type === 'damage').reduce((total, event) => total + event.damage, 0);
+  assert.equal(heal, 180000);
+  assert.equal(damage, 308564);
+  assert.equal(wolf.hp + heal - damage, history.find(event => event.type === 'leak').hp);
+});
