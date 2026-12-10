@@ -75,10 +75,10 @@ test('正式报告分别聚合未结算波次数与单位数、BOSS、HP，胜�
   assert.deepEqual(L.residualThreat(report), [2,6,114]);
 });
 
-test('烈焰熔炉真实关底未结算 BOSS 保留生命值与进度，不误判为零漏胜利', async () => {
+test('烈焰熔炉旧终止策略真实关底未结算 BOSS 保留生命值与进度，不误判为零漏胜利', async () => {
   const board = structuredClone(require('../layouts/烈焰熔炉-玩家-严谨挂机-144w.json'));
   board.limits = { ...board.limits, samples: 1, randomBossSamples: 1, bossSamples: 1 };
-  const { boss } = await S.evaluateLayout(board);
+  const { boss } = await S.evaluateLayout(board, undefined, { terminationPolicy: 'legacy' });
   assert.equal(boss.stats.waves, 1);
   assert.equal(boss.stats.wins, 0);
   assert.equal(boss.stats.leaks, 0);

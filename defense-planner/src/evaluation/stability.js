@@ -201,7 +201,8 @@
 
   function stats() {
     return { waves: 0, wins: 0, pending: 0, leaks: 0, leakHP: 0, margin: Infinity,
-      pendingUnits: 0, pendingBosses: 0, pendingHP: 0, pendingProgress: 0, frameLimitWaves: 0 };
+      pendingUnits: 0, pendingBosses: 0, pendingHP: 0, pendingProgress: 0, frameLimitWaves: 0,
+      noProgressWaves: 0, extendedWaves: 0, extendedFrames: 0, simulatedFrames: 0, longestBattleFrames: 0 };
   }
 
   function addResult(result, test) {
@@ -216,6 +217,11 @@
     result.pendingHP = (result.pendingHP ?? 0) + (test.pendingHP ?? 0);
     result.pendingProgress = (result.pendingProgress ?? 0) + (test.pendingProgress ?? 0);
     result.frameLimitWaves = (result.frameLimitWaves ?? 0) + Number(test.termination === 'frame-limit');
+    result.noProgressWaves = (result.noProgressWaves ?? 0) + Number(test.termination === 'no-progress');
+    result.extendedWaves = (result.extendedWaves ?? 0) + Number((test.extendedFrames ?? 0) > 0);
+    result.extendedFrames = (result.extendedFrames ?? 0) + (test.extendedFrames ?? 0);
+    result.simulatedFrames = (result.simulatedFrames ?? 0) + (test.frames ?? 0);
+    result.longestBattleFrames = Math.max(result.longestBattleFrames ?? 0, test.frames ?? 0);
     result.leaks += test.leaks;
     result.leakHP += test.leakHP;
     if (test.bossLeaks !== undefined) result.bossLeaks = (result.bossLeaks ?? 0) + test.bossLeaks;
@@ -237,10 +243,10 @@
     };
   }
 
-  function prepareEvaluator(board, routes) {
+  function prepareEvaluator(board, routes, { terminationPolicy = 'adaptive' } = {}) {
     const map = B.maps[board.scenario.map];
     const plan = B.prepare(board, routes);
-    const config = waveConfig(board, map);
+    const config = { ...waveConfig(board, map), terminationPolicy };
     return async (waves, checkpoint, result = stats(), onFailure, onResult, replay) => {
       for (const wave of waves) {
         // Earlier priority probes are incorporated in canonical order without
@@ -305,7 +311,7 @@
     return { ...describeRandomBoss(board, map, waves), stats: waves.length ? await evaluate(board, waves, checkpoint) : null };
   }
 
-  function prepareReview(board, limits) {
+  function prepareReview(board, limits, simulationOptions) {
     const counts = { ...sampleDefaults, ...limits };
     for (const key of Object.keys(sampleDefaults)) {
       if (!Number.isInteger(counts[key]) || counts[key] < (key === 'samples' ? 1 : 0) || counts[key] > maxSamples) {
@@ -317,7 +323,7 @@
     const mixed = sampleRandomBossWaves(map, counts.randomBossSamples, reviewSeeds.randomBoss);
     const final = sampleBossWaves(map, counts.bossSamples, reviewSeeds.boss);
     const review = async (candidate, onWave, onFailure) => {
-      const run = prepareEvaluator(candidate, canEvaluate(candidate));
+      const run = prepareEvaluator(candidate, canEvaluate(candidate), simulationOptions);
       const batch = (label, waves) => waves.length ? run(waves, onWave?.(label, waves.length), undefined,
         onFailure && ((wave, simulation) => onFailure(label, wave, simulation))) : null;
       const stats = await batch('普通波', ordinary);
@@ -334,7 +340,7 @@
     review.progressive = async (candidate, order, checkpoint, onFailure, {
       onWave, onStage, priorityWaves = [], onPriority, orderStage,
     } = {}) => {
-      const run = prepareEvaluator(candidate, canEvaluate(candidate));
+      const run = prepareEvaluator(candidate, canEvaluate(candidate), simulationOptions);
       const groups = [ordinary, mixed, final];
       const labels = ['普通波', '随机 BOSS 混合波', '关底 BOSS'];
       const totals = groups.map((waves) => waves.length);
@@ -388,8 +394,8 @@
     return review;
   }
 
-  function evaluateLayout(board, onWave) {
-    return prepareReview(board, board.limits)(board, onWave);
+  function evaluateLayout(board, onWave, simulationOptions) {
+    return prepareReview(board, board.limits, simulationOptions)(board, onWave);
   }
 
   function withinBudget(budget, caps) {

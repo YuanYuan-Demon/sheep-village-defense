@@ -403,6 +403,7 @@
       childAhead = .75, phase = 0, castOffset = 0, castTime = 37,
       castStopExtra = 0, castInterval = 250, burnShift = 0, entranceRule = 1, entranceRolls = [],
       combatSeed = 0x63da0b17, cannonLifetime = 100, bossWave = false, randomBossIndex, onEvent, selectFocus,
+      terminationPolicy = 'adaptive',
     } = config;
     const entrances = routes.ground.length;
     const solo = entranceRule !== 0 && soloEntrance !== undefined;
@@ -428,8 +429,20 @@
     const hasPoison = roster.some((tower) => tower.poison);
     const hasThermal = roster.some((tower) => tower.firePower || tower.frostPower);
     let hasCasters = false;
-    const maxFrames = Math.min(100000, Math.max(3300,
+    // Estimated travel time is a soft budget, not a game loss condition.
+    // Keep the existing absolute safety bound, and extend only unresolved
+    // battles near the soft limit. Legacy is a diagnostic comparison policy.
+    if (!['adaptive', 'legacy'].includes(terminationPolicy)) throw new Error('无效的仿真终止策略。');
+    const hardFrameLimit = 100000;
+    const initialFrameLimit = Math.min(hardFrameLimit, Math.max(3300,
       Math.ceil(order.length * spawnInterval + (control ? 8 : 2) * longestRoute / slowest + 300)));
+    const progressWindow = 1000;
+    const idleWindowLimit = 3;
+    let frameLimit = initialFrameLimit;
+    let idleWindows = 0;
+    let limitReason = terminationPolicy === 'legacy' ? 'legacy-estimate' : 'hard-cap';
+    const probeStart = terminationPolicy === 'adaptive' && initialFrameLimit < hardFrameLimit
+      ? Math.max(0, initialFrameLimit - progressWindow) : -1;
     const burnFrame = (10 + burnShift) % framesPerSecond;
     let alive = 0;
     let leaks = 0;
@@ -1218,7 +1231,30 @@
     let frame = 0;
     let focus;
     const simultaneous = entranceRule === 0 ? entrances : 1;
-    for (; frame < maxFrames; frame++) {
+    // Only inspect live, leak-capable wolves close to the estimated limit.
+    // HP decreases and forward displacement are net changes over a window,
+    // not damage event counts (healing and temporary clones can mask progress).
+    function progressSnapshot() {
+      const live = new Map();
+      for (const wolf of activeWolves) if (wolf.hp > 0 && !wolf.cloneOf) {
+        live.set(wolf.index, { hp: wolf.hp, progress: wolf.progress, descent: wolf.descentHeight });
+      }
+      return { live, spawned, defeated, leaks };
+    }
+
+    function hasProgress(before, after) {
+      if (after.spawned > before.spawned || after.defeated > before.defeated || after.leaks > before.leaks) return true;
+      for (const [index, wolf] of after.live) {
+        const prior = before.live.get(index);
+        if (!prior || wolf.hp < prior.hp || wolf.progress > prior.progress + .01
+            || wolf.descent < prior.descent) return true;
+      }
+      return false;
+    }
+
+    let previousProgress;
+    for (; frame < frameLimit; frame++) {
+      if (frame === probeStart) previousProgress = progressSnapshot();
       if (spawned < order.length && frame % spawnInterval === 0) {
         for (let index = 0; index < simultaneous && spawned < order.length; index++) {
           const entrance = solo ? soloEntrance : entranceRule === 0 ? index : entranceRule < 0
@@ -1240,9 +1276,22 @@
       fireTowers(frame);
       moveBullets(frame);
       if (piercingBullets.length) movePiercingBullets(frame);
+      if (terminationPolicy === 'adaptive' && frame + 1 === frameLimit && frameLimit < hardFrameLimit
+          && (alive > 0 || spawned < order.length)) {
+        const current = progressSnapshot();
+        // Never call an explicitly scheduled future spawn/death settlement a
+        // stall. Hard cap still bounds pathological spawning and skill loops.
+        const nextSpawn = (Math.floor(frame / spawnInterval) + 1) * spawnInterval;
+        const scheduled = (spawned < order.length && nextSpawn < hardFrameLimit)
+          || dying.some(state => Math.min(state.burstAt, state.rebornAt, state.reviveAt) < hardFrameLimit);
+        idleWindows = scheduled || hasProgress(previousProgress, current) ? 0 : idleWindows + 1;
+        previousProgress = current;
+        if (idleWindows >= idleWindowLimit) limitReason = 'no-progress';
+        else frameLimit = Math.min(hardFrameLimit, frameLimit + progressWindow);
+      }
     }
     const pending = alive + order.length - spawned;
-    // Keep the original termination/win contract. Residual threat counts
+    // Unresolved remains distinct from a leak or a completed victory. Residual threat counts
     // actual non-clone units, not the number of unfinished waves. A corpse
     // with a scheduled revive or rebirth contributes its next form; a
     // burst-only corpse cannot leak and contributes no remaining HP.
@@ -1276,7 +1325,9 @@
     }
     return {
       leaks, leakHP, pending, pendingUnits, pendingBosses, pendingHP, pendingProgress,
-      termination: pending ? 'frame-limit' : 'complete', minMargin, frames: frame,
+      termination: pending ? (limitReason === 'no-progress' ? 'no-progress' : 'frame-limit') : 'complete',
+      limitReason: pending ? limitReason : null, initialFrameLimit, frameLimit,
+      extendedFrames: Math.max(0, frame - initialFrameLimit), minMargin, frames: frame,
       summoned: summonedCount, defeated,
       ...(bossWave || randomBossIndex !== undefined ? { bossLeaks } : {}),
     };
