@@ -50,7 +50,8 @@
     "wolves": 225,
     "wolf_skills": 221,
     "wolf_skill_levels": 779,
-    "wolf_cards": 69
+    "wolf_cards": 69,
+    "wolf_items": 95
   },
   "record_shape": {
     "id": "原始配置对象的键。在同类数据集内唯一，塔和地图须带模式查询。",
@@ -168,6 +169,21 @@
       "source": "sys_config",
       "json_pointer": "/wolfs",
       "subset": "camp"
+    },
+    {
+      "file": "wolves/camp-rules.json",
+      "format": "json",
+      "description": "完整大本营规则，包括狼战力、技能等级倍率和图腾消耗、技能互斥、经验、等级限制、竞技场及其他大本营参数。",
+      "source": "sys_config",
+      "json_pointer": "/camp_system_simple"
+    },
+    {
+      "file": "wolves/items.jsonl",
+      "format": "jsonl",
+      "records": 95,
+      "description": "驯化狼道具配置：技能书、图腾及狼经验书，保留价格、技能 ID 和经验值。",
+      "source": "sys_config",
+      "json_pointer": "/properties/tame"
     },
     {
       "file": "wolves/skills/active.jsonl",
