@@ -54,22 +54,24 @@
   }
 
   function loadBoard(mapId, customTerrain) {
-    if (mapId === 'm2' && !customTerrain) return B.preset();
+    if (!Object.hasOwn(B.maps, mapId)) throw new Error('关卡配置无效。');
     const map = B.maps[mapId];
-    const terrain = customTerrain ?? terrainData[mapId];
-    const board = B.preset();
-    if (terrain) {
-      board.terrain = validateTerrain(terrain);
-      board.width = terrain[0].length;
-      board.height = terrain.length;
-    }
-    board.cells = {};
-    board.baseline = {};
-    Object.assign(board.scenario, {
-      map: mapId, score: Math.max(0, map.scoreMax - 1), difficulty: 1.3, spacing: map.spacing,
-      population: map.population, pool: map.wolves.join(' '), wave: map.wolves.join(' '),
-    });
-    return board;
+    const rawTerrain = customTerrain ?? terrainData[mapId];
+    const terrain = rawTerrain ? validateTerrain(rawTerrain) : null;
+    return {
+      width: terrain ? terrain[0].length : 6,
+      height: terrain ? terrain.length : 6,
+      terrain,
+      entry: terrain ? null : { cell: 'A1', dir: 'north', length: 2 },
+      exit: terrain ? null : { cell: 'F5', dir: 'east', length: 1 },
+      cells: {},
+      baseline: {},
+      scenario: {
+        map: mapId, mode: 'single', score: Math.max(0, map.scoreMax - 1),
+        difficulty: 1.3, spacing: map.spacing, timingIndex: 0,
+        population: map.population, pool: map.wolves.join(' '), wave: map.wolves.join(' '),
+      },
+    };
   }
 
   function mapWolfIds(map) {

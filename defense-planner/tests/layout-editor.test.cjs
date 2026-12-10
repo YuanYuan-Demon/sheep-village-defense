@@ -13,7 +13,7 @@ require('../src/evaluation/stability.js');
 const app = fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
 
-function editorHarness(extraMaps = {}) {
+function editorHarness(extraMaps = {}, initial = globalThis.Battle.preset()) {
   // Exercise the actual editor handlers with game rules, without browser rendering.
   const marker = '  initMapPicker();';
   const boot = app.indexOf(marker);
@@ -56,7 +56,7 @@ function editorHarness(extraMaps = {}) {
       },
       querySelectorAll: () => buttons,
     },
-    localStorage: { getItem: () => null, setItem: (_, value) => { saved = JSON.parse(value); } },
+    localStorage: { getItem: () => initial ? JSON.stringify(initial) : null, setItem: (_, value) => { saved = JSON.parse(value); } },
     confirm: () => approved,
   };
   vm.runInNewContext(app.slice(0, boot) + `
@@ -234,5 +234,53 @@ test('主界面仅保留通用阵容导入导出，不提供比丘村专用载�
   assert.ok(html.includes('id="import-file"'));
   assert.ok(app.includes("$('import').addEventListener"));
   assert.ok(app.includes("$('export').addEventListener"));
-  assert.ok(app.includes('return validatePlan(B.preset());'));
+  assert.ok(!app.includes('B.preset()'));
+});
+
+test('首次打开默认巴罗村原版空地图，没有预设阵容、底阵或宝石库存', () => {
+  const editor = editorHarness({}, null);
+  const state = editor.getState();
+  assert.equal(state.scenario.map, 'm1');
+  assert.deepEqual(JSON.parse(JSON.stringify(state.terrain)), globalThis.Stability.terrainData.m1);
+  assert.equal(Object.keys(state.cells).length, 0);
+  assert.equal(Object.keys(state.baseline).length, 0);
+  assert.equal(state.limits.silver, 10000);
+  assert.ok(Object.values(state.limits.gems).every(n => n === 0));
+  assert.equal(editor.saved(), undefined);
+});
+
+test('切换比丘村加载原版空地图而非历史预设，保留预算并能继续编辑', () => {
+  const editor = editorHarness({}, null);
+  const limits = JSON.stringify(editor.getState().limits);
+  const menu = editor.mapPicker();
+  editor.element('map').click();
+  editor.groups()[0].list.children.find(button => button.dataset.map === 'm2').click();
+  const state = editor.getState();
+  assert.equal(state.scenario.map, 'm2');
+  assert.deepEqual(JSON.parse(JSON.stringify(state.terrain)), globalThis.Stability.terrainData.m2);
+  assert.equal(state.width, 7);
+  assert.equal(state.height, 8);
+  assert.equal(Object.keys(state.cells).length, 0);
+  assert.equal(Object.keys(state.baseline).length, 0);
+  assert.equal(JSON.stringify(state.limits), limits);
+  assert.equal(menu.hidden, true);
+  editor.changeTool('build', 'paota');
+  editor.editCell('B3');
+  assert.equal(state.cells.B3.type, 'paota');
+  assert.equal(editor.saved().scenario.map, 'm2');
+});
+
+test('升级后仍恢复用户已保存的旧阵容及自定义预算，不强制清空', () => {
+  const initial = globalThis.Battle.preset();
+  const editor = editorHarness({}, { ...initial, limits: {
+    silver: 8306, target: 99, samples: 128, gems: { hong1: 2, lv2: 1 },
+  } });
+  const state = editor.getState();
+  assert.equal(state.scenario.map, 'm2');
+  assert.equal(state.terrain, null);
+  assert.deepEqual(JSON.parse(JSON.stringify(state.cells)), initial.cells);
+  assert.deepEqual(JSON.parse(JSON.stringify(state.baseline)), initial.baseline);
+  assert.equal(state.limits.silver, 8306);
+  assert.equal(state.limits.gems.hong1, 2);
+  assert.equal(editor.saved(), undefined);
 });
