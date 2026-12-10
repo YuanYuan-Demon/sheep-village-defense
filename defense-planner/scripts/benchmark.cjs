@@ -47,6 +47,7 @@ function parse(argv) {
     'no-profile': { type: 'boolean', default: false },
     'output-dir': { type: 'string', default: path.join(__dirname, '..', 'benchmark-results') },
     'no-save': { type: 'boolean', default: false },
+    jsonl: { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h' },
   } });
   if (values.help) return values;
@@ -129,10 +130,22 @@ async function run(name, options, repetition, output) {
     completeReviewsPerMinute: timed ? timed.reviewed / (elapsedMs / 60000) : null };
 }
 
+// Default console output is human-readable and deliberately excludes profile
+// details; the same complete record is still written to the JSONL archive.
+function consoleLine(record) {
+  if (record.type === 'environment') return null;
+  if (record.type === 'error') return record.case + ' 失败：' + record.message;
+  if (record.type !== 'run') return null;
+  const status = { 'verified-target': '已达标', 'verified-below-target': '已复测未达标',
+    unverified: '未完成复测', none: '无合法阵容' }[record.layoutStatus];
+  const cost = record.cost == null ? '' : ' | 实际造价 ' + record.cost;
+  return record.case + ' 完成 | ' + (record.elapsedMs / 1000).toFixed(1) + ' 秒 | ' + status + cost;
+}
+
 async function main(argv = process.argv.slice(2)) {
   const options = parse(argv);
   if (options.help) {
-    console.log('npm run benchmark -- --case aiyier-32w|andiya-10w|kaxi-22k|kaxi-22k-large|hululu-70k|all --seconds 60 --repeat 3 --seed 12345 --mode timed|economy|review [--strategy adaptive|legacy] [--cost time|work] [--samples N --random-boss-samples N --boss-samples N] [--disable-ucb] [--disable-time-reward] [--disable-dynamic-destroy] [--disable-escape] [--no-profile] [--output-dir PATH] [--no-save]');
+    console.log('npm run benchmark -- --case aiyier-32w|andiya-10w|kaxi-22k|kaxi-22k-large|hululu-70k|all --seconds 60 --repeat 3 --seed 12345 --mode timed|economy|review [--strategy adaptive|legacy] [--cost time|work] [--samples N --random-boss-samples N --boss-samples N] [--disable-ucb] [--disable-time-reward] [--disable-dynamic-destroy] [--disable-escape] [--no-profile] [--output-dir PATH] [--no-save] [--jsonl]');
     return;
   }
   let gitCommit = null, gitDirty = null;
@@ -144,18 +157,27 @@ async function main(argv = process.argv.slice(2)) {
     gitDirty = Boolean(git(['status', '--porcelain']));
   } catch { /* Benchmark also supports exported source without Git. */ }
   const output = options['no-save'] ? null : createOutput(path.resolve(options['output-dir']), options);
-  const emit = record => { output?.append(record); console.log(JSON.stringify(record)); };
+  const emit = record => {
+    output?.append(record);
+    const line = options.jsonl ? JSON.stringify(record) : consoleLine(record);
+    if (line !== null) console.log(line);
+  };
   if (output) console.error('基准结果目录：' + output.dir);
   emit({ type: 'environment', schema: 2, gitCommit, gitDirty, node: process.version, platform: process.platform,
     arch: process.arch, cpu: os.cpus()[0]?.model ?? null, logicalCpus: os.cpus().length, options,
     outputDir: output?.dir ?? null });
-  for (const name of options.case === 'all' ? Object.keys(cases) : [options.case]) {
+  const selected = options.case === 'all' ? Object.keys(cases) : [options.case];
+  const total = selected.length * options.repeat;
+  let completed = 0;
+  for (const name of selected) {
     for (let i = 1; i <= options.repeat; i++) {
-      try { emit(await run(name, options, i, output)); }
+      if (!options.jsonl) console.log('[' + (completed + 1) + '/' + total + '] ' + name + ' 开始');
+      try { emit(await run(name, options, i, output)); completed++; }
       catch (error) { emit({ type: 'error', case: name, repetition: i, message: error.message }); throw error; }
     }
   }
+  if (!options.jsonl) console.log('全部完成：' + completed + '/' + total + ' 个用例。');
 }
 
 if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { parse, workload, run, summary };
+module.exports = { parse, workload, run, summary, consoleLine };
