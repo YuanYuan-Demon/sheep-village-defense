@@ -106,7 +106,7 @@
 
 ## TIME时光能倒流合集（8670291）
 
-来源：[合集](https://space.bilibili.com/400654598/lists/8670291?type=season)；用户上传的本地 API 导出 collection-8670291.json 共43个不同BV，合计40943秒（11小时22分23秒）；42条新增，1条补全烈焰熔炉144w。所有43条保留，包括教学、噩梦波次、手操阵及非最低成本阵，不作为独立通关证据。时间为 UTC+8 日期；作者名来自合集归属与视频标题，不混淆UP主与阵容作者。双造价标题使用 reportedCostSilverOptions，保留完整标题；没有明确造价的数字不推断。collection-metadata 指用户导出目录支持的元数据，不代表画面验证、可播放性或实际通关。目录没有分P清单，partStatus=unknown；当前采集器仅按裸BV取P1，不等于下载完整视频的所有分P。建议先补全分P后再开展全量校准。合集包括烈焰熔炉124w手操对照、山羊署名五阵、同地图多个阵容、卡西村噩梦110/156波及塔宝石教学，按独立证据类型分别使用。
+来源：[合集](https://space.bilibili.com/400654598/lists/8670291?type=season)；用户上传的本地 API 导出 collection-8670291.json 共43个不同BV，合计40943秒（11小时22分23秒）；42条新增，1条补全烈焰熔炉144w。所有43条保留，包括教学、噩梦波次、手操阵及非最低成本阵，不作为独立通关证据。时间为 UTC+8 日期；作者名来自合集归属与视频标题，不混淆UP主与阵容作者。双造价标题使用 reportedCostSilverOptions，保留完整标题；没有明确造价的数字不推断。collection-metadata 指用户导出目录支持的元数据，不代表画面验证、可播放性或实际通关。目录没有分P清单，partStatus=unknown；采集器默认按裸BV取P1；使用 --discover 或 --all-parts 可从公开分P接口发现完整目录。发现失败的BV不回退P1。合集包括烈焰熔炉124w手操对照、山羊署名五阵、同地图多个阵容、卡西村噩梦110/156波及塔宝石教学，按独立证据类型分别使用。
 
 ## 字段和证据等级
 
@@ -117,3 +117,59 @@
 每次观看记录：视频ID与分P、游戏版本、进度/难度/入口、实际阵容与强化、开局前是否切塔、手操行为与时刻、波序、视频时间戳、游戏帧或相对时间、狼类型、血量前后、位置、事件名称、可见性/置信度、关联截图（仅在授权允许时）、仿真输入与提交、首次分歧、待复核项。不能从剪辑或倍速视频直接推算游戏帧；未见事件不能当作不存在。
 
 参考：[极限省钱阵论坛原帖](https://www.tdsheepvillage.com/forum.php?mod=viewthread&tid=541)、[塔与宝石技巧](https://www.tdsheepvillage.com/forum.php?mod=viewthread&tid=24)。后者是玩家机制描述，需独立校准。原始录像保留作者署名与出处，不上传未授权视频文件。
+
+## 本地 Video Collector
+
+工具与索引分离，不修改游戏规则、布局或 Battle Trace。默认离线预览，不访问网络或写入文件；需要实际采集时，仅在获得作者授权或具备合法下载权且符合平台规则的范围内操作。不会自动读取浏览器 cookies、凭据或绕过平台限制。合集批量采集只在用户显式选择索引中对应 collectionId 的记录后进行。没有分P的链接默认仅取 P1，合集导航入口排除；需要全部分P时使用 --discover 或 --all-parts。用户提供的待核验链接可显式选择进行元数据探测。
+
+依赖 Node.js 20+、yt-dlp、FFmpeg（含 ffprobe），工具均须在 PATH。Windows 可使用：
+
+```powershell
+winget install yt-dlp.yt-dlp
+winget install Gyan.FFmpeg
+```
+
+从 defense-planner 目录运行（npm run --silent 避免额外 npm 输出）：
+
+```powershell
+# 默认仅列出计划
+npm run --silent video:collect -- --priority P0
+# 探测用户提供的视频，保存元数据、不下载视频
+npm run --silent video:collect -- --id BV1TEad6nErK --probe
+# 已获得授权后，下载单个分P
+npm run --silent video:collect -- --id BV1Kph66BEwL-p9 --download --authorized
+# 已获得对应范围全部授权后，按地图批量采集
+npm run --silent video:collect -- --map "香树镇" --download --authorized
+# 仅重新尝试上次失败的下载（仍需确认授权）
+npm run --silent video:collect -- --retry-failed --download --authorized
+```
+
+可重复 --id，支持 --priority P0/P1/P2/untriaged、--map 精确匹配、--limit N、--all、--index PATH（自定义合法 JSONL）。过滤条件交集；--all 表示显式允许全索引范围但不取消其他过滤。网络操作必须指定范围，下载必须额外指定 --authorized。默认串行、有限重试，保留 yt-dlp .part 文件用于续传。清晰度取当前可访问的最佳视频与音频，MP4 优先合并，必要时 MKV；不承诺 1080p。工具不读取个人登录信息。
+
+仓库根目录 video-cache/（Git 忽略）保存：
+
+- BVxxx-pN/video.扩展名：最终视频；video.info.json：yt-dlp 元数据；部分文件保留以供续传。
+- BVxxx-pN/result.json：最新下载结果；probe.json：独立元数据探测结果。
+- attempts.jsonl：追加的本地采集记录，含分P、状态、来源、最终文件、尺寸、时长、字节数或失败原因。
+
+只有最终视频存在、元数据可读且 ffprobe 验证视频流及正时长才记 complete；再次运行复查后跳过。未完成、不完整或多个最终文件均不算成功。ffprobe 不保证所有帧可解码或分P内容正确，需看片复核。默认不覆盖已存在文件，若确认最终文件损坏，先人工移走损坏文件再重试；不要删除需要续传的 .part。退出码 1 表示失败或至少一条采集失败。网络输出可能含 yt-dlp 日志，attempts.jsonl 是结构化结果源。正常退出自动释放锁；被强制终止留下 .collector.lock 时，确认无采集进程后手动删除。元数据可能含临时媒体地址，勿公开或提交。不要同时运行多个采集进程。
+
+测试：`node --test tests/video-collector.test.cjs`。测试不联网，模拟下载器/文件系统；实际B站媒体访问、清晰度、平台限制及续传需本地验证。仅收集媒体不等于完成逐帧校准。
+
+
+### 自动发现全部分P
+
+从仓库根目录执行（也可以在 defense-planner 内省略 --prefix）：
+
+```powershell
+npm --prefix defense-planner run video:collect -- --collection 8670291 --discover
+npm --prefix defense-planner run video:collect -- --id BV1TEad6nErK --all-parts --download --authorized
+npm --prefix defense-planner run video:collect -- --collection 8670291 --all-parts --download --authorized
+npm --prefix defense-planner run video:collect -- --collection 8670291 --all-parts --retry-failed --download --authorized
+```
+
+--discover 只查询公开的 x/player/pagelist 接口，不需要 yt-dlp/FFmpeg，不下载媒体；--all-parts 与 --download 或 --probe 联用，把选中的 BV 扩展为所有实际分P（即使选择的是明确分P ID，也会扩展整个BV，务必确保全部分P有授权）。--collection 精确匹配现有索引 collectionId。--limit 限制扩展前的索引条目数，不限制扩展后的分P数。默认离线预览不访问网络；未指定 --all-parts 时原行为不变。
+
+每个 BV 查询一次，顺序查询间隔至少1.2秒，20秒超时；不绕过访问限制。目录失败、页码不连续或与已索引分P冲突时记录失败，不猜测P1、不采集该BV。其他BV继续。已索引分P保留自身元数据，新发现分P仅保留可确定的地图/来源、实际分P标题、CID和时长，不复制其他分P的BOSS血量或手操信息。video-cache/discovery/BVxxx.json 与 last-plan.json 保存最新发现结果；失败与成功追加到 attempts.jsonl。元数据发现成功不代表媒体可下载。下载时校验 yt-dlp 返回的BV/分P ID，防止错分P；发现失败可重新执行原命令，已完整视频会复查后跳过。--all-parts --retry-failed 重新查询所选BV的分P目录，只处理此前有下载失败记录的分P；要重试此前发现失败或从未尝试的分P，请重新执行原始范围的完整采集命令。
+
+实际视频校准必须以视频画面及可确定的战斗条件为准，不能以分P数量或媒体有效性代替战斗仿真通过。
