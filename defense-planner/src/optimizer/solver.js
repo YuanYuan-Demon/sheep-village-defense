@@ -402,7 +402,7 @@
     const seen = new Set();
     const rank = (a, b) => (adaptive ? compareTrainingStates(training(a), training(b))
       : compareCandidates({ cost: a.cost, modes: modes(a, 'training') }, { cost: b.cost, modes: modes(b, 'training') }, target)) || b.quick.score - a.quick.score;
-    const evaluationStats = { stage: 'feasibility', validationCalls: 0, validationWaves: 0,
+    const evaluationStats = { stage: rules.economy ? 'feasibility' : 'defense', validationCalls: 0, validationWaves: 0,
       validationMs: 0, validationRejected: 0, validationBypass: 0, verifiedAnchors: 0, stageChanges: 0 };
     if (adaptive && profile) profile.evaluation = evaluationStats;
     function syncStage() {
@@ -639,11 +639,12 @@
       let current = champion ?? pool[0];
       controller.observeBest(training([current, ...pool].sort(rank)[0]));
       const recentRoutes = new Set([routeKey(current)]);
-      let iteration = 0;
+      let iteration = 0, lastReviewRound = 0;
       for (;;) {
         await checkpoint();
         if (rules.economy && iteration % 4 === 0 && await compressChampion()) {
           counters.rounds++;
+          lastReviewRound = iteration;
           controller.observeBest(training(champion));
         }
         if (champion && iteration > 0 && iteration % 12 === 0 && controller.stats.phase !== 'escape' && current !== champion) {
@@ -725,8 +726,15 @@
           if (recentRoutes.size > 16) recentRoutes.delete(recentRoutes.values().next().value);
         }
         counters.rounds++;
-        // Bound review cadence, but don't starve the first verified result.
-        if (!champion || iteration % 4 === 0 || waiting.length >= 8) await reviewCandidate();
+        // A full queue alone must not trigger a review every round. When the
+        // best queued candidate is genuinely better in L1, expedite after two
+        // rounds; otherwise allow four rounds between reviews.
+        const sinceReview = iteration - lastReviewRound;
+        if (!champion || sinceReview >= 4 ||
+            (sinceReview >= 2 && waiting.length >= 8 && rank(waiting[0], champion) < 0)) {
+          lastReviewRound = iteration;
+          await reviewCandidate();
+        }
       }
     }
     // Legacy timed comparator retained for A/B benchmarks and regression.

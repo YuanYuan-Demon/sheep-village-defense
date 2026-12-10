@@ -144,7 +144,7 @@
       }
       if (improved) {
         stats.formalImprovements++;
-        if (stats.phase === 'escape') stats.formalEscapeImprovements++;
+        if (phase === 'escape') stats.formalEscapeImprovements++;
         stats.formalStagnation = 0;
         sinceRestart = 0; window = [];
         changePhase('intensify');

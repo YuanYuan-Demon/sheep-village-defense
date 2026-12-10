@@ -40,3 +40,25 @@ test('正式达标后才优先成本，精确比较不受标量误导', () => {
   assert.equal(c.stats.bestValue, 0);
   assert.equal(c.stats.operators[0].phases.intensify.n, 0);
 });
+
+test('真实限时流程仅在正式复测达标后才进入省钱阶段', async t => {
+  const B = globalThis.Battle;
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n........\n########'));
+  board.cells = { C2: { type: 'shaota', level: 5 } };
+  const caps = { silver: 2000, gems: {}, supports: false, samples: 4,
+    randomBossSamples: 0, bossSamples: 0, searchSeconds: 1, searchSeed: 12345, profile: true };
+  let tick = 0, pass = false;
+  t.mock.method(performance, 'now', () => tick);
+  t.mock.method(B, 'simulate', () => ({ leaks: pass ? 0 : 1, pending: 0, leakHP: pass ? 0 : 10, minMargin: 1 }));
+  const source = { ...board, searchMode: 'economy' };
+  const bad = await S.search(source, caps, .99, () => { tick++; });
+  assert.equal(bad.timed.metTarget, false);
+  assert.equal(bad.timed.profile.evaluation.stage, 'feasibility');
+  assert.equal(bad.timed.profile.sources['省钱压缩'], undefined);
+  tick = 0; pass = true;
+  const good = await S.search(source, caps, .99, () => { tick++; });
+  assert.equal(good.timed.metTarget, true);
+  assert.equal(good.timed.profile.evaluation.stage, 'economy');
+  assert.ok(good.timed.profile.convergence.some(x => x.metTarget));
+  assert.ok(good.timed.profile.sources['省钱压缩']?.trained > 0);
+});
