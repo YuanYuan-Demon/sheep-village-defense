@@ -181,3 +181,36 @@ test('missing and wrong-type paths identify the option and resolved location bef
   fs.unlinkSync(path.join(dir,'manifest.json'));
   assert.throws(()=>main(['--frames',dir],()=>{}),/--frames is missing manifest\.json/);
 });
+
+test('thin terminal white edge supports cropped recordings without weakening existing footer detection',()=>{
+  function sample(w,h,left,right,bottom){
+    const a=Buffer.alloc(w*h*3,255);
+    for(let y=0;y<bottom;y++)a.fill(60,(y*w+left)*3,(y*w+right)*3);
+    return a;
+  }
+  for(const [w,h,left,right,bottom] of [[1456,1080,104,1356,1074],[1240,920,90,1154,914]]){
+    assert.deepEqual(viewport(sample(w,h,left,right,bottom),w,h),
+      {x:left,y:0,width:right-left,height:bottom,method:'white-side-margins-terminal-edge-v1',status:'candidate'});
+    const original=sample(w,h,left,right,h-30);
+    assert.deepEqual(viewport(original,w,h),
+      {x:left,y:0,width:right-left,height:h-30,method:'white-side-margins-light-footer-v1',status:'candidate'});
+  }
+});
+test('thin terminal edge requires three white rows, intact full-height side margins and a dark transition',()=>{
+  const w=320,h=920,left=25,right=295,bottom=h-5;
+  function sample(value=60,edge=bottom){
+    const a=Buffer.alloc(w*h*3,255);
+    for(let y=0;y<edge;y++)a.fill(value,(y*w+left)*3,(y*w+right)*3);
+    return a;
+  }
+  assert.ok(viewport(sample(),w,h));
+  assert.equal(viewport(sample(60,h),w,h),null,'no terminal white edge');
+  assert.equal(viewport(sample(60,h-2),w,h),null,'two rows are insufficient');
+  const gray=sample();
+  for(let y=bottom;y<h;y++)gray.fill(210,(y*w+left)*3,(y*w+right)*3);
+  assert.equal(viewport(gray,w,h),null,'light gray is not white evidence');
+  const interrupted=sample();
+  for(let y=830;y<880;y++)interrupted.fill(60,y*w*3,(y*w+left)*3);
+  assert.equal(viewport(interrupted,w,h),null,'side margin interrupted below original sampling region');
+  assert.equal(viewport(sample(200),w,h),null,'no dark transition');
+});

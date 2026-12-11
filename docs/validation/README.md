@@ -300,7 +300,7 @@ npm --prefix defense-planner run --silent video:analyze -- --frames $dir --analy
 
 路径参数 `--frames` 和 `--profile` 统一按调用者目录解析：通过 npm 生命周期脚本启动且 `INIT_CWD` 是绝对路径时，以 `INIT_CWD` 为基准（包括 `npm --prefix defense-planner`）；直接用 Node.js 启动时以 `process.cwd()` 为基准。绝对路径不受影响。不存在、类型错误或缺少 manifest/index 的路径会明确报告参数及解析后的完整路径；不会自动搜索其他目录。
 
-窗口检测仅支持两侧近白边和持续浅色底栏分隔的录像，假定内容顶边为 y=0；不适配时返回 null，不猜测全屏、黑边、其他录屏界面。坐标为半开像素矩形，所有自动输出为 candidate。地图和状态默认 unknown/null；允许提供用户核对过的参考配置 --profile FILE（JSON，绑定当前 extractor signature）。以下仅为格式示例，必须先人工核对参考帧及区域，不能直接作为精确坐标真值：
+窗口检测支持两侧近白边、持续浅色底栏分隔的录像，以及带较短末端白边的裁剪录像，假定内容顶边为 y=0。优先保持原分隔检测（持续至少 max(3,ceil(height×0.009)) 行），若失败，才尝试末端白边：至少3行但不足原分隔长度，逐行近白像素比例≥95%，两侧全高度采样近白比例各≥98.5%，末端附近必须存在暗色内容跃迁（暗像素比例≥20%）。新方法标识为 white-side-margins-terminal-edge-v1。不适配时返回 null，不猜测全屏、黑边、其他录屏界面；这些是边界候选，不是游戏 UI 身份验证。坐标为半开像素矩形，所有自动输出为 candidate。地图和状态默认 unknown/null；允许提供用户核对过的参考配置 --profile FILE（JSON，绑定当前 extractor signature）。以下仅为格式示例，必须先人工核对参考帧及区域，不能直接作为精确坐标真值：
 
 ```json
 {"schemaVersion":1,"signature":"<manifest.signature>","templates":[{"state":"victory","frameIndex":100,"roi":{"x":0.39,"y":0.1,"width":0.22,"height":0.18}}],"grid":{"mapId":"m0E","frameIndex":95,"rect":{"x":0.1,"y":0.05,"width":0.8,"height":0.65}}}
@@ -319,3 +319,24 @@ npm --prefix defense-planner run --silent video:analyze -- --frames $dir --analy
 用户提供 `furnace-p1-analysis.jsonl`：plan、101 条 frame、summary 共 103 条记录；extractorCoverage=complete，expected=present=processed=101，missing=[]，failures=0。101 张 PNG 均输出相同候选 viewport `(205,0,1348,1009)`，stateCandidates=0（未指定 profile，所有状态 unknown），coverage=all-indexed-images。说明该录像内候选矩形稳定且 CLI 成功完成，但不代表已人工核验所有帧边界或跨地图泛化。没有从 JSONL 独立验证原图或状态准确率。
 
 路径回归反馈：用户 Windows 本地直接执行 node --test 时，旧版 10 项专项测试中 9 项通过，实际 npm 子进程路径测试因非 JSON 的 npm 错误输出失败；GitHub Actions Windows 分片 4/4 同样复现，Linux 通过。用户实际 video:analyze 相对路径调用则成功，101/101 帧、101 个窗口候选、0 failures。修复仅涉及测试启动器：直接用 Node 执行 npm-cli.js，避免 Windows cmd.exe 的二次参数解析，显式检查 stdout/stderr 和退出状态；同时对 npm/直接 Node 的相对/绝对路径增加成功验证与 profile 精确哈希检查。最新修复的 Windows CI 和本地复测待确认。
+
+### 多录像验收与短末端白边修复（2026-12-11）
+
+用户 Windows 上传7份分析输出，覆盖6个分P、916张图（含同一 P1 的两种格式）；全部处理成功、无缺失或失败。旧版窗口候选：烈焰熔炉 P1 PNG 101/101、P1 WebP 101/101、P2 WebP 63/63、P3 WebP 159/159；香树镇 P1/P6/P9 分别0/238、0/123、0/131。烈焰熔炉 P2/P3 共5帧横向1像素偏差。P1 两种格式 PTS、候选窗口及状态一致，第99/100帧为 victory，其余99帧 unknown；99帧 RGB MAE 分别约0.030107、0.029721（各自格式模板，非跨格式模板迁移）。第99帧截图人工可见过关奖励弹窗，是非模板自身的正例；未逐帧人工标注其他99帧，不能推导分类准确率。
+
+随后用户上传10张 WebP 截图，与原分析输出中对应帧 SHA-256 全部一致。实际使用本地 FFmpeg 解码 RGB24、Node 执行原 viewport 函数及修复后的同一函数（非完整 CLI）。9张香树镇截图由全部 null 变为全部候选，末端近白带4～7行，原算法要求9～10行；烈焰熔炉第99帧原候选完全不变。候选半开矩形如下（像素，y均为0）：
+
+| 分P | 帧编号 | x | width | height |
+| --- | ---: | ---: | ---: | ---: |
+| BV1Kph66BEwL-p1 | 0 | 104 | 1252 | 1074 |
+| BV1Kph66BEwL-p1 | 119 | 104 | 1252 | 1073 |
+| BV1Kph66BEwL-p1 | 237 | 104 | 1252 | 1074 |
+| BV1Kph66BEwL-p6 | 0 | 88 | 1066 | 916 |
+| BV1Kph66BEwL-p6 | 61 | 90 | 1064 | 914 |
+| BV1Kph66BEwL-p6 | 122 | 90 | 1064 | 914 |
+| BV1Kph66BEwL-p9 | 0 | 90 | 1064 | 916 |
+| BV1Kph66BEwL-p9 | 65 | 90 | 1064 | 913 |
+| BV1Kph66BEwL-p9 | 130 | 90 | 1064 | 913 |
+| BV1TEad6nErK-p1 | 99 | 205 | 1348 | 1009 |
+
+真实原图未提交仓库；上述为直接函数级对照，完整492帧和原424帧回归仍需用户 Windows 本地重跑。修复不强制定位无白边的全屏或黑边录像，不扩大地图识别或战斗状态范围，不作像素级真值承诺。新增两项合成回归测试覆盖两种裁剪分辨率、旧分隔规则保留、短白带和异常证据的拒绝。

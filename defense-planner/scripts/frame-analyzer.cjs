@@ -106,8 +106,28 @@ function viewport(rgb, w, h) {
       if(candidate>h*.65 && dark(Math.max(0,candidate-gap))>.15){bottom=candidate;break;}
     }
   }
-  if(bottom===null || bottom<h*.5) return null;
-  return { x:left,y:0,width:right-left,height:bottom,method:'white-side-margins-light-footer-v1',status:'candidate' };
+  if(bottom!==null && bottom>=h*.5)
+    return { x:left,y:0,width:right-left,height:bottom,method:'white-side-margins-light-footer-v1',status:'candidate' };
+  // Cropped recordings may end in only a few white rows, with no footer.
+  // Keep the original separator rule; the fallback requires stronger evidence
+  // at the terminal edge and both side margins across the full image height.
+  const whiteFraction=(x0,x1,y0,y1)=>{
+    let n=0,count=0;
+    for(let y=y0;y<y1;y+=Math.max(1,Math.floor((y1-y0)/256)))
+      for(let x=x0;x<x1;x+=Math.max(1,Math.floor((x1-x0)/512))){
+        count+=white(x,y);n++;
+      }
+    return n?count/n:0;
+  };
+  let edge=h;
+  while(edge>h-gap && whiteFraction(left,right,edge-1,edge)>=.95)edge--;
+  const band=h-edge;
+  if(band<3 || band>=gap || edge<=h*.65) return null;
+  if(whiteFraction(0,left,0,h)<.985 || whiteFraction(right,w,0,h)<.985) return null;
+  let transition=false;
+  for(let y=Math.max(0,edge-gap);y<edge;y++)if(dark(y)>=.2){transition=true;break;}
+  if(!transition)return null;
+  return { x:left,y:0,width:right-left,height:edge,method:'white-side-margins-terminal-edge-v1',status:'candidate' };
 }
 function validRect(rect) {
   return rect && ['x','y','width','height'].every(k=>typeof rect[k]==='number'&&Number.isFinite(rect[k]))
