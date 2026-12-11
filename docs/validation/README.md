@@ -357,13 +357,13 @@ npm --prefix defense-planner run --silent video:analyze -- --frames $dir --analy
 
 ## Frame Analyzer v1.1：可复用模板库与候选时间轴
 
-主分支 v1.0 的人工 Profile 保留原有签名绑定与使用方式。新版将人工核验过的参考帧导出为可移植的 RGB 描述符库，不包含原图/原始录像；记录源分P、源视频哈希、抽帧签名、索引哈希、原始 profile 哈希、参考帧编号/PTS/图像哈希。库自带 SHA-256 内容校验，供识别版本及传输完整性检查，不代表人工标签已独立核验。库格式 schemaVersion=1、algorithm=rgb-mae-16x8-v1，导出固定 ROI 与描述符，不导出地图网格。没有内置未验证的全局模板。
+主分支 v1.0 的人工 Profile 保留原有签名绑定与使用方式。新版将人工核验过的参考帧导出为可移植的形状与颜色状态参考库（同时包含 RGB 对照描述符），不包含原图/原始录像；记录源分P、源视频哈希、抽帧签名、索引哈希、原始 profile 哈希、参考帧编号/PTS/图像哈希。库自带 SHA-256 内容校验，供识别版本及传输完整性检查，不代表人工标签已独立核验。默认库格式 schemaVersion=2，iconAlgorithm=chamfer-icon-64x32-v1，原 RGB 描述符 algorithm=rgb-mae-16x8-v1 保留用于胜败模板及显式对照；不导出地图网格。旧 schema 1 只用于显式 RGB 对照。没有内置未验证的全局模板。
 
 ```powershell
 # 在仓库根目录；已有人工确认的烈焰熔炉 P1 profile 可直接复用
 $src = '.\video-cache\BV1TEad6nErK-p1\frames\v1-6778c8f44b26c1a0894dbe760f0c4ea7634b9b2136a86160585275753bc53fdb'
 $profile = '.\video-cache\furnace-p1-start-profile.json'
-$lib = '.\video-cache\start-flag-library.json'
+$lib = '.\video-cache\start-flag-shape-library.json'
 npm --prefix defense-planner run --silent video:analyze -- --frames $src --profile $profile --export-templates | Set-Content -Encoding utf8 $lib
 if ($LASTEXITCODE -ne 0) { throw 'Template export failed' }
 
@@ -373,13 +373,13 @@ npm --prefix defense-planner run --silent video:analyze -- --frames $target --an
 if ($LASTEXITCODE -ne 0) { throw 'Analysis failed' }
 ```
 
---export-templates 只输出一个 JSON 对象，由调用者保存；需要 --profile，不能与 --analyze/--template-library/--timeline 共用。--template-library 与 --profile 在分析时互斥，避免不明确的优先级；相对路径同样使用 npm INIT_CWD。库必须来自人工校准的 Profile，两个阶段参考及状态模板沿用 v1.0 的阈值。plan 与 frame 保留库来源和 checksum，跨签名时参考帧编号属于原始来源而非目标录像。当前仍需要 viewport，先使用归一化固定 ROI，再对未匹配的便携旗帜模板执行有界局部搜索，不是全图搜索或自动配准；不同宽高比、界面布局、遮挡与缩放仍可能导致 unknown。跨模式和真实跨录像精度需要本地验证。
+--export-templates 只输出一个 JSON 对象，由调用者保存；需要 --profile，不能与 --analyze/--template-library/--timeline 共用。--template-library 与 --profile 在分析时互斥，避免不明确的优先级；相对路径同样使用 npm INIT_CWD。库必须来自人工校准的 Profile，胜败状态模板沿用 v1.0 的阈值，开战旗帜默认使用独立的形状和颜色匹配阈值。plan 与 frame 保留库来源和 checksum，跨签名时参考帧编号属于原始来源而非目标录像。当前仍需要 viewport，默认在归一化 ROI 附近执行多尺度 Chamfer 搜索，不是全图搜索或自动配准；不同宽高比、界面布局、遮挡与缩放仍可能导致 unknown。跨模式和真实跨录像精度需要本地验证。
 
 --timeline 为可选输出：在逐帧记录后、summary 前追加 timeline-segment 与 timeline-event，summary 增加 timelineSegments/timelineEvents。段仅聚合连续索引、相同候选 mapPresence/battlePhase/battleState 的帧，first/last 含 index、PTS、视频秒数、SHA-256。Unknown 保持原样；缺失或处理失败打断连续性。只在相邻已观察 setup→started 且两帧均有 in-map 候选时输出 battle-start-candidate，时间范围是上一观察之后至当前观察时刻（不代表准确点击时刻，假定该变化连续）；新增单个已观察 unknown 的间隔开战候选（详见下节）；不得越过缺失或错误推断开战。胜败输出首次观察候选而非真实结束时刻；遮挡不产生退出地图事件。时间轴并非正式战斗校准数据，所有候选仍需核验。若 analysis 失败或抽帧覆盖不完整，不得把段或事件当完整战斗证据。
 
 v1.0 用户控制台反馈：烈焰熔炉 P1 参考帧4（黄旗）、6（灰旗），原图 ROI (1367,911) 至 (1498,976)，候选 viewport (205,0,1348,1009)。101帧全部处理，setup=2（4–5），started=93（6–98），unknown=6（0–3、99–100）；此为用户提供的输出，不是本轮独立重跑或跨录像验证。香树镇全量窗口复测与真实模板跨录像测试仍按原始输出核查。
 
-### 跨录像诊断与局部搜索（2026-12-11）
+### 历史 RGB 对照基线：跨录像诊断与局部搜索（2026-12-11）
 
 用户上传6份便携分析日志及模板库，815帧全部处理、窗口候选815、阶段候选245（P1 94、P2 0、P3 151、香树镇 P1/P6/P9 均0）。模板库来自烈焰熔炉 P1 PNG 第4/6帧。另上传12张 WebP 诊断截图，逐张与日志 SHA-256 对照一致。人工查看：熔炉 P2 旗帜向下移动约8像素；香树镇窗口宽高比及旗帜纵向尺寸不同；熔炉 P1 第5帧有鼠标悬停高亮，香树 P1 第6帧是村庄，P9 第10帧是暗化 BOSS 弹窗。
 
@@ -392,3 +392,17 @@ v1.0 用户控制台反馈：烈焰熔炉 P1 参考帧4（黄旗）、6（灰旗
 时间轴新增 battle-start-gap-candidate：连续三个已处理索引 setup → unknown → started，两端均 in-map、前后时刻严格递增且总跨度≤2秒、中间无已识别 battleState、两端无胜败候选。保留 unknownFrames 的完整帧证据和较宽时间区间；不会修改原帧状态，不跨缺失/错误/多个 unknown，不代表精确开战时刻。熔炉 P1 WebP 预期产生 (4,6] 秒候选，待新版实际分析验证。
 
 测试新增有界平移/缩放合成用例及间隔时间轴边界断言；完整815帧复测和负例扩充仍需进行。真实截图未入仓库。
+
+### 形状优先原型（PR #41 架构调整）
+
+新增独立 scripts/vision/icon-detector.cjs，无额外 npm/Python 运行时依赖；继续使用 FFmpeg 解码并沿用 Node 证据验证。该模块是传统视觉 Chamfer 原型，不依赖 OpenCV；不是 Directional Chamfer、全图目标检测或训练模型。形状定位不使用阶段颜色标签，定位后才计算颜色状态。原人工 profile 直接分析保持 v1.0 行为；新的便携模板库默认 Chamfer；RGB 局部搜索仅保留为显式对照（--flag-detector rgb），不作为 Chamfer 失败时的静默兜底。胜败模板仍为 RGB，暂不扩大本次范围。
+
+- 从原始已校验参考帧提取 64×32 双线性采样图、亮度 Sobel 梯度/非极大抑制边缘（阈值 max(9,0.14×峰值)）、内部颜色统计。边缘索引必须合法、唯一且有足够内部边缘；拒绝平坦或无效参考图。内部近似矩形边缘权重4、外部1（不是精确前景分割）。不把旧16×8 RGB 均值当作原始形状。
+- 局部区域由归一化参考 ROI 扩展，候选宽度倍率0.85/1/1.15、高度0.75/0.85/1/1.15。基于截断为5的距离变换和单向加权 Chamfer 粗筛，最多12个非近重复候选加原始矩形，在规范网格以双向平均距离精排，并微调位置。保留最佳矩形、正向/反向距离、不同位置的备选及评估数。搜索区域规范像素上限10万，ROI 宽高不超过窗口25%；不支持任意旋转或非刚性变形。
+- 形状匹配初始实验阈值：正向≤0.70、双向平均≤0.75；若有 IoU<0.5 且合格的其他位置，其距离至少差0.12，否则 unknown。距离单位为规范网格像素，并非概率，不能与 RGB MAE 数值直接比较。
+- 颜色分类仅在形状匹配后进行：内部暖色像素比例、平均饱和度、亮度与两类参考比较。距离为0.65×暖色比例差+0.35×饱和度差，最佳≤0.18且两类差≥0.10，亮度不得低于对应参考的0.68；不足时阶段 unknown。暗化弹窗可以有图标存在候选，但阶段 unknown；setup 表示按钮可开始，不等价于录像中从未开战（结束后可能重新启用）。
+- plan/frame 的 flagDetector 区分 chamfer/rgb；形状输出 iconDetection，mapPresence 保存匹配矩形与参考索引，battlePhase 记录独立颜色分数。旧库显式 RGB 可用；默认 Chamfer 要求从原始帧重新导出 schema 2，不能静默迁移。schema 2 保存边缘、颜色统计、原 RGB 对照描述符和完整来源证据，无原图。时间轴规则不变。
+
+本轮本地函数级真实图像测试：从两份用户 ZIP 共22张 WebP 逐张核对分析日志 SHA-256，实际 FFmpeg RGB24 解码。使用诊断包熔炉 P1 第4/6帧 WebP 构造形状参考（上传的 PNG 裁剪包不含这两帧，不能将本轮称为 PNG→WebP 实测）。上述同一 Node 模块在22张样本得17个形状候选、15个阶段候选；5张村庄/地图选择画面无形状匹配，2张暗化弹窗形状匹配但阶段 unknown。熔炉P1第5帧悬停恢复 setup、P2三帧恢复、香树P6第10帧恢复 setup。两张模板自身及用于调参的诊断图不计独立泛化证据。完整815帧、PNG参考迁移、定位误差、真实精确率/召回率及噩梦模式仍待实测。实际函数级单次搜索耗时约186–420ms（本地 Linux 样本，含粗筛精排及颜色，不含解码；非同机全量基准）。没有执行815帧 RGB v2 重跑，也不宣称速度优于 RGB。
+
+一次对照方案：从既有 P1 PNG profile 导出新的 schema 2 库（另存，不覆盖旧库），在完全相同的六段 WebP 缓存、同一环境与帧覆盖下分别运行 --template-library 新库 --flag-detector rgb --timeline 和 --template-library 新库 --flag-detector chamfer --timeline，保留各自 JSONL、退出码和总耗时。对照源帧、哈希、分类、匹配位置、负例及时间轴，不仅看候选数量。人工复核变化帧及额外独立录像；满足验收后再移除旗帜 RGB 定位基线。真实媒体不提交仓库。新增3项专项测试，保留此前19项。

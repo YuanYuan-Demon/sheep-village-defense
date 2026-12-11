@@ -2,6 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createHash}=require('node:crypto'),{spawnSync}=require('node:child_process');
 const {loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath,createTemplateLibrary,prepareLibrary,buildTimeline,searchStartButton}=require('../scripts/frame-analyzer.cjs');
+const {describeIcon,detectIcon,classifyIconState,validIconFeature}=require('../scripts/vision/icon-detector.cjs');
 const sha=x=>createHash('sha256').update(x).digest('hex');
 function fixture(t,format='png',images=[Buffer.from('fake1'),Buffer.from('fake2')]){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'analyzer 测试-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
@@ -274,19 +275,19 @@ test('portable library transfers reviewed descriptors across signatures, checks 
   const decode=(_dir,row)=>rgb(row.index?120:50);
   const profile={schemaVersion:1,signature:origin.m.signature,startButton:{roi,setupFrameIndices:[0],startedFrameIndices:[1]},
     templates:[{state:'victory',frameIndex:1,roi}]};
-  const library=createTemplateLibrary(profile,a,decode);
+  const library=createTemplateLibrary(profile,a,decode,'rgb');
   assert.notEqual(a.manifest.signature,b.manifest.signature);
   assert.equal(library.source.extractionSignature,a.manifest.signature);
   assert.equal(library.startButton.features[0].frameSha256,a.present[0].sha256);
-  const prepared=prepareLibrary(JSON.parse(JSON.stringify(library)));
+  const prepared=prepareLibrary(JSON.parse(JSON.stringify(library)),'rgb');
   assert.equal(analyzeFrame(b,b.present[0],prepared,decode).battlePhase.value,'setup');
   assert.equal(analyzeFrame(b,b.present[1],prepared,decode).battlePhase.value,'started');
   assert.equal(analyzeFrame(b,b.present[1],prepared,decode).battleState.value,'victory');
   assert.equal(prepared.grid,null);
   const tampered=JSON.parse(JSON.stringify(library));tampered.startButton.features[0].feature[0]=42;
-  assert.throws(()=>prepareLibrary(tampered),/checksum mismatch/);
+  assert.throws(()=>prepareLibrary(tampered,'rgb'),/checksum mismatch/);
   const {checksum,...payload}=tampered;payload.startButton.features[0].feature=[1];
-  assert.throws(()=>prepareLibrary({...payload,checksum:sha(JSON.stringify(payload))}),/Invalid reusable start button/);
+  assert.throws(()=>prepareLibrary({...payload,checksum:sha(JSON.stringify(payload))},'rgb'),/Invalid reusable start button/);
   assert.throws(()=>createTemplateLibrary({schemaVersion:1,signature:a.manifest.signature},a,decode),/no reusable/);
 });
 test('timeline retains unknown runs and source evidence, never infers a start across missing or failed frames',()=>{
@@ -313,10 +314,10 @@ test('timeline retains unknown runs and source evidence, never infers a start ac
 test('portable library and timeline CLI validate options, paths and preserve verification default',t=>{
   const {dir,m}=fixture(t),b=loadBundle(dir),roi={x:.2,y:.2,width:.5,height:.4};
   const profile={schemaVersion:1,signature:m.signature,startButton:{roi,setupFrameIndices:[0],startedFrameIndices:[1]}};
-  const library=createTemplateLibrary(profile,b,(_d,row)=>rgb(row.index?120:50));
+  const library=createTemplateLibrary(profile,b,(_d,row)=>rgb(row.index?120:50),'rgb');
   const file=path.join(dir,'library.json');fs.writeFileSync(file,JSON.stringify(library));
   const out=[];
-  assert.equal(main(['--frames',dir,'--analyze','--template-library',file,'--timeline'],x=>out.push(x)),1); // intentionally invalid image bytes
+  assert.equal(main(['--frames',dir,'--analyze','--template-library',file,'--timeline','--flag-detector','rgb'],x=>out.push(x)),1); // intentionally invalid image bytes
   assert.equal(out[0].templateLibraryChecksum,library.checksum);
   assert.equal(out[0].templateLibrarySource.extractionSignature,m.signature);
   assert.equal(out.at(-1).timelineSegments,0);assert.equal(out.at(-1).failures,2);
@@ -340,10 +341,10 @@ test('native FFmpeg export and cross-format reusable template analysis with time
   const profilePath=path.join(tmp,'profile.json'),libraryPath=path.join(tmp,'library.json');
   fs.writeFileSync(profilePath,JSON.stringify({schemaVersion:1,signature:a.m.signature,startButton:{roi:{x:.2,y:.2,width:.5,height:.4},setupFrameIndices:[0],startedFrameIndices:[1]}}));
   const exported=[];
-  assert.equal(main(['--frames',a.dir,'--profile',profilePath,'--export-templates'],x=>exported.push(x)),0);
+  assert.equal(main(['--frames',a.dir,'--profile',profilePath,'--export-templates','--flag-detector','rgb'],x=>exported.push(x)),0);
   assert.equal(exported.length,1);fs.writeFileSync(libraryPath,JSON.stringify(exported[0]));
   const out=[];
-  assert.equal(main(['--frames',b.dir,'--analyze','--template-library',libraryPath,'--timeline'],x=>out.push(x)),0);
+  assert.equal(main(['--frames',b.dir,'--analyze','--template-library',libraryPath,'--timeline','--flag-detector','rgb'],x=>out.push(x)),0);
   assert.deepEqual(out.filter(x=>x.type==='frame').map(x=>x.battlePhase.value),['setup','started']);
   assert.ok(out.filter(x=>x.type==='frame').every(x=>x.templateLibrarySource.extractionSignature===a.m.signature));
   assert.equal(out.filter(x=>x.type==='timeline-event')[0].event,'battle-start-candidate');
@@ -369,4 +370,82 @@ test('portable local search recovers shifted and resized flag without loosening 
   const blank=searchStartButton(Buffer.alloc(w*h*3,35),row,box,rect,features);
   assert.ok(blank[0].distance>.045);
   assert.equal(searchStartButton(pixels,row,box,{...rect,width:100},features),null);
+});
+
+const iconRect={x:140,y:74,width:30,height:18},iconRoi={x:.75,y:.74,width:.1875,height:.18};
+function flagImage(phase,rect=iconRect,light=1){
+  const a=rgb(45);
+  for(let y=rect.y;y<rect.y+rect.height;y++)for(let x=rect.x;x<rect.x+rect.width;x++){
+    const u=(x+.5-rect.x)/rect.width,v=(y+.5-rect.y)/rect.height;
+    const ellipse=((u-.5)/.48)**2+((v-.5)/.46)**2;
+    let c=ellipse>1?[45,45,45]:ellipse>.78?[40,40,40]:phase==='setup'?[250,155,15]:[172,172,172];
+    if(u>.30&&u<.40&&v>.18&&v<.78||u>.40&&u<.76&&v>.18&&v<.50)c=[20,20,20];
+    if(u>.43&&u<.69&&v>.24&&v<.40)c=phase==='setup'?[255,244,30]:[230,230,230];
+    if(u>.17&&u<.28&&v>.52&&v<.76)c=[222,222,222];
+    const i=(y*200+x)*3;for(let j=0;j<3;j++)a[i+j]=Math.round(c[j]*light);
+  }
+  return a;
+}
+test('shape-first icon search separates identity from color, recovers shift and stretch, rejects flat background',()=>{
+  const row={width:200,height:120},box={x:20,y:0,width:160,height:100};
+  const refs=['setup','started'].map((phase,i)=>({phase,frameIndex:i,icon:describeIcon(flagImage(phase),200,120,iconRect)}));
+  assert.ok(refs.every(t=>validIconFeature(t.icon)));
+  for(const phase of ['setup','started']){
+    const image=flagImage(phase),hit=detectIcon(image,row,box,iconRect,refs);
+    assert.ok(hit.matched);assert.equal(classifyIconState(image,row,hit.rect,refs).value,phase);
+  }
+  const moved=flagImage('started',{x:141,y:71,width:30,height:16});
+  const hit=detectIcon(moved,row,box,iconRect,refs);
+  assert.ok(hit.matched);assert.ok(Math.abs(hit.rect.y-71)<2);assert.equal(classifyIconState(moved,row,hit.rect,refs).value,'started');
+  const dark=flagImage('setup',iconRect,.45),dimHit=detectIcon(dark,row,box,iconRect,refs);
+  assert.ok(dimHit.matched);assert.equal(classifyIconState(dark,row,dimHit.rect,refs).value,'unknown');
+  assert.equal(detectIcon(rgb(45),row,box,iconRect,refs).matched,false);
+  assert.equal(describeIcon(rgb(45),200,120,iconRect),null);
+});
+test('schema 2 library retains shape and source evidence; RGB remains explicit comparison only',t=>{
+  const a=fixture(t),b=fixture(t,'webp'),origin=loadBundle(a.dir),target=loadBundle(b.dir);
+  const profile={schemaVersion:1,signature:a.m.signature,startButton:{roi:iconRoi,setupFrameIndices:[0],startedFrameIndices:[1]}};
+  const decode=(_d,row)=>flagImage(row.index?'started':'setup');
+  const lib=createTemplateLibrary(profile,origin,decode);
+  assert.equal(lib.schemaVersion,2);assert.equal(lib.iconAlgorithm,'chamfer-icon-64x32-v1');
+  assert.ok(lib.startButton.features.every(t=>validIconFeature(t.icon)));
+  assert.equal(lib.startButton.features[0].frameSha256,origin.present[0].sha256);
+  const prepared=prepareLibrary(lib);
+  const result=analyzeFrame(target,target.present[1],prepared,decode);
+  assert.equal(result.mapPresence.method,lib.iconAlgorithm);assert.equal(result.battlePhase.value,'started');
+  assert.ok(result.iconDetection.matched);assert.equal(result.battleState.value,'unknown');
+  const dim=analyzeFrame(target,target.present[0],prepared,()=>flagImage('setup',iconRect,.45));
+  assert.equal(dim.mapPresence.value,'in-map');assert.equal(dim.battlePhase.value,'unknown');
+  const old=createTemplateLibrary(profile,origin,decode,'rgb');
+  assert.throws(()=>prepareLibrary(old),/re-export/);
+  assert.equal(prepareLibrary(old,'rgb').flagDetector,'rgb');
+  assert.equal(prepareLibrary(lib,'rgb').flagDetector,'rgb');
+  assert.throws(()=>createTemplateLibrary(profile,origin,()=>rgb()),/Insufficient shape edges/);
+  const {checksum,...bad}=JSON.parse(JSON.stringify(lib));bad.startButton.features[0].icon.edges=[1];
+  assert.throws(()=>prepareLibrary({...bad,checksum:sha(JSON.stringify(bad))}),/Invalid reusable shape feature/);
+});
+test('native FFmpeg schema 2 export and default Chamfer across PNG and WebP preserves timeline evidence', {skip:!available&&!process.env.FRAME_EXTRACTOR_REQUIRE_FFMPEG?'FFmpeg not installed':false},t=>{
+  assert.ok(available);
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'chamfer-native-'));t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+  function encode(format,codec,phase,index){
+    const file=path.join(tmp,index+'.'+format);
+    const result=spawnSync('ffmpeg',['-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','200x120','-i','pipe:0','-frames:v','1','-c:v',codec,'-threads:v','1',file],{input:flagImage(phase),windowsHide:true});
+    assert.equal(result.status,0,String(result.stderr));return fs.readFileSync(file);
+  }
+  const origin=fixture(t,'png',[encode('png','png','setup',0),encode('png','png','started',1)]);
+  const target=fixture(t,'webp',[encode('webp','libwebp','setup',0),encode('webp','libwebp','started',1)]);
+  const profile=path.join(tmp,'profile.json'),lib=path.join(tmp,'library.json');
+  fs.writeFileSync(profile,JSON.stringify({schemaVersion:1,signature:origin.m.signature,startButton:{roi:iconRoi,setupFrameIndices:[0],startedFrameIndices:[1]}}));
+  const exported=[];assert.equal(main(['--frames',origin.dir,'--profile',profile,'--export-templates'],r=>exported.push(r)),0);
+  assert.equal(exported[0].schemaVersion,2);fs.writeFileSync(lib,JSON.stringify(exported[0]));
+  const records=[];assert.equal(main(['--frames',target.dir,'--analyze','--template-library',lib,'--timeline'],r=>records.push(r)),0);
+  assert.equal(records[0].flagDetector,'chamfer');
+  assert.deepEqual(records.filter(r=>r.type==='frame').map(r=>r.battlePhase.value),['setup','started']);
+  assert.ok(records.filter(r=>r.type==='frame').every(r=>r.iconDetection.matched&&r.flagDetector==='chamfer'));
+  assert.equal(records.find(r=>r.type==='timeline-event').event,'battle-start-candidate');
+  assert.equal(records.at(-1).failures,0);
+  const rgbRecords=[];assert.equal(main(['--frames',target.dir,'--analyze','--template-library',lib,'--flag-detector','rgb','--timeline'],r=>rgbRecords.push(r)),0);
+  assert.equal(rgbRecords[0].flagDetector,'rgb');assert.ok(rgbRecords.filter(r=>r.type==='frame').every(r=>!r.iconDetection));
+  assert.throws(()=>main(['--frames',target.dir,'--analyze','--flag-detector','chamfer'],()=>{}),/requires --template-library/);
+  assert.throws(()=>main(['--frames',target.dir,'--analyze','--template-library',lib,'--flag-detector','bad'],()=>{}),/must be chamfer or rgb/);
 });

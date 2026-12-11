@@ -6,6 +6,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { parseArgs } = require('node:util');
+const {VERSION:ICON_VERSION,describeIcon,validIconFeature,detectIcon,classifyIconState}=require('./vision/icon-detector.cjs');
 const sha = value => createHash('sha256').update(value).digest('hex');
 const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
 const integer = (n, lo, hi) => Number.isSafeInteger(n) && n >= lo && n <= hi;
@@ -157,7 +158,7 @@ function mapData() {
   const parse = name => JSON.parse(fs.readFileSync(path.join(__dirname,'../src/data',name),'utf8').split(/=(.*)/s)[1].trim().replace(/;$/,''));
   return { maps:parse('data.js').maps, terrain:parse('terrain-data.js') };
 }
-function prepareProfile(profile,bundle,decode=decodeRgb,data=mapData) {
+function prepareProfile(profile,bundle,decode=decodeRgb,data=mapData,includeIcon=false) {
   if(!profile)return {templates:[],grid:null,startButton:null};
   check(profile.schemaVersion===1 && profile.signature===bundle.manifest.signature, 'Profile must bind to this extractor signature');
   const rows=new Map(bundle.present.map(r=>[r.index,r]));
@@ -206,7 +207,12 @@ function prepareProfile(profile,bundle,decode=decodeRgb,data=mapData) {
         seen.add(index);
         const ref=reference(index),rect=project(a.roi,ref.box);
         check(rect.width>=16&&rect.height>=8,'Start button ROI too small');
-        features.push({phase,frameIndex:index,feature:descriptor(ref.rgb,ref.row.width,ref.row.height,rect)});
+        const feature={phase,frameIndex:index,feature:descriptor(ref.rgb,ref.row.width,ref.row.height,rect)};
+        if(includeIcon){
+          feature.icon=describeIcon(ref.rgb,ref.row.width,ref.row.height,rect);
+          check(feature.icon,'Insufficient shape edges in start button reference frame '+index);
+        }
+        features.push(feature);
       }
     }
     startButton={roi:a.roi,features};
@@ -216,8 +222,9 @@ function prepareProfile(profile,bundle,decode=decodeRgb,data=mapData) {
 // Portable descriptors are derived from reviewed source frames; no image bytes
 // are embedded. The checksum identifies the artifact, not the truth of labels.
 const LIB_ALGORITHM='rgb-mae-16x8-v1';
-function createTemplateLibrary(profile,bundle,decode=decodeRgb){
-  const prepared=prepareProfile(profile,bundle,decode);
+function createTemplateLibrary(profile,bundle,decode=decodeRgb,detector='chamfer'){
+  check(['chamfer','rgb'].includes(detector),'Unknown flag detector');
+  const prepared=prepareProfile(profile,bundle,decode,mapData,detector==='chamfer');
   check(prepared.startButton||prepared.templates.length,'Profile has no reusable visual templates');
   const rows=new Map(bundle.present.map(r=>[r.index,r]));
   const provenance=index=>{
@@ -225,18 +232,21 @@ function createTemplateLibrary(profile,bundle,decode=decodeRgb){
     return {frameIndex:index,frameSha256:row.sha256,pts:row.pts,timestampSeconds:row.timestampSeconds};
   };
   const payload={
-    schemaVersion:1,algorithm:LIB_ALGORITHM,
+    schemaVersion:detector==='chamfer'?2:1,algorithm:LIB_ALGORITHM,
+    ...(detector==='chamfer'?{iconAlgorithm:ICON_VERSION}:{}),
     source:{key:bundle.manifest.source.key,sourceSha256:bundle.manifest.source.sha256,
       extractionSignature:bundle.manifest.signature,indexSha256:bundle.manifest.indexSha256,
       profileSha256:sha(JSON.stringify(profile))},
     startButton:prepared.startButton?{roi:prepared.startButton.roi,
-      features:prepared.startButton.features.map(t=>({phase:t.phase,feature:t.feature,...provenance(t.frameIndex)}))}:null,
+      features:prepared.startButton.features.map(t=>({phase:t.phase,feature:t.feature,...(t.icon?{icon:t.icon}:{}),...provenance(t.frameIndex)}))}:null,
     templates:prepared.templates.map(t=>({state:t.state,roi:t.roi,feature:t.feature,...provenance(t.frameIndex)}))
   };
   return {...payload,checksum:sha(JSON.stringify(payload))};
 }
-function prepareLibrary(library){
-  check(library&&library.schemaVersion===1&&library.algorithm===LIB_ALGORITHM,'Unsupported template library schema or algorithm');
+function prepareLibrary(library,detector='chamfer'){
+  check(['chamfer','rgb'].includes(detector),'Unknown flag detector');
+  check(library&&[1,2].includes(library.schemaVersion)&&library.algorithm===LIB_ALGORITHM
+    &&(library.schemaVersion===1||library.iconAlgorithm===ICON_VERSION),'Unsupported template library schema or algorithm');
   const {checksum,...payload}=library;
   check(hex(checksum)&&sha(JSON.stringify(payload))===checksum,'Template library checksum mismatch');
   const source=library.source;
@@ -256,7 +266,12 @@ function prepareLibrary(library){
       &&new Set(button.features.map(t=>t.frameIndex)).size===button.features.length,'Invalid reusable start button');
   }
   check(button||library.templates.length,'Empty template library');
-  return {templates:library.templates,grid:null,startButton:button?{...button,localSearch:true}:null,librarySource:source,libraryChecksum:checksum};
+  if(button&&library.schemaVersion===2)
+    check(button.features.every(t=>validIconFeature(t.icon)),'Invalid reusable shape feature');
+  if(button&&detector==='chamfer')
+    check(library.schemaVersion===2,'Chamfer needs a schema 2 library: re-export from original reference frames or use --flag-detector rgb for comparison');
+  return {templates:library.templates,grid:null,startButton:button?{...button,detector,localSearch:detector==='rgb'}:null,
+    flagDetector:detector,librarySource:source,libraryChecksum:checksum};
 }
 // Compact observation runs. Unknown is an observation, not a negative label;
 // missing/error records break runs and cannot establish an adjacent transition.
@@ -371,6 +386,17 @@ function startButtonEvidence(rgb,row,box,button){
   if(!button)return unknown('no-start-button-template');
   const rect=project(button.roi,box);
   if(rect.width<16||rect.height<8)return unknown('start-button-roi-too-small');
+  if(button.detector==='chamfer'){
+    const detection=detectIcon(rgb,row,box,rect,button.features);
+    if(!detection.matched)return {...unknown(detection.reason),iconDetection:{method:ICON_VERSION,...detection}};
+    const color=classifyIconState(rgb,row,detection.rect,button.features);
+    return {
+      iconDetection:{method:ICON_VERSION,...detection},
+      mapPresence:{value:'in-map',status:'candidate',method:ICON_VERSION,distance:detection.score,referenceFrameIndex:detection.referenceFrameIndex,matchedRect:detection.rect},
+      battlePhase:{value:color.value,status:color.value==='unknown'?'unknown':'candidate',
+        method:'flag-color-state-v1',reason:color.reason,color:color.color,scores:color.scores}
+    };
+  }
   const feature=descriptor(rgb,row.width,row.height,rect);
   const fixed=['setup','started'].map(phase=>{
     const ranked=button.features.filter(t=>t.phase===phase)
@@ -438,13 +464,16 @@ function requireInputPath(value, option, kind){
   return resolved;
 }
 function main(argv=process.argv.slice(2),emit=x=>console.log(JSON.stringify(x))){
-  const {values:o}=parseArgs({args:argv,options:{frames:{type:'string'},analyze:{type:'boolean'},'allow-partial':{type:'boolean'},profile:{type:'string'},'template-library':{type:'string'},'export-templates':{type:'boolean'},timeline:{type:'boolean'},help:{type:'boolean'}},strict:true});
-  if(o.help){console.log('Frame Analyzer: --frames DIR [--analyze] [--allow-partial] [--profile JSON | --template-library JSON] [--timeline]\nExport: --frames DIR --profile JSON --export-templates\nDefault verifies evidence only. --analyze emits per-frame JSONL candidates; no files written.\nRelative --frames, --profile and --template-library paths use npm INIT_CWD when launched by npm; otherwise the current directory.');return 0;}
+  const {values:o}=parseArgs({args:argv,options:{frames:{type:'string'},analyze:{type:'boolean'},'allow-partial':{type:'boolean'},profile:{type:'string'},'template-library':{type:'string'},'export-templates':{type:'boolean'},timeline:{type:'boolean'},'flag-detector':{type:'string'},help:{type:'boolean'}},strict:true});
+  if(o.help){console.log('Frame Analyzer: --frames DIR [--analyze] [--allow-partial] [--profile JSON | --template-library JSON] [--timeline] [--flag-detector chamfer|rgb]\nExport: --frames DIR --profile JSON --export-templates [--flag-detector chamfer|rgb]\nDefault verifies evidence only. --analyze emits per-frame JSONL candidates; no files written.\nRelative --frames, --profile and --template-library paths use npm INIT_CWD when launched by npm; otherwise the current directory.');return 0;}
   check(o.frames,'--frames is required');
   check(o.profile===undefined||o.analyze||o['export-templates'],'--profile requires --analyze or --export-templates');
   check(!o['export-templates']||(o.profile&&!o.analyze&&!o['template-library']&&!o.timeline),'--export-templates requires --profile and cannot be combined with analysis');
   check(o['template-library']===undefined||(o['template-library']&&o.analyze&&!o.profile),'--template-library requires --analyze and is mutually exclusive with --profile');
   check(!o.timeline||o.analyze,'--timeline requires --analyze');
+  const detector=o['flag-detector']??'chamfer';
+  check(['chamfer','rgb'].includes(detector),'--flag-detector must be chamfer or rgb');
+  check(o['flag-detector']===undefined||o['template-library']||o['export-templates'],'--flag-detector requires --template-library or --export-templates');
   check(o.profile===undefined||o.profile.length>0,'--profile requires a non-empty file path');
   const framesDir=requireInputPath(o.frames,'--frames','directory');
   const profilePath=o.profile!==undefined?requireInputPath(o.profile,'--profile','file'):null;
@@ -454,21 +483,21 @@ function main(argv=process.argv.slice(2),emit=x=>console.log(JSON.stringify(x)))
   }
   const bundle=loadBundle(framesDir,o['allow-partial']);
   const profile=profilePath?JSON.parse(readRegular(profilePath,1024*1024).toString('utf8').replace(/^\uFEFF/,'')):null;
-  if(o['export-templates']){emit(createTemplateLibrary(profile,bundle));return 0;}
+  if(o['export-templates']){emit(createTemplateLibrary(profile,bundle,decodeRgb,detector));return 0;}
   const libraryPath=o['template-library']?requireInputPath(o['template-library'],'--template-library','file'):null;
   const library=libraryPath?JSON.parse(readRegular(libraryPath,1024*1024).toString('utf8').replace(/^\uFEFF/,'')):null;
-  const prepared=libraryPath?prepareLibrary(library):prepareProfile(profile,bundle);
+  const prepared=libraryPath?prepareLibrary(library,detector):prepareProfile(profile,bundle);
   emit({type:'plan',schemaVersion:1,algorithm:'frame-analyzer-v1',mode:o.analyze?'analyze':'verify',
     sourceKey:bundle.manifest.source.key,sourceSha256:bundle.manifest.source.sha256,extractionSignature:bundle.manifest.signature,
     indexSha256:bundle.manifest.indexSha256,extractorCoverage:bundle.manifest.coverage,expected:bundle.manifest.frameCount,
     present:bundle.present.length,missing:bundle.missing,profileSha256:profile?sha(JSON.stringify(profile)):null,
-    ...(library?{templateLibraryChecksum:prepared.libraryChecksum,templateLibrarySource:prepared.librarySource}:{}),
+    ...(library?{templateLibraryChecksum:prepared.libraryChecksum,templateLibrarySource:prepared.librarySource,flagDetector:prepared.flagDetector}:{}),
     ...(o.timeline?{timeline:true}:{})});
   let failures=0,viewports=0,candidates=0,mapCandidates=0,phaseCandidates=0;
   const observations=[];
   if(o.analyze)for(const row of bundle.present){
     try{const result=analyzeFrame(bundle,row,prepared);viewports+=Boolean(result.viewport);candidates+=result.battleState.status==='candidate';mapCandidates+=result.mapPresence.status==='candidate';phaseCandidates+=result.battlePhase.status==='candidate';
-      if(library){result.templateLibraryChecksum=prepared.libraryChecksum;result.templateLibrarySource=prepared.librarySource;}
+      if(library){result.templateLibraryChecksum=prepared.libraryChecksum;result.templateLibrarySource=prepared.librarySource;result.flagDetector=prepared.flagDetector;}
       if(o.timeline)observations.push(result);emit(result);}
     catch(e){failures++;const error={type:'error',index:row.index,file:row.file,error:e.message};if(o.timeline)observations.push(error);emit(error);}
   }
