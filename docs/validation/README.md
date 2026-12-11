@@ -176,7 +176,7 @@ npm --prefix defense-planner run video:collect -- --collection 8670291 --all-par
 
 ## 本地 Frame Extractor
 
-将已获授权且完成下载的本地录像解码为原始分辨率 PNG 帧和机器可读时间索引。Frame Extractor 不下载视频、不访问网络、不执行 OCR，不识别狼、技能、血条或阵容，也不把抽帧结果直接作为原版规则真值。使用 Node.js 20+、FFmpeg 5.1+ 和 ffprobe（均在 PATH）；不增加 npm 依赖。
+将已获授权且完成下载的本地录像解码为原始分辨率图片和机器可读时间索引（默认 PNG，可选 JPEG、WebP 有损及无损）。Frame Extractor 不下载视频、不访问网络、不执行 OCR，不识别狼、技能、血条或阵容，也不把抽帧结果直接作为原版规则真值。使用 Node.js 20+、FFmpeg 5.1+ 和 ffprobe（均在 PATH）；不增加 npm 依赖。
 
 从仓库根目录执行：
 
@@ -193,7 +193,7 @@ npm --prefix defense-planner run --silent video:frames -- --all --extract --inte
 
 - `--id` 可重复；裸 BV 选择该 BV 所有已缓存分P，带 `-pN` 仅选择对应分P。包括 Collector 自动发现且已下载、尚未加入静态索引的分P。实际抽帧必须显式指定 `--id` 或 `--all`，两者不可混用。
 - `--start`（含）和 `--end`（不含）为相对于首个解码视频帧的秒数，默认从 0 到视频结束。默认 `--interval 1`：选择范围内第一帧，后续与上一选中帧间隔至少指定秒数（允许浮点误差）；并非固定时间网格。使用 `--every-frame` 保留范围内全部解码帧，不能与 `--interval` 混用。
-- `--max-frames` 每分P默认 10000，范围 1–100000；命中上限标记 `limit-reached`，即使正好达到上限也不宣称完整覆盖。上限限制输出图片数量，不限制 FFmpeg 解码时间；首版从视频起点顺序解码，短时间窗也可能扫描完整视频。请优先粗筛再小范围密集抽帧，注意 PNG 磁盘消耗。
+- `--max-frames` 每分P默认 10000，范围 1–100000；命中上限标记 `limit-reached`，即使正好达到上限也不宣称完整覆盖。上限限制输出图片数量，不限制 FFmpeg 解码时间；首版从视频起点顺序解码，短时间窗也可能扫描完整视频。请优先粗筛再小范围密集抽帧，注意图片磁盘消耗；可按以下格式选项降低空间占用。
 - `--cache PATH` 可指定其他符合 Collector 结构的本地缓存根目录。缺失/失败收据、分P不符、媒体大小改变、多媒体文件、无有效视频流、解码失败或索引与图片不一致均拒绝发布；批处理中其他视频继续，存在失败退出 1。空范围不是成功。仅 dry-run 不需要 FFmpeg，不写文件。
 
 ### 输出与时间口径
@@ -204,11 +204,11 @@ npm --prefix defense-planner run --silent video:frames -- --all --extract --inte
 | --- | --- |
 | manifest.json | schemaVersion、源视频 BV/分P、URL、文件名、字节数、SHA-256、时长、采集标题/作者、配置、FFmpeg 版本、时间基、帧数、首末时间戳、覆盖状态、索引 SHA-256 |
 | frames.jsonl | 每行一个原始解码帧：index、file、pts、timestampSeconds、width、height、bytes、sha256 |
-| frame-000000.png 等 | 与索引严格一一对应的 PNG 图片，保留解码后的尺寸，不缩放、不生成插值帧 |
+| frame-000000.png/.jpg/.webp 等 | 与索引严格一一对应的图片，保留解码后的尺寸，不缩放、不生成插值帧 |
 
 `pts` 是 FFmpeg 解码后减去首个视频帧 PTS 的整数时间戳；`timestampSeconds = pts × timeBase.numerator / timeBase.denominator`。不以文件编号、平均 FPS 或四舍五入的 pts_time 推算，因此可保留 VFR 的不等间距。每个图片编号仅表示本次抽帧顺序，不是原始帧编号；视频时间不等于游戏模拟 40ms 帧，剪辑、倍速、录屏掉帧及游戏暂停都需独立标注。时间戳仍依赖媒体及解码器的 PTS，不能恢复录屏时未保存的帧。
 
-签名由 schema 版本、分P、源 SHA-256、完整抽帧配置及 FFmpeg 版本生成。相同设置重跑时复查索引与每张图片的哈希，完整则跳过；源文件或配置改变则生成新目录，不覆盖旧证据。失败清理暂存目录，正式输出在同一文件系统原子重命名发布。若原进程被强制终止，可能遗留 .extract-* 暂存目录；确认无进程使用后手动清理。发现损坏输出时先人工移走对应签名目录再重试。禁止同时修改/替换正在解码的源录像。实际输出前后核对源哈希。
+签名由 schema 版本、分P、源 SHA-256、完整抽帧配置（包含格式及适用的质量）及 FFmpeg 版本生成。相同设置重跑时复查索引与每张图片的哈希，完整则跳过；源文件或配置改变则生成新目录，不覆盖旧证据。失败清理暂存目录，正式输出在同一文件系统原子重命名发布。若原进程被强制终止，可能遗留 .extract-* 暂存目录；确认无进程使用后手动清理。发现损坏输出时先人工移走对应签名目录再重试。禁止同时修改/替换正在解码的源录像。实际输出前后核对源哈希。
 
 CLI 标准输出为 JSONL（plan、result、summary）。成功为 extracted 或 skipped-verified，另报告 complete/limit-reached；预览为 receipt-complete，仅表示收据可读且字段匹配，不代表媒体或帧已验证。不要将录像、图片、原始媒体元数据或临时输出提交 Git 或公开传播，除非有合法授权。
 
@@ -216,4 +216,55 @@ CLI 标准输出为 JSONL（plan、result、summary）。成功为 extracted 或
 
 逐事件观察应以 manifest 的 source.sha256、分P、对应帧文件及 timestampSeconds 作为证据引用。建议先粗筛烈焰熔炉 144w、香树镇不同阵型和克勒蒙村天空萝莉的事件窗口，再密集抽取并人工记录出生、转生、空降、治疗、漏狼、血量与位置。只在画面明确可见时写入观察值；没有画面证据时留空。自动 OCR、目标追踪、游戏帧对齐、事件检测及与 Battle Trace 的逐事件匹配是后续独立开发任务。
 
-测试：`node --test tests/frame-extractor.test.cjs`（在 defense-planner 目录）。离线测试覆盖参数、缓存筛选、收据、时间戳解析、原子发布、重复运行、损坏索引和图片；真实 FFmpeg 集成使用本地生成的变帧率短视频，覆盖不等间隔时间戳、窗口、全帧、上限及 PNG。缺少 FFmpeg 时本地明确跳过集成测试，设置 FRAME_EXTRACTOR_REQUIRE_FFMPEG=1 可要求执行。CI Linux 快速/全量回归要求执行该集成测试，缺少工具时通过 Ubuntu 软件源安装；测试本身不访问 B 站、不使用真实玩家录像。
+测试：`node --test tests/frame-extractor.test.cjs`（在 defense-planner 目录）。离线测试覆盖参数、缓存筛选、收据、时间戳解析、原子发布、重复运行、损坏索引和图片；真实 FFmpeg 集成使用本地生成的变帧率短视频，覆盖不等间隔时间戳、窗口、全帧、上限、PNG/JPEG/WebP 文件真实解码和各格式 PTS/尺寸一致性，并对 8-bit RGB 样本验证无损 WebP 像素一致。缺少 FFmpeg 时本地明确跳过集成测试，设置 FRAME_EXTRACTOR_REQUIRE_FFMPEG=1 可要求执行。CI Linux 快速/全量回归要求执行该集成测试，缺少工具时通过 Ubuntu 软件源安装；测试本身不访问 B 站、不使用真实玩家录像。
+
+### 多格式压缩（Frame Extractor v1.1）
+
+保持 PNG 默认行为、既有 schemaVersion=1、PNG 配置和签名不变；原先的 PNG 缓存继续可校验和复用。所有格式共用相同的抽帧选择表达式、PTS 时间基和文件校验流程，不修改仿真规则。Frame Analyzer 应根据索引中的 file 字段读取图片，不假定 PNG 后缀。
+
+| --format | 输出扩展名 | --quality | 编码 |
+| --- | --- | --- | --- |
+| png（默认） | .png | 不接受 | FFmpeg png（原有行为） |
+| jpg（jpeg 别名） | .jpg | 整数 1–100，默认 95 | mjpeg，4:4:4，质量映射为 qscale=31-round((quality-1)*29/99) |
+| webp | .webp | 整数 1–100，默认 95 | libwebp，4:2:0，有损，直接使用质量参数 |
+| webp-lossless | .webp | 不接受 | libwebp lossless，BGRA 8-bit，固定压缩 effort 参数 75 |
+
+JPEG 的质量值是本工具映射，不等于其他 JPEG 编码器的质量百分比。WebP 需要 FFmpeg 构建包含 libwebp；不支持时正常报错，绝不静默切换格式。PNG 和无损 WebP 禁止传 --quality。无损指 WebP 编码输入 BGRA 像素无损；不能恢复原始录像已丢失的细节，高位深/HDR 或色彩空间转换不保证与 PNG 像素一致。当前样本与原生集成测试均为普通 8-bit 视频/图像。压缩质量不等于 OCR 准确率。
+
+```powershell
+# 同一分P，保持时间窗口、分辨率、采样一致，比较不同格式
+npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK-p1 --extract --interval 1 --format png
+npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK-p1 --extract --interval 1 --format jpg --quality 95
+npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK-p1 --extract --interval 1 --format webp --quality 85
+npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK-p1 --extract --interval 1 --format webp-lossless
+# 已有 PNG 缓存仍保留；新配置生成独立签名目录，不覆盖任何旧数据
+```
+
+不同格式/质量独立签名，重复运行时校验该格式实际文件与索引 SHA-256；混入其他格式的同名编号图片视为缓存异常。确认新格式满足下游任务后，可自行归档/清理不再需要的旧抽帧目录，保留原始录像。工具不自动删除历史输出。
+
+#### 真实画面压缩对照（初步，2026-12-11）
+
+样本：用户提供 BV1TEad6nErK-p1 的 frame-000092/93/94/95/100.png（1920×1080），5 张源 PNG 均与索引 SHA-256 一致。原 PNG 总计 7,142,249 bytes。使用 FFmpeg 7.1.5，对相同 PNG 逐张重新编码，参数与本次 CLI 一致（单编码线程、无缩放）；Pillow RGB 解码，PSNR 按 RGB 8-bit MSE，SSIM 按 BT.601 RGB 加权亮度计算，均为五帧算术平均。时间为当前 Linux 容器五次独立 FFmpeg 调用的累计墙钟时间（含进程启动、读写）及 Pillow 读图解码时间；不是 Windows 视频 CLI 的端到端耗时。
+
+| 格式 | 质量 | 总字节 | 相对 PNG | 平均 RGB PSNR dB | 平均亮度 SSIM | 编码秒 | 解码秒 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| PNG 基准 | — | 7142249 | 100% | ∞ | 1 | — | — |
+| JPEG | 95 | 2067265 | 28.94% | 41.315 | 0.992077 | 0.801 | 0.078 |
+| JPEG | 90 | 1579398 | 22.11% | 38.329 | 0.985592 | 0.864 | 0.086 |
+| JPEG | 85 | 1420848 | 19.89% | 37.238 | 0.981940 | 0.789 | 0.072 |
+| JPEG | 75 | 1129137 | 15.81% | 34.909 | 0.971897 | 0.794 | 0.059 |
+| WebP | 95 | 1766674 | 24.74% | 38.401 | 0.997466 | 1.611 | 0.218 |
+| WebP | 90 | 1332790 | 18.66% | 37.811 | 0.995745 | 1.539 | 0.225 |
+| WebP | 85 | 1080792 | 15.13% | 37.053 | 0.993521 | 1.449 | 0.147 |
+| WebP | 75 | 791454 | 11.08% | 35.318 | 0.987993 | 1.461 | 0.136 |
+| WebP lossless | — | 4633008 | 64.87% | ∞ | 1 | 4.765 | 0.207 |
+
+无损 WebP 与 PNG 的五张解码 RGB 像素完全一致；其余均非完全一致。该实验输入是已提取的 PNG，而非原始 MKV 直接解码，实际视频 CLI 的 YUV→RGB/编码色彩转换、码率、耗时可能不同。真实录像的直接多格式抽帧、不同地图及 OCR/血条识别 A/B 尚未验证；全画面 PSNR/SSIM 高不等于小字号血量可靠。故保留 PNG 默认。推荐在批量粗筛中试用 WebP 85 或 JPEG 95，关键校准使用原始录像按需提取 PNG / 经像素验证的无损 WebP。不要以 5 张单地图截图推导所有地图的准确率或绝对存储成本。实验未上传真实玩家媒体至仓库。
+
+复现单帧编码参数示例（FFmpeg 5.1+，libwebp 可用）：
+
+```powershell
+ffmpeg -v error -i frame-000095.png -frames:v 1 -c:v mjpeg -q:v 3 -pix_fmt yuvj444p -threads:v 1 compare-q95.jpg
+ffmpeg -v error -i frame-000095.png -frames:v 1 -c:v libwebp -lossless 0 -quality 85 -pix_fmt yuv420p -threads:v 1 compare-q85.webp
+ffmpeg -v error -i frame-000095.png -frames:v 1 -c:v libwebp -lossless 1 -quality 75 -pix_fmt bgra -threads:v 1 compare-lossless.webp
+```

@@ -71,11 +71,11 @@ mode-summary 的 status=complete 表示指定抽样已执行；all 模式中不�
 
 ## Frame Extractor（本地录像抽帧）
 
-复用仓库根目录的 Video Collector 缓存，不联网，不下载媒体，不改变战斗仿真。默认离线预览；显式选择已采集的 BV/分P 后才写入 PNG 和带 PTS 的 JSONL 帧索引。需要 Node.js 20+；实际抽帧需要 FFmpeg 5.1+（含 ffprobe）。详细用法、输出规范与限制见[录像校准说明](../docs/validation/README.md#本地-frame-extractor)。
+复用仓库根目录的 Video Collector 缓存，不联网，不下载媒体，不改变战斗仿真。默认离线预览；显式选择已采集的 BV/分P 后才写入原分辨率图片和带 PTS 的 JSONL 帧索引。默认 PNG；可选 JPEG、WebP 有损及无损。需要 Node.js 20+；实际抽帧需要 FFmpeg 5.1+（含 ffprobe）。详细用法、输出规范与限制见[录像校准说明](../docs/validation/README.md#本地-frame-extractor)。
 
 ```powershell
 npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK
-npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK-p1 --extract --interval 1
+npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK-p1 --extract --interval 1 --format jpg --quality 95
 npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK-p1 --extract --start 30 --end 40 --every-frame
 ```
 
