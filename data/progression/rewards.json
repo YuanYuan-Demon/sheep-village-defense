@@ -1,0 +1,1559 @@
+{
+  "everyday_gift": {
+    "source": "sys_config",
+    "json_pointer": "/everyday_gift",
+    "data": [
+      {
+        "gold": [
+          500,
+          1000
+        ],
+        "w": 0.15
+      },
+      {
+        "properties": {
+          "gem": [
+            {
+              "name": "hong4",
+              "num": 1
+            },
+            {
+              "name": "lan4",
+              "num": 1
+            },
+            {
+              "name": "huang4",
+              "num": 1
+            },
+            {
+              "name": "lv4",
+              "num": 1
+            },
+            {
+              "name": "zi4",
+              "num": 1
+            }
+          ]
+        },
+        "w": 0.2
+      },
+      {
+        "properties": {
+          "snarp": [
+            {
+              "name": "baozhatong1",
+              "num": 1
+            },
+            {
+              "name": "cuantiandan2",
+              "num": 1
+            },
+            {
+              "name": "cuantiandan3",
+              "num": 1
+            }
+          ]
+        },
+        "w": 0.35
+      },
+      {
+        "properties": {
+          "tame": [
+            {
+              "name": "wexp_A",
+              "num": 1
+            }
+          ]
+        },
+        "w": 0.5
+      },
+      {
+        "properties": {
+          "card": [
+            {
+              "name": "rmbbt",
+              "num": 1
+            }
+          ]
+        },
+        "w": 0.6
+      },
+      {
+        "properties": {
+          "card": [
+            {
+              "name": "sl1",
+              "num": 1
+            },
+            {
+              "name": "sl2",
+              "num": 1
+            },
+            {
+              "name": "sl3",
+              "num": 1
+            },
+            {
+              "name": "sl4",
+              "num": 1
+            }
+          ]
+        },
+        "w": 0.65
+      },
+      {
+        "properties": {
+          "card": [
+            {
+              "name": "texp_A",
+              "num": 1
+            }
+          ]
+        },
+        "w": 0.8
+      },
+      {
+        "properties": {
+          "gem": [
+            {
+              "name": "hong1",
+              "num": 1
+            },
+            {
+              "name": "lan1",
+              "num": 1
+            },
+            {
+              "name": "huang1",
+              "num": 1
+            },
+            {
+              "name": "lv1",
+              "num": 1
+            },
+            {
+              "name": "zi1",
+              "num": 1
+            }
+          ]
+        },
+        "w": 0.95
+      },
+      {
+        "properties": {
+          "card": {
+            "name": "mc",
+            "num": 1
+          }
+        },
+        "w": 1
+      }
+    ]
+  },
+  "feed_gift": {
+    "source": "sys_config",
+    "json_pointer": "/feed_gift",
+    "data": {
+      "arena_award": {
+        "desc": "feed_gift_1^我在竞技场的翻牌奖励中，获得了${itemName}，这就是RP使然啊！",
+        "gift": {},
+        "image": "${itemUrl}",
+        "summary": "feed_gift_2^${me}上辈子积了很多德，终于在这一刻爆发了",
+        "title": "feed_gift_3^来竞技场抽奖吧！"
+      },
+      "award_coin": {
+        "desc": "feed_gift_49^快登录【保卫羊村】每天都可领取到多种羊币道具，登陆即可得噢~~",
+        "gift": {},
+        "image": "feed_mine.jpg",
+        "summary": "feed_gift_50^丰富奖励闪花了${me}的双眼！",
+        "title": "feed_gift_51^大量羊币道具登陆即可得，甚至还有给力铁镐！"
+      },
+      "buy_friend_gift": {
+        "desc": "feed_gift_19^我抓了${friend}做羊村的苦工。哦耶~~ 我得意的笑，我得意的笑～",
+        "gift": {},
+        "image": "feed_buy_friend_gift.gif",
+        "summary": "feed_gift_20^月黑灯高抢人夜，${me}把TA的好友${friend}抓走做了羊村苦工。",
+        "title": "feed_gift_21^${me}抓了${friend}到自己的羊村做苦工"
+      },
+      "call_friend_back": {
+        "desc": "feed_gift_25^村长叫你们回村儿打狼 锄强扶弱，狼见狼怕的我对大家说：“村长说了，羊羊需要你们，快回村儿吧",
+        "gift": {},
+        "image": "feed_call_friend_back.jpg",
+        "summary": "feed_gift_26^村长叫你们回村儿打狼 锄强扶弱，狼见狼怕的我对大家说：“村长说了，羊羊需要你们，快回村儿吧",
+        "title": "feed_gift_27^各位英雄在上，受在下一拜。"
+      },
+      "create_mine": {
+        "desc": "feed_gift_46^亲，我开始采矿啦，快来帮我加速，你也有奖励呦",
+        "gift": {},
+        "image": "feed_mine.jpg",
+        "summary": "feed_gift_47^${me}开始挖地球了，速速前来围观",
+        "title": "feed_gift_48^我要挖大大的宝石"
+      },
+      "defend_arena_win": {
+        "desc": "feed_gift_43^${defendWin}连胜！我的塔在竞技场中严防死守，一根狼毛也别想进来",
+        "gift": {},
+        "image": "feed_arena.jpg",
+        "summary": "feed_gift_44^${me}布局的塔阵，在竞技场中完美的获得了${defendWin}连胜！",
+        "title": "feed_gift_45^小狼儿，别被我吓跑呦"
+      },
+      "dream_boss": {
+        "desc": "feed_gift_37^${boss}胆敢在小羊的梦中捣乱,已经被我教训了，咩哈哈",
+        "gift": {},
+        "image": "feed_pass_map.gif",
+        "summary": "feed_gift_38^英勇的牧羊人${me}成功的抵御了${boss}的侵扰,TA 的美名在大街小巷中广为传颂",
+        "title": "feed_gift_39^勇敢的${me}杀死了${boss}"
+      },
+      "free_gift": {
+        "desc": "feed_gift_59^最具人气、最萌、最好玩的保卫羊村，等待最棒的你来挑战咯！！！",
+        "image": "feed_coin.jpg",
+        "msg": "feed_gift_60^一起来保卫羊村参加好友互赠礼物吧！",
+        "title": "feed_gift_61^${itemName}"
+      },
+      "grab_friend_gift": {
+        "desc": "feed_gift_22^我把${friend}从TA的原主人手中抢走了 有钱能使鬼推磨，抓的早不如抓的巧，给力！",
+        "gift": {},
+        "image": "feed_grab_friend_gift.gif",
+        "summary": "feed_gift_23^有钱能使鬼推磨，抓的早不如抓的巧，${me}就是那么的给力，那么的霸气外露。",
+        "title": "feed_gift_24^天时地利人和，${me}把${friend}从TA的原主人手中抢走了。"
+      },
+      "killed_boss": {
+        "desc": "feed_gift_34^我勇敢的杀死了${boss},成功的抵御了它的侵扰",
+        "gift": {},
+        "image": "feed_pass_map.gif",
+        "summary": "feed_gift_35^英勇的牧羊人${me}成功的抵御了${boss}的侵扰,TA 的美名在大街小巷中广为传颂",
+        "title": "feed_gift_36^勇敢的${me}杀死了${boss}"
+      },
+      "level_up": {
+        "desc": "feed_gift_13^我终于到${level}级！！！为了庆祝等级提升,决定大宴宾客,每人一份大红包!",
+        "gift": {},
+        "image": "feed_level_up.gif",
+        "summary": "feed_gift_14^${me}在不懈努力之后终于有了回报,为了庆祝等级提升,TA 决定大宴宾客,每人一份大红包!",
+        "title": "feed_gift_15^${me}通过保卫羊村等级提升至${level}级"
+      },
+      "login_gift": {
+        "desc": "feed_gift_16^大狼小狼都洗洗干净，${me}大神闪亮登场。",
+        "gift": {},
+        "image": "qiutian.jpg",
+        "summary": "feed_gift_17^${me}历经千辛万苦总算得到了绝版秘籍《虐狼宝典》，让狼群来的更猛烈些吧！！",
+        "title": "feed_gift_18^恶狼们小心喽，注意我的无敌漂漂拳！"
+      },
+      "lure_wolf": {
+        "desc": "feed_gift_4^我帮助${friend}解决了狼群危机，勇敢的引走了${friend}所在羊村外的狼。",
+        "gift": {},
+        "image": "feed_lure_wolf.gif",
+        "summary": "feed_gift_5^${me}上辈子一定是雷锋叔叔，始终坚持不懈的在做好事帮助好友消除狼患，快来敬仰TA吧",
+        "title": "feed_gift_6^${me}助人为乐，帮助好友抵御蜂拥而至的狼群"
+      },
+      "new_install": {
+        "desc": "feed_gift_7^我顺利完成新手试练!成为羊村守护神,快快和我一起,加入保卫羊村!",
+        "gift": {},
+        "image": "feed_new_install.gif",
+        "summary": "feed_gift_8^${me}已经成功通过保卫羊村的试练,成为羊村守护神,受到万羊敬仰的 TA 正在召集你来加入,快快和 TA 一起,加入保卫羊村!",
+        "title": "feed_gift_9^恭贺${me}, 顺利完成新手试练"
+      },
+      "new_invite": {
+        "image": "qiutian.jpg",
+        "msg": "feed_gift_58^最具人气、最萌、最好玩的保卫羊村，等待最棒的你来挑战，现在登录更有给力大礼领取哦！"
+      },
+      "old_invite": {
+        "desc": "feed_gift_55^千呼万唤使出来，羊村周年献新图，第一个通关的村长，会不会是你呢？",
+        "image": "feed_arena.jpg",
+        "msg": "feed_gift_56^老用户回归保卫羊村，更可以获得非常给力的回归礼包哦，快来领取吧！",
+        "title": "feed_gift_57^千呼万唤使出来，羊村周年献新图"
+      },
+      "pass_map": {
+        "desc": "feed_gift_10^我勇敢的杀死了${boss},成功的抵御了${boss}的侵扰,雄赳赳,气昂昂,杀死${boss}保小羊！",
+        "gift": {},
+        "image": "feed_pass_map.gif",
+        "summary": "feed_gift_11^英勇的牧羊人${me}成功的抵御了${boss}的侵扰,TA 的美名在大街小巷中广为传颂",
+        "title": "feed_gift_12^勇敢的${me}杀死了${boss}"
+      },
+      "pk_arena_win": {
+        "desc": "feed_gift_40^${pkWin}连胜！我的狼在竞技场中横行千里，如入无塔之境",
+        "gift": {},
+        "image": "feed_arena.jpg",
+        "summary": "feed_gift_41^${me}培养的狼群，在竞技场中骄傲的获得了${pkWin}连胜！",
+        "title": "feed_gift_42^快点来人终结掉他吧"
+      },
+      "receive_gift": {
+        "desc": "feed_gift_62^我刚刚收到了${friend}的礼物，和我一起来保卫羊村，大家礼尚往来、互通有无！！！",
+        "gift": {},
+        "image": "feed_coin.jpg",
+        "summary": "feed_gift_63^${me}在保卫羊村中风生水起，TA正等着你来赠送礼物再用相同礼物回敬！",
+        "title": "feed_gift_64^快来送我礼物吧！"
+      },
+      "share": {
+        "desc": "feed_gift_52^最具人气、最萌、最好玩的保卫羊村，等待最棒的你来挑战咯！！！",
+        "gift": {},
+        "image": "feed_coin.jpg",
+        "summary": "feed_gift_53^现在登录保卫羊村，更有给力大礼领取哦！！！",
+        "title": "feed_gift_54^最好玩的新图，最激烈的竞技场"
+      },
+      "use_lqxfj": {
+        "desc": "feed_gift_28^我使用稻草羊后获得“虐狼先进工作者”荣誉称号，心情好了，狼来的多了，就连人也变的漂亮了",
+        "gift": {},
+        "image": "feed_use_lqxfj.gif",
+        "summary": "feed_gift_29^自从虐狼先进工作者${me}使用了稻草羊后，虐狼事业越来越好，无数掌声，鲜花荣誉铺天盖地而来~~",
+        "title": "feed_gift_30^${me}使用稻草羊后获得“虐狼先进工作者”荣誉称号"
+      },
+      "use_ybb": {
+        "desc": "feed_gift_31^我使用留声机后获得“虐狼先进工作者”荣誉称号，心情好了，狼来的快了，就连人也变的漂亮了",
+        "gift": {},
+        "image": "feed_use_ybb.gif",
+        "summary": "feed_gift_32^自从虐狼先进工作者${me}使用了留声机后，虐狼事业越来越好，无数掌声，鲜花荣誉铺天盖地而来~~",
+        "title": "feed_gift_33^${me}使用留声机后获得“虐狼先进工作者”荣誉称号"
+      }
+    }
+  },
+  "free_gift": {
+    "source": "sys_config",
+    "json_pointer": "/free_gift",
+    "data": {
+      "baozhatong1": {
+        "index": 1,
+        "lev": 5,
+        "name": "free_gift_7^菜鸟单兵雷",
+        "sort": 7,
+        "type": "snarp"
+      },
+      "bushoujia1": {
+        "index": -1,
+        "lev": 5,
+        "name": "free_gift_8^菜鸟捕兽夹",
+        "sort": 8,
+        "type": "snarp"
+      },
+      "dicicao1": {
+        "index": 1,
+        "lev": 5,
+        "name": "free_gift_6^菜鸟地刺草",
+        "sort": 6,
+        "type": "snarp"
+      },
+      "hong1": {
+        "index": 1,
+        "lev": 1,
+        "name": "free_gift_1^红宝石碎片",
+        "sort": 1,
+        "type": "gem"
+      },
+      "huang1": {
+        "index": 1,
+        "lev": 1,
+        "name": "free_gift_5^黄宝石碎片",
+        "sort": 5,
+        "type": "gem"
+      },
+      "lan1": {
+        "index": 1,
+        "lev": 1,
+        "name": "free_gift_2^蓝宝石碎片",
+        "sort": 2,
+        "type": "gem"
+      },
+      "lv1": {
+        "index": 1,
+        "lev": 1,
+        "name": "free_gift_3^绿宝石碎片",
+        "sort": 3,
+        "type": "gem"
+      },
+      "sl1": {
+        "index": -1,
+        "lev": 5,
+        "name": "free_gift_9^菜鸟沙漏",
+        "sort": 9,
+        "type": "card"
+      },
+      "za_baozha": {
+        "index": -1,
+        "lev": 10,
+        "name": "free_gift_15^爆炸之源",
+        "sort": 15,
+        "type": "card"
+      },
+      "za_jinggang": {
+        "index": -1,
+        "lev": 10,
+        "name": "free_gift_12^精钢矿石",
+        "sort": 12,
+        "type": "card"
+      },
+      "za_nianzhuo": {
+        "index": -1,
+        "lev": 10,
+        "name": "free_gift_13^超级粘着剂",
+        "sort": 13,
+        "type": "card"
+      },
+      "za_qiangwei": {
+        "index": -1,
+        "lev": 10,
+        "name": "free_gift_11^蔷薇根茎",
+        "sort": 11,
+        "type": "card"
+      },
+      "za_shiguang": {
+        "index": -1,
+        "lev": 10,
+        "name": "free_gift_14^时光之沙",
+        "sort": 14,
+        "type": "card"
+      },
+      "za_xingchen": {
+        "index": -1,
+        "lev": 10,
+        "name": "free_gift_10^星辰碎片",
+        "sort": 10,
+        "type": "card"
+      },
+      "zi1": {
+        "index": 1,
+        "lev": 1,
+        "name": "free_gift_4^紫宝石碎片",
+        "sort": 4,
+        "type": "gem"
+      }
+    }
+  },
+  "level_up_gift": {
+    "source": "sys_config",
+    "json_pointer": "/level_up_gift",
+    "data": {
+      "4": {
+        "gold": 1800,
+        "properties": {
+          "gem": {
+            "hong1": 1
+          }
+        }
+      },
+      "5": {
+        "gold": 2000,
+        "properties": {
+          "card": {
+            "sl1": 1
+          },
+          "gem": {
+            "hong1": 1
+          }
+        },
+        "task_ids": [
+          "Lv_use_wc",
+          "DL_del_barrier_1",
+          "DL_own_n_nlevel_xtower_1"
+        ]
+      },
+      "6": {
+        "gold": 2200,
+        "properties": {
+          "gem": {
+            "lv1": 1
+          }
+        }
+      },
+      "7": {
+        "gold": 2400,
+        "properties": {
+          "gem": {
+            "lan1": 1
+          }
+        },
+        "task_ids": [
+          "JJC_defend_arena_1"
+        ]
+      },
+      "8": {
+        "gold": 2600,
+        "properties": {
+          "gem": {
+            "zi1": 1
+          }
+        }
+      },
+      "9": {
+        "gold": 2800,
+        "properties": {
+          "gem": {
+            "huang1": 1
+          }
+        }
+      },
+      "10": {
+        "gold": 3000,
+        "invite_score": 2,
+        "properties": {
+          "card": {
+            "sl2": 1
+          },
+          "gem": {
+            "hong2": 1
+          }
+        }
+      },
+      "11": {
+        "gold": 3200,
+        "properties": {
+          "gem": {
+            "lv2": 1
+          }
+        }
+      },
+      "12": {
+        "gold": 3400,
+        "properties": {
+          "gem": {
+            "lan2": 1
+          }
+        }
+      },
+      "13": {
+        "gold": 3600,
+        "properties": {
+          "gem": {
+            "zi2": 1
+          }
+        }
+      },
+      "14": {
+        "gold": 3800,
+        "properties": {
+          "gem": {
+            "huang2": 1
+          }
+        }
+      },
+      "15": {
+        "gold": 4000,
+        "invite_score": 4,
+        "properties": {
+          "card": {
+            "sl3": 1
+          }
+        }
+      },
+      "16": {
+        "gold": 4200,
+        "properties": {
+          "gem": {
+            "lv3": 1
+          }
+        }
+      },
+      "17": {
+        "gold": 4400,
+        "properties": {
+          "gem": {
+            "lan3": 1
+          }
+        }
+      },
+      "18": {
+        "gold": 4600,
+        "properties": {
+          "gem": {
+            "zi3": 1
+          }
+        }
+      },
+      "19": {
+        "gold": 4800,
+        "properties": {
+          "gem": {
+            "huang3": 1
+          }
+        }
+      },
+      "20": {
+        "gold": 5000,
+        "invite_score": 6,
+        "properties": {
+          "snarp": {
+            "baozhatong1": 1
+          }
+        }
+      },
+      "21": {
+        "gold": 5200,
+        "properties": {
+          "snarp": {
+            "baozhatong1": 1
+          }
+        }
+      },
+      "22": {
+        "gold": 5400,
+        "properties": {
+          "snarp": {
+            "bushoujia1": 1
+          }
+        }
+      },
+      "23": {
+        "gold": 5600,
+        "properties": {
+          "snarp": {
+            "baozhatong1": 1
+          }
+        }
+      },
+      "24": {
+        "gold": 5800,
+        "properties": {
+          "snarp": {
+            "dicicao1": 1
+          }
+        }
+      },
+      "25": {
+        "gold": 6000,
+        "invite_score": 8,
+        "properties": {
+          "snarp": {
+            "baozhatong1": 2
+          }
+        }
+      },
+      "26": {
+        "gold": 6200,
+        "properties": {
+          "snarp": {
+            "baozhatong1": 2
+          }
+        }
+      },
+      "27": {
+        "gold": 6400,
+        "properties": {
+          "snarp": {
+            "bushoujia1": 2
+          }
+        }
+      },
+      "28": {
+        "gold": 6600,
+        "properties": {
+          "snarp": {
+            "bushoujia1": 2
+          }
+        }
+      },
+      "29": {
+        "gold": 6800,
+        "properties": {
+          "snarp": {
+            "dicicao1": 2
+          }
+        }
+      },
+      "30": {
+        "gold": 7000,
+        "invite_score": 10,
+        "properties": {
+          "snarp": {
+            "baozhatong2": 1
+          }
+        }
+      },
+      "31": {
+        "gold": 7200,
+        "properties": {
+          "snarp": {
+            "baozhatong2": 1
+          }
+        }
+      },
+      "32": {
+        "gold": 7400,
+        "properties": {
+          "snarp": {
+            "bushoujia2": 1
+          }
+        }
+      },
+      "33": {
+        "gold": 7600,
+        "properties": {
+          "snarp": {
+            "bushoujia2": 1
+          }
+        }
+      },
+      "34": {
+        "gold": 7800,
+        "properties": {
+          "snarp": {
+            "dicicao2": 1
+          }
+        }
+      },
+      "35": {
+        "gold": 8000,
+        "invite_score": 12,
+        "properties": {
+          "snarp": {
+            "baozhatong3": 1
+          }
+        }
+      },
+      "36": {
+        "gold": 8200,
+        "properties": {
+          "snarp": {
+            "baozhatong3": 1
+          }
+        }
+      },
+      "37": {
+        "gold": 8400,
+        "properties": {
+          "snarp": {
+            "bushoujia2": 2
+          }
+        }
+      },
+      "38": {
+        "gold": 8600,
+        "properties": {
+          "snarp": {
+            "bushoujia2": 2
+          }
+        }
+      },
+      "39": {
+        "gold": 8800,
+        "properties": {
+          "snarp": {
+            "dicicao2": 2
+          }
+        }
+      },
+      "40": {
+        "gold": 9000,
+        "invite_score": 14,
+        "properties": {
+          "card": {
+            "sl2": 2
+          },
+          "snarp": {
+            "baozhatong3": 1
+          }
+        }
+      },
+      "41": {
+        "gold": 9200,
+        "properties": {
+          "card": {
+            "sl2": 2
+          },
+          "snarp": {
+            "baozhatong3": 1
+          }
+        }
+      },
+      "42": {
+        "gold": 9400,
+        "properties": {
+          "card": {
+            "sl2": 2
+          },
+          "snarp": {
+            "bushoujia2": 2
+          }
+        }
+      },
+      "43": {
+        "gold": 9600,
+        "properties": {
+          "card": {
+            "sl2": 2
+          },
+          "snarp": {
+            "bushoujia2": 2
+          }
+        }
+      },
+      "44": {
+        "gold": 9800,
+        "properties": {
+          "card": {
+            "sl2": 2
+          },
+          "snarp": {
+            "dicicao2": 2
+          }
+        }
+      },
+      "45": {
+        "gold": 10000,
+        "invite_score": 16,
+        "properties": {
+          "card": {
+            "sl3": 1
+          },
+          "snarp": {
+            "baozhatong3": 2
+          }
+        }
+      },
+      "46": {
+        "gold": 10200,
+        "properties": {
+          "card": {
+            "sl3": 2
+          },
+          "snarp": {
+            "baozhatong3": 2
+          }
+        }
+      },
+      "47": {
+        "gold": 10400,
+        "properties": {
+          "card": {
+            "sl3": 2
+          },
+          "snarp": {
+            "bushoujia2": 2
+          }
+        }
+      },
+      "48": {
+        "gold": 10600,
+        "properties": {
+          "card": {
+            "sl3": 2
+          },
+          "snarp": {
+            "bushoujia2": 2
+          }
+        }
+      },
+      "49": {
+        "gold": 10800,
+        "properties": {
+          "card": {
+            "sl3": 2
+          },
+          "snarp": {
+            "dicicao2": 2
+          }
+        }
+      },
+      "50": {
+        "gold": 11000,
+        "invite_score": 18,
+        "properties": {
+          "card": {
+            "mc": 2,
+            "sl4": 2
+          }
+        }
+      },
+      "80": {
+        "gold": 11000,
+        "invite_score": 20,
+        "properties": {
+          "card": {
+            "mc": 10
+          },
+          "tame": {
+            "tt_D": 5
+          }
+        }
+      },
+      "85": {
+        "gold": 11000,
+        "invite_score": 25,
+        "properties": {
+          "card": {
+            "mc": 15
+          },
+          "tame": {
+            "tt_D": 5
+          }
+        }
+      },
+      "90": {
+        "gold": 11000,
+        "invite_score": 30,
+        "properties": {
+          "card": {
+            "mc": 20
+          },
+          "tame": {
+            "tt_D": 5
+          }
+        }
+      },
+      "91": {
+        "properties": {
+          "wc": {
+            "ybklr_card": 1
+          }
+        }
+      }
+    }
+  },
+  "pass_map_gift": {
+    "source": "sys_config",
+    "json_pointer": "/pass_map_gift",
+    "data": {
+      "m0A": {
+        "gold": 30000,
+        "properties": {
+          "card": {
+            "sl2": 2,
+            "sl3": 2
+          }
+        }
+      },
+      "m0B": {
+        "gold": 55000,
+        "properties": {
+          "card": {
+            "sl3": 2,
+            "sl4": 2
+          },
+          "snarp": {
+            "baozhatong4": 1,
+            "bushoujia4": 1,
+            "dicicao4": 1
+          }
+        }
+      },
+      "m0C": {
+        "gold": 55000,
+        "properties": {
+          "card": {
+            "sl3": 2,
+            "sl4": 2
+          },
+          "snarp": {
+            "baozhatong4": 1,
+            "bushoujia4": 1,
+            "dicicao4": 1
+          }
+        }
+      },
+      "m0D": {
+        "gold": 60000,
+        "properties": {
+          "card": {
+            "sl3": 2,
+            "sl4": 2
+          },
+          "snarp": {
+            "baozhatong4": 1,
+            "bushoujia4": 1,
+            "dicicao4": 1
+          }
+        }
+      },
+      "m0E": {
+        "gold": 60000,
+        "properties": {
+          "card": {
+            "mc": 1,
+            "texp_B": 1
+          },
+          "tame": {
+            "tt_C": 1,
+            "wexp_B": 1
+          }
+        }
+      },
+      "m0F": {
+        "gold": 70000,
+        "properties": {
+          "card": {
+            "mc": 1,
+            "texp_B": 1
+          },
+          "tame": {
+            "tt_D": 1,
+            "wexp_B": 1
+          }
+        }
+      },
+      "m0G": {
+        "gold": 75000,
+        "properties": {
+          "gem": {
+            "hei4": 3,
+            "hong4": 3
+          }
+        }
+      },
+      "m0H": {
+        "gold": 80000,
+        "properties": {
+          "gem": {
+            "hong4": 4,
+            "lan4": 4
+          }
+        }
+      },
+      "m0I": {
+        "gold": 80000,
+        "properties": {
+          "gem": {
+            "huang4": 4,
+            "zi4": 4
+          }
+        }
+      },
+      "m0J": {
+        "gold": 80000,
+        "properties": {
+          "gem": {
+            "hong4": 4,
+            "lan4": 4
+          }
+        }
+      },
+      "m0Y": {
+        "gold": 60000,
+        "properties": {
+          "gem": {
+            "hong4": 4,
+            "zi4": 4
+          }
+        }
+      },
+      "m1": {
+        "gold": 20000,
+        "properties": {
+          "gem": {
+            "lv1": 1,
+            "lv3": 1
+          }
+        }
+      },
+      "m10": {
+        "gold": 200000,
+        "properties": {
+          "snarp": {
+            "baozhatong3": 3,
+            "bushoujia2": 3,
+            "dicicao2": 2
+          }
+        }
+      },
+      "m11": {
+        "1": {
+          "properties": {
+            "card": {
+              "drws": 1,
+              "mc": 5,
+              "sl2": 2,
+              "sl3": 2
+            }
+          }
+        },
+        "2": {
+          "properties": {
+            "card": {
+              "drws": 1
+            },
+            "snarp": {
+              "baozhatong3": 3,
+              "cuantiandan2": 3,
+              "dicicao2": 2
+            }
+          }
+        },
+        "3": {
+          "properties": {
+            "card": {
+              "drws": 1,
+              "mc": 3,
+              "sl4": 2
+            },
+            "snarp": {
+              "baozhatong3": 3,
+              "cuantiandan2": 3,
+              "dicicao2": 2
+            }
+          }
+        },
+        "4": {
+          "properties": {
+            "card": {
+              "drws": 1,
+              "mc": 3,
+              "sl4": 3
+            },
+            "snarp": {
+              "baozhatong3": 3,
+              "cuantiandan3": 3,
+              "dicicao3": 3
+            }
+          }
+        },
+        "5": {
+          "properties": {
+            "card": {
+              "baoxiang7": 1,
+              "drws": 1,
+              "mc": 3
+            },
+            "snarp": {
+              "baozhatong4": 1,
+              "cuantiandan4": 1,
+              "dicicao4": 1
+            }
+          }
+        },
+        "6": {
+          "properties": {
+            "card": {
+              "baoxiang7": 2,
+              "drws": 1,
+              "mc": 3
+            },
+            "snarp": {
+              "baozhatong4": 1,
+              "cuantiandan4": 1,
+              "dicicao4": 1
+            }
+          }
+        }
+      },
+      "m11w4": {
+        "invite_score": 10,
+        "properties": {
+          "card": {
+            "lqxfj": 1,
+            "lqxfj1": 1,
+            "lqxfj2": 1,
+            "ybb": 1,
+            "ybb1": 1,
+            "ybb2": 1
+          },
+          "tame": {
+            "sb_Sprint_B": 1
+          }
+        }
+      },
+      "m12A": {
+        "gold": 60000,
+        "properties": {
+          "gem": {
+            "lv3": 1,
+            "zi3": 1
+          }
+        }
+      },
+      "m12B": {
+        "gold": 60000,
+        "properties": {
+          "gem": {
+            "lv4": 2,
+            "zi4": 2
+          }
+        }
+      },
+      "m13A": {
+        "gold": 70000,
+        "properties": {
+          "gem": {
+            "huang4": 3,
+            "lv4": 3
+          }
+        }
+      },
+      "m13B": {
+        "gold": 70000,
+        "properties": {
+          "gem": {
+            "hong4": 3,
+            "zi4": 3
+          }
+        }
+      },
+      "m14A": {
+        "gold": 75000,
+        "properties": {
+          "gem": {
+            "hong4": 3,
+            "zi4": 3
+          }
+        }
+      },
+      "m14B": {
+        "gold": 75000,
+        "properties": {
+          "gem": {
+            "huang4": 3,
+            "lan4": 3
+          }
+        }
+      },
+      "m15": {
+        "gold": 80000,
+        "properties": {
+          "gem": {
+            "huang4": 4,
+            "zi4": 4
+          }
+        }
+      },
+      "m16": {
+        "gold": 90000,
+        "properties": {
+          "gem": {
+            "hei4": 4,
+            "huang4": 4
+          }
+        }
+      },
+      "m17": {
+        "properties": {
+          "card": {
+            "baoxiang_tt": 10
+          }
+        }
+      },
+      "m18": {
+        "properties": {
+          "gem": {
+            "hong5": 5,
+            "lan5": 5
+          }
+        }
+      },
+      "m2": {
+        "gold": 20000,
+        "properties": {
+          "gem": {
+            "hong1": 1
+          },
+          "snarp": {
+            "baozhatong1": 1,
+            "bushoujia1": 1
+          }
+        }
+      },
+      "m2A": {
+        "gold": 25000,
+        "properties": {
+          "gem": {
+            "hong3": 1,
+            "huang1": 1,
+            "zi1": 1
+          }
+        }
+      },
+      "m2B": {
+        "gold": 30000,
+        "properties": {
+          "gem": {
+            "zi2": 1,
+            "zi3": 1
+          }
+        }
+      },
+      "m2Bw4": {
+        "gold": 200000,
+        "properties": {
+          "snarp": {
+            "chunjie1": 20,
+            "shengdan1": 20,
+            "yuanxiao1": 20
+          }
+        }
+      },
+      "m3": {
+        "gold": 30000,
+        "properties": {
+          "gem": {
+            "hong2": 1,
+            "lan2": 1,
+            "lv2": 1,
+            "zi2": 1
+          }
+        }
+      },
+      "m4A": {
+        "gold": 40000,
+        "properties": {
+          "gem": {
+            "hong2": 1,
+            "huang2": 1,
+            "huang3": 1
+          }
+        }
+      },
+      "m4B": {
+        "gold": 40000,
+        "properties": {
+          "gem": {
+            "huang2": 1,
+            "huang3": 1,
+            "lan2": 1
+          }
+        }
+      },
+      "m4Bw4": {
+        "invite_score": 10,
+        "properties": {
+          "gem": {
+            "zi4": 5
+          },
+          "snarp": {
+            "shengdan1": 20
+          }
+        }
+      },
+      "m5": {
+        "gold": 50000,
+        "properties": {
+          "gem": {
+            "huang4": 1
+          }
+        }
+      },
+      "m6": {
+        "gold": 60000,
+        "properties": {
+          "gem": {
+            "lv3": 1,
+            "zi4": 1
+          }
+        }
+      },
+      "m6w4": {
+        "invite_score": 10,
+        "properties": {
+          "card": {
+            "mc": 5
+          },
+          "gem": {
+            "lan4": 5
+          },
+          "snarp": {
+            "shengdan1": 20
+          }
+        }
+      },
+      "m7": {
+        "gold": 100000,
+        "properties": {
+          "snarp": {
+            "baozhatong2": 1,
+            "bushoujia2": 1
+          }
+        }
+      },
+      "m888": {
+        "invite_score": 10
+      },
+      "m8A": {
+        "gold": 120000,
+        "properties": {
+          "snarp": {
+            "baozhatong3": 1
+          }
+        }
+      },
+      "m8B": {
+        "gold": 140000,
+        "properties": {
+          "snarp": {
+            "baozhatong3": 2,
+            "bushoujia2": 1
+          }
+        }
+      },
+      "m8C": {
+        "gold": 160000,
+        "properties": {
+          "snarp": {
+            "baozhatong3": 2,
+            "bushoujia2": 2,
+            "dicicao2": 1
+          }
+        }
+      },
+      "m9A": {
+        "gold": 120000,
+        "properties": {
+          "snarp": {
+            "bushoujia2": 1
+          }
+        }
+      },
+      "m9B": {
+        "gold": 140000,
+        "properties": {
+          "snarp": {
+            "baozhatong3": 2,
+            "bushoujia2": 1
+          }
+        }
+      },
+      "m9C": {
+        "gold": 160000,
+        "properties": {
+          "snarp": {
+            "baozhatong3": 2,
+            "bushoujia2": 2,
+            "dicicao2": 1
+          }
+        }
+      },
+      "m9Cw4": {
+        "invite_score": 10,
+        "properties": {
+          "card": {
+            "baoxiang_nl": 1,
+            "baoxiang_zn": 1,
+            "mc": 10
+          },
+          "gem": {
+            "hong4": 10,
+            "hong5": 10
+          },
+          "snarp": {
+            "shengdan1": 20
+          },
+          "tame": {
+            "sb_Blink_B": 1
+          }
+        }
+      },
+      "mfx2": {
+        "invite_score": 10
+      }
+    }
+  },
+  "user_online_gift": {
+    "source": "sys_config",
+    "json_pointer": "/user_online_gift",
+    "data": {}
+  },
+  "user_reward": {
+    "source": "sys_config",
+    "json_pointer": "/user_reward",
+    "data": []
+  },
+  "dm_gift": {
+    "source": "dream_config",
+    "json_pointer": "/dm_gift",
+    "data": {
+      "baox_name": {
+        "10_40": "baoxiang_A",
+        "130_160": "baoxiang_D",
+        "170_200": "baoxiang_E",
+        "210_240": "baoxiang_F",
+        "50_80": "baoxiang_B",
+        "90_120": "baoxiang_C"
+      },
+      "pk_wolf_gifts": [
+        {
+          "properties": [
+            {
+              "snarp": {
+                "name": "cuantiandan2",
+                "num": 1
+              },
+              "w": 0.5
+            },
+            {
+              "snarp": {
+                "name": "cuantiandan3",
+                "num": 1
+              },
+              "w": 0.3
+            },
+            {
+              "snarp": {
+                "name": "cuantiandan4",
+                "num": 1
+              },
+              "w": 0.2
+            }
+          ],
+          "w": 0.02
+        },
+        {
+          "properties": [
+            {
+              "snarp": {
+                "name": "baozhatong1",
+                "num": 1
+              },
+              "w": 0.5
+            },
+            {
+              "snarp": {
+                "name": "baozhatong2",
+                "num": 1
+              },
+              "w": 0.3
+            },
+            {
+              "snarp": {
+                "name": "baozhatong3",
+                "num": 1
+              },
+              "w": 0.2
+            }
+          ],
+          "w": 0.04
+        },
+        {
+          "properties": [
+            {
+              "snarp": {
+                "name": "bushoujia1",
+                "num": 1
+              },
+              "w": 0.5
+            },
+            {
+              "snarp": {
+                "name": "bushoujia2",
+                "num": 1
+              },
+              "w": 0.5
+            }
+          ],
+          "w": 0.06
+        },
+        {
+          "properties": [
+            {
+              "snarp": {
+                "name": "dicicao1",
+                "num": 1
+              },
+              "w": 0.5
+            },
+            {
+              "snarp": {
+                "name": "dicicao2",
+                "num": 1
+              },
+              "w": 0.5
+            }
+          ],
+          "w": 0.08
+        },
+        {
+          "properties": [
+            {
+              "card": {
+                "name": "mc",
+                "num": 1
+              },
+              "w": 1
+            }
+          ],
+          "w": 0.16
+        }
+      ]
+    }
+  }
+}

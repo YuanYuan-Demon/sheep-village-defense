@@ -1,0 +1,664 @@
+{
+  "ploy": {
+    "source": "sys_config",
+    "json_pointer": "/ploy",
+    "data": {
+      "active_draw_gift": {
+        "gifts": [
+          [
+            0.2,
+            {
+              "invite_score": 2
+            }
+          ],
+          [
+            0.38,
+            {
+              "properties": {
+                "gem": {
+                  "hei1": 1
+                }
+              }
+            }
+          ],
+          [
+            0.52,
+            {
+              "properties": {
+                "snarp": {
+                  "baozhatong2": 1
+                }
+              }
+            }
+          ],
+          [
+            0.64,
+            {
+              "properties": {
+                "card": {
+                  "texp_A": 1
+                }
+              }
+            }
+          ],
+          [
+            0.76,
+            {
+              "properties": {
+                "tame": {
+                  "wexp_A": 1
+                }
+              }
+            }
+          ],
+          [
+            0.88,
+            {
+              "properties": {
+                "tame": {
+                  "tt_A": 1
+                }
+              }
+            }
+          ],
+          [
+            0.96,
+            {
+              "properties": {
+                "gem": {
+                  "hei4": 1
+                }
+              }
+            }
+          ],
+          [
+            0.985,
+            {
+              "properties": {
+                "tame": {
+                  "tt_C": 1
+                }
+              }
+            }
+          ],
+          [
+            1,
+            {
+              "properties": {
+                "tame": {
+                  "sb_Sprint_A": 1
+                }
+              }
+            }
+          ]
+        ]
+      },
+      "activecode_gift": {
+        "icon": "jihuomaIcon.swf",
+        "info": "ploy_7^访问微博可免费获得礼品兑换码!",
+        "link": "ploy_6^访问微博>>",
+        "open": "",
+        "title": "ploy_5^兑换礼品",
+        "ui": "weibo_gift.swf",
+        "weibo_href": {
+          "cn": "http://t.qq.com/TDsheep",
+          "tw": "https://www.facebook.com/pages/%E4%BF%9D%E8%A1%9B%E7%BE%8A%E6%9D%91/322164321177530"
+        }
+      },
+      "advertisingUIBox": [],
+      "advertisingUIBox_open": 0,
+      "costcoin_gift": {
+        "day": [],
+        "days": [
+          {
+            "begin": {
+              "$datetime": "1341972000000"
+            },
+            "end": {
+              "$datetime": "1342454399000"
+            },
+            "gift": {
+              "99": {
+                "properties": {
+                  "tame": {
+                    "wexp_C": 5
+                  }
+                }
+              },
+              "199": {
+                "properties": {
+                  "gem": {
+                    "huang5": 2
+                  }
+                }
+              },
+              "999": {
+                "properties": {
+                  "tame": {
+                    "sb_Blink_C": 1
+                  }
+                }
+              }
+            },
+            "icon": "chunjie4Icon.swf",
+            "info": "ploy_16^活期消即:",
+            "info1": "ploy_17^每期三品可各取1次",
+            "open": "",
+            "title": "ploy_14^消羊送大",
+            "titleInfo": "ploy_15^真划算!物好天天送",
+            "ui": "xiaofei_wuyi.swf"
+          },
+          {
+            "begin": {
+              "$datetime": "1326988800000"
+            },
+            "end": {
+              "$datetime": "1327247999000"
+            },
+            "gift": {
+              "188": {
+                "properties": {
+                  "tame": {
+                    "sb_ResistFire_A": 1
+                  }
+                }
+              },
+              "588": {
+                "properties": {
+                  "tame": {
+                    "sb_Revive_B": 1
+                  }
+                }
+              },
+              "2012": {
+                "properties": {
+                  "tame": {
+                    "sb_Shield_B": 1
+                  }
+                }
+              }
+            },
+            "icon": "chunjie4Icon.swf",
+            "info": "ploy_20^活动期间消费满额即赠:",
+            "info1": "ploy_21^每期三种礼品可各领取1次",
+            "title": "ploy_18^春节快乐",
+            "titleInfo": "ploy_19^真划算!购物好礼天天送",
+            "ui": "xiaofei_chunjie.swf"
+          },
+          {
+            "begin": {
+              "$datetime": "1327248000000"
+            },
+            "end": {
+              "$datetime": "1327507199000"
+            },
+            "gift": {
+              "188": {
+                "properties": {
+                  "tame": {
+                    "tt_B": 3
+                  }
+                }
+              },
+              "588": {
+                "properties": {
+                  "tame": {
+                    "tt_C": 4
+                  }
+                }
+              },
+              "2012": {
+                "properties": {
+                  "tame": {
+                    "tt_C": 10
+                  }
+                }
+              }
+            },
+            "icon": "chunjie4Icon.swf",
+            "info": "ploy_24^活动期间消费满额即赠:",
+            "info1": "ploy_25^每期三种礼品可各领取1次",
+            "title": "ploy_22^春节快乐",
+            "titleInfo": "ploy_23^真划算!购物好礼天天送",
+            "ui": "xiaofei_chunjie.swf"
+          },
+          {
+            "begin": {
+              "$datetime": "1327507200000"
+            },
+            "end": {
+              "$datetime": "1327766399000"
+            },
+            "gift": {
+              "188": {
+                "properties": {
+                  "card": {
+                    "texp_C": 1
+                  }
+                }
+              },
+              "588": {
+                "properties": {
+                  "card": {
+                    "texp_C": 4
+                  }
+                }
+              },
+              "2012": {
+                "properties": {
+                  "card": {
+                    "texp_C": 10
+                  }
+                }
+              }
+            },
+            "icon": "chunjie4Icon.swf",
+            "info": "ploy_28^活动期间消费满额即赠:",
+            "info1": "ploy_29^每期三种礼品可各领取1次",
+            "title": "ploy_26^春节快乐",
+            "titleInfo": "ploy_27^真划算!购物好礼天天送",
+            "ui": "xiaofei_chunjie.swf"
+          },
+          {
+            "begin": {
+              "$datetime": "1327766400000"
+            },
+            "end": {
+              "$datetime": "1328025599000"
+            },
+            "gift": {
+              "188": {
+                "properties": {
+                  "gem": {
+                    "hei4": 1
+                  }
+                }
+              },
+              "588": {
+                "properties": {
+                  "gem": {
+                    "hei5": 2
+                  }
+                }
+              },
+              "2012": {
+                "properties": {
+                  "gem": {
+                    "hei5": 5
+                  }
+                }
+              }
+            },
+            "icon": "chunjie4Icon.swf",
+            "info": "ploy_32^活动期间消费满额即赠:",
+            "info1": "ploy_33^每期三种礼品可各领取1次",
+            "title": "ploy_30^春节快乐",
+            "titleInfo": "ploy_31^真划算!购物好礼天天送",
+            "ui": "xiaofei_chunjie.swf"
+          },
+          {
+            "begin": {
+              "$datetime": "1328025600000"
+            },
+            "end": {
+              "$datetime": "1328284799000"
+            },
+            "gift": {
+              "188": {
+                "properties": {
+                  "tame": {
+                    "sb_ResistFire_A": 1
+                  }
+                }
+              },
+              "588": {
+                "properties": {
+                  "tame": {
+                    "sb_Revive_B": 1
+                  }
+                }
+              },
+              "2012": {
+                "properties": {
+                  "tame": {
+                    "sb_Shield_B": 1
+                  }
+                }
+              }
+            },
+            "icon": "chunjie4Icon.swf",
+            "info": "ploy_36^活动期间消费满额即赠:",
+            "info1": "ploy_37^每期三种礼品可各领取1次",
+            "title": "ploy_34^春节快乐",
+            "titleInfo": "ploy_35^真划算!购物好礼天天送",
+            "ui": "xiaofei_chunjie.swf"
+          },
+          {
+            "begin": {
+              "$datetime": "1328284800000"
+            },
+            "end": {
+              "$datetime": "1328543999000"
+            },
+            "gift": {
+              "188": {
+                "properties": {
+                  "tame": {
+                    "tt_B": 3
+                  }
+                }
+              },
+              "588": {
+                "properties": {
+                  "tame": {
+                    "tt_C": 4
+                  }
+                }
+              },
+              "2012": {
+                "properties": {
+                  "tame": {
+                    "tt_C": 10
+                  }
+                }
+              }
+            },
+            "icon": "chunjie4Icon.swf",
+            "info": "ploy_40^活动期间消费满额即赠:",
+            "info1": "ploy_41^每期三种礼品可各领取1次",
+            "title": "ploy_38^春节快乐",
+            "titleInfo": "ploy_39^真划算!购物好礼天天送",
+            "ui": "xiaofei_chunjie.swf"
+          },
+          {
+            "begin": {
+              "$datetime": "1342713600000"
+            },
+            "end": {
+              "$datetime": "1345046399000"
+            },
+            "gift": {
+              "1": {
+                "properties": {
+                  "card": {
+                    "dalic": 1
+                  },
+                  "gem": {
+                    "hong3": 2,
+                    "lan3": 2
+                  }
+                }
+              },
+              "10": {
+                "properties": {
+                  "card": {
+                    "mc": 3,
+                    "texp_C": 1
+                  },
+                  "tame": {
+                    "wexp_C": 1
+                  }
+                }
+              },
+              "333": {
+                "properties": {
+                  "card": {
+                    "drws": 2
+                  },
+                  "tame": {
+                    "sb_Divide_B": 1,
+                    "tt_C": 2
+                  }
+                }
+              },
+              "999": {
+                "properties": {
+                  "card": {
+                    "drws": 2
+                  },
+                  "tame": {
+                    "sb_Divide_C": 1,
+                    "tt_C": 2
+                  }
+                }
+              }
+            },
+            "icon": "liuyi3Icon.swf",
+            "info": "ploy_44^活动期间消费满额即赠:",
+            "info1": "ploy_45^每期三种礼品可各领取1次",
+            "invite_num_limit": 10,
+            "open_only": "",
+            "title": "ploy_42^邀请、消费领豪礼！",
+            "titleInfo": "ploy_43^真划算!购物好礼天天送",
+            "ui": "inviteFriends.swf"
+          },
+          {
+            "begin": {
+              "$datetime": "1342713600000"
+            },
+            "end": {
+              "$datetime": "1345046399000"
+            },
+            "gift": {
+              "1": {
+                "properties": {
+                  "card": {
+                    "dalic": 1
+                  },
+                  "gem": {
+                    "hong3": 2,
+                    "lan3": 2
+                  }
+                }
+              },
+              "10": {
+                "properties": {
+                  "card": {
+                    "mc": 3,
+                    "texp_C": 1
+                  },
+                  "tame": {
+                    "wexp_C": 1
+                  }
+                }
+              },
+              "333": {
+                "properties": {
+                  "card": {
+                    "drws": 2
+                  },
+                  "tame": {
+                    "sb_Divide_B": 1,
+                    "tt_C": 2
+                  }
+                }
+              },
+              "999": {
+                "properties": {
+                  "card": {
+                    "drws": 2
+                  },
+                  "tame": {
+                    "sb_Divide_C": 1,
+                    "tt_C": 2
+                  }
+                }
+              }
+            },
+            "icon": "liuyi3Icon.swf",
+            "info": "ploy_48^活动期间消费满额即赠:",
+            "info1": "ploy_49^每期三种礼品可各领取1次",
+            "invite_num_limit": 2,
+            "open_only": "",
+            "title": "ploy_46^邀、消豪！",
+            "titleInfo": "ploy_47^真划算!购物好礼天天送",
+            "ui": "inviteFriends_tw.swf"
+          }
+        ]
+      },
+      "friends_not_login_time": {
+        "$datetime": "1331740800000"
+      },
+      "online_gift": {
+        "begin": {
+          "$datetime": "1346914800000"
+        },
+        "discountid": "UM120203174604625",
+        "end": {
+          "$datetime": "1347811140000"
+        },
+        "giftid": "1918144096PID201202031746046340",
+        "gifts": [
+          [
+            0,
+            {
+              "properties": {
+                "card": {
+                  "texp_C": 2
+                },
+                "tame": {
+                  "wexp_C": 2
+                }
+              }
+            }
+          ],
+          [
+            1,
+            {
+              "properties": {
+                "tame": {
+                  "tt_B": 2,
+                  "tt_C": 2
+                }
+              }
+            }
+          ],
+          [
+            1,
+            {
+              "properties": {
+                "card": {
+                  "gem_hammer": 1,
+                  "lqxfj": 1,
+                  "mc": 1,
+                  "ybb": 1
+                }
+              }
+            }
+          ]
+        ],
+        "open": "cn"
+      },
+      "popularize": [
+        {
+          "href": "marketTask",
+          "icon": "hlbb_Icon.swf",
+          "name": "ploy_8^限量版狼宝宝大放送！",
+          "open": ""
+        }
+      ],
+      "qq_vip_gift_only": {
+        "gifts": {
+          "normal_gift": {
+            "properties": {
+              "card": {
+                "tiegao": 6
+              },
+              "gem": {
+                "hong5": 2
+              },
+              "tame": {
+                "wexp_C": 5
+              }
+            }
+          },
+          "year_gift": {
+            "properties": {
+              "card": {
+                "mc": 15
+              },
+              "gem": {
+                "hei5": 5
+              },
+              "tame": {
+                "sb_Sprint_C": 1
+              }
+            }
+          }
+        },
+        "open": ""
+      },
+      "recall_nums": 0,
+      "send_interval_time": 360,
+      "year_active_gift": {
+        "begin": {
+          "$datetime": "1333123199000"
+        },
+        "end": {
+          "$datetime": "1334505599000"
+        },
+        "gifts": {
+          "gift0": [
+            500000,
+            {
+              "properties": {
+                "card": {
+                  "mc": 5
+                },
+                "tame": {
+                  "tt_A": 5
+                }
+              }
+            }
+          ],
+          "gift1": [
+            1000000,
+            {
+              "properties": {
+                "snarp": {
+                  "bushoujia3": 5
+                },
+                "tame": {
+                  "tt_B": 5
+                }
+              }
+            }
+          ],
+          "gift2": [
+            1500000,
+            {
+              "properties": {
+                "card": {
+                  "texp_C": 3
+                },
+                "tame": {
+                  "wexp_C": 3
+                }
+              }
+            }
+          ],
+          "gift3": [
+            2000000,
+            {
+              "properties": {
+                "gem": {
+                  "huang5": 1
+                },
+                "tame": {
+                  "tt_B": 5
+                }
+              }
+            }
+          ]
+        },
+        "icon": "baoxiang18",
+        "info": "ploy_2^(即日起--2012.04.15)参与分享消息+邀请新老玩家达到一定人数,可全服领取给力礼品!若最终人数达到500W，官方还将通过微博发放终极礼包兑换码哦!",
+        "info1": "ploy_3^每点击按钮发出一次邀请，可增加一次抽奖机会",
+        "info2": "ploy_4^点击右侧按钮，发出邀请可获抽奖机会",
+        "max": 5000000,
+        "name": "ploy_1^老玩家回归活动",
+        "open": "cn"
+      }
+    }
+  }
+}

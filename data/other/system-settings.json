@@ -1,0 +1,1947 @@
+{
+  "active_dmaps": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/active_dmaps",
+    "data": {
+      "m0B": {
+        "dmap_gifts": [
+          {
+            "properties": {
+              "gem": {
+                "hei5": 3
+              },
+              "tame": {
+                "sb_Sprint_C": 1,
+                "tt_C": 5,
+                "tt_D": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 4
+              },
+              "gem": {
+                "hei4": 3
+              },
+              "tame": {
+                "sb_Sprint_C": 1,
+                "tt_C": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2,
+                "mc": 3
+              },
+              "tame": {
+                "sb_Sprint_C": 1,
+                "tt_C": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "texp_C": 3
+              },
+              "tame": {
+                "sb_Invisible_B": 1,
+                "wexp_C": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "mc": 5,
+                "texp_C": 3
+              },
+              "tame": {
+                "wexp_C": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "texp_C": 3
+              },
+              "tame": {
+                "wexp_C": 3
+              }
+            }
+          }
+        ],
+        "endTime": {
+          "$datetime": "1805313300000"
+        },
+        "startTime": {
+          "$datetime": "1623269100000"
+        },
+        "test": 0,
+        "weekDay": 4,
+        "weekHour": 4,
+        "weekMinute": 0
+      },
+      "m0C": {
+        "dmap_gifts": [
+          {
+            "properties": {
+              "card": {
+                "dalic": 5,
+                "lqxfj": 1,
+                "ybb": 1
+              },
+              "gem": {
+                "hei4": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 4,
+                "lqxfj": 1,
+                "ybb": 1
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 3,
+                "ybb": 1
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2
+              },
+              "gem": {
+                "hei1": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "gem": {
+                "hei1": 3
+              }
+            }
+          }
+        ],
+        "endTime": {
+          "$datetime": "1805313300000"
+        },
+        "startTime": {
+          "$datetime": "1623269100000"
+        },
+        "test": 0,
+        "weekDay": 4,
+        "weekHour": 4,
+        "weekMinute": 0
+      },
+      "m0D": {
+        "dmap_gifts": [
+          {
+            "properties": {
+              "card": {
+                "dalic": 5,
+                "lqxfj": 1,
+                "ybb": 1
+              },
+              "gem": {
+                "hei4": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 4,
+                "lqxfj": 1,
+                "ybb": 1
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 3,
+                "ybb": 1
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2
+              },
+              "gem": {
+                "hei1": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "gem": {
+                "hei1": 3
+              }
+            }
+          }
+        ],
+        "endTime": {
+          "$datetime": "1805313300000"
+        },
+        "startTime": {
+          "$datetime": "1623269100000"
+        },
+        "test": 0,
+        "weekDay": 4,
+        "weekHour": 4,
+        "weekMinute": 0
+      },
+      "m0G": {
+        "dmap_gifts": [
+          {
+            "properties": {
+              "card": {
+                "dalic": 5,
+                "lqxfj": 1,
+                "ybb": 1
+              },
+              "gem": {
+                "hei4": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 4,
+                "lqxfj": 1,
+                "ybb": 1
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 3,
+                "ybb": 1
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2
+              },
+              "gem": {
+                "hei1": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "gem": {
+                "hei1": 3
+              }
+            }
+          }
+        ],
+        "endTime": {
+          "$datetime": "1805313300000"
+        },
+        "startTime": {
+          "$datetime": "1623269100000"
+        },
+        "test": 0,
+        "weekDay": 4,
+        "weekHour": 4,
+        "weekMinute": 0
+      },
+      "m0H": {
+        "dmap_gifts": [
+          {
+            "properties": {
+              "card": {
+                "dalic": 5,
+                "lqxfj": 1,
+                "ybb": 1
+              },
+              "gem": {
+                "hei4": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 4,
+                "lqxfj": 1,
+                "ybb": 1
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 3,
+                "ybb": 1
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2
+              },
+              "gem": {
+                "hei1": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "gem": {
+                "hei1": 3
+              }
+            }
+          }
+        ],
+        "endTime": {
+          "$datetime": "1805313300000"
+        },
+        "startTime": {
+          "$datetime": "1623269100000"
+        },
+        "test": 0,
+        "weekDay": 4,
+        "weekHour": 4,
+        "weekMinute": 0
+      },
+      "m0Y": {
+        "dmap_gifts": [
+          {
+            "properties": {
+              "card": {
+                "dalic": 5,
+                "lqxfj": 1,
+                "ybb": 1
+              },
+              "gem": {
+                "hei4": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 4,
+                "lqxfj": 1,
+                "ybb": 1
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 3,
+                "ybb": 1
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2
+              },
+              "gem": {
+                "hei1": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "gem": {
+                "hei1": 3
+              }
+            }
+          }
+        ],
+        "endTime": {
+          "$datetime": "1805313300000"
+        },
+        "startTime": {
+          "$datetime": "1623269100000"
+        },
+        "test": 0,
+        "weekDay": 4,
+        "weekHour": 4,
+        "weekMinute": 0
+      },
+      "m2A": {
+        "dmap_gifts": [
+          {
+            "properties": {
+              "card": {
+                "dalic": 5,
+                "lqxfj": 1,
+                "ybb": 1
+              },
+              "gem": {
+                "hei4": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 4,
+                "lqxfj": 1,
+                "ybb": 1
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 3,
+                "ybb": 1
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2
+              },
+              "gem": {
+                "hei1": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "gem": {
+                "hei1": 3
+              }
+            }
+          }
+        ],
+        "endTime": {
+          "$datetime": "1805313300000"
+        },
+        "startTime": {
+          "$datetime": "1623269100000"
+        },
+        "test": 0,
+        "weekDay": 4,
+        "weekHour": 4,
+        "weekMinute": 0
+      },
+      "m2B": {
+        "dmap_gifts": [
+          {
+            "properties": {
+              "gem": {
+                "hei5": 3
+              },
+              "tame": {
+                "sb_Blink_C": 1,
+                "tt_C": 5,
+                "tt_D": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 4
+              },
+              "gem": {
+                "hei4": 3
+              },
+              "tame": {
+                "sb_Blink_C": 1,
+                "tt_C": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2,
+                "mc": 3
+              },
+              "tame": {
+                "sb_Blink_C": 1,
+                "tt_C": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "texp_C": 3
+              },
+              "tame": {
+                "sb_Invisible_B": 1,
+                "wexp_C": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "mc": 5,
+                "texp_C": 3
+              },
+              "tame": {
+                "wexp_C": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "texp_C": 3
+              },
+              "tame": {
+                "wexp_C": 3
+              }
+            }
+          }
+        ],
+        "endTime": {
+          "$datetime": "1805313300000"
+        },
+        "startTime": {
+          "$datetime": "1623269100000"
+        },
+        "test": 0,
+        "weekDay": 4,
+        "weekHour": 4,
+        "weekMinute": 0
+      },
+      "m3": {
+        "dmap_gifts": [
+          {
+            "properties": {
+              "card": {
+                "dalic": 5,
+                "lqxfj": 1,
+                "ybb": 1
+              },
+              "gem": {
+                "hei4": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 4,
+                "lqxfj": 1,
+                "ybb": 1
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 3,
+                "ybb": 1
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2
+              },
+              "gem": {
+                "hei1": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "gem": {
+                "hei1": 3
+              }
+            }
+          }
+        ],
+        "endTime": {
+          "$datetime": "1805313300000"
+        },
+        "startTime": {
+          "$datetime": "1623269100000"
+        },
+        "test": 0,
+        "weekDay": 4,
+        "weekHour": 4,
+        "weekMinute": 0
+      },
+      "m4A": {
+        "dmap_gifts": [
+          {
+            "properties": {
+              "card": {
+                "dalic": 5,
+                "lqxfj": 1,
+                "ybb": 1
+              },
+              "gem": {
+                "hei4": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 4,
+                "lqxfj": 1,
+                "ybb": 1
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 3,
+                "ybb": 1
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2
+              },
+              "gem": {
+                "hei1": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "gem": {
+                "hei1": 3
+              }
+            }
+          }
+        ],
+        "endTime": {
+          "$datetime": "1805313300000"
+        },
+        "startTime": {
+          "$datetime": "1623269100000"
+        },
+        "test": 0,
+        "weekDay": 4,
+        "weekHour": 4,
+        "weekMinute": 0
+      },
+      "m5": {
+        "dmap_gifts": [
+          {
+            "properties": {
+              "gem": {
+                "hei5": 3
+              },
+              "tame": {
+                "sb_Blink_C": 1,
+                "tt_C": 5,
+                "tt_D": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 4
+              },
+              "gem": {
+                "hei4": 3
+              },
+              "tame": {
+                "sb_Blink_C": 1,
+                "tt_C": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2,
+                "mc": 3
+              },
+              "tame": {
+                "sb_Blink_C": 1,
+                "tt_C": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "texp_C": 3
+              },
+              "tame": {
+                "sb_Invisible_B": 1,
+                "wexp_C": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "mc": 5,
+                "texp_C": 3
+              },
+              "tame": {
+                "wexp_C": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "texp_C": 3
+              },
+              "tame": {
+                "wexp_C": 3
+              }
+            }
+          }
+        ],
+        "endTime": {
+          "$datetime": "1805313300000"
+        },
+        "startTime": {
+          "$datetime": "1623269100000"
+        },
+        "test": 0,
+        "weekDay": 4,
+        "weekHour": 4,
+        "weekMinute": 0
+      },
+      "m7": {
+        "dmap_gifts": [
+          {
+            "properties": {
+              "gem": {
+                "hei5": 3
+              },
+              "tame": {
+                "sb_Sprint_C": 1,
+                "tt_C": 5,
+                "tt_D": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 4
+              },
+              "gem": {
+                "hei4": 3
+              },
+              "tame": {
+                "sb_Sprint_C": 1,
+                "tt_C": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2,
+                "mc": 3
+              },
+              "tame": {
+                "sb_Sprint_C": 1,
+                "tt_C": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "texp_C": 3
+              },
+              "tame": {
+                "sb_Invisible_B": 1,
+                "wexp_C": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "mc": 5,
+                "texp_C": 3
+              },
+              "tame": {
+                "wexp_C": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "texp_C": 3
+              },
+              "tame": {
+                "wexp_C": 3
+              }
+            }
+          }
+        ],
+        "endTime": {
+          "$datetime": "1805313300000"
+        },
+        "startTime": {
+          "$datetime": "1623269100000"
+        },
+        "test": 0,
+        "weekDay": 4,
+        "weekHour": 4,
+        "weekMinute": 0
+      },
+      "m8A": {
+        "dmap_gifts": [
+          {
+            "properties": {
+              "gem": {
+                "hei5": 3
+              },
+              "tame": {
+                "sb_Sprint_C": 1,
+                "tt_C": 5,
+                "tt_D": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 4
+              },
+              "gem": {
+                "hei4": 3
+              },
+              "tame": {
+                "sb_Sprint_C": 1,
+                "tt_C": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2,
+                "mc": 3
+              },
+              "tame": {
+                "sb_Sprint_C": 1,
+                "tt_C": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "texp_C": 3
+              },
+              "tame": {
+                "sb_Invisible_B": 1,
+                "wexp_C": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "mc": 5,
+                "texp_C": 3
+              },
+              "tame": {
+                "wexp_C": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "texp_C": 3
+              },
+              "tame": {
+                "wexp_C": 3
+              }
+            }
+          }
+        ],
+        "endTime": {
+          "$datetime": "1805313300000"
+        },
+        "startTime": {
+          "$datetime": "1623269100000"
+        },
+        "test": 0,
+        "weekDay": 4,
+        "weekHour": 4,
+        "weekMinute": 0
+      },
+      "m8B": {
+        "dmap_gifts": [
+          {
+            "properties": {
+              "gem": {
+                "hei5": 3
+              },
+              "tame": {
+                "sb_Sprint_C": 1,
+                "tt_C": 5,
+                "tt_D": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 4
+              },
+              "gem": {
+                "hei4": 3
+              },
+              "tame": {
+                "sb_Sprint_C": 1,
+                "tt_C": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2,
+                "mc": 3
+              },
+              "tame": {
+                "sb_Sprint_C": 1,
+                "tt_C": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "texp_C": 3
+              },
+              "tame": {
+                "sb_Invisible_B": 1,
+                "wexp_C": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "mc": 5,
+                "texp_C": 3
+              },
+              "tame": {
+                "wexp_C": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "texp_C": 3
+              },
+              "tame": {
+                "wexp_C": 3
+              }
+            }
+          }
+        ],
+        "endTime": {
+          "$datetime": "1805313300000"
+        },
+        "startTime": {
+          "$datetime": "1623269100000"
+        },
+        "test": 0,
+        "weekDay": 4,
+        "weekHour": 4,
+        "weekMinute": 0
+      },
+      "m8C": {
+        "dmap_gifts": [
+          {
+            "properties": {
+              "gem": {
+                "hei5": 3
+              },
+              "tame": {
+                "sb_Sprint_C": 1,
+                "tt_C": 5,
+                "tt_D": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 4
+              },
+              "gem": {
+                "hei4": 3
+              },
+              "tame": {
+                "sb_Sprint_C": 1,
+                "tt_C": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2,
+                "mc": 3
+              },
+              "tame": {
+                "sb_Sprint_C": 1,
+                "tt_C": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "texp_C": 3
+              },
+              "tame": {
+                "sb_Invisible_B": 1,
+                "wexp_C": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "mc": 5,
+                "texp_C": 3
+              },
+              "tame": {
+                "wexp_C": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "texp_C": 3
+              },
+              "tame": {
+                "wexp_C": 3
+              }
+            }
+          }
+        ],
+        "endTime": {
+          "$datetime": "1805313300000"
+        },
+        "startTime": {
+          "$datetime": "1623269100000"
+        },
+        "test": 0,
+        "weekDay": 4,
+        "weekHour": 4,
+        "weekMinute": 0
+      },
+      "m9A": {
+        "dmap_gifts": [
+          {
+            "properties": {
+              "card": {
+                "dalic": 5,
+                "lqxfj": 1,
+                "ybb": 1
+              },
+              "gem": {
+                "hei4": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 4,
+                "lqxfj": 1,
+                "ybb": 1
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 3,
+                "ybb": 1
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2
+              },
+              "gem": {
+                "hei2": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2
+              },
+              "gem": {
+                "hei1": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "gem": {
+                "hei1": 3
+              }
+            }
+          }
+        ],
+        "endTime": {
+          "$datetime": "1805313300000"
+        },
+        "startTime": {
+          "$datetime": "1623269100000"
+        },
+        "test": 0,
+        "weekDay": 4,
+        "weekHour": 4,
+        "weekMinute": 0
+      },
+      "m9B": {
+        "dmap_gifts": [
+          {
+            "properties": {
+              "gem": {
+                "hei5": 3
+              },
+              "tame": {
+                "sb_Revive_B": 1,
+                "tt_C": 5,
+                "tt_D": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 4
+              },
+              "gem": {
+                "hei4": 3
+              },
+              "tame": {
+                "sb_Revive_B": 1,
+                "tt_C": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "dalic": 2,
+                "mc": 3
+              },
+              "tame": {
+                "sb_Revive_B": 1,
+                "tt_C": 5
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "texp_C": 3
+              },
+              "tame": {
+                "sb_Invisible_A": 1,
+                "wexp_C": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "mc": 5,
+                "texp_C": 3
+              },
+              "tame": {
+                "wexp_C": 3
+              }
+            }
+          },
+          {
+            "properties": {
+              "card": {
+                "texp_C": 3
+              },
+              "tame": {
+                "wexp_C": 3
+              }
+            }
+          }
+        ],
+        "endTime": {
+          "$datetime": "1805313300000"
+        },
+        "startTime": {
+          "$datetime": "1623269100000"
+        },
+        "test": 0,
+        "weekDay": 4,
+        "weekHour": 4,
+        "weekMinute": 0
+      }
+    }
+  },
+  "bonus_fids_factor": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/bonus_fids_factor",
+    "data": [
+      500,
+      250
+    ]
+  },
+  "bonus_fids_max_num": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/bonus_fids_max_num",
+    "data": 10
+  },
+  "comfort_slave_coin": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/comfort_slave_coin",
+    "data": 4
+  },
+  "conveyer_speed": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/conveyer_speed",
+    "data": 12
+  },
+  "dalic_value": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/dalic_value",
+    "data": [
+      0,
+      20
+    ]
+  },
+  "dsort": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/dsort",
+    "data": [
+      "1",
+      "2",
+      "3",
+      "4-10",
+      "11-20",
+      "21-30"
+    ]
+  },
+  "everyday_task_timer": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/everyday_task_timer",
+    "data": 480
+  },
+  "exp_gold_power": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/exp_gold_power",
+    "data": [
+      [
+        2,
+        3
+      ],
+      0.39
+    ]
+  },
+  "free_gift_close_pf": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/free_gift_close_pf",
+    "data": "tapp"
+  },
+  "free_gift_receive_time": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/free_gift_receive_time",
+    "data": 1440
+  },
+  "get_broadcast_time": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/get_broadcast_time",
+    "data": 10
+  },
+  "get_global_broadcast_time": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/get_global_broadcast_time",
+    "data": 120
+  },
+  "get_system_broadcast_time": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/get_system_broadcast_time",
+    "data": 600
+  },
+  "gift_demand_max": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/gift_demand_max",
+    "data": 15
+  },
+  "gift_receive_max": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/gift_receive_max",
+    "data": 10
+  },
+  "gift_send_max": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/gift_send_max",
+    "data": 3
+  },
+  "gift_send_person_max": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/gift_send_person_max",
+    "data": 20
+  },
+  "invite_get_score": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/invite_get_score",
+    "data": 10
+  },
+  "isFan_gift": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/isFan_gift",
+    "data": null
+  },
+  "kill_spy_wolf_gift": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/kill_spy_wolf_gift",
+    "data": [
+      {
+        "properties": [
+          {
+            "card": {
+              "name": "sl2",
+              "num": 1
+            },
+            "w": 0.5
+          },
+          {
+            "card": {
+              "name": "sl3",
+              "num": 1
+            },
+            "w": 0.3
+          },
+          {
+            "card": {
+              "name": "sl4",
+              "num": 1
+            },
+            "w": 0.2
+          }
+        ],
+        "w": 0.02
+      },
+      {
+        "properties": [
+          {
+            "snarp": {
+              "name": "baozhatong1",
+              "num": 1
+            },
+            "w": 0.5
+          },
+          {
+            "snarp": {
+              "name": "baozhatong2",
+              "num": 1
+            },
+            "w": 0.3
+          },
+          {
+            "snarp": {
+              "name": "baozhatong3",
+              "num": 1
+            },
+            "w": 0.2
+          }
+        ],
+        "w": 0.05
+      },
+      {
+        "properties": [
+          {
+            "snarp": {
+              "name": "bushoujia1",
+              "num": 1
+            },
+            "w": 0.5
+          },
+          {
+            "snarp": {
+              "name": "bushoujia2",
+              "num": 1
+            },
+            "w": 0.3
+          },
+          {
+            "snarp": {
+              "name": "bushoujia2",
+              "num": 1
+            },
+            "w": 0.2
+          }
+        ],
+        "w": 0.08
+      },
+      {
+        "properties": [
+          {
+            "snarp": {
+              "name": "dicicao1",
+              "num": 1
+            },
+            "w": 0.5
+          },
+          {
+            "snarp": {
+              "name": "dicicao2",
+              "num": 1
+            },
+            "w": 0.3
+          },
+          {
+            "snarp": {
+              "name": "dicicao2",
+              "num": 1
+            },
+            "w": 0.2
+          }
+        ],
+        "w": 0.11
+      },
+      {
+        "invite_score": 2
+      },
+      {
+        "properties": [
+          {
+            "card": {
+              "name": "za_gangbi_drop",
+              "num": 1
+            },
+            "w": 0.5
+          },
+          {
+            "card": {
+              "name": "za_bitong_drop",
+              "num": 1
+            },
+            "w": 0.5
+          }
+        ],
+        "w": 0.14
+      }
+    ]
+  },
+  "lured_wolf_level": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/lured_wolf_level",
+    "data": 7
+  },
+  "lured_wolf_max": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/lured_wolf_max",
+    "data": 20
+  },
+  "notification_leave_days": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/notification_leave_days",
+    "data": 7
+  },
+  "notification_max_num": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/notification_max_num",
+    "data": 10
+  },
+  "pk_exp_factor": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/pk_exp_factor",
+    "data": 3.5
+  },
+  "pk_gold_factor": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/pk_gold_factor",
+    "data": 2
+  },
+  "qq_market_goods": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/qq_market_goods",
+    "data": {
+      "properties": {
+        "card": {
+          "texp_B": 1
+        }
+      }
+    }
+  },
+  "qq_market_goods_id": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/qq_market_goods_id",
+    "data": "16488R120718001"
+  },
+  "qq_vip_gift": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/qq_vip_gift",
+    "data": {
+      "newbie": {
+        "properties": {
+          "gem": {
+            "hong3": 1,
+            "huang3": 1,
+            "lan3": 1,
+            "lv3": 1,
+            "zi3": 1
+          }
+        }
+      },
+      "qqUpgrade_award": {
+        "properties": {
+          "snarp": {
+            "cuantiandan3": 1,
+            "cuantiandan4": 1
+          }
+        }
+      },
+      "vip1": {
+        "properties": {
+          "card": {
+            "sl2": 1
+          }
+        }
+      },
+      "vip2": {
+        "properties": {
+          "card": {
+            "sl2": 2
+          }
+        }
+      },
+      "vip3": {
+        "properties": {
+          "card": {
+            "sl2": 3
+          }
+        }
+      },
+      "vip4": {
+        "properties": {
+          "card": {
+            "sl2": 3
+          },
+          "snarp": {
+            "baozhatong2": 1
+          }
+        }
+      },
+      "vip5": {
+        "properties": {
+          "card": {
+            "sl2": 3
+          },
+          "snarp": {
+            "baozhatong2": 2
+          }
+        }
+      },
+      "vip6": {
+        "properties": {
+          "card": {
+            "sl2": 3
+          },
+          "snarp": {
+            "baozhatong2": 3
+          }
+        }
+      },
+      "vip7": {
+        "properties": {
+          "card": {
+            "sl2": 3
+          },
+          "snarp": {
+            "baozhatong2": 4
+          }
+        }
+      },
+      "vip8": {
+        "properties": {
+          "card": {
+            "sl2": 4
+          },
+          "snarp": {
+            "baozhatong2": 4
+          }
+        }
+      },
+      "vipInfo": "system_simple_2^黄钻用户每日登陆羊村可享黄钻每日礼包，高级黄钻用户将获赠奖励价值高达[132元/月]，高级年费黄钻贵族获赠价值更是高达[189元/月]！全场道具[8]折优惠，还有升级额外大礼等你拿哦~~・",
+      "year": {
+        "properties": {
+          "card": {
+            "mc": 1
+          }
+        }
+      }
+    }
+  },
+  "random_boss_maxitem": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/random_boss_maxitem",
+    "data": 40
+  },
+  "random_boss_minitem": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/random_boss_minitem",
+    "data": 15
+  },
+  "random_boss_prob": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/random_boss_prob",
+    "data": 0.05
+  },
+  "rare_item_coin": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/rare_item_coin",
+    "data": 15
+  },
+  "rare_item_invite_score": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/rare_item_invite_score",
+    "data": 30
+  },
+  "sell_building_dis": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/sell_building_dis",
+    "data": 0.25
+  },
+  "show_limit": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/show_limit",
+    "data": 30
+  },
+  "slave_build_max": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/slave_build_max",
+    "data": {
+      "a": 4,
+      "b": 1
+    }
+  },
+  "slave_catch_time": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/slave_catch_time",
+    "data": 600
+  },
+  "slave_cold_time": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/slave_cold_time",
+    "data": 60
+  },
+  "slave_friend_free_price": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/slave_friend_free_price",
+    "data": 0.1
+  },
+  "slave_friend_price": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/slave_friend_price",
+    "data": 7
+  },
+  "slave_full_time": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/slave_full_time",
+    "data": 1000
+  },
+  "slave_max_invite_score": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/slave_max_invite_score",
+    "data": {
+      "a": 50,
+      "b": 4,
+      "c": 150
+    }
+  },
+  "slave_sleep_time": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/slave_sleep_time",
+    "data": 800
+  },
+  "system_broadcast_broadcast_time": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/system_broadcast_broadcast_time",
+    "data": 10
+  },
+  "system_broadcast_rebroadcast_time": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/system_broadcast_rebroadcast_time",
+    "data": 300
+  },
+  "top_gift": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/top_gift",
+    "data": {
+      "gold": 1000,
+      "properties": {
+        "gem": {
+          "hong1": 1
+        }
+      }
+    }
+  },
+  "top_limit": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/top_limit",
+    "data": 100
+  },
+  "user_default_headurl": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/user_default_headurl",
+    "data": "default_head_url.png"
+  },
+  "user_default_name": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/user_default_name",
+    "data": "system_simple_1^小小羊"
+  },
+  "user_explev": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/user_explev",
+    "data": {
+      "a": 20,
+      "b": 4,
+      "c": 3,
+      "d": 2
+    }
+  },
+  "user_level_max": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/user_level_max",
+    "data": 91
+  },
+  "user_power": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/user_power",
+    "data": {
+      "a": 2,
+      "b": 0.8,
+      "c": 0.015
+    }
+  },
+  "visit_exp_factor": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/visit_exp_factor",
+    "data": [
+      2,
+      0.4,
+      0.8
+    ]
+  },
+  "visit_fids_factor": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/visit_fids_factor",
+    "data": 3
+  },
+  "visit_fids_max_num": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/visit_fids_max_num",
+    "data": 60
+  },
+  "visit_fids_min_num": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/visit_fids_min_num",
+    "data": 5
+  },
+  "visit_gold_factor": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/visit_gold_factor",
+    "data": [
+      100,
+      18.5,
+      22.5
+    ]
+  },
+  "xc_gids": {
+    "source": "sys_config",
+    "json_pointer": "/system_simple/xc_gids",
+    "data": [
+      "texp_A",
+      "rmbbt",
+      "tiegao",
+      "juzi",
+      "dalic"
+    ]
+  }
+}
