@@ -11,6 +11,30 @@ const { verifyMedia } = require('./video-collector.cjs');
 const CACHE = path.resolve(__dirname, '..', '..', 'video-cache');
 const KEY = /^BV[A-Za-z0-9]{10}-p[1-9]\d*$/;
 const SCHEMA = 1;
+const FORMATS = new Map([
+  ['png', { extension: 'png', encoder: 'png' }],
+  ['jpg', { extension: 'jpg', encoder: 'mjpeg', lossy: true }],
+  ['webp', { extension: 'webp', encoder: 'libwebp', lossy: true }],
+  ['webp-lossless', { extension: 'webp', encoder: 'libwebp' }],
+]);
+function formatSpec(format) {
+  const spec = FORMATS.get(format);
+  if (!spec) throw Error('Invalid --format (choose png, jpg, webp, webp-lossless)');
+  return spec;
+}
+function encoderArgs(config) {
+  const spec = formatSpec(config.format);
+  const args = ['-c:v', spec.encoder];
+  if (config.format === 'jpg') {
+    // FFmpeg MJPEG uses inverse quantizer scale, not the JPEG library's 0-100 scale.
+    args.push('-q:v', String(31 - Math.round((config.quality - 1) * 29 / 99)), '-pix_fmt', 'yuvj444p');
+  } else if (config.format === 'webp') {
+    args.push('-lossless', '0', '-quality', String(config.quality), '-pix_fmt', 'yuv420p');
+  } else if (config.format === 'webp-lossless') {
+    args.push('-lossless', '1', '-quality', '75', '-pix_fmt', 'bgra');
+  }
+  return args;
+}
 const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
 const sha = value => createHash('sha256').update(value).digest('hex');
 function hashFile(file) {
@@ -38,7 +62,14 @@ function configuration(options) {
   const interval = options['every-frame'] ? null : numberOption(options.interval, 'interval', 1, true);
   const maxFrames = numberOption(options['max-frames'], 'max-frames', 10000, true);
   if (!Number.isSafeInteger(maxFrames) || maxFrames > 100000) throw Error('--max-frames must be an integer from 1 to 100000');
-  return { start, end, interval, maxFrames, format: 'png', timestampOrigin: 'first-decoded-video-frame' };
+  const format = options.format === 'jpeg' ? 'jpg' : options.format ?? 'png';
+  const spec = formatSpec(format);
+  if (!spec.lossy && options.quality !== undefined) throw Error('--quality is only supported for jpg and webp');
+  const quality = spec.lossy ? numberOption(options.quality, 'quality', 95, true) : undefined;
+  if (spec.lossy && (!Number.isSafeInteger(quality) || quality > 100)) throw Error('--quality must be an integer from 1 to 100');
+  // Preserve the original PNG config object and signature; existing PNG caches remain valid.
+  return { start, end, interval, maxFrames, format, ...(spec.lossy ? { quality } : {}),
+    timestampOrigin: 'first-decoded-video-frame' };
 }
 
 function selectCache(cache, options) {
@@ -89,8 +120,8 @@ function decoderArgs(file, dir, config) {
   return ['-hide_banner', '-nostdin', '-nostats', '-loglevel', 'info', '-xerror',
     '-protocol_whitelist', 'file', '-i', file, '-map', '0:V:0', '-an', '-sn', '-dn',
     '-filter_threads', '1', '-vf', filterFor(config), '-fps_mode', 'passthrough',
-    '-c:v', 'png', '-threads:v', '1', '-f', 'image2', '-start_number', '0', '-n',
-    path.join(dir, 'frame-%06d.png')];
+    ...encoderArgs(config), '-threads:v', '1', '-f', 'image2', '-start_number', '0', '-n',
+    path.join(dir, 'frame-%06d.' + formatSpec(config.format).extension)];
 }
 
 function decode(file, dir, config) {
@@ -115,9 +146,14 @@ function decode(file, dir, config) {
   return text;
 }
 
-function frameName(index) { return 'frame-' + String(index).padStart(6, '0') + '.png'; }
+function frameName(index, format = 'png') {
+  return 'frame-' + String(index).padStart(6, '0') + '.' + formatSpec(format).extension;
+}
+function imageNames(dir) {
+  return fs.readdirSync(dir).filter(name => /^frame-\d+\.(png|jpg|jpeg|webp)$/i.test(name));
+}
 
-function parseShowinfo(log) {
+function parseShowinfo(log, format = 'png') {
   let timeBase = null;
   const frames = [];
   for (const line of log.split(/\r?\n/)) {
@@ -136,7 +172,7 @@ function parseShowinfo(log) {
     const index = Number(match[1]), pts = Number(match[2]), width = Number(match[3]), height = Number(match[4]);
     if (index !== frames.length || !Number.isSafeInteger(pts) || pts < 0
         || (frames.length && pts < frames.at(-1).pts) || width <= 0 || height <= 0) throw Error('Invalid frame order, PTS or size');
-    frames.push({ index, file: frameName(index), pts,
+    frames.push({ index, file: frameName(index, format), pts,
       timestampSeconds: pts * timeBase.numerator / timeBase.denominator, width, height });
   }
   if (!frames.length) throw Error('No selected decoded frames; check the time range');
@@ -149,18 +185,19 @@ function fileEvidence(dir, name) {
   return { bytes: stat.size, sha256: hashFile(file) };
 }
 
-function verifyOutput(dir, signature) {
+function verifyOutput(dir, signature, config) {
   const manifest = readJson(path.join(dir, 'manifest.json'));
   if (manifest.schemaVersion !== SCHEMA || manifest.signature !== signature
+      || JSON.stringify(manifest.config) !== JSON.stringify(config)
       || !['complete', 'limit-reached'].includes(manifest.coverage)) throw Error('Existing output manifest mismatch');
   const indexPath = path.join(dir, 'frames.jsonl');
   if (hashFile(indexPath) !== manifest.indexSha256) throw Error('Existing frame index checksum mismatch');
   const rows = fs.readFileSync(indexPath, 'utf8').trim().split('\n').map(line => JSON.parse(line));
   if (rows.length !== manifest.frameCount || rows.length === 0) throw Error('Existing frame count mismatch');
-  const names = fs.readdirSync(dir).filter(name => /^frame-\d+\.png$/.test(name));
-  if (names.length !== rows.length) throw Error('Existing PNG count mismatch');
+  const names = imageNames(dir);
+  if (names.length !== rows.length) throw Error('Existing image count mismatch');
   for (const [i, row] of rows.entries()) {
-    if (row.index !== i || row.file !== frameName(i)) throw Error('Existing frame index order mismatch');
+    if (row.index !== i || row.file !== frameName(i, config.format)) throw Error('Existing frame index order mismatch');
     const actual = fileEvidence(dir, row.file);
     if (row.bytes !== actual.bytes || row.sha256 !== actual.sha256) throw Error('Existing frame checksum mismatch: ' + row.file);
   }
@@ -181,11 +218,11 @@ function extract(cache, key, config, version, { command = capture, decoder = dec
   const signature = sha(JSON.stringify({ schemaVersion: SCHEMA, key, sourceSha256: source.sha256, config, ffmpegVersion: version }));
   const parent = path.join(dir, 'frames'), target = path.join(parent, 'v' + SCHEMA + '-' + signature);
   const result = (status, m) => ({ key, status, coverage: m.coverage, frameCount: m.frameCount, output: target });
-  if (fs.existsSync(target)) return result('skipped-verified', verifyOutput(target, signature));
+  if (fs.existsSync(target)) return result('skipped-verified', verifyOutput(target, signature, config));
   fs.mkdirSync(parent, { recursive: true });
   const stage = fs.mkdtempSync(path.join(parent, '.extract-'));
   try {
-    const { timeBase, frames } = parseShowinfo(decoder(file, stage, config));
+    const { timeBase, frames } = parseShowinfo(decoder(file, stage, config), config.format);
     if (frames.length > config.maxFrames) throw Error('Frame limit exceeded');
     for (const [i, frame] of frames.entries()) {
       const t = frame.timestampSeconds;
@@ -194,8 +231,8 @@ function extract(cache, key, config, version, { command = capture, decoder = dec
         throw Error('Decoded timestamp does not match sampling configuration');
       }
     }
-    const names = fs.readdirSync(stage).filter(name => /^frame-\d+\.png$/.test(name));
-    if (names.length !== frames.length) throw Error('Decoded timestamp and PNG count mismatch');
+    const names = imageNames(stage);
+    if (names.length !== frames.length) throw Error('Decoded timestamp and image count mismatch');
     const rows = frames.map(frame => ({ ...frame, ...fileEvidence(stage, frame.file) }));
     const index = rows.map(frame => JSON.stringify(frame)).join('\n') + '\n';
     if (hashFile(file) !== source.sha256) throw Error('Source video changed during extraction');
@@ -218,7 +255,9 @@ const help = [
   'Frame Extractor (offline dry-run by default; only local Video Collector cache)',
   '  --id BV...[-pN]    select one part or every cached part of a BV; repeatable',
   '  --all              select all cached parts (explicit scope for --extract)',
-  '  --extract          write PNG frames and JSONL timestamps',
+  '  --extract          write image frames and JSONL timestamps',
+  '  --format FORMAT    png (default), jpg (jpeg alias), webp, webp-lossless',
+  '  --quality N        jpg/webp only, integer 1-100 (default 95; higher is better)',
   '  --interval SECONDS minimum seconds between selected original frames (default 1)',
   '  --every-frame      retain every original decoded frame in range',
   '  --start SECONDS    inclusive, relative to first decoded video frame (default 0)',
@@ -233,6 +272,7 @@ function main(argv = process.argv.slice(2)) {
     id: { type: 'string', multiple: true }, all: { type: 'boolean' }, extract: { type: 'boolean' },
     interval: { type: 'string' }, 'every-frame': { type: 'boolean' },
     start: { type: 'string' }, end: { type: 'string' }, 'max-frames': { type: 'string' },
+    format: { type: 'string' }, quality: { type: 'string' },
     cache: { type: 'string' }, help: { type: 'boolean' },
   }, strict: true, allowPositionals: false });
   if (options.help) { console.log(help); return 0; }
@@ -261,7 +301,7 @@ function main(argv = process.argv.slice(2)) {
   return failures ? 1 : 0;
 }
 
-module.exports = { configuration, selectCache, receiptFor, filterFor, decoderArgs, parseShowinfo, extract, main };
+module.exports = { configuration, selectCache, receiptFor, filterFor, decoderArgs, parseShowinfo, extract, main, encoderArgs };
 if (require.main === module) {
   try { process.exitCode = main(); }
   catch (error) { console.error(error.message); process.exitCode = 1; }
