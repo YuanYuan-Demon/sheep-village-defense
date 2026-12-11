@@ -317,6 +317,8 @@ test('portable library and timeline CLI validate options, paths and preserve ver
   assert.throws(()=>main(['--frames',dir,'--analyze','--profile',file,'--template-library',file],()=>{}),/mutually exclusive/);
   assert.throws(()=>main(['--frames',dir,'--export-templates'],()=>{}),/requires --profile/);
   assert.throws(()=>main(['--frames',dir,'--timeline'],()=>{}),/requires --analyze/);
+  fs.writeFileSync(file,'null');
+  assert.throws(()=>main(['--frames',dir,'--analyze','--template-library',file],()=>{}),/Unsupported template library/);
 });
 test('native FFmpeg export and cross-format reusable template analysis with timeline', {skip:!available&&!process.env.FRAME_EXTRACTOR_REQUIRE_FFMPEG?'FFmpeg not installed':false},t=>{
   assert.ok(available);

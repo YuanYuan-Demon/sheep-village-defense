@@ -387,7 +387,7 @@ function main(argv=process.argv.slice(2),emit=x=>console.log(JSON.stringify(x)))
   if(o['export-templates']){emit(createTemplateLibrary(profile,bundle));return 0;}
   const libraryPath=o['template-library']?requireInputPath(o['template-library'],'--template-library','file'):null;
   const library=libraryPath?JSON.parse(readRegular(libraryPath,1024*1024).toString('utf8').replace(/^\uFEFF/,'')):null;
-  const prepared=library?prepareLibrary(library):prepareProfile(profile,bundle);
+  const prepared=libraryPath?prepareLibrary(library):prepareProfile(profile,bundle);
   emit({type:'plan',schemaVersion:1,algorithm:'frame-analyzer-v1',mode:o.analyze?'analyze':'verify',
     sourceKey:bundle.manifest.source.key,sourceSha256:bundle.manifest.source.sha256,extractionSignature:bundle.manifest.signature,
     indexSha256:bundle.manifest.indexSha256,extractorCoverage:bundle.manifest.coverage,expected:bundle.manifest.frameCount,
