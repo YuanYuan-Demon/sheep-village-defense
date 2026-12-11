@@ -33,12 +33,9 @@ git submodule update --init --recursive
 
 ## 持续集成（GitHub Actions）
 
-[Regression CI](https://github.com/YuanYuan-Demon/sheep-village-defense/actions) 在目标为 main 的 PR、新提交到 main 时运行，合并工作流后也可从 Actions 手动触发。使用 Node.js 22，两个独立任务并行执行：
+统一的 [Defense planner CI](https://github.com/YuanYuan-Demon/sheep-village-defense/actions) 在普通分支 push 运行快速检查，在目标为 main 的 PR 或手动运行时执行 Linux、Windows 完整回归、数据完整性验证及站点构建；main push 保留 Linux 完整回归、数据检查与构建。原 Regression CI 的子模块原始数据校验与可复现提取均已保留。所有任务使用 Node.js 22，项目无需 npm 依赖，公开子模块无需额外 PAT；工作流仅授予读取仓库内容权限。性能基准独立手动运行，不作为普通 CI 必需检查。
 
-- **Data integrity**：检出固定子模块，缺少原始配置直接失败；运行 `node --test data/tests/*.test.cjs`，重新执行提取脚本并检查已提交数据是否存在差异。
-- **Defense planner regression**：运行完整 `npm --prefix defense-planner test` 和站点构建，不减少样本或关闭现有测试。
-
-当前子模块为公开仓库，不需要额外 PAT；工作流仅授予读取仓库内容权限。默认不自动合并 PR。若要强制测试通过才允许合并，可在仓库规则集中设置上述两个必需状态检查。共享 CI runner 的耗时不作为性能基准对比。
+完整触发矩阵、PR 聚合门禁及产物说明见[自动化验证说明](docs/ci.md)。默认不自动合并 PR，共享 Runner 耗时不作为正式性能基准。
 
 ## 运行阵容规划器
 
@@ -68,6 +65,3 @@ npm --prefix defense-planner run build:site
 
 性能测试使用 `npm --prefix defense-planner run benchmark`，参数见[目录说明](defense-planner/README.md#性能基准nodejs无额外依赖)。旧实现和修复记录仅作[历史归档](archive/algorithm-history/README.md)，不属于现行运行或测试入口。
 
-## 自动化验证
-
-GitHub Actions 的快速检查、PR 完整回归、站点构建与手动性能基准见[自动化验证说明](docs/ci.md)。
