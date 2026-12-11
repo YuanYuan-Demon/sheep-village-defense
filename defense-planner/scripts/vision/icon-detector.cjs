@@ -79,11 +79,27 @@ function iou(a,b){
   return w*h/(a.width*a.height+b.width*b.height-w*h);
 }
 function directed(points,dist){let total=0,n=0;for(const i of points){const a=weight(i%W,Math.floor(i/W));total+=a*Math.min(5,dist[i]);n+=a;}return n?total/n:5;}
+function prepareShapes(features){
+  return features.filter(t=>validIconFeature(t.icon)).map(t=>{
+    const e=new Uint8Array(N);for(const i of t.icon.edges)e[i]=1;
+    return {frameIndex:t.frameIndex,points:t.icon.edges,dt:transform(e,W,H)};
+  });
+}
+function scoreRect(rgb,row,rect,refs){
+  const f=describeIcon(rgb,row.width,row.height,rect);if(!f)return null;
+  const e=new Uint8Array(N);for(const i of f.edges)e[i]=1;const dist=transform(e,W,H);
+  let best=null;
+  for(const ref of refs){
+    const forward=directed(ref.points,dist),reverse=directed(f.edges,ref.dt),score=(forward+reverse)/2;
+    if(!best||score<best.score)best={forward,reverse,score,referenceFrameIndex:ref.frameIndex};
+  }
+  return best?{rect,...best}:null;
+}
 // Search a bounded neighbourhood at canonical resolution. Coarse one-way
 // Chamfer proposes geometries, then weighted symmetric Chamfer verifies them.
-function detectIcon(rgb,row,box,expected,features){
+function detectIcon(rgb,row,box,expected,features,preparedShapes=null){
   if(!expected||expected.width<16||expected.height<8||expected.width>box.width*.25||expected.height>box.height*.25)return {matched:false,reason:'unsupported-icon-size'};
-  const refs=features.filter(t=>validIconFeature(t.icon)).map(t=>{const e=new Uint8Array(N);for(const i of t.icon.edges)e[i]=1;return {frameIndex:t.frameIndex,points:t.icon.edges,dt:transform(e,W,H)};});
+  const refs=preparedShapes??prepareShapes(features);
   if(!refs.length)return {matched:false,reason:'no-shape-reference'};
   const sx=expected.width/W,sy=expected.height/H;
   const region={x:Math.max(box.x,expected.x-box.width*.035-expected.width*.16),y:Math.max(box.y,expected.y-box.height*.055-expected.height*.16)};
@@ -116,12 +132,7 @@ function detectIcon(rgb,row,box,expected,features){
     const rect={...seed,x:seed.x+dx*rx,y:seed.y+dy*ry};
     if(rect.x<box.x||rect.y<box.y||rect.x+rect.width>box.x+box.width||rect.y+rect.height>box.y+box.height)continue;
     const key=Object.values(rect).map(x=>x.toFixed(3)).join(',');if(seen.has(key))continue;seen.add(key);
-    const f=describeIcon(rgb,row.width,row.height,rect);if(!f)continue;
-    const e=new Uint8Array(N);for(const i of f.edges)e[i]=1;const dist=transform(e,W,H);
-    let best=null;
-    for(const ref of refs){const forward=directed(ref.points,dist),reverse=directed(f.edges,ref.dt),score=(forward+reverse)/2;
-      if(!best||score<best.score)best={forward,reverse,score,referenceFrameIndex:ref.frameIndex};}
-    candidates.push({rect,...best});
+    const candidate=scoreRect(rgb,row,rect,refs);if(candidate)candidates.push(candidate);
   }
   candidates.sort((a,b)=>a.score-b.score);const best=candidates[0];
   if(!best)return {matched:false,reason:'no-shape-candidate'};
@@ -139,4 +150,50 @@ function classifyIconState(rgb,row,rect,features){
   if(a.distance>LIMITS.color||b.distance-a.distance<LIMITS.colorMargin||a.lightRatio<LIMITS.minLightRatio)return {value:'unknown',reason:'ambiguous-or-dark-icon-color',color,scores};
   return {value:a.phase,reason:'color-match',color,scores};
 }
-module.exports={VERSION,LIMITS,describeIcon,validIconFeature,detectIcon,classifyIconState};
+// Per-analysis session, no global state and no propagation of a previous label.
+// The fixed rectangle is anchored by the last full search, not accumulated drift.
+// Cache acceptance is stricter than full search; ambiguous colour and any phase
+// change trigger full search, including a possible new battle.
+const CACHE_POLICY=Object.freeze({maxAgeFrames:15,maxGapSeconds:2,maxViewportDelta:5,forward:.55,symmetric:.60});
+function createIconTracker(features,{enabled=true}={}){
+  const refs=prepareShapes(features);
+  let anchor=null,last=null;
+  function reset(){anchor=null;last=null;}
+  function observe(rgb,row,box,expected,sourceSignature){
+    let reason=enabled?'no-anchor':'disabled';
+    if(enabled&&anchor&&last){
+      const contiguous=sourceSignature===anchor.sourceSignature&&row.index===last.index+1
+        &&row.timestampSeconds>last.timestampSeconds&&row.timestampSeconds-last.timestampSeconds<=CACHE_POLICY.maxGapSeconds;
+      const sameGeometry=row.width===anchor.width&&row.height===anchor.height
+        &&['x','y','width','height'].every(k=>Math.abs(box[k]-anchor.box[k])<=CACHE_POLICY.maxViewportDelta);
+      if(!contiguous)reason='sequence-discontinuity';
+      else if(!sameGeometry)reason='viewport-change';
+      else if(row.index-anchor.index>=CACHE_POLICY.maxAgeFrames)reason='periodic-refresh';
+      else {
+        const rect=anchor.rect;
+        const fits=rect.x>=box.x&&rect.y>=box.y&&rect.x+rect.width<=box.x+box.width&&rect.y+rect.height<=box.y+box.height;
+        const candidate=fits?scoreRect(rgb,row,rect,refs):null;
+        if(candidate&&candidate.forward<=CACHE_POLICY.forward&&candidate.score<=CACHE_POLICY.symmetric){
+          const color=classifyIconState(rgb,row,rect,features);
+          if(color.value!=='unknown'&&color.value===last.phase){
+            last={index:row.index,timestampSeconds:row.timestampSeconds,phase:color.value};
+            return {detection:{matched:true,reason:'cached-shape-match',...candidate,alternative:null,
+              evaluated:1,searchMode:'cached',anchorFrameIndex:anchor.index,locationAmbiguityChecked:false},color};
+          }
+          reason=color.value==='unknown'?'uncertain-color':'phase-change';
+        }else reason='cached-shape-mismatch';
+      }
+    }
+    const hit=detectIcon(rgb,row,box,expected,features,refs);
+    const detection={...hit,searchMode:'full',searchReason:reason,locationAmbiguityChecked:true};
+    const color=hit.matched?classifyIconState(rgb,row,hit.rect,features):null;
+    // Unknown/dark states and misses never seed an anchor.
+    if(enabled&&hit.matched&&color.value!=='unknown'){
+      anchor={sourceSignature,index:row.index,width:row.width,height:row.height,box:{...box},rect:{...hit.rect}};
+      last={index:row.index,timestampSeconds:row.timestampSeconds,phase:color.value};
+    }else reset();
+    return {detection,color};
+  }
+  return {observe,reset};
+}
+module.exports={VERSION,LIMITS,CACHE_POLICY,describeIcon,validIconFeature,detectIcon,classifyIconState,createIconTracker};

@@ -88,3 +88,5 @@ npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK-p1 --extract 
 ## Frame Analyzer v1.1（模板复用与候选时间轴）
 
 使用 `--frames DIR --profile FILE --export-templates` 导出一次人工核验的 schema 2 形状/颜色模板库，使用 `--frames OTHER_DIR --analyze --template-library FILE --timeline` 跨签名分析并输出连续观察段及开战/胜败观察候选。便携旗帜默认采用独立多尺度 Chamfer 形状定位及颜色状态分类（Node.js，无额外依赖）；`--flag-detector rgb` 仅作对照，也可读取旧 schema 1 库。仍依赖窗口定位及局部 ROI，不保证任意录屏布局泛化。详见[录像校准说明](../docs/validation/README.md#frame-analyzer-v11可复用模板库与候选时间轴)。
+
+便携 Chamfer 默认启用分P内位置缓存，每帧仍验证形状与颜色，定期或失配后重新全搜索。`--no-flag-cache` 可禁用；输出缓存命中、完整搜索次数及检测耗时，详见录像校准说明。缓存结果不保证与完整搜索逐帧完全相同，需通过对照验收。
