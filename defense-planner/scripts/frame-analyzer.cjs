@@ -158,7 +158,7 @@ function mapData() {
   return { maps:parse('data.js').maps, terrain:parse('terrain-data.js') };
 }
 function prepareProfile(profile,bundle,decode=decodeRgb,data=mapData) {
-  if(!profile)return {templates:[],grid:null,mapAnchors:[]};
+  if(!profile)return {templates:[],grid:null,startButton:null};
   check(profile.schemaVersion===1 && profile.signature===bundle.manifest.signature, 'Profile must bind to this extractor signature');
   const rows=new Map(bundle.present.map(r=>[r.index,r]));
   const cache=new Map();
@@ -189,42 +189,53 @@ function prepareProfile(profile,bundle,decode=decodeRgb,data=mapData) {
     grid={mapId:g.mapId,mapName:maps[g.mapId].name,rows:cells.length,columns:cells[0].length,rect:g.rect,referenceFrameIndex:g.frameIndex};
   }
 
-  // Map presence is separate from viewport geometry and battle state. Two
-  // independently reviewed, non-overlapping build-icon ROIs are required.
-  const mapAnchors=[];
-  if(profile.mapAnchors!==undefined){
-    check(Array.isArray(profile.mapAnchors)&&profile.mapAnchors.length===2,'Map presence requires exactly two build-icon anchors');
-    for(const a of profile.mapAnchors){
-      check(a && typeof a.id==='string' && /^[a-zA-Z0-9_-]{1,40}$/.test(a.id)
-        && !mapAnchors.some(x=>x.id===a.id) && validRect(a.roi)
-        && Array.isArray(a.frameIndices) && a.frameIndices.length>=1 && a.frameIndices.length<=6
-        && new Set(a.frameIndices).size===a.frameIndices.length,'Invalid map anchor id, ROI or reference frames');
-      const features=a.frameIndices.map(index=>{
+  // The start flag, not building availability, is the phase signal.
+  // Nightmare mode allows construction after the battle has started.
+  check(profile.mapAnchors===undefined,'mapAnchors was an unreleased prototype; use startButton');
+  let startButton=null;
+  if(profile.startButton!==undefined){
+    const a=profile.startButton;
+    check(a && validRect(a.roi),'Invalid start button normalized ROI');
+    const features=[];
+    const seen=new Set();
+    for(const phase of ['setup','started']){
+      const indices=a[phase+'FrameIndices'];
+      check(Array.isArray(indices)&&indices.length>=1&&indices.length<=6,'Start button requires 1–6 reference frames for '+phase);
+      for(const index of indices){
+        check(!seen.has(index),'Start button reference frames must be distinct');
+        seen.add(index);
         const ref=reference(index),rect=project(a.roi,ref.box);
-        check(rect.width>=16&&rect.height>=8,'Map anchor ROI too small');
-        return {frameIndex:index,feature:descriptor(ref.rgb,ref.row.width,ref.row.height,rect)};
-      });
-      mapAnchors.push({id:a.id,roi:a.roi,features});
+        check(rect.width>=16&&rect.height>=8,'Start button ROI too small');
+        features.push({phase,frameIndex:index,feature:descriptor(ref.rgb,ref.row.width,ref.row.height,rect)});
+      }
     }
-    const [a,b]=mapAnchors.map(x=>x.roi);
-    check(a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y,'Map anchor ROIs must not overlap');
+    startButton={roi:a.roi,features};
   }
-  return {templates,grid,mapAnchors};
+  return {templates,grid,startButton};
 }
-function mapPresence(rgb,row,box,anchors){
-  const unknown=reason=>({value:'unknown',status:'unknown',reason});
-  if(!box)return unknown('no-viewport');
-  if(!anchors?.length)return unknown('no-map-anchors');
-  const matches=anchors.map(a=>{
-    const rect=project(a.roi,box);
-    if(rect.width<16||rect.height<8)return {id:a.id,matched:false,distance:null,referenceFrameIndex:null};
-    const feature=descriptor(rgb,row.width,row.height,rect);
-    const ranked=a.features.map(r=>({distance:distance(feature,r.feature),referenceFrameIndex:r.frameIndex})).sort((x,y)=>x.distance-y.distance);
-    return {id:a.id,matched:ranked[0].distance<=.045,...ranked[0]};
+function startButtonEvidence(rgb,row,box,button){
+  const unknown=(reason,extra={})=>({
+    mapPresence:{value:'unknown',status:'unknown',reason},
+    battlePhase:{value:'unknown',status:'unknown',reason,...extra}
   });
-  return matches.every(a=>a.matched)
-    ? {value:'in-map',status:'candidate',method:'dual-build-icon-rgb-mae-v1',anchors:matches}
-    : {...unknown('map-anchor-mismatch'),anchors:matches};
+  if(!box)return unknown('no-viewport');
+  if(!button)return unknown('no-start-button-template');
+  const rect=project(button.roi,box);
+  if(rect.width<16||rect.height<8)return unknown('start-button-roi-too-small');
+  const feature=descriptor(rgb,row.width,row.height,rect);
+  const scores=['setup','started'].map(phase=>{
+    const ranked=button.features.filter(t=>t.phase===phase)
+      .map(t=>({phase,distance:distance(feature,t.feature),referenceFrameIndex:t.frameIndex}))
+      .sort((a,b)=>a.distance-b.distance);
+    return ranked[0];
+  }).sort((a,b)=>a.distance-b.distance);
+  const [best,second]=scores;
+  if(best.distance>.045)return unknown('start-button-mismatch',{scores});
+  const mapPresence={value:'in-map',status:'candidate',method:'start-flag-rgb-mae-v1',distance:best.distance,referenceFrameIndex:best.referenceFrameIndex};
+  if(second.distance-best.distance<.015)return {
+    mapPresence,battlePhase:{value:'unknown',status:'unknown',reason:'ambiguous-start-button-state',scores}
+  };
+  return {mapPresence,battlePhase:{value:best.phase,status:'candidate',method:'start-flag-rgb-mae-v1',scores}};
 }
 function analyzeFrame(bundle,row,prepared,decode=decodeRgb){
   const rgb=decode(bundle.dir,row), box=viewport(rgb,row.width,row.height);
@@ -251,7 +262,7 @@ function analyzeFrame(bundle,row,prepared,decode=decodeRgb){
   }
   return {type:'frame',sourceKey:bundle.manifest.source.key,extractionSignature:bundle.manifest.signature,
     index:row.index,file:row.file,sha256:row.sha256,pts:row.pts,timestampSeconds:row.timestampSeconds,
-    width:row.width,height:row.height,viewport:box,mapPresence:mapPresence(rgb,row,box,prepared.mapAnchors),grid,battleState,bossHP:null,wave:null,reviewStatus:'unreviewed'};
+    width:row.width,height:row.height,viewport:box,...startButtonEvidence(rgb,row,box,prepared.startButton),grid,battleState,bossHP:null,wave:null,reviewStatus:'unreviewed'};
 }
 // npm runs scripts from the package directory, not the caller's directory.
 // INIT_CWD alone may be inherited by unrelated Node processes; require npm's
@@ -291,13 +302,13 @@ function main(argv=process.argv.slice(2),emit=x=>console.log(JSON.stringify(x)))
     sourceKey:bundle.manifest.source.key,sourceSha256:bundle.manifest.source.sha256,extractionSignature:bundle.manifest.signature,
     indexSha256:bundle.manifest.indexSha256,extractorCoverage:bundle.manifest.coverage,expected:bundle.manifest.frameCount,
     present:bundle.present.length,missing:bundle.missing,profileSha256:profile?sha(JSON.stringify(profile)):null});
-  let failures=0,viewports=0,candidates=0,mapCandidates=0;
+  let failures=0,viewports=0,candidates=0,mapCandidates=0,phaseCandidates=0;
   if(o.analyze)for(const row of bundle.present){
-    try{const result=analyzeFrame(bundle,row,prepared);viewports+=Boolean(result.viewport);candidates+=result.battleState.status==='candidate';mapCandidates+=result.mapPresence.status==='candidate';emit(result);}
+    try{const result=analyzeFrame(bundle,row,prepared);viewports+=Boolean(result.viewport);candidates+=result.battleState.status==='candidate';mapCandidates+=result.mapPresence.status==='candidate';phaseCandidates+=result.battlePhase.status==='candidate';emit(result);}
     catch(e){failures++;emit({type:'error',index:row.index,file:row.file,error:e.message});}
   }
   emit({type:'summary',mode:o.analyze?'analyze':'verify',coverage:bundle.missing.length?'partial':'all-indexed-images',
-    processed:o.analyze?bundle.present.length-failures:bundle.present.length,viewportCandidates:viewports,stateCandidates:candidates,mapCandidates,failures});
+    processed:o.analyze?bundle.present.length-failures:bundle.present.length,viewportCandidates:viewports,stateCandidates:candidates,mapCandidates,phaseCandidates,failures});
   return failures?1:0;
 }
 module.exports={loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath};

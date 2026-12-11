@@ -215,31 +215,54 @@ test('thin terminal edge requires three white rows, intact full-height side marg
   assert.equal(viewport(sample(200),w,h),null,'no dark transition');
 });
 
-test('map presence requires both distinct build-icon anchors, not just a viewport',t=>{
-  const {dir,m}=fixture(t,'png',[Buffer.from('a'),Buffer.from('b'),Buffer.from('c'),Buffer.from('d')]);
+test('start flag identifies setup or started independently of construction availability and victory',t=>{
+  const {dir,m}=fixture(t,'png',Array.from({length:6},(_,i)=>Buffer.from('frame '+i)));
   const bundle=loadBundle(dir);
-  const left={x:.55,y:.65,width:.15,height:.2},right={x:.75,y:.65,width:.15,height:.2};
+  const flag={x:.55,y:.65,width:.15,height:.2},build={x:.75,y:.65,width:.15,height:.2};
   function paint(a,roi,color){
     for(let y=Math.floor(roi.y*100);y<Math.ceil((roi.y+roi.height)*100);y++)
       for(let x=Math.floor(20+roi.x*160);x<Math.ceil(20+(roi.x+roi.width)*160);x++){
-        const offset=(y*200+x)*3;a[offset]=color[0];a[offset+1]=color[1];a[offset+2]=color[2];
+        const offset=(y*200+x)*3;
+        a[offset]=color[0];a[offset+1]=color[1];a[offset+2]=color[2];
       }
   }
-  const images=[rgb(),rgb(),rgb(),rgb()];
-  paint(images[0],left,[210,100,50]);paint(images[0],right,[80,180,220]);
-  paint(images[1],left,[210,100,50]); // only one icon
-  paint(images[2],left,[130,130,130]);paint(images[2],right,[170,170,170]); // alternate icon appearance
+  const images=Array.from({length:6},()=>rgb());
+  const yellow=[220,160,35],gray=[125,125,125];
+  paint(images[0],flag,yellow);paint(images[0],build,yellow);
+  paint(images[1],flag,gray);paint(images[1],build,gray);
+  paint(images[2],flag,gray);paint(images[2],build,yellow); // Nightmare: build still enabled
+  paint(images[3],flag,yellow);paint(images[3],build,gray);
+  // Frame 4: absent/occluded flag; frame 5: no viewport.
+  images[5]=Buffer.alloc(200*120*3,50);
   const decode=(_dir,row)=>images[row.index];
-  const anchors=[{id:'build-a',roi:left,frameIndices:[0,2]},{id:'build-b',roi:right,frameIndices:[0,2]}];
-  const profile={schemaVersion:1,signature:m.signature,mapAnchors:anchors};
+  const profile={schemaVersion:1,signature:m.signature,startButton:{roi:flag,setupFrameIndices:[0],startedFrameIndices:[1]}};
   const prepared=prepareProfile(profile,bundle,decode);
   const results=bundle.present.map(row=>analyzeFrame(bundle,row,prepared,decode));
-  assert.deepEqual(results.map(x=>x.mapPresence.value),['in-map','unknown','in-map','unknown']);
-  assert.deepEqual(results[1].mapPresence.anchors.map(x=>x.matched),[true,false]);
-  assert.equal(results[0].battleState.value,'unknown','map presence does not assert battle is running');
-  assert.equal(results[0].reviewStatus,'unreviewed');
-  assert.equal(analyzeFrame(bundle,bundle.present[0],prepareProfile(null,bundle),decode).mapPresence.reason,'no-map-anchors');
-  assert.throws(()=>prepareProfile({...profile,mapAnchors:[anchors[0]]},bundle,decode),/exactly two/);
-  assert.throws(()=>prepareProfile({...profile,mapAnchors:[anchors[0],{...anchors[1],roi:left}]},bundle,decode),/must not overlap/);
-  assert.throws(()=>prepareProfile({...profile,mapAnchors:[anchors[0],{...anchors[1],frameIndices:[99]}]},bundle,decode),/reference frame missing/);
+  assert.deepEqual(results.map(x=>x.mapPresence.value),['in-map','in-map','in-map','in-map','unknown','unknown']);
+  assert.deepEqual(results.map(x=>x.battlePhase.value),['setup','started','started','setup','unknown','unknown']);
+  assert.ok(results.every(x=>x.battleState.value==='unknown'&&x.reviewStatus==='unreviewed'));
+  assert.equal(results[4].battlePhase.reason,'start-button-mismatch');
+  assert.equal(results[5].battlePhase.reason,'no-viewport');
+  const noProfile=analyzeFrame(bundle,bundle.present[0],prepareProfile(null,bundle),decode);
+  assert.equal(noProfile.battlePhase.reason,'no-start-button-template');
+  // A victory template can coexist with a started flag; it is not overwritten.
+  const victory=prepareProfile({...profile,templates:[{state:'victory',frameIndex:2,roi:flag}]},bundle,decode);
+  const finished=analyzeFrame(bundle,bundle.present[2],victory,decode);
+  assert.equal(finished.battleState.value,'victory');
+  assert.equal(finished.battlePhase.value,'started');
+  assert.throws(()=>prepareProfile({...profile,startButton:{...profile.startButton,startedFrameIndices:[]}},bundle,decode),/requires 1/);
+  assert.throws(()=>prepareProfile({...profile,startButton:{...profile.startButton,startedFrameIndices:[0]}},bundle,decode),/must be distinct/);
+  assert.throws(()=>prepareProfile({...profile,startButton:{...profile.startButton,startedFrameIndices:[99]}},bundle,decode),/reference frame missing/);
+  assert.throws(()=>prepareProfile({...profile,mapAnchors:[]},bundle,decode),/unreleased prototype/);
+});
+test('similar start flag variants preserve map candidate but abstain on ambiguous phase',t=>{
+  const {dir,m}=fixture(t),bundle=loadBundle(dir);
+  const images=[rgb(60),rgb(62)];
+  const decode=(_dir,row)=>images[row.index];
+  const profile={schemaVersion:1,signature:m.signature,startButton:{roi:{x:.2,y:.2,width:.5,height:.4},setupFrameIndices:[0],startedFrameIndices:[1]}};
+  const prepared=prepareProfile(profile,bundle,decode);
+  const result=analyzeFrame(bundle,bundle.present[0],prepared,decode);
+  assert.equal(result.mapPresence.value,'in-map');
+  assert.equal(result.battlePhase.value,'unknown');
+  assert.equal(result.battlePhase.reason,'ambiguous-start-button-state');
 });
