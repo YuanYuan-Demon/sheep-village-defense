@@ -1,0 +1,87 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {createHash}=require('node:crypto'),{spawnSync}=require('node:child_process');
+const {loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData}=require('../scripts/frame-analyzer.cjs');
+const sha=x=>createHash('sha256').update(x).digest('hex');
+function fixture(t,format='png',images=[Buffer.from('fake1'),Buffer.from('fake2')]){
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'analyzer 测试-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const ext=format==='webp-lossless'?'webp':format;
+  const config={format},source={key:'BV1TEad6nErK-p1',sha256:sha('source')},ffmpegVersion='test';
+  const rows=images.map((image,index)=>{const file='frame-'+String(index).padStart(6,'0')+'.'+ext;fs.writeFileSync(path.join(dir,file),image);
+    return {index,file,pts:index*1000,timestampSeconds:index,width:200,height:120,bytes:image.length,sha256:sha(image)};});
+  const index=rows.map(x=>JSON.stringify(x)).join('\n')+'\n';fs.writeFileSync(path.join(dir,'frames.jsonl'),index);
+  const m={schemaVersion:1,source,config,ffmpegVersion,signature:sha(JSON.stringify({schemaVersion:1,key:source.key,sourceSha256:source.sha256,config,ffmpegVersion})),
+    frameCount:rows.length,indexSha256:sha(index),coverage:'complete',timeBase:{numerator:1,denominator:1000},firstTimestampSeconds:0,lastTimestampSeconds:rows.length-1};
+  fs.writeFileSync(path.join(dir,'manifest.json'),JSON.stringify(m));return {dir,m,rows};
+}
+function rgb(value=50){
+  const a=Buffer.alloc(200*120*3,255);
+  for(let y=0;y<100;y++)for(let x=20;x<180;x++){const i=(y*200+x)*3;a.fill(value,i,i+3);}
+  return a;
+}
+test('verify complete bundles, partial opt-in, corrupted images/index and unexpected files',t=>{
+  const {dir,rows}=fixture(t);
+  assert.equal(loadBundle(dir).present.length,2);
+  fs.unlinkSync(path.join(dir,rows[0].file));
+  assert.throws(()=>loadBundle(dir),/Missing frame/);
+  assert.deepEqual(loadBundle(dir,true).missing,[0]);
+  fs.writeFileSync(path.join(dir,rows[1].file),'bad');
+  assert.throws(()=>loadBundle(dir,true),/checksum/);
+  fs.writeFileSync(path.join(dir,rows[1].file),'fake2');
+  fs.writeFileSync(path.join(dir,'frame-999999.webp'),'extra');
+  assert.throws(()=>loadBundle(dir,true),/Unexpected/);
+  fs.unlinkSync(path.join(dir,'frame-999999.webp'));
+  fs.appendFileSync(path.join(dir,'frames.jsonl'),'\n');
+  assert.throws(()=>loadBundle(dir,true),/index checksum/);
+});
+test('signature, ordered index and path traversal cannot be forged by changing index checksum alone',t=>{
+  const {dir,m,rows}=fixture(t);
+  const write=()=>fs.writeFileSync(path.join(dir,'manifest.json'),JSON.stringify(m));
+  m.config.format='jpg';write();assert.throws(()=>loadBundle(dir),/signature mismatch/);
+  m.config.format='png';rows[0].file='../outside.png';
+  const raw=rows.map(JSON.stringify).join('\n')+'\n';m.indexSha256=sha(raw);
+  fs.writeFileSync(path.join(dir,'frames.jsonl'),raw);write();
+  assert.throws(()=>loadBundle(dir),/Invalid frame index row/);
+});
+test('viewport detects white side margins and sustained footer, otherwise abstains',()=>{
+  assert.deepEqual(viewport(rgb(),200,120),{x:20,y:0,width:160,height:100,method:'white-side-margins-light-footer-v1',status:'candidate'});
+  assert.equal(viewport(Buffer.alloc(200*120*3,50),200,120),null);
+  assert.equal(viewport(Buffer.alloc(200*120*3,255),200,120),null);
+});
+test('bound templates and map grid yield candidates, weak and ambiguous matches stay unknown',t=>{
+  const {dir,m}=fixture(t),b=loadBundle(dir),decode=(_d,row)=>rgb(row.index?120:50);
+  const roi={x:.2,y:.2,width:.6,height:.4};
+  const profile={schemaVersion:1,signature:m.signature,templates:[{frameIndex:0,state:'victory',roi}],
+    grid:{mapId:'m0E',frameIndex:0,rect:roi}};
+  const prepared=prepareProfile(profile,b,decode);
+  const result=analyzeFrame(b,b.present[0],prepared,decode);
+  assert.equal(result.battleState.value,'victory');assert.equal(result.battleState.status,'candidate');
+  assert.equal(result.grid.mapId,'m0E');assert.equal(result.grid.columns,13);assert.equal(result.grid.rows,10);
+  assert.equal(result.bossHP,null);assert.equal(result.reviewStatus,'unreviewed');
+  assert.equal(analyzeFrame(b,b.present[1],prepared,decode).battleState.value,'unknown');
+  profile.templates.push({frameIndex:0,state:'defeat',roi});
+  assert.equal(analyzeFrame(b,b.present[0],prepareProfile(profile,b,decode),decode).battleState.value,'unknown');
+  assert.throws(()=>prepareProfile({...profile,signature:'bad'},b,decode),/bind/);
+  assert.throws(()=>prepareProfile({...profile,grid:{...profile.grid,mapId:'not-map'}},b,decode),/Unknown map/);
+  assert.equal(mapData().maps.m0E.name,'烈焰熔炉');
+});
+test('default CLI verifies only, explicit partial coverage and read-only output',t=>{
+  const {dir,rows}=fixture(t);fs.unlinkSync(path.join(dir,rows[1].file));const out=[];
+  assert.equal(main(['--frames',dir,'--allow-partial'],x=>out.push(x)),0);
+  assert.equal(out[0].mode,'verify');assert.deepEqual(out[0].missing,[1]);assert.equal(out[1].coverage,'partial');
+  assert.equal(fs.readdirSync(dir).length,3);
+});
+const available=spawnSync('ffmpeg',['-version'],{stdio:'ignore',windowsHide:true}).status===0;
+test('native FFmpeg decodes PNG/JPEG/WebP and detects synthetic viewport', {skip:!available&&!process.env.FRAME_EXTRACTOR_REQUIRE_FFMPEG?'FFmpeg not installed':false},t=>{
+  assert.ok(available);
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'analyzer image-'));t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+  for(const [format,codec] of [['png','png'],['jpg','mjpeg'],['webp','libwebp'],['webp-lossless','libwebp']]){
+    const file=path.join(tmp,'image.'+(format==='webp-lossless'?'webp':format));
+    const run=spawnSync('ffmpeg',['-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','200x120','-i','pipe:0','-frames:v','1','-c:v',codec,'-threads:v','1',...(format==='webp-lossless'?['-lossless','1']:[]),file],{input:rgb(),windowsHide:true});
+    assert.equal(run.status,0,String(run.stderr));
+    const {dir}=fixture(t,format,[fs.readFileSync(file)]),b=loadBundle(dir),row=b.present[0];
+    const result=analyzeFrame(b,row,prepareProfile(null,b));
+    assert.ok(result.viewport,format);assert.equal(result.battleState.value,'unknown');
+    assert.equal(decodeRgb(dir,row).length,200*120*3);
+  }
+});

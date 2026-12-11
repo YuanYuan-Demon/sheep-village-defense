@@ -285,3 +285,25 @@ ffmpeg -v error -i frame-000095.png -frames:v 1 -c:v libwebp -lossless 1 -qualit
 - Windows 本地执行 `$env:FRAME_EXTRACTOR_REQUIRE_FFMPEG = "1"; node --test defense-planner/tests/frame-extractor.test.cjs`，12/12 通过，0 失败、0 跳过，总耗时 3045.04 ms；包含两项原生 FFmpeg 集成测试。无损 RGB 一致性来自合成样本测试，而非三个真实 MKV 的直接无损对照。
 - 300 帧的独立 PNG 时间窗共 420.85 MiB；不纳入上述 1 秒抽样对照。
 - 结论：WebP Q85 可作为批量粗筛的候选，CLI 默认仍为 PNG；真实录像 JPEG/无损 WebP 直接抽帧的像素对照、跨地图泛化、OCR/血条识别效果及端到端耗时仍待验证。真实视频与截图不提交 Git。
+
+## 本地 Frame Analyzer
+
+v1.0 为可审查的基础设施及保守视觉候选，不进行 OCR、狼群追踪或自动确认通关。读取一个 Frame Extractor 签名目录，校验 manifest 签名、索引 SHA-256、连续编号、PTS、帧文件 SHA-256、字节数及格式扩展名。默认只读验证；加 --analyze 用 FFmpeg 逐图解码 RGB24（PNG/JPEG/WebP），输出 JSONL plan/frame/summary；不改写源目录，不联网。--allow-partial 仅用于明确裁剪的样本包，缺失索引编号明确列出；不能把 partial 或 limit-reached 作为整段战斗完整证据。CLI 不独立校验原始视频 SHA-256，仅引用抽帧 manifest。分析失败返回非零退出码，不能使用失败输出作为完整数据。
+
+```powershell
+$dir = '.\video-cache\BV1TEad6nErK-p1\frames\v1-6778c8f44b26c1a0894dbe760f0c4ea7634b9b2136a86160585275753bc53fdb'
+npm --prefix defense-planner run --silent video:analyze -- --frames $dir --analyze
+# 可选：只对已经明确裁剪的样本使用 --allow-partial
+# 输出另存为 UTF-8 JSONL，保留 summary 与退出码
+npm --prefix defense-planner run --silent video:analyze -- --frames $dir --analyze | Set-Content -Encoding utf8 analysis.jsonl
+```
+
+窗口检测仅支持两侧近白边和持续浅色底栏分隔的录像，假定内容顶边为 y=0；不适配时返回 null，不猜测全屏、黑边、其他录屏界面。坐标为半开像素矩形，所有自动输出为 candidate。地图和状态默认 unknown/null；允许提供用户核对过的参考配置 --profile FILE（JSON，绑定当前 extractor signature）。以下仅为格式示例，必须先人工核对参考帧及区域，不能直接作为精确坐标真值：
+
+```json
+{"schemaVersion":1,"signature":"<manifest.signature>","templates":[{"state":"victory","frameIndex":100,"roi":{"x":0.39,"y":0.1,"width":0.22,"height":0.18}}],"grid":{"mapId":"m0E","frameIndex":95,"rect":{"x":0.1,"y":0.05,"width":0.8,"height":0.65}}}
+```
+
+模板 ROI 和 grid rect 是相对于候选 viewport 的归一化矩形。state 可为 battle/victory/defeat/setup/paused，最多12个模板，参考帧必须在已校验图片中。模板使用16×8区域均值RGB描述符，归一化平均绝对误差≤0.045且第二不同状态至少相差0.015才给候选；单模板也只是候选，非概率或置信度，不匹配及歧义为 unknown。网格根据仓库 TerrainData 的真实行列数和人工矩形投影，不进行自动地形配准，也不能证明画面确实是该地图；仅同一签名范围内使用，不跨录屏自动传播。每帧记录源分P、抽帧签名、帧编号/文件/哈希、PTS和视频秒数、viewport、grid、battleState、reviewStatus=unreviewed；bossHP/wave 为 null。不得把候选当作已核验观察或直接传入 Battle Trace Comparator。
+
+测试：`node --test defense-planner/tests/frame-analyzer.test.cjs`；真实 FFmpeg 合成图像测试覆盖各格式、候选边界和未知状态；FRAME_EXTRACTOR_REQUIRE_FFMPEG=1 可强制运行。逐图启动 FFmpeg，未做全量性能验证；后续按实测需求改为流式解码。真实录像样本不提交仓库。
