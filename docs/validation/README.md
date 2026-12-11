@@ -173,3 +173,47 @@ npm --prefix defense-planner run video:collect -- --collection 8670291 --all-par
 每个 BV 查询一次，顺序查询间隔至少1.2秒，20秒超时；不绕过访问限制。目录失败、页码不连续或与已索引分P冲突时记录失败，不猜测P1、不采集该BV。其他BV继续。已索引分P保留自身元数据，新发现分P仅保留可确定的地图/来源、实际分P标题、CID和时长，不复制其他分P的BOSS血量或手操信息。video-cache/discovery/BVxxx.json 与 last-plan.json 保存最新发现结果；失败与成功追加到 attempts.jsonl。元数据发现成功不代表媒体可下载。下载时校验 yt-dlp 返回的BV/分P ID，防止错分P；发现失败可重新执行原命令，已完整视频会复查后跳过。--all-parts --retry-failed 重新查询所选BV的分P目录，只处理此前有下载失败记录的分P；要重试此前发现失败或从未尝试的分P，请重新执行原始范围的完整采集命令。
 
 实际视频校准必须以视频画面及可确定的战斗条件为准，不能以分P数量或媒体有效性代替战斗仿真通过。
+
+## 本地 Frame Extractor
+
+将已获授权且完成下载的本地录像解码为原始分辨率 PNG 帧和机器可读时间索引。Frame Extractor 不下载视频、不访问网络、不执行 OCR，不识别狼、技能、血条或阵容，也不把抽帧结果直接作为原版规则真值。使用 Node.js 20+、FFmpeg 5.1+ 和 ffprobe（均在 PATH）；不增加 npm 依赖。
+
+从仓库根目录执行：
+
+```powershell
+# 离线预览本地缓存；只读采集收据，不重新探测媒体
+npm --prefix defense-planner run --silent video:frames
+# 指定 BV 的全部已缓存分P，按至少 1 秒间隔抽取原始帧
+npm --prefix defense-planner run --silent video:frames -- --id BV1TEad6nErK --extract --interval 1
+# 对 P1 的 30 至 40 秒做精细分析，保留全部解码帧
+npm --prefix defense-planner run --silent video:frames -- --id BV1TEad6nErK-p1 --extract --start 30 --end 40 --every-frame
+# 逐视频最多 2000 帧的批量粗筛（仅本地，串行）
+npm --prefix defense-planner run --silent video:frames -- --all --extract --interval 2 --max-frames 2000
+```
+
+- `--id` 可重复；裸 BV 选择该 BV 所有已缓存分P，带 `-pN` 仅选择对应分P。包括 Collector 自动发现且已下载、尚未加入静态索引的分P。实际抽帧必须显式指定 `--id` 或 `--all`，两者不可混用。
+- `--start`（含）和 `--end`（不含）为相对于首个解码视频帧的秒数，默认从 0 到视频结束。默认 `--interval 1`：选择范围内第一帧，后续与上一选中帧间隔至少指定秒数（允许浮点误差）；并非固定时间网格。使用 `--every-frame` 保留范围内全部解码帧，不能与 `--interval` 混用。
+- `--max-frames` 每分P默认 10000，范围 1–100000；命中上限标记 `limit-reached`，即使正好达到上限也不宣称完整覆盖。上限限制输出图片数量，不限制 FFmpeg 解码时间；首版从视频起点顺序解码，短时间窗也可能扫描完整视频。请优先粗筛再小范围密集抽帧，注意 PNG 磁盘消耗。
+- `--cache PATH` 可指定其他符合 Collector 结构的本地缓存根目录。缺失/失败收据、分P不符、媒体大小改变、多媒体文件、无有效视频流、解码失败或索引与图片不一致均拒绝发布；批处理中其他视频继续，存在失败退出 1。空范围不是成功。仅 dry-run 不需要 FFmpeg，不写文件。
+
+### 输出与时间口径
+
+在已忽略的 `video-cache/BVxxx-pN/frames/v1-<signature>/` 目录中生成：
+
+| 文件 | 内容 |
+| --- | --- |
+| manifest.json | schemaVersion、源视频 BV/分P、URL、文件名、字节数、SHA-256、时长、采集标题/作者、配置、FFmpeg 版本、时间基、帧数、首末时间戳、覆盖状态、索引 SHA-256 |
+| frames.jsonl | 每行一个原始解码帧：index、file、pts、timestampSeconds、width、height、bytes、sha256 |
+| frame-000000.png 等 | 与索引严格一一对应的 PNG 图片，保留解码后的尺寸，不缩放、不生成插值帧 |
+
+`pts` 是 FFmpeg 解码后减去首个视频帧 PTS 的整数时间戳；`timestampSeconds = pts × timeBase.numerator / timeBase.denominator`。不以文件编号、平均 FPS 或四舍五入的 pts_time 推算，因此可保留 VFR 的不等间距。每个图片编号仅表示本次抽帧顺序，不是原始帧编号；视频时间不等于游戏模拟 40ms 帧，剪辑、倍速、录屏掉帧及游戏暂停都需独立标注。时间戳仍依赖媒体及解码器的 PTS，不能恢复录屏时未保存的帧。
+
+签名由 schema 版本、分P、源 SHA-256、完整抽帧配置及 FFmpeg 版本生成。相同设置重跑时复查索引与每张图片的哈希，完整则跳过；源文件或配置改变则生成新目录，不覆盖旧证据。失败清理暂存目录，正式输出在同一文件系统原子重命名发布。若原进程被强制终止，可能遗留 .extract-* 暂存目录；确认无进程使用后手动清理。发现损坏输出时先人工移走对应签名目录再重试。禁止同时修改/替换正在解码的源录像。实际输出前后核对源哈希。
+
+CLI 标准输出为 JSONL（plan、result、summary）。成功为 extracted 或 skipped-verified，另报告 complete/limit-reached；预览为 receipt-complete，仅表示收据可读且字段匹配，不代表媒体或帧已验证。不要将录像、图片、原始媒体元数据或临时输出提交 Git 或公开传播，除非有合法授权。
+
+### 后续战斗数据标注
+
+逐事件观察应以 manifest 的 source.sha256、分P、对应帧文件及 timestampSeconds 作为证据引用。建议先粗筛烈焰熔炉 144w、香树镇不同阵型和克勒蒙村天空萝莉的事件窗口，再密集抽取并人工记录出生、转生、空降、治疗、漏狼、血量与位置。只在画面明确可见时写入观察值；没有画面证据时留空。自动 OCR、目标追踪、游戏帧对齐、事件检测及与 Battle Trace 的逐事件匹配是后续独立开发任务。
+
+测试：`node --test tests/frame-extractor.test.cjs`（在 defense-planner 目录）。离线测试覆盖参数、缓存筛选、收据、时间戳解析、原子发布、重复运行、损坏索引和图片；真实 FFmpeg 集成使用本地生成的变帧率短视频，覆盖不等间隔时间戳、窗口、全帧、上限及 PNG。缺少 FFmpeg 时本地明确跳过集成测试，设置 FRAME_EXTRACTOR_REQUIRE_FFMPEG=1 可要求执行。CI Linux 快速/全量回归要求执行该集成测试，缺少工具时通过 Ubuntu 软件源安装；测试本身不访问 B 站、不使用真实玩家录像。
