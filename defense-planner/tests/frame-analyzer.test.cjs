@@ -1,7 +1,8 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createHash}=require('node:crypto'),{spawnSync}=require('node:child_process');
-const {loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath}=require('../scripts/frame-analyzer.cjs');
+const {loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath,createTemplateLibrary,prepareLibrary,buildTimeline}=require('../scripts/frame-analyzer.cjs');
+const {describeIcon,detectIcon,classifyIconState,validIconFeature,createIconTracker,CACHE_POLICY}=require('../scripts/vision/icon-detector.cjs');
 const sha=x=>createHash('sha256').update(x).digest('hex');
 function fixture(t,format='png',images=[Buffer.from('fake1'),Buffer.from('fake2')]){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'analyzer 测试-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
@@ -218,7 +219,7 @@ test('thin terminal edge requires three white rows, intact full-height side marg
 test('start flag identifies setup or started independently of construction availability and victory',t=>{
   const {dir,m}=fixture(t,'png',Array.from({length:6},(_,i)=>Buffer.from('frame '+i)));
   const bundle=loadBundle(dir);
-  const flag={x:.55,y:.65,width:.15,height:.2},build={x:.75,y:.65,width:.15,height:.2};
+  const flag=iconRoi,build={x:.35,y:.65,width:.15,height:.2};
   function paint(a,roi,color){
     for(let y=Math.floor(roi.y*100);y<Math.ceil((roi.y+roi.height)*100);y++)
       for(let x=Math.floor(20+roi.x*160);x<Math.ceil(20+(roi.x+roi.width)*160);x++){
@@ -226,12 +227,12 @@ test('start flag identifies setup or started independently of construction avail
         a[offset]=color[0];a[offset+1]=color[1];a[offset+2]=color[2];
       }
   }
-  const images=Array.from({length:6},()=>rgb());
+  const images=[flagImage('setup'),flagImage('started'),flagImage('started'),flagImage('setup'),rgb(45),rgb(45)];
   const yellow=[220,160,35],gray=[125,125,125];
-  paint(images[0],flag,yellow);paint(images[0],build,yellow);
-  paint(images[1],flag,gray);paint(images[1],build,gray);
-  paint(images[2],flag,gray);paint(images[2],build,yellow); // Nightmare: build still enabled
-  paint(images[3],flag,yellow);paint(images[3],build,gray);
+  paint(images[0],build,yellow);
+  paint(images[1],build,gray);
+  paint(images[2],build,yellow); // Nightmare: build still enabled
+  paint(images[3],build,gray);
   // Frame 4: absent/occluded flag; frame 5: no viewport.
   images[5]=Buffer.alloc(200*120*3,50);
   const decode=(_dir,row)=>images[row.index];
@@ -241,7 +242,7 @@ test('start flag identifies setup or started independently of construction avail
   assert.deepEqual(results.map(x=>x.mapPresence.value),['in-map','in-map','in-map','in-map','unknown','unknown']);
   assert.deepEqual(results.map(x=>x.battlePhase.value),['setup','started','started','setup','unknown','unknown']);
   assert.ok(results.every(x=>x.battleState.value==='unknown'&&x.reviewStatus==='unreviewed'));
-  assert.equal(results[4].battlePhase.reason,'start-button-mismatch');
+  assert.equal(results[4].iconDetection.matched,false);
   assert.equal(results[5].battlePhase.reason,'no-viewport');
   const noProfile=analyzeFrame(bundle,bundle.present[0],prepareProfile(null,bundle),decode);
   assert.equal(noProfile.battlePhase.reason,'no-start-button-template');
@@ -257,12 +258,235 @@ test('start flag identifies setup or started independently of construction avail
 });
 test('similar start flag variants preserve map candidate but abstain on ambiguous phase',t=>{
   const {dir,m}=fixture(t),bundle=loadBundle(dir);
-  const images=[rgb(60),rgb(62)];
+  const images=[flagImage('started'),flagImage('started')];
   const decode=(_dir,row)=>images[row.index];
-  const profile={schemaVersion:1,signature:m.signature,startButton:{roi:{x:.2,y:.2,width:.5,height:.4},setupFrameIndices:[0],startedFrameIndices:[1]}};
+  const profile={schemaVersion:1,signature:m.signature,startButton:{roi:iconRoi,setupFrameIndices:[0],startedFrameIndices:[1]}};
   const prepared=prepareProfile(profile,bundle,decode);
   const result=analyzeFrame(bundle,bundle.present[0],prepared,decode);
   assert.equal(result.mapPresence.value,'in-map');
   assert.equal(result.battlePhase.value,'unknown');
-  assert.equal(result.battlePhase.reason,'ambiguous-start-button-state');
+  assert.equal(result.battlePhase.reason,'ambiguous-or-dark-icon-color');
+});
+
+test('portable library transfers reviewed descriptors across signatures, checks checksum and preserves source provenance',t=>{
+  const origin=fixture(t),target=fixture(t,'webp');
+  const a=loadBundle(origin.dir),b=loadBundle(target.dir);
+  const roi=iconRoi;
+  const decode=(_dir,row)=>flagImage(row.index?'started':'setup');
+  const profile={schemaVersion:1,signature:origin.m.signature,startButton:{roi,setupFrameIndices:[0],startedFrameIndices:[1]},
+    templates:[{state:'victory',frameIndex:1,roi}]};
+  const library=createTemplateLibrary(profile,a,decode);
+  assert.notEqual(a.manifest.signature,b.manifest.signature);
+  assert.equal(library.source.extractionSignature,a.manifest.signature);
+  assert.equal(library.startButton.features[0].frameSha256,a.present[0].sha256);
+  const prepared=prepareLibrary(JSON.parse(JSON.stringify(library)));
+  assert.equal(analyzeFrame(b,b.present[0],prepared,decode).battlePhase.value,'setup');
+  assert.equal(analyzeFrame(b,b.present[1],prepared,decode).battlePhase.value,'started');
+  assert.equal(analyzeFrame(b,b.present[1],prepared,decode).battleState.value,'victory');
+  assert.equal(prepared.grid,null);
+  const tampered=JSON.parse(JSON.stringify(library));tampered.startButton.features[0].icon.edges[0]=42;
+  assert.throws(()=>prepareLibrary(tampered),/checksum mismatch/);
+  const {checksum,...payload}=tampered;payload.startButton.features[0].frameSha256='bad';
+  assert.throws(()=>prepareLibrary({...payload,checksum:sha(JSON.stringify(payload))}),/Invalid reusable start button/);
+  assert.throws(()=>createTemplateLibrary({schemaVersion:1,signature:a.manifest.signature},a,decode),/no reusable/);
+});
+test('timeline retains unknown runs and source evidence, never infers a start across missing or failed frames',()=>{
+  const row=(index,phase='unknown',state='unknown')=>({type:'frame',index,pts:index*1000,timestampSeconds:index,
+    sha256:sha(String(index)),mapPresence:{status:phase==='unknown'?'unknown':'candidate',value:phase==='unknown'?'unknown':'in-map'},
+    battlePhase:{status:phase==='unknown'?'unknown':'candidate',value:phase},
+    battleState:{status:state==='unknown'?'unknown':'candidate',value:state}});
+  const {runs,events}=buildTimeline([row(0),row(1,'setup'),row(2,'setup'),row(3,'started'),row(4,'started'),row(5,'unknown','victory'),row(6,'unknown','victory'),row(7,'setup'),{type:'error',index:8},row(9,'started'),row(10,'setup'),row(12,'started')]);
+  assert.deepEqual(events.map(e=>e.event),['battle-start-candidate','victory-first-observed-candidate']);
+  assert.deepEqual(events[0].interval,{afterSeconds:2,atOrBeforeSeconds:3});
+  assert.equal(events[0].previous.sha256,sha('2'));assert.equal(events[0].observed.sha256,sha('3'));
+  assert.equal(runs[1].frameCount,2);assert.equal(runs[1].first.index,1);assert.equal(runs[1].last.index,2);
+  assert.ok(runs.some(r=>r.battlePhase==='unknown'&&r.battleState==='victory'));
+  const gap=buildTimeline([row(0,'setup'),row(1),row(2,'started')]).events;
+  assert.equal(gap.length,1);assert.equal(gap[0].event,'battle-start-gap-candidate');
+  assert.deepEqual(gap[0].interval,{afterSeconds:0,atOrBeforeSeconds:2});
+  assert.deepEqual(gap[0].unknownFrames,[{index:1,pts:1000,timestampSeconds:1,sha256:sha('1')}]);
+  assert.equal(buildTimeline([row(0,'setup'),row(1),row(2),row(3,'started')]).events.length,0);
+  assert.equal(buildTimeline([row(0,'setup'),row(1,'unknown','victory'),row(2,'started')]).events.filter(e=>e.event.includes('battle-start')).length,0);
+  assert.equal(buildTimeline([row(0,'setup'),row(1),{...row(2,'started'),timestampSeconds:4}]).events.length,0);
+  assert.equal(buildTimeline([row(0,'setup'),row(2),row(3,'started')]).events.length,0);
+  assert.equal(buildTimeline([row(0,'unknown','victory')]).events[0].previous,null);
+});
+test('portable library and timeline CLI validate options, paths and preserve verification default',t=>{
+  const {dir,m}=fixture(t),b=loadBundle(dir),roi=iconRoi;
+  const profile={schemaVersion:1,signature:m.signature,startButton:{roi,setupFrameIndices:[0],startedFrameIndices:[1]}};
+  const library=createTemplateLibrary(profile,b,(_d,row)=>flagImage(row.index?'started':'setup'));
+  const file=path.join(dir,'library.json');fs.writeFileSync(file,JSON.stringify(library));
+  const out=[];
+  assert.equal(main(['--frames',dir,'--analyze','--template-library',file,'--timeline'],x=>out.push(x)),1); // intentionally invalid image bytes
+  assert.equal(out[0].templateLibraryChecksum,library.checksum);
+  assert.equal(out[0].templateLibrarySource.extractionSignature,m.signature);
+  assert.equal(out.at(-1).timelineSegments,0);assert.equal(out.at(-1).failures,2);
+  assert.throws(()=>main(['--frames',dir,'--template-library',file],()=>{}),/requires --analyze/);
+  assert.throws(()=>main(['--frames',dir,'--analyze','--profile',file,'--template-library',file],()=>{}),/mutually exclusive/);
+  assert.throws(()=>main(['--frames',dir,'--export-templates'],()=>{}),/requires --profile/);
+  assert.throws(()=>main(['--frames',dir,'--timeline'],()=>{}),/requires --analyze/);
+  fs.writeFileSync(file,'null');
+  assert.throws(()=>main(['--frames',dir,'--analyze','--template-library',file],()=>{}),/Unsupported template library/);
+});
+test('native FFmpeg portable state-only RGB templates retain victory detection and timeline evidence', {skip:!available&&!process.env.FRAME_EXTRACTOR_REQUIRE_FFMPEG?'FFmpeg not installed':false},t=>{
+  assert.ok(available);
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'portable-state-'));t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+  function encode(format,codec,value,index){
+    const file=path.join(tmp,index+'.'+format);
+    const run=spawnSync('ffmpeg',['-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','200x120','-i','pipe:0','-frames:v','1','-c:v',codec,'-threads:v','1',file],{input:rgb(value),windowsHide:true});
+    assert.equal(run.status,0,String(run.stderr));return fs.readFileSync(file);
+  }
+  const a=fixture(t,'png',[encode('png','png',50,0),encode('png','png',120,1)]);
+  const b=fixture(t,'webp',[encode('webp','libwebp',50,0),encode('webp','libwebp',120,1)]);
+  const profilePath=path.join(tmp,'profile.json'),libraryPath=path.join(tmp,'library.json');
+  fs.writeFileSync(profilePath,JSON.stringify({schemaVersion:1,signature:a.m.signature,templates:[{state:'victory',frameIndex:1,roi:{x:.2,y:.2,width:.5,height:.4}}]}));
+  const exported=[];
+  assert.equal(main(['--frames',a.dir,'--profile',profilePath,'--export-templates'],x=>exported.push(x)),0);
+  assert.equal(exported.length,1);assert.equal(exported[0].startButton,null);
+  fs.writeFileSync(libraryPath,JSON.stringify(exported[0]));
+  const out=[];
+  assert.equal(main(['--frames',b.dir,'--analyze','--template-library',libraryPath,'--timeline'],x=>out.push(x)),0);
+  assert.deepEqual(out.filter(x=>x.type==='frame').map(x=>x.battleState.value),['unknown','victory']);
+  assert.ok(out.filter(x=>x.type==='frame').every(x=>x.battlePhase.value==='unknown'&&x.templateLibrarySource.extractionSignature===a.m.signature));
+  assert.equal(out.filter(x=>x.type==='timeline-event')[0].event,'victory-first-observed-candidate');
+  assert.equal(out.at(-1).timelineEvents,1);assert.equal(out.at(-1).failures,0);
+  assert.throws(()=>main(['--frames',b.dir,'--analyze','--template-library',libraryPath,'--no-flag-cache'],()=>{}),/requires a start button/);
+});
+
+const iconRect={x:140,y:74,width:30,height:18},iconRoi={x:.75,y:.74,width:.1875,height:.18};
+function flagImage(phase,rect=iconRect,light=1){
+  const a=rgb(45);
+  for(let y=rect.y;y<rect.y+rect.height;y++)for(let x=rect.x;x<rect.x+rect.width;x++){
+    const u=(x+.5-rect.x)/rect.width,v=(y+.5-rect.y)/rect.height;
+    const ellipse=((u-.5)/.48)**2+((v-.5)/.46)**2;
+    let c=ellipse>1?[45,45,45]:ellipse>.78?[40,40,40]:phase==='setup'?[250,155,15]:[172,172,172];
+    if(u>.30&&u<.40&&v>.18&&v<.78||u>.40&&u<.76&&v>.18&&v<.50)c=[20,20,20];
+    if(u>.43&&u<.69&&v>.24&&v<.40)c=phase==='setup'?[255,244,30]:[230,230,230];
+    if(u>.17&&u<.28&&v>.52&&v<.76)c=[222,222,222];
+    const i=(y*200+x)*3;for(let j=0;j<3;j++)a[i+j]=Math.round(c[j]*light);
+  }
+  return a;
+}
+test('shape-first icon search separates identity from color, recovers shift and stretch, rejects flat background',()=>{
+  const row={width:200,height:120},box={x:20,y:0,width:160,height:100};
+  const refs=['setup','started'].map((phase,i)=>({phase,frameIndex:i,icon:describeIcon(flagImage(phase),200,120,iconRect)}));
+  assert.ok(refs.every(t=>validIconFeature(t.icon)));
+  for(const phase of ['setup','started']){
+    const image=flagImage(phase),hit=detectIcon(image,row,box,iconRect,refs);
+    assert.ok(hit.matched);assert.equal(classifyIconState(image,row,hit.rect,refs).value,phase);
+  }
+  const moved=flagImage('started',{x:141,y:71,width:30,height:16});
+  const hit=detectIcon(moved,row,box,iconRect,refs);
+  assert.ok(hit.matched);assert.ok(Math.abs(hit.rect.y-71)<2);assert.equal(classifyIconState(moved,row,hit.rect,refs).value,'started');
+  const dark=flagImage('setup',iconRect,.45),dimHit=detectIcon(dark,row,box,iconRect,refs);
+  assert.ok(dimHit.matched);assert.equal(classifyIconState(dark,row,dimHit.rect,refs).value,'unknown');
+  assert.equal(detectIcon(rgb(45),row,box,iconRect,refs).matched,false);
+  assert.equal(describeIcon(rgb(45),200,120,iconRect),null);
+});
+test('schema 2 library retains shape and source evidence and accepts historical schema 2 flag descriptors',t=>{
+  const a=fixture(t),b=fixture(t,'webp'),origin=loadBundle(a.dir),target=loadBundle(b.dir);
+  const profile={schemaVersion:1,signature:a.m.signature,startButton:{roi:iconRoi,setupFrameIndices:[0],startedFrameIndices:[1]}};
+  const decode=(_d,row)=>flagImage(row.index?'started':'setup');
+  const lib=createTemplateLibrary(profile,origin,decode);
+  assert.equal(lib.schemaVersion,2);assert.equal(lib.iconAlgorithm,'chamfer-icon-64x32-v1');
+  assert.ok(lib.startButton.features.every(t=>validIconFeature(t.icon)));
+  assert.equal(lib.startButton.features[0].frameSha256,origin.present[0].sha256);
+  const prepared=prepareLibrary(lib);
+  const result=analyzeFrame(target,target.present[1],prepared,decode);
+  assert.equal(result.mapPresence.method,lib.iconAlgorithm);assert.equal(result.battlePhase.value,'started');
+  assert.ok(result.iconDetection.matched);assert.equal(result.battleState.value,'unknown');
+  const dim=analyzeFrame(target,target.present[0],prepared,()=>flagImage('setup',iconRect,.45));
+  assert.equal(dim.mapPresence.value,'in-map');assert.equal(dim.battlePhase.value,'unknown');
+  assert.ok(lib.startButton.features.every(t=>!Object.hasOwn(t,'feature')));
+  const {checksum:unused,...old}=JSON.parse(JSON.stringify(lib));
+  for(const f of old.startButton.features)f.feature=Array(384).fill(0);
+  const legacy={...old,checksum:sha(JSON.stringify(old))};
+  const legacyPrepared=prepareLibrary(legacy);
+  assert.deepEqual(legacyPrepared.startButton,prepared.startButton);
+  assert.deepEqual(analyzeFrame(target,target.present[1],legacyPrepared,decode),result);
+  old.schemaVersion=1;delete old.iconAlgorithm;
+  assert.throws(()=>prepareLibrary({...old,checksum:sha(JSON.stringify(old))}),/re-export schema 2/);
+  assert.throws(()=>createTemplateLibrary(profile,origin,()=>rgb()),/Insufficient shape edges/);
+  const {checksum,...bad}=JSON.parse(JSON.stringify(lib));bad.startButton.features[0].icon.edges=[1];
+  assert.throws(()=>prepareLibrary({...bad,checksum:sha(JSON.stringify(bad))}),/Invalid reusable shape feature/);
+});
+test('native FFmpeg schema 2 export and default Chamfer across PNG and WebP preserves timeline evidence', {skip:!available&&!process.env.FRAME_EXTRACTOR_REQUIRE_FFMPEG?'FFmpeg not installed':false},t=>{
+  assert.ok(available);
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'chamfer-native-'));t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+  function encode(format,codec,phase,index){
+    const file=path.join(tmp,index+'.'+format);
+    const result=spawnSync('ffmpeg',['-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','200x120','-i','pipe:0','-frames:v','1','-c:v',codec,'-threads:v','1',file],{input:flagImage(phase),windowsHide:true});
+    assert.equal(result.status,0,String(result.stderr));return fs.readFileSync(file);
+  }
+  const origin=fixture(t,'png',[encode('png','png','setup',0),encode('png','png','started',1)]);
+  const target=fixture(t,'webp',[encode('webp','libwebp','setup',0),encode('webp','libwebp','started',1)]);
+  const profile=path.join(tmp,'profile.json'),lib=path.join(tmp,'library.json');
+  fs.writeFileSync(profile,JSON.stringify({schemaVersion:1,signature:origin.m.signature,startButton:{roi:iconRoi,setupFrameIndices:[0],startedFrameIndices:[1]}}));
+  const exported=[];assert.equal(main(['--frames',origin.dir,'--profile',profile,'--export-templates'],r=>exported.push(r)),0);
+  assert.equal(exported[0].schemaVersion,2);fs.writeFileSync(lib,JSON.stringify(exported[0]));
+  const records=[];assert.equal(main(['--frames',target.dir,'--analyze','--template-library',lib,'--timeline'],r=>records.push(r)),0);
+  assert.equal(records[0].flagDetector,'chamfer');
+  assert.deepEqual(records.filter(r=>r.type==='frame').map(r=>r.battlePhase.value),['setup','started']);
+  assert.ok(records.filter(r=>r.type==='frame').every(r=>r.iconDetection.matched&&r.flagDetector==='chamfer'));
+  assert.equal(records.find(r=>r.type==='timeline-event').event,'battle-start-candidate');
+  assert.equal(records.at(-1).failures,0);
+  assert.equal(records[0].flagCache.enabled,true);
+  assert.equal(records.at(-1).flagFullSearches,2);
+  assert.equal(records.at(-1).flagCacheHits,0);
+  assert.ok(records.at(-1).flagDetectionMs>=0);
+  const fullRecords=[];assert.equal(main(['--frames',target.dir,'--analyze','--template-library',lib,'--timeline','--no-flag-cache'],r=>fullRecords.push(r)),0);
+  assert.equal(fullRecords[0].flagCache.enabled,false);
+  assert.deepEqual(fullRecords.filter(r=>r.type==='frame').map(r=>r.battlePhase.value),['setup','started']);
+  assert.ok(fullRecords.filter(r=>r.type==='frame').every(r=>r.iconDetection.searchMode==='full'));
+  const direct=[];assert.equal(main(['--frames',origin.dir,'--analyze','--profile',profile,'--timeline'],r=>direct.push(r)),0);
+  assert.equal(direct[0].flagCache.enabled,true);
+  assert.deepEqual(direct.filter(r=>r.type==='frame').map(r=>r.battlePhase.value),['setup','started']);
+  assert.ok(direct.filter(r=>r.type==='frame').every(r=>r.iconDetection.matched&&r.flagDetector==='chamfer'));
+  assert.equal(direct.find(r=>r.type==='timeline-event').event,'battle-start-candidate');
+  const directFull=[];assert.equal(main(['--frames',origin.dir,'--analyze','--profile',profile,'--no-flag-cache'],r=>directFull.push(r)),0);
+  assert.equal(directFull[0].flagCache.enabled,false);
+  assert.throws(()=>main(['--frames',target.dir,'--analyze','--template-library',lib,'--flag-detector','rgb'],()=>{}),/Unknown option/);
+  assert.throws(()=>main(['--frames',target.dir,'--no-flag-cache'],()=>{}),/requires --analyze/);
+});
+
+test('flag cache verifies each frame, refreshes periodically and never copies previous phase',()=>{
+  const box={x:20,y:0,width:160,height:100},row=(index)=>({width:200,height:120,index,timestampSeconds:index});
+  const refs=['setup','started'].map((phase,i)=>({phase,frameIndex:i,icon:describeIcon(flagImage(phase),200,120,iconRect)}));
+  const tracker=createIconTracker(refs);
+  const first=tracker.observe(flagImage('setup'),row(0),box,iconRect,'a');
+  assert.equal(first.detection.searchMode,'full');assert.equal(first.color.value,'setup');
+  const second=tracker.observe(flagImage('setup'),row(1),box,iconRect,'a');
+  assert.equal(second.detection.searchMode,'cached');assert.equal(second.detection.anchorFrameIndex,0);
+  assert.equal(second.detection.locationAmbiguityChecked,false);
+  const changed=tracker.observe(flagImage('started'),row(2),box,iconRect,'a');
+  assert.equal(changed.detection.searchMode,'full');assert.equal(changed.color.value,'started');
+  for(let i=3;i<2+CACHE_POLICY.maxAgeFrames;i++){
+    const hit=tracker.observe(flagImage('started'),row(i),box,iconRect,'a');
+    assert.equal(hit.detection.searchMode,'cached');assert.equal(hit.detection.anchorFrameIndex,2);
+  }
+  const refresh=tracker.observe(flagImage('started'),row(2+CACHE_POLICY.maxAgeFrames),box,iconRect,'a');
+  assert.equal(refresh.detection.searchMode,'full');assert.equal(refresh.detection.searchReason,'periodic-refresh');
+  const dim=tracker.observe(flagImage('started',iconRect,.45),row(3+CACHE_POLICY.maxAgeFrames),box,iconRect,'a');
+  assert.equal(dim.detection.searchMode,'full');assert.equal(dim.color.value,'unknown');
+  const recovered=tracker.observe(flagImage('started'),row(4+CACHE_POLICY.maxAgeFrames),box,iconRect,'a');
+  assert.equal(recovered.detection.searchReason,'no-anchor');
+});
+test('flag cache resets on missing sequence, errors, geometry change and source change',()=>{
+  const box={x:20,y:0,width:160,height:100},row=(index,time=index)=>({width:200,height:120,index,timestampSeconds:time});
+  const refs=['setup','started'].map((phase,i)=>({phase,frameIndex:i,icon:describeIcon(flagImage(phase),200,120,iconRect)}));
+  const tracker=createIconTracker(refs),img=flagImage('started');
+  const observe=(i,b=box,src='a',time=i)=>tracker.observe(img,row(i,time),b,iconRect,src);
+  assert.equal(observe(0).detection.searchMode,'full');
+  assert.equal(observe(2).detection.searchReason,'sequence-discontinuity');
+  assert.equal(observe(3,box,'b').detection.searchReason,'sequence-discontinuity');
+  assert.equal(observe(4,box,'b',9).detection.searchReason,'sequence-discontinuity');
+  assert.equal(observe(5,{...box,x:26},'b',10).detection.searchReason,'viewport-change');
+  tracker.reset();assert.equal(observe(6).detection.searchReason,'no-anchor');
+  const gone=tracker.observe(rgb(45),row(7),box,iconRect,'a');
+  assert.equal(gone.detection.searchMode,'full');assert.equal(gone.detection.matched,false);
+  assert.equal(observe(8).detection.searchReason,'no-anchor');
+  const moved=tracker.observe(flagImage('started',{x:141,y:71,width:30,height:16}),row(9),box,iconRect,'a');
+  assert.equal(moved.detection.searchMode,'full');assert.ok(moved.detection.matched);
+  const uncached=createIconTracker(refs,{enabled:false});
+  for(let i=0;i<2;i++)assert.equal(uncached.observe(img,row(i),box,iconRect,'a').detection.searchReason,'disabled');
 });
