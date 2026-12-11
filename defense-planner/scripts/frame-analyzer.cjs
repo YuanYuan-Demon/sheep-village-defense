@@ -158,7 +158,7 @@ function mapData() {
   return { maps:parse('data.js').maps, terrain:parse('terrain-data.js') };
 }
 function prepareProfile(profile,bundle,decode=decodeRgb,data=mapData) {
-  if(!profile)return {templates:[],grid:null};
+  if(!profile)return {templates:[],grid:null,mapAnchors:[]};
   check(profile.schemaVersion===1 && profile.signature===bundle.manifest.signature, 'Profile must bind to this extractor signature');
   const rows=new Map(bundle.present.map(r=>[r.index,r]));
   const cache=new Map();
@@ -188,7 +188,43 @@ function prepareProfile(profile,bundle,decode=decodeRgb,data=mapData) {
     reference(g.frameIndex);
     grid={mapId:g.mapId,mapName:maps[g.mapId].name,rows:cells.length,columns:cells[0].length,rect:g.rect,referenceFrameIndex:g.frameIndex};
   }
-  return {templates,grid};
+
+  // Map presence is separate from viewport geometry and battle state. Two
+  // independently reviewed, non-overlapping build-icon ROIs are required.
+  const mapAnchors=[];
+  if(profile.mapAnchors!==undefined){
+    check(Array.isArray(profile.mapAnchors)&&profile.mapAnchors.length===2,'Map presence requires exactly two build-icon anchors');
+    for(const a of profile.mapAnchors){
+      check(a && typeof a.id==='string' && /^[a-zA-Z0-9_-]{1,40}$/.test(a.id)
+        && !mapAnchors.some(x=>x.id===a.id) && validRect(a.roi)
+        && Array.isArray(a.frameIndices) && a.frameIndices.length>=1 && a.frameIndices.length<=6
+        && new Set(a.frameIndices).size===a.frameIndices.length,'Invalid map anchor id, ROI or reference frames');
+      const features=a.frameIndices.map(index=>{
+        const ref=reference(index),rect=project(a.roi,ref.box);
+        check(rect.width>=16&&rect.height>=8,'Map anchor ROI too small');
+        return {frameIndex:index,feature:descriptor(ref.rgb,ref.row.width,ref.row.height,rect)};
+      });
+      mapAnchors.push({id:a.id,roi:a.roi,features});
+    }
+    const [a,b]=mapAnchors.map(x=>x.roi);
+    check(a.x+a.width<=b.x||b.x+b.width<=a.x||a.y+a.height<=b.y||b.y+b.height<=a.y,'Map anchor ROIs must not overlap');
+  }
+  return {templates,grid,mapAnchors};
+}
+function mapPresence(rgb,row,box,anchors){
+  const unknown=reason=>({value:'unknown',status:'unknown',reason});
+  if(!box)return unknown('no-viewport');
+  if(!anchors?.length)return unknown('no-map-anchors');
+  const matches=anchors.map(a=>{
+    const rect=project(a.roi,box);
+    if(rect.width<16||rect.height<8)return {id:a.id,matched:false,distance:null,referenceFrameIndex:null};
+    const feature=descriptor(rgb,row.width,row.height,rect);
+    const ranked=a.features.map(r=>({distance:distance(feature,r.feature),referenceFrameIndex:r.frameIndex})).sort((x,y)=>x.distance-y.distance);
+    return {id:a.id,matched:ranked[0].distance<=.045,...ranked[0]};
+  });
+  return matches.every(a=>a.matched)
+    ? {value:'in-map',status:'candidate',method:'dual-build-icon-rgb-mae-v1',anchors:matches}
+    : {...unknown('map-anchor-mismatch'),anchors:matches};
 }
 function analyzeFrame(bundle,row,prepared,decode=decodeRgb){
   const rgb=decode(bundle.dir,row), box=viewport(rgb,row.width,row.height);
@@ -215,7 +251,7 @@ function analyzeFrame(bundle,row,prepared,decode=decodeRgb){
   }
   return {type:'frame',sourceKey:bundle.manifest.source.key,extractionSignature:bundle.manifest.signature,
     index:row.index,file:row.file,sha256:row.sha256,pts:row.pts,timestampSeconds:row.timestampSeconds,
-    width:row.width,height:row.height,viewport:box,grid,battleState,bossHP:null,wave:null,reviewStatus:'unreviewed'};
+    width:row.width,height:row.height,viewport:box,mapPresence:mapPresence(rgb,row,box,prepared.mapAnchors),grid,battleState,bossHP:null,wave:null,reviewStatus:'unreviewed'};
 }
 // npm runs scripts from the package directory, not the caller's directory.
 // INIT_CWD alone may be inherited by unrelated Node processes; require npm's
@@ -255,13 +291,13 @@ function main(argv=process.argv.slice(2),emit=x=>console.log(JSON.stringify(x)))
     sourceKey:bundle.manifest.source.key,sourceSha256:bundle.manifest.source.sha256,extractionSignature:bundle.manifest.signature,
     indexSha256:bundle.manifest.indexSha256,extractorCoverage:bundle.manifest.coverage,expected:bundle.manifest.frameCount,
     present:bundle.present.length,missing:bundle.missing,profileSha256:profile?sha(JSON.stringify(profile)):null});
-  let failures=0,viewports=0,candidates=0;
+  let failures=0,viewports=0,candidates=0,mapCandidates=0;
   if(o.analyze)for(const row of bundle.present){
-    try{const result=analyzeFrame(bundle,row,prepared);viewports+=Boolean(result.viewport);candidates+=result.battleState.status==='candidate';emit(result);}
+    try{const result=analyzeFrame(bundle,row,prepared);viewports+=Boolean(result.viewport);candidates+=result.battleState.status==='candidate';mapCandidates+=result.mapPresence.status==='candidate';emit(result);}
     catch(e){failures++;emit({type:'error',index:row.index,file:row.file,error:e.message});}
   }
   emit({type:'summary',mode:o.analyze?'analyze':'verify',coverage:bundle.missing.length?'partial':'all-indexed-images',
-    processed:o.analyze?bundle.present.length-failures:bundle.present.length,viewportCandidates:viewports,stateCandidates:candidates,failures});
+    processed:o.analyze?bundle.present.length-failures:bundle.present.length,viewportCandidates:viewports,stateCandidates:candidates,mapCandidates,failures});
   return failures?1:0;
 }
 module.exports={loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath};

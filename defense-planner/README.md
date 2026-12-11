@@ -83,4 +83,4 @@ npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK-p1 --extract 
 
 ## Frame Analyzer v1.0（证据校验与候选识别）
 
-`npm --prefix defense-planner run video:analyze -- --frames <签名目录> --analyze`，离线只读；默认只校验索引与图片。`--frames` 和 `--profile` 相对路径在 npm 下以调用者的 `INIT_CWD` 为基准，直接 Node.js 启动以当前目录为基准；绝对路径不变。白边窗口定位（支持持续浅色分隔或满足严格条件的短末端白边）、可选人工参考模板和地图网格投影均为候选，不是原版规则真值。详见[录像校准说明](../docs/validation/README.md#本地-frame-analyzer)。
+`npm --prefix defense-planner run video:analyze -- --frames <签名目录> --analyze`，离线只读；默认只校验索引与图片。`--frames` 和 `--profile` 相对路径在 npm 下以调用者的 `INIT_CWD` 为基准，直接 Node.js 启动以当前目录为基准；绝对路径不变。白边窗口定位（支持持续浅色分隔或满足严格条件的短末端白边）、可选人工参考模板、双建造图标地图界面候选和地图网格投影均为候选，不是原版规则真值。详见[录像校准说明](../docs/validation/README.md#本地-frame-analyzer)。

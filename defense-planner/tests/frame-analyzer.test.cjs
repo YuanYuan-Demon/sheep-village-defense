@@ -214,3 +214,32 @@ test('thin terminal edge requires three white rows, intact full-height side marg
   assert.equal(viewport(interrupted,w,h),null,'side margin interrupted below original sampling region');
   assert.equal(viewport(sample(200),w,h),null,'no dark transition');
 });
+
+test('map presence requires both distinct build-icon anchors, not just a viewport',t=>{
+  const {dir,m}=fixture(t,'png',[Buffer.from('a'),Buffer.from('b'),Buffer.from('c'),Buffer.from('d')]);
+  const bundle=loadBundle(dir);
+  const left={x:.55,y:.65,width:.15,height:.2},right={x:.75,y:.65,width:.15,height:.2};
+  function paint(a,roi,color){
+    for(let y=Math.floor(roi.y*100);y<Math.ceil((roi.y+roi.height)*100);y++)
+      for(let x=Math.floor(20+roi.x*160);x<Math.ceil(20+(roi.x+roi.width)*160);x++){
+        const offset=(y*200+x)*3;a[offset]=color[0];a[offset+1]=color[1];a[offset+2]=color[2];
+      }
+  }
+  const images=[rgb(),rgb(),rgb(),rgb()];
+  paint(images[0],left,[210,100,50]);paint(images[0],right,[80,180,220]);
+  paint(images[1],left,[210,100,50]); // only one icon
+  paint(images[2],left,[130,130,130]);paint(images[2],right,[170,170,170]); // alternate icon appearance
+  const decode=(_dir,row)=>images[row.index];
+  const anchors=[{id:'build-a',roi:left,frameIndices:[0,2]},{id:'build-b',roi:right,frameIndices:[0,2]}];
+  const profile={schemaVersion:1,signature:m.signature,mapAnchors:anchors};
+  const prepared=prepareProfile(profile,bundle,decode);
+  const results=bundle.present.map(row=>analyzeFrame(bundle,row,prepared,decode));
+  assert.deepEqual(results.map(x=>x.mapPresence.value),['in-map','unknown','in-map','unknown']);
+  assert.deepEqual(results[1].mapPresence.anchors.map(x=>x.matched),[true,false]);
+  assert.equal(results[0].battleState.value,'unknown','map presence does not assert battle is running');
+  assert.equal(results[0].reviewStatus,'unreviewed');
+  assert.equal(analyzeFrame(bundle,bundle.present[0],prepareProfile(null,bundle),decode).mapPresence.reason,'no-map-anchors');
+  assert.throws(()=>prepareProfile({...profile,mapAnchors:[anchors[0]]},bundle,decode),/exactly two/);
+  assert.throws(()=>prepareProfile({...profile,mapAnchors:[anchors[0],{...anchors[1],roi:left}]},bundle,decode),/must not overlap/);
+  assert.throws(()=>prepareProfile({...profile,mapAnchors:[anchors[0],{...anchors[1],frameIndices:[99]}]},bundle,decode),/reference frame missing/);
+});

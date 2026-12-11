@@ -340,3 +340,17 @@ npm --prefix defense-planner run --silent video:analyze -- --frames $dir --analy
 | BV1TEad6nErK-p1 | 99 | 205 | 1348 | 1009 |
 
 真实原图未提交仓库；上述为直接函数级对照，完整492帧和原424帧回归仍需用户 Windows 本地重跑。修复不强制定位无白边的全屏或黑边录像，不扩大地图识别或战斗状态范围，不作像素级真值承诺。新增两项合成回归测试覆盖两种裁剪分辨率、旧分隔规则保留、短白带和异常证据的拒绝。
+
+### 地图界面存在性：双建造图标候选
+
+根据玩家指出的两个建造图标，地图界面存在性与 viewport 几何、地图 ID 和 battleState 分开记录。截图中村庄、战斗地图、世界地图弹窗可能具有同一游戏外框，因此不能把窗口候选当作地图证据。
+
+可选 profile.mapAnchors（仍绑定当前 extractor signature）要求恰好两个不同 id、互不重叠的归一化 ROI，各自提供1–6个已核验参考帧编号 frameIndices。两种外观（可用/禁用、颜色变化）可分别作为参考；先人工核对两者确实是建造图标。每帧分别计算各 ROI 与其参考描述符的最小归一化 RGB MAE，两个均≤0.045时输出 mapPresence.value=in-map/status=candidate，否则 unknown；不因未看到图标直接断言不在地图。报告每个锚点匹配距离和参考编号，summary 新增 mapCandidates。无 profile 时 mapPresence 为 unknown；地图存在性不修改 battleState，也不自动确认波次已开始，弹窗遮挡、暗化和禁用状态仍可能导致 unknown。v1 使用固定相对位置的模板比较，不进行全图多尺度搜索，无法单独替代 viewport。
+
+示意配置（ROI 数值和参考帧编号必须按实际图标人工校准，不提供未经核对的精确坐标）：
+
+```json
+{"schemaVersion":1,"signature":"<extractor signature>","mapAnchors":[{"id":"build-a","roi":{"x":0.70,"y":0.70,"width":0.08,"height":0.08},"frameIndices":[60]},{"id":"build-b","roi":{"x":0.80,"y":0.70,"width":0.08,"height":0.08},"frameIndices":[60]}]}
+```
+
+新增合成回归验证双锚点、单锚点、两种模板外观、重叠 ROI、缺失参考以及状态独立性。真实图标 ROI/颜色变体尚未校准；用户发送的两个内联图标没有可用的独立原始文件，本次不保存或硬编码未确认的图标模板。后续需对真实村庄、地图选择、建造、战斗、通关弹窗做人工标注对照，不能把两锚点候选当作识别准确率或已确认游戏规则。
