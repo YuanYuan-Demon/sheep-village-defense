@@ -213,6 +213,90 @@ function prepareProfile(profile,bundle,decode=decodeRgb,data=mapData) {
   }
   return {templates,grid,startButton};
 }
+// Portable descriptors are derived from reviewed source frames; no image bytes
+// are embedded. The checksum identifies the artifact, not the truth of labels.
+const LIB_ALGORITHM='rgb-mae-16x8-v1';
+function createTemplateLibrary(profile,bundle,decode=decodeRgb){
+  const prepared=prepareProfile(profile,bundle,decode);
+  check(prepared.startButton||prepared.templates.length,'Profile has no reusable visual templates');
+  const rows=new Map(bundle.present.map(r=>[r.index,r]));
+  const provenance=index=>{
+    const row=rows.get(index);
+    return {frameIndex:index,frameSha256:row.sha256,pts:row.pts,timestampSeconds:row.timestampSeconds};
+  };
+  const payload={
+    schemaVersion:1,algorithm:LIB_ALGORITHM,
+    source:{key:bundle.manifest.source.key,sourceSha256:bundle.manifest.source.sha256,
+      extractionSignature:bundle.manifest.signature,indexSha256:bundle.manifest.indexSha256,
+      profileSha256:sha(JSON.stringify(profile))},
+    startButton:prepared.startButton?{roi:prepared.startButton.roi,
+      features:prepared.startButton.features.map(t=>({phase:t.phase,feature:t.feature,...provenance(t.frameIndex)}))}:null,
+    templates:prepared.templates.map(t=>({state:t.state,roi:t.roi,feature:t.feature,...provenance(t.frameIndex)}))
+  };
+  return {...payload,checksum:sha(JSON.stringify(payload))};
+}
+function prepareLibrary(library){
+  check(library&&library.schemaVersion===1&&library.algorithm===LIB_ALGORITHM,'Unsupported template library schema or algorithm');
+  const {checksum,...payload}=library;
+  check(hex(checksum)&&sha(JSON.stringify(payload))===checksum,'Template library checksum mismatch');
+  const source=library.source;
+  check(source&&/^BV[A-Za-z0-9]{10}-p[1-9]\d*$/.test(source.key)
+    &&['sourceSha256','extractionSignature','indexSha256','profileSha256'].every(k=>hex(source[k])),
+    'Invalid template library source');
+  const feature=t=>t&&integer(t.frameIndex,0,99999)&&hex(t.frameSha256)
+    &&integer(t.pts,0,Number.MAX_SAFE_INTEGER)&&Number.isFinite(t.timestampSeconds)&&t.timestampSeconds>=0
+    &&Array.isArray(t.feature)&&t.feature.length===384&&t.feature.every(v=>Number.isFinite(v)&&v>=0&&v<=255);
+  check(Array.isArray(library.templates)&&library.templates.length<=12
+    &&library.templates.every(t=>feature(t)&&states.has(t.state)&&validRect(t.roi)),'Invalid reusable state template');
+  const button=library.startButton;
+  if(button!==null){
+    check(button&&validRect(button.roi)&&Array.isArray(button.features)&&button.features.length>=2&&button.features.length<=12
+      &&button.features.every(t=>feature(t)&&['setup','started'].includes(t.phase))
+      &&['setup','started'].every(p=>{const n=button.features.filter(t=>t.phase===p).length;return n>=1&&n<=6;})
+      &&new Set(button.features.map(t=>t.frameIndex)).size===button.features.length,'Invalid reusable start button');
+  }
+  check(button||library.templates.length,'Empty template library');
+  return {templates:library.templates,grid:null,startButton:button,librarySource:source,libraryChecksum:checksum};
+}
+// Compact observation runs. Unknown is an observation, not a negative label;
+// missing/error records break runs and cannot establish an adjacent transition.
+function buildTimeline(records){
+  const runs=[],events=[];
+  const evidence=r=>({index:r.index,pts:r.pts,timestampSeconds:r.timestampSeconds,sha256:r.sha256});
+  const label=r=>r.type==='frame'?[
+    r.mapPresence?.status==='candidate'?r.mapPresence.value:'unknown',
+    r.battlePhase?.status==='candidate'?r.battlePhase.value:'unknown',
+    r.battleState?.status==='candidate'?r.battleState.value:'unknown'
+  ]:['unavailable','unavailable','unavailable'];
+  let previous=null,current=null;
+  for(const row of records){
+    if(row.type!=='frame'){previous=null;current=null;continue;}
+    const [map,phase,state]=label(row);
+    const adjacent=previous!==null&&row.index===previous.index+1;
+    const same=adjacent&&current&&current.mapPresence===map&&current.battlePhase===phase&&current.battleState===state;
+    if(same){current.last=evidence(row);current.frameCount++;}
+    else{
+      current={type:'timeline-segment',mapPresence:map,battlePhase:phase,battleState:state,
+        first:evidence(row),last:evidence(row),frameCount:1,status:'candidate-observations'};
+      runs.push(current);
+    }
+    if(adjacent){
+      const [pm,pp,ps]=label(previous);
+      if(pp==='setup'&&phase==='started'&&pm==='in-map'&&map==='in-map'){
+        events.push({type:'timeline-event',event:'battle-start-candidate',status:'candidate',previous:evidence(previous),observed:evidence(row),
+          interval:{afterSeconds:previous.timestampSeconds,atOrBeforeSeconds:row.timestampSeconds}});
+      }
+      if(['victory','defeat'].includes(state)&&state!==ps){
+        events.push({type:'timeline-event',event:state+'-first-observed-candidate',status:'candidate',
+          previous:evidence(previous),observed:evidence(row)});
+      }
+    }else if(['victory','defeat'].includes(state)){
+      events.push({type:'timeline-event',event:state+'-first-observed-candidate',status:'candidate',previous:null,observed:evidence(row)});
+    }
+    previous=row;
+  }
+  return {runs,events};
+}
 function startButtonEvidence(rgb,row,box,button){
   const unknown=(reason,extra={})=>({
     mapPresence:{value:'unknown',status:'unknown',reason},
@@ -284,10 +368,13 @@ function requireInputPath(value, option, kind){
   return resolved;
 }
 function main(argv=process.argv.slice(2),emit=x=>console.log(JSON.stringify(x))){
-  const {values:o}=parseArgs({args:argv,options:{frames:{type:'string'},analyze:{type:'boolean'},'allow-partial':{type:'boolean'},profile:{type:'string'},help:{type:'boolean'}},strict:true});
-  if(o.help){console.log('Frame Analyzer: --frames DIR [--analyze] [--allow-partial] [--profile JSON]\nDefault verifies evidence only. --analyze emits per-frame JSONL candidates; no files written.\nRelative --frames and --profile paths use npm INIT_CWD when launched by npm; otherwise the current directory.');return 0;}
+  const {values:o}=parseArgs({args:argv,options:{frames:{type:'string'},analyze:{type:'boolean'},'allow-partial':{type:'boolean'},profile:{type:'string'},'template-library':{type:'string'},'export-templates':{type:'boolean'},timeline:{type:'boolean'},help:{type:'boolean'}},strict:true});
+  if(o.help){console.log('Frame Analyzer: --frames DIR [--analyze] [--allow-partial] [--profile JSON | --template-library JSON] [--timeline]\nExport: --frames DIR --profile JSON --export-templates\nDefault verifies evidence only. --analyze emits per-frame JSONL candidates; no files written.\nRelative --frames, --profile and --template-library paths use npm INIT_CWD when launched by npm; otherwise the current directory.');return 0;}
   check(o.frames,'--frames is required');
-  check(o.profile===undefined||o.analyze,'--profile requires --analyze');
+  check(o.profile===undefined||o.analyze||o['export-templates'],'--profile requires --analyze or --export-templates');
+  check(!o['export-templates']||(o.profile&&!o.analyze&&!o['template-library']&&!o.timeline),'--export-templates requires --profile and cannot be combined with analysis');
+  check(o['template-library']===undefined||(o['template-library']&&o.analyze&&!o.profile),'--template-library requires --analyze and is mutually exclusive with --profile');
+  check(!o.timeline||o.analyze,'--timeline requires --analyze');
   check(o.profile===undefined||o.profile.length>0,'--profile requires a non-empty file path');
   const framesDir=requireInputPath(o.frames,'--frames','directory');
   const profilePath=o.profile!==undefined?requireInputPath(o.profile,'--profile','file'):null;
@@ -297,19 +384,30 @@ function main(argv=process.argv.slice(2),emit=x=>console.log(JSON.stringify(x)))
   }
   const bundle=loadBundle(framesDir,o['allow-partial']);
   const profile=profilePath?JSON.parse(readRegular(profilePath,1024*1024).toString('utf8').replace(/^\uFEFF/,'')):null;
-  const prepared=prepareProfile(profile,bundle);
+  if(o['export-templates']){emit(createTemplateLibrary(profile,bundle));return 0;}
+  const libraryPath=o['template-library']?requireInputPath(o['template-library'],'--template-library','file'):null;
+  const library=libraryPath?JSON.parse(readRegular(libraryPath,1024*1024).toString('utf8').replace(/^\uFEFF/,'')):null;
+  const prepared=library?prepareLibrary(library):prepareProfile(profile,bundle);
   emit({type:'plan',schemaVersion:1,algorithm:'frame-analyzer-v1',mode:o.analyze?'analyze':'verify',
     sourceKey:bundle.manifest.source.key,sourceSha256:bundle.manifest.source.sha256,extractionSignature:bundle.manifest.signature,
     indexSha256:bundle.manifest.indexSha256,extractorCoverage:bundle.manifest.coverage,expected:bundle.manifest.frameCount,
-    present:bundle.present.length,missing:bundle.missing,profileSha256:profile?sha(JSON.stringify(profile)):null});
+    present:bundle.present.length,missing:bundle.missing,profileSha256:profile?sha(JSON.stringify(profile)):null,
+    ...(library?{templateLibraryChecksum:prepared.libraryChecksum,templateLibrarySource:prepared.librarySource}:{}),
+    ...(o.timeline?{timeline:true}:{})});
   let failures=0,viewports=0,candidates=0,mapCandidates=0,phaseCandidates=0;
+  const observations=[];
   if(o.analyze)for(const row of bundle.present){
-    try{const result=analyzeFrame(bundle,row,prepared);viewports+=Boolean(result.viewport);candidates+=result.battleState.status==='candidate';mapCandidates+=result.mapPresence.status==='candidate';phaseCandidates+=result.battlePhase.status==='candidate';emit(result);}
-    catch(e){failures++;emit({type:'error',index:row.index,file:row.file,error:e.message});}
+    try{const result=analyzeFrame(bundle,row,prepared);viewports+=Boolean(result.viewport);candidates+=result.battleState.status==='candidate';mapCandidates+=result.mapPresence.status==='candidate';phaseCandidates+=result.battlePhase.status==='candidate';
+      if(library){result.templateLibraryChecksum=prepared.libraryChecksum;result.templateLibrarySource=prepared.librarySource;}
+      if(o.timeline)observations.push(result);emit(result);}
+    catch(e){failures++;const error={type:'error',index:row.index,file:row.file,error:e.message};if(o.timeline)observations.push(error);emit(error);}
   }
+  let timelineCounts={};
+  if(o.timeline){const {runs,events}=buildTimeline(observations);for(const record of [...runs,...events])emit(record);
+    timelineCounts={timelineSegments:runs.length,timelineEvents:events.length};}
   emit({type:'summary',mode:o.analyze?'analyze':'verify',coverage:bundle.missing.length?'partial':'all-indexed-images',
-    processed:o.analyze?bundle.present.length-failures:bundle.present.length,viewportCandidates:viewports,stateCandidates:candidates,mapCandidates,phaseCandidates,failures});
+    processed:o.analyze?bundle.present.length-failures:bundle.present.length,viewportCandidates:viewports,stateCandidates:candidates,mapCandidates,phaseCandidates,failures,...timelineCounts});
   return failures?1:0;
 }
-module.exports={loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath};
+module.exports={loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath,createTemplateLibrary,prepareLibrary,buildTimeline};
 if(require.main===module){try{process.exitCode=main();}catch(e){console.error(e.message);process.exitCode=1;}}

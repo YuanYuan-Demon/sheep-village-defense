@@ -352,3 +352,27 @@ npm --prefix defense-planner run --silent video:analyze -- --frames $dir --analy
 ```
 
 上述 ROI 和帧号仅为格式示意，不是实测标注。尚未完成真实黄色/灰色图标 ROI 校准与跨模式验证；需选择能看到同一旗帜按钮的实际战前、战中帧，特别是噩梦战中可建造样本、村庄和弹窗负例。新合成回归包括旗帜灰色但建造仍可用、反向组合、遮挡、缺少窗口、缺失参考、重复参考、两种模板歧义、胜利状态独立性。不得将候选或合成测试视为已核验的原版游戏规则。
+
+## Frame Analyzer v1.1：可复用模板库与候选时间轴
+
+主分支 v1.0 的人工 Profile 保留原有签名绑定与使用方式。新版将人工核验过的参考帧导出为可移植的 RGB 描述符库，不包含原图/原始录像；记录源分P、源视频哈希、抽帧签名、索引哈希、原始 profile 哈希、参考帧编号/PTS/图像哈希。库自带 SHA-256 内容校验，供识别版本及传输完整性检查，不代表人工标签已独立核验。库格式 schemaVersion=1、algorithm=rgb-mae-16x8-v1，导出固定 ROI 与描述符，不导出地图网格。没有内置未验证的全局模板。
+
+```powershell
+# 在仓库根目录；已有人工确认的烈焰熔炉 P1 profile 可直接复用
+$src = '.\video-cache\BV1TEad6nErK-p1\frames\v1-6778c8f44b26c1a0894dbe760f0c4ea7634b9b2136a86160585275753bc53fdb'
+$profile = '.\video-cache\furnace-p1-start-profile.json'
+$lib = '.\video-cache\start-flag-library.json'
+npm --prefix defense-planner run --silent video:analyze -- --frames $src --profile $profile --export-templates | Set-Content -Encoding utf8 $lib
+if ($LASTEXITCODE -ne 0) { throw 'Template export failed' }
+
+# 使用另一抽帧签名；不再重建该录像的人工 profile
+$target = '.\video-cache\BV1TEad6nErK-p2\frames\v1-61d450a51c9739a99cb6809a7b2d05621676892c736a24e9ccf1de37da2b87d2'
+npm --prefix defense-planner run --silent video:analyze -- --frames $target --analyze --template-library $lib --timeline | Set-Content -Encoding utf8 .\video-cache\p2-portable-analysis.jsonl
+if ($LASTEXITCODE -ne 0) { throw 'Analysis failed' }
+```
+
+--export-templates 只输出一个 JSON 对象，由调用者保存；需要 --profile，不能与 --analyze/--template-library/--timeline 共用。--template-library 与 --profile 在分析时互斥，避免不明确的优先级；相对路径同样使用 npm INIT_CWD。库必须来自人工校准的 Profile，两个阶段参考及状态模板沿用 v1.0 的阈值。plan 与 frame 保留库来源和 checksum，跨签名时参考帧编号属于原始来源而非目标录像。当前仍需要 viewport，使用归一化固定 ROI，不是全图搜索或自动配准；不同宽高比、界面布局、遮挡与缩放可能导致 unknown。跨模式和真实跨录像精度需要本地验证。
+
+--timeline 为可选输出：在逐帧记录后、summary 前追加 timeline-segment 与 timeline-event，summary 增加 timelineSegments/timelineEvents。段仅聚合连续索引、相同候选 mapPresence/battlePhase/battleState 的帧，first/last 含 index、PTS、视频秒数、SHA-256。Unknown 保持原样；缺失或处理失败打断连续性。只在相邻已观察 setup→started 且两帧均有 in-map 候选时输出 battle-start-candidate，时间范围是上一观察之后至当前观察时刻（不代表准确点击时刻，假定该变化连续）；不得越过 unknown、缺失、错误推断开战。胜败输出首次观察候选而非真实结束时刻；遮挡不产生退出地图事件。时间轴并非正式战斗校准数据，所有候选仍需核验。若 analysis 失败或抽帧覆盖不完整，不得把段或事件当完整战斗证据。
+
+v1.0 用户控制台反馈：烈焰熔炉 P1 参考帧4（黄旗）、6（灰旗），原图 ROI (1367,911) 至 (1498,976)，候选 viewport (205,0,1348,1009)。101帧全部处理，setup=2（4–5），started=93（6–98），unknown=6（0–3、99–100）；此为用户提供的输出，不是本轮独立重跑或跨录像验证。香树镇全量窗口复测与真实模板跨录像测试仍按原始输出核查。

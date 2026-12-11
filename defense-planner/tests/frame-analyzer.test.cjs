@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createHash}=require('node:crypto'),{spawnSync}=require('node:child_process');
-const {loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath}=require('../scripts/frame-analyzer.cjs');
+const {loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath,createTemplateLibrary,prepareLibrary,buildTimeline}=require('../scripts/frame-analyzer.cjs');
 const sha=x=>createHash('sha256').update(x).digest('hex');
 function fixture(t,format='png',images=[Buffer.from('fake1'),Buffer.from('fake2')]){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'analyzer 测试-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
@@ -265,4 +265,78 @@ test('similar start flag variants preserve map candidate but abstain on ambiguou
   assert.equal(result.mapPresence.value,'in-map');
   assert.equal(result.battlePhase.value,'unknown');
   assert.equal(result.battlePhase.reason,'ambiguous-start-button-state');
+});
+
+test('portable library transfers reviewed descriptors across signatures, checks checksum and preserves source provenance',t=>{
+  const origin=fixture(t),target=fixture(t,'webp');
+  const a=loadBundle(origin.dir),b=loadBundle(target.dir);
+  const roi={x:.2,y:.2,width:.5,height:.4};
+  const decode=(_dir,row)=>rgb(row.index?120:50);
+  const profile={schemaVersion:1,signature:origin.m.signature,startButton:{roi,setupFrameIndices:[0],startedFrameIndices:[1]},
+    templates:[{state:'victory',frameIndex:1,roi}]};
+  const library=createTemplateLibrary(profile,a,decode);
+  assert.notEqual(a.manifest.signature,b.manifest.signature);
+  assert.equal(library.source.extractionSignature,a.manifest.signature);
+  assert.equal(library.startButton.features[0].frameSha256,a.present[0].sha256);
+  const prepared=prepareLibrary(JSON.parse(JSON.stringify(library)));
+  assert.equal(analyzeFrame(b,b.present[0],prepared,decode).battlePhase.value,'setup');
+  assert.equal(analyzeFrame(b,b.present[1],prepared,decode).battlePhase.value,'started');
+  assert.equal(analyzeFrame(b,b.present[1],prepared,decode).battleState.value,'victory');
+  assert.equal(prepared.grid,null);
+  const tampered=JSON.parse(JSON.stringify(library));tampered.startButton.features[0].feature[0]=42;
+  assert.throws(()=>prepareLibrary(tampered),/checksum mismatch/);
+  const {checksum,...payload}=tampered;payload.startButton.features[0].feature=[1];
+  assert.throws(()=>prepareLibrary({...payload,checksum:sha(JSON.stringify(payload))}),/Invalid reusable start button/);
+  assert.throws(()=>createTemplateLibrary({schemaVersion:1,signature:a.manifest.signature},a,decode),/no reusable/);
+});
+test('timeline retains unknown runs and source evidence, never infers a start across missing or failed frames',()=>{
+  const row=(index,phase='unknown',state='unknown')=>({type:'frame',index,pts:index*1000,timestampSeconds:index,
+    sha256:sha(String(index)),mapPresence:{status:phase==='unknown'?'unknown':'candidate',value:phase==='unknown'?'unknown':'in-map'},
+    battlePhase:{status:phase==='unknown'?'unknown':'candidate',value:phase},
+    battleState:{status:state==='unknown'?'unknown':'candidate',value:state}});
+  const {runs,events}=buildTimeline([row(0),row(1,'setup'),row(2,'setup'),row(3,'started'),row(4,'started'),row(5,'unknown','victory'),row(6,'unknown','victory'),row(7,'setup'),{type:'error',index:8},row(9,'started'),row(10,'setup'),row(12,'started')]);
+  assert.deepEqual(events.map(e=>e.event),['battle-start-candidate','victory-first-observed-candidate']);
+  assert.deepEqual(events[0].interval,{afterSeconds:2,atOrBeforeSeconds:3});
+  assert.equal(events[0].previous.sha256,sha('2'));assert.equal(events[0].observed.sha256,sha('3'));
+  assert.equal(runs[1].frameCount,2);assert.equal(runs[1].first.index,1);assert.equal(runs[1].last.index,2);
+  assert.ok(runs.some(r=>r.battlePhase==='unknown'&&r.battleState==='victory'));
+  assert.equal(buildTimeline([row(0,'setup'),row(1),row(2,'started')]).events.length,0);
+  assert.equal(buildTimeline([row(0,'unknown','victory')]).events[0].previous,null);
+});
+test('portable library and timeline CLI validate options, paths and preserve verification default',t=>{
+  const {dir,m}=fixture(t),b=loadBundle(dir),roi={x:.2,y:.2,width:.5,height:.4};
+  const profile={schemaVersion:1,signature:m.signature,startButton:{roi,setupFrameIndices:[0],startedFrameIndices:[1]}};
+  const library=createTemplateLibrary(profile,b,(_d,row)=>rgb(row.index?120:50));
+  const file=path.join(dir,'library.json');fs.writeFileSync(file,JSON.stringify(library));
+  const out=[];
+  assert.equal(main(['--frames',dir,'--analyze','--template-library',file,'--timeline'],x=>out.push(x)),1); // intentionally invalid image bytes
+  assert.equal(out[0].templateLibraryChecksum,library.checksum);
+  assert.equal(out[0].templateLibrarySource.extractionSignature,m.signature);
+  assert.equal(out.at(-1).timelineSegments,0);assert.equal(out.at(-1).failures,2);
+  assert.throws(()=>main(['--frames',dir,'--template-library',file],()=>{}),/requires --analyze/);
+  assert.throws(()=>main(['--frames',dir,'--analyze','--profile',file,'--template-library',file],()=>{}),/mutually exclusive/);
+  assert.throws(()=>main(['--frames',dir,'--export-templates'],()=>{}),/requires --profile/);
+  assert.throws(()=>main(['--frames',dir,'--timeline'],()=>{}),/requires --analyze/);
+});
+test('native FFmpeg export and cross-format reusable template analysis with timeline', {skip:!available&&!process.env.FRAME_EXTRACTOR_REQUIRE_FFMPEG?'FFmpeg not installed':false},t=>{
+  assert.ok(available);
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'portable-template-'));t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+  function encode(format,codec,value,index){
+    const file=path.join(tmp,index+'.'+format);
+    const run=spawnSync('ffmpeg',['-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','200x120','-i','pipe:0','-frames:v','1','-c:v',codec,'-threads:v','1',file],{input:rgb(value),windowsHide:true});
+    assert.equal(run.status,0,String(run.stderr));return fs.readFileSync(file);
+  }
+  const a=fixture(t,'png',[encode('png','png',50,0),encode('png','png',120,1)]);
+  const b=fixture(t,'webp',[encode('webp','libwebp',50,0),encode('webp','libwebp',120,1)]);
+  const profilePath=path.join(tmp,'profile.json'),libraryPath=path.join(tmp,'library.json');
+  fs.writeFileSync(profilePath,JSON.stringify({schemaVersion:1,signature:a.m.signature,startButton:{roi:{x:.2,y:.2,width:.5,height:.4},setupFrameIndices:[0],startedFrameIndices:[1]}}));
+  const exported=[];
+  assert.equal(main(['--frames',a.dir,'--profile',profilePath,'--export-templates'],x=>exported.push(x)),0);
+  assert.equal(exported.length,1);fs.writeFileSync(libraryPath,JSON.stringify(exported[0]));
+  const out=[];
+  assert.equal(main(['--frames',b.dir,'--analyze','--template-library',libraryPath,'--timeline'],x=>out.push(x)),0);
+  assert.deepEqual(out.filter(x=>x.type==='frame').map(x=>x.battlePhase.value),['setup','started']);
+  assert.ok(out.filter(x=>x.type==='frame').every(x=>x.templateLibrarySource.extractionSignature===a.m.signature));
+  assert.equal(out.filter(x=>x.type==='timeline-event')[0].event,'battle-start-candidate');
+  assert.equal(out.at(-1).timelineEvents,1);assert.equal(out.at(-1).failures,0);
 });
