@@ -80,3 +80,7 @@ npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK-p1 --extract 
 ```
 
 专项测试：`node --test tests/frame-extractor.test.cjs`（在 defense-planner 目录）。无 FFmpeg 时可执行离线逻辑测试，真实解码测试明确跳过；CI Linux 要求真实解码测试执行。
+
+## Frame Analyzer v1.0（证据校验与候选识别）
+
+`npm --prefix defense-planner run video:analyze -- --frames <签名目录> --analyze`，离线只读；默认只校验索引与图片。`--frames` 和 `--profile` 相对路径在 npm 下以调用者的 `INIT_CWD` 为基准，直接 Node.js 启动以当前目录为基准；绝对路径不变。白边窗口定位（支持持续浅色分隔或满足严格条件的短末端白边）、可选人工参考模板、开始战斗旗帜按钮的地图界面与开战阶段候选和地图网格投影均为候选，不是原版规则真值。详见[录像校准说明](../docs/validation/README.md#本地-frame-analyzer)。

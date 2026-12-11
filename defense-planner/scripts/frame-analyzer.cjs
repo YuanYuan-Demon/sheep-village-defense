@@ -1,0 +1,315 @@
+'use strict';
+
+// Read-only evidence analysis. Geometry and template matches are proposals, not game truth.
+const fs = require('node:fs');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const { parseArgs } = require('node:util');
+const sha = value => createHash('sha256').update(value).digest('hex');
+const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+const integer = (n, lo, hi) => Number.isSafeInteger(n) && n >= lo && n <= hi;
+const check = (condition, message) => { if (!condition) throw Error(message); };
+const extensions = new Map([['png','png'], ['jpg','jpg'], ['webp','webp'], ['webp-lossless','webp']]);
+const states = new Set(['battle','victory','defeat','setup','paused']);
+const MAX_PIXELS = 16777216;
+function readRegular(file, limit) {
+  const stat = fs.lstatSync(file);
+  check(stat.isFile() && stat.size > 0 && stat.size <= limit, 'Invalid regular file: ' + file);
+  return fs.readFileSync(file);
+}
+function loadBundle(dir, allowPartial = false) {
+  const m = JSON.parse(readRegular(path.join(dir, 'manifest.json'), 1024 * 1024));
+  const ext = extensions.get(m.config?.format);
+  check(m.schemaVersion === 1 && ext && hex(m.signature) && hex(m.source?.sha256)
+    && /^BV[A-Za-z0-9]{10}-p[1-9]\d*$/.test(m.source.key)
+    && typeof m.ffmpegVersion === 'string' && m.ffmpegVersion.length > 0
+    && ['complete','limit-reached'].includes(m.coverage)
+    && integer(m.frameCount, 1, 100000) && hex(m.indexSha256), 'Invalid extractor manifest');
+  const expected = sha(JSON.stringify({ schemaVersion: 1, key: m.source.key,
+    sourceSha256: m.source.sha256, config: m.config, ffmpegVersion: m.ffmpegVersion }));
+  check(m.signature === expected, 'Extractor signature mismatch');
+  const tb = m.timeBase;
+  check(integer(tb?.numerator, 1, Number.MAX_SAFE_INTEGER) && integer(tb?.denominator, 1, Number.MAX_SAFE_INTEGER), 'Invalid time base');
+  const raw = readRegular(path.join(dir, 'frames.jsonl'), 64 * 1024 * 1024);
+  check(sha(raw) === m.indexSha256, 'Frame index checksum mismatch');
+  const rows = raw.toString('utf8').trim().split('\n').map(JSON.parse);
+  check(rows.length === m.frameCount, 'Frame count mismatch');
+  const present = [], missing = [];
+  const names = new Set(fs.readdirSync(dir).filter(n => /^frame-\d+\.(png|jpg|jpeg|webp)$/i.test(n)));
+  for (const [i, row] of rows.entries()) {
+    const file = 'frame-' + String(i).padStart(6,'0') + '.' + ext;
+    check(row.index === i && row.file === file && integer(row.pts,0,Number.MAX_SAFE_INTEGER)
+      && (!i || row.pts >= rows[i-1].pts)
+      && row.timestampSeconds === row.pts * tb.numerator / tb.denominator
+      && integer(row.width,1,8192) && integer(row.height,1,8192) && row.width*row.height <= MAX_PIXELS
+      && integer(row.bytes,1,128*1024*1024) && hex(row.sha256), 'Invalid frame index row ' + i);
+    if (!names.delete(file)) missing.push(i);
+    else {
+      const bytes = readRegular(path.join(dir,file), 128*1024*1024);
+      check(bytes.length === row.bytes && sha(bytes) === row.sha256, 'Frame checksum mismatch: ' + file);
+      present.push(row);
+    }
+  }
+  check(!names.size, 'Unexpected frame images');
+  check(rows[0].timestampSeconds === m.firstTimestampSeconds && rows.at(-1).timestampSeconds === m.lastTimestampSeconds, 'Manifest time bounds mismatch');
+  check(!missing.length || allowPartial, 'Missing frame images; use --allow-partial only for intentional sample bundles');
+  check(present.length > 0, 'No verified images');
+  return { dir, manifest:m, present, missing };
+}
+function decodeRgb(dir, row) {
+  // Decode the exact verified bytes, not a path that might change after verification.
+  const bytes=readRegular(path.join(dir,row.file),128*1024*1024);
+  check(bytes.length===row.bytes && sha(bytes)===row.sha256,'Frame changed before decode: '+row.file);
+  const demuxer={'.png':'png_pipe','.jpg':'jpeg_pipe','.webp':'webp_pipe'}[path.extname(row.file)];
+  check(demuxer,'Unsupported image extension');
+  const result = spawnSync('ffmpeg', ['-hide_banner','-nostdin','-loglevel','info','-xerror',
+    '-protocol_whitelist','pipe','-f',demuxer,'-i','pipe:0','-map','0:v:0','-an','-sn','-dn',
+    '-vf','showinfo','-frames:v','1','-pix_fmt','rgb24','-threads:v','1','-f','rawvideo','pipe:1'],
+    { input:bytes, windowsHide:true, maxBuffer:row.width*row.height*3+1024*1024 });
+  if (result.error) throw result.error;
+  check(result.status === 0, 'FFmpeg image decode failed: ' + row.file + ' ' + String(result.stderr).slice(-500));
+  const dims = /\[Parsed_showinfo_\d+ @ [^\]]+\].*?\bs:(\d+)x(\d+)/.exec(String(result.stderr));
+  check(dims && Number(dims[1]) === row.width && Number(dims[2]) === row.height
+    && result.stdout.length === row.width*row.height*3, 'Decoded image dimensions mismatch: ' + row.file);
+  return result.stdout;
+}
+// Conservative white-margin heuristic. Coordinates are half-open pixel rectangles.
+function viewport(rgb, w, h) {
+  const white = (x,y) => {
+    const i=(y*w+x)*3, a=rgb[i], b=rgb[i+1], c=rgb[i+2];
+    return Math.min(a,b,c)>=235 && Math.max(a,b,c)-Math.min(a,b,c)<=15;
+  };
+  const ys=Math.max(1,Math.floor(h*.85)), step=Math.max(1,Math.floor(ys/256));
+  const margin = x => {
+    let count=0,n=0;
+    for(let y=0;y<ys;y+=step){count+=white(x,y);n++;}
+    return count/n>=.95;
+  };
+  let left=0,right=w;
+  while(left<w && margin(left)) left++;
+  while(right>left && margin(right-1)) right--;
+  if(left<w*.02 || w-right<w*.02 || right-left<w*.4) return null;
+  const dark = y => {
+    let n=0,d=0;
+    for(let x=left;x<right;x+=Math.max(1,Math.floor((right-left)/512))){
+      const i=(y*w+x)*3; n++; d+=Math.min(rgb[i],rgb[i+1],rgb[i+2])<180;
+    }
+    return d/n;
+  };
+  // Require a sustained light separator after a substantial dark content region.
+  const gap=Math.max(3,Math.ceil(h*.009));
+  let bottom=null, run=0;
+  for(let y=Math.floor(h*.65);y<h;y++){
+    run=dark(y)<.08?run+1:0;
+    if(run>=gap){const candidate=y-run+1;
+      if(candidate>h*.65 && dark(Math.max(0,candidate-gap))>.15){bottom=candidate;break;}
+    }
+  }
+  if(bottom!==null && bottom>=h*.5)
+    return { x:left,y:0,width:right-left,height:bottom,method:'white-side-margins-light-footer-v1',status:'candidate' };
+  // Cropped recordings may end in only a few white rows, with no footer.
+  // Keep the original separator rule; the fallback requires stronger evidence
+  // at the terminal edge and both side margins across the full image height.
+  const whiteFraction=(x0,x1,y0,y1)=>{
+    let n=0,count=0;
+    for(let y=y0;y<y1;y+=Math.max(1,Math.floor((y1-y0)/256)))
+      for(let x=x0;x<x1;x+=Math.max(1,Math.floor((x1-x0)/512))){
+        count+=white(x,y);n++;
+      }
+    return n?count/n:0;
+  };
+  let edge=h;
+  while(edge>h-gap && whiteFraction(left,right,edge-1,edge)>=.95)edge--;
+  const band=h-edge;
+  if(band<3 || band>=gap || edge<=h*.65) return null;
+  if(whiteFraction(0,left,0,h)<.985 || whiteFraction(right,w,0,h)<.985) return null;
+  let transition=false;
+  for(let y=Math.max(0,edge-gap);y<edge;y++)if(dark(y)>=.2){transition=true;break;}
+  if(!transition)return null;
+  return { x:left,y:0,width:right-left,height:edge,method:'white-side-margins-terminal-edge-v1',status:'candidate' };
+}
+function validRect(rect) {
+  return rect && ['x','y','width','height'].every(k=>typeof rect[k]==='number'&&Number.isFinite(rect[k]))
+    && rect.x>=0&&rect.y>=0&&rect.width>0&&rect.height>0
+    && rect.x+rect.width<=1&&rect.y+rect.height<=1;
+}
+function project(rect, box) {
+  return {x:box.x+rect.x*box.width,y:box.y+rect.y*box.height,width:rect.width*box.width,height:rect.height*box.height};
+}
+// Regional mean RGB descriptor; low-dimensional, not OCR or trained detection.
+function descriptor(rgb,w,h,rect) {
+  const out=[];
+  for(let gy=0;gy<8;gy++)for(let gx=0;gx<16;gx++){
+    const x0=Math.floor(rect.x+rect.width*gx/16), x1=Math.min(w,Math.max(x0+1,Math.ceil(rect.x+rect.width*(gx+1)/16)));
+    const y0=Math.floor(rect.y+rect.height*gy/8), y1=Math.min(h,Math.max(y0+1,Math.ceil(rect.y+rect.height*(gy+1)/8)));
+    let n=0,a=0,b=0,c=0;
+    for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){
+      const i=(y*w+x)*3; a+=rgb[i];b+=rgb[i+1];c+=rgb[i+2];n++;
+    }
+    check(n>0,'Empty template region');out.push(a/n,b/n,c/n);
+  }
+  return out;
+}
+const distance=(a,b)=>a.reduce((s,v,i)=>s+Math.abs(v-b[i]),0)/(a.length*255);
+function mapData() {
+  // Generated data files are repository-controlled assignments, not user-provided code.
+  const parse = name => JSON.parse(fs.readFileSync(path.join(__dirname,'../src/data',name),'utf8').split(/=(.*)/s)[1].trim().replace(/;$/,''));
+  return { maps:parse('data.js').maps, terrain:parse('terrain-data.js') };
+}
+function prepareProfile(profile,bundle,decode=decodeRgb,data=mapData) {
+  if(!profile)return {templates:[],grid:null,startButton:null};
+  check(profile.schemaVersion===1 && profile.signature===bundle.manifest.signature, 'Profile must bind to this extractor signature');
+  const rows=new Map(bundle.present.map(r=>[r.index,r]));
+  const cache=new Map();
+  function reference(index){
+    check(integer(index,0,bundle.manifest.frameCount-1)&&rows.has(index),'Profile reference frame missing');
+    if(!cache.has(index)){
+      const row=rows.get(index),rgb=decode(bundle.dir,row),box=viewport(rgb,row.width,row.height);
+      check(box,'Profile reference has no viewport candidate');
+      cache.set(index,{row,rgb,box});
+    }
+    return cache.get(index);
+  }
+  check(Array.isArray(profile.templates??[]) && (profile.templates??[]).length<=12,'Invalid template list');
+  const templates=(profile.templates??[]).map(t=>{
+    check(states.has(t.state)&&validRect(t.roi),'Invalid template state or normalized ROI');
+    const ref=reference(t.frameIndex);
+    const rect=project(t.roi,ref.box);
+    check(rect.width>=16&&rect.height>=8,'Template ROI too small');
+    return {state:t.state,frameIndex:t.frameIndex,roi:t.roi,feature:descriptor(ref.rgb,ref.row.width,ref.row.height,rect)};
+  });
+  let grid=null;
+  if(profile.grid){
+    const g=profile.grid,{maps,terrain}=data();
+    const cells=Object.hasOwn(terrain,g.mapId)?terrain[g.mapId]:null;
+    check(Object.hasOwn(maps,g.mapId)&&Array.isArray(cells)&&cells.length&&cells.every(r=>Array.isArray(r)&&r.length===cells[0].length)
+      && validRect(g.rect),'Unknown map or invalid normalized grid rectangle');
+    reference(g.frameIndex);
+    grid={mapId:g.mapId,mapName:maps[g.mapId].name,rows:cells.length,columns:cells[0].length,rect:g.rect,referenceFrameIndex:g.frameIndex};
+  }
+
+  // The start flag, not building availability, is the phase signal.
+  // Nightmare mode allows construction after the battle has started.
+  check(profile.mapAnchors===undefined,'mapAnchors was an unreleased prototype; use startButton');
+  let startButton=null;
+  if(profile.startButton!==undefined){
+    const a=profile.startButton;
+    check(a && validRect(a.roi),'Invalid start button normalized ROI');
+    const features=[];
+    const seen=new Set();
+    for(const phase of ['setup','started']){
+      const indices=a[phase+'FrameIndices'];
+      check(Array.isArray(indices)&&indices.length>=1&&indices.length<=6,'Start button requires 1–6 reference frames for '+phase);
+      for(const index of indices){
+        check(!seen.has(index),'Start button reference frames must be distinct');
+        seen.add(index);
+        const ref=reference(index),rect=project(a.roi,ref.box);
+        check(rect.width>=16&&rect.height>=8,'Start button ROI too small');
+        features.push({phase,frameIndex:index,feature:descriptor(ref.rgb,ref.row.width,ref.row.height,rect)});
+      }
+    }
+    startButton={roi:a.roi,features};
+  }
+  return {templates,grid,startButton};
+}
+function startButtonEvidence(rgb,row,box,button){
+  const unknown=(reason,extra={})=>({
+    mapPresence:{value:'unknown',status:'unknown',reason},
+    battlePhase:{value:'unknown',status:'unknown',reason,...extra}
+  });
+  if(!box)return unknown('no-viewport');
+  if(!button)return unknown('no-start-button-template');
+  const rect=project(button.roi,box);
+  if(rect.width<16||rect.height<8)return unknown('start-button-roi-too-small');
+  const feature=descriptor(rgb,row.width,row.height,rect);
+  const scores=['setup','started'].map(phase=>{
+    const ranked=button.features.filter(t=>t.phase===phase)
+      .map(t=>({phase,distance:distance(feature,t.feature),referenceFrameIndex:t.frameIndex}))
+      .sort((a,b)=>a.distance-b.distance);
+    return ranked[0];
+  }).sort((a,b)=>a.distance-b.distance);
+  const [best,second]=scores;
+  if(best.distance>.045)return unknown('start-button-mismatch',{scores});
+  const mapPresence={value:'in-map',status:'candidate',method:'start-flag-rgb-mae-v1',distance:best.distance,referenceFrameIndex:best.referenceFrameIndex};
+  if(second.distance-best.distance<.015)return {
+    mapPresence,battlePhase:{value:'unknown',status:'unknown',reason:'ambiguous-start-button-state',scores}
+  };
+  return {mapPresence,battlePhase:{value:best.phase,status:'candidate',method:'start-flag-rgb-mae-v1',scores}};
+}
+function analyzeFrame(bundle,row,prepared,decode=decodeRgb){
+  const rgb=decode(bundle.dir,row), box=viewport(rgb,row.width,row.height);
+  let battleState={value:'unknown',status:'unknown',reason:box?'no-template-match':'no-viewport'};
+  let grid=null;
+  if(box){
+    const scores=new Map();
+    for(const t of prepared.templates){
+      const rect=project(t.roi,box);
+      if(rect.width<16||rect.height<8)continue;
+      const d=distance(t.feature,descriptor(rgb,row.width,row.height,rect));
+      if(!scores.has(t.state)||d<scores.get(t.state).distance)scores.set(t.state,{state:t.state,distance:d,referenceFrameIndex:t.frameIndex});
+    }
+    const ranked=[...scores.values()].sort((a,b)=>a.distance-b.distance);
+    const best=ranked[0],second=ranked[1];
+    if(best && best.distance<=.045 && (!second || second.distance-best.distance>=.015)){
+      battleState={value:best.state,status:'candidate',method:'review-template-rgb-mae-v1',distance:best.distance,referenceFrameIndex:best.referenceFrameIndex};
+    }else if(best){battleState.reason='weak-or-ambiguous-template';}
+    if(prepared.grid){
+      const {rect,...metadata}=prepared.grid;
+      const pixels=project(rect,box);
+      grid={...metadata,rect:pixels,cellWidth:pixels.width/metadata.columns,cellHeight:pixels.height/metadata.rows,status:'candidate',method:'user-profile-projection-v1'};
+    }
+  }
+  return {type:'frame',sourceKey:bundle.manifest.source.key,extractionSignature:bundle.manifest.signature,
+    index:row.index,file:row.file,sha256:row.sha256,pts:row.pts,timestampSeconds:row.timestampSeconds,
+    width:row.width,height:row.height,viewport:box,...startButtonEvidence(rgb,row,box,prepared.startButton),grid,battleState,bossHP:null,wave:null,reviewStatus:'unreviewed'};
+}
+// npm runs scripts from the package directory, not the caller's directory.
+// INIT_CWD alone may be inherited by unrelated Node processes; require npm's
+// lifecycle marker as well. Absolute paths retain their normal interpretation.
+function resolveInputPath(value, cwd=process.cwd(), env=process.env){
+  const base=env.npm_lifecycle_event && env.INIT_CWD && path.isAbsolute(env.INIT_CWD)
+    ? env.INIT_CWD : cwd;
+  return path.resolve(base,value);
+}
+function requireInputPath(value, option, kind){
+  const resolved=resolveInputPath(value);
+  let stat;
+  try{stat=fs.statSync(resolved);}
+  catch(e){
+    if(e.code==='ENOENT'||e.code==='ENOTDIR')throw Error(option+' path not found: '+resolved+' (input: '+value+')');
+    throw Error(option+' cannot access path: '+resolved+' ('+e.message+')');
+  }
+  check(kind==='directory'?stat.isDirectory():stat.isFile(),option+' must be a '+kind+': '+resolved);
+  return resolved;
+}
+function main(argv=process.argv.slice(2),emit=x=>console.log(JSON.stringify(x))){
+  const {values:o}=parseArgs({args:argv,options:{frames:{type:'string'},analyze:{type:'boolean'},'allow-partial':{type:'boolean'},profile:{type:'string'},help:{type:'boolean'}},strict:true});
+  if(o.help){console.log('Frame Analyzer: --frames DIR [--analyze] [--allow-partial] [--profile JSON]\nDefault verifies evidence only. --analyze emits per-frame JSONL candidates; no files written.\nRelative --frames and --profile paths use npm INIT_CWD when launched by npm; otherwise the current directory.');return 0;}
+  check(o.frames,'--frames is required');
+  check(o.profile===undefined||o.analyze,'--profile requires --analyze');
+  check(o.profile===undefined||o.profile.length>0,'--profile requires a non-empty file path');
+  const framesDir=requireInputPath(o.frames,'--frames','directory');
+  const profilePath=o.profile!==undefined?requireInputPath(o.profile,'--profile','file'):null;
+  for(const name of ['manifest.json','frames.jsonl']){
+    const file=path.join(framesDir,name);
+    if(!fs.existsSync(file))throw Error('--frames is missing '+name+': '+file+' (select an extractor signature directory)');
+  }
+  const bundle=loadBundle(framesDir,o['allow-partial']);
+  const profile=profilePath?JSON.parse(readRegular(profilePath,1024*1024).toString('utf8').replace(/^\uFEFF/,'')):null;
+  const prepared=prepareProfile(profile,bundle);
+  emit({type:'plan',schemaVersion:1,algorithm:'frame-analyzer-v1',mode:o.analyze?'analyze':'verify',
+    sourceKey:bundle.manifest.source.key,sourceSha256:bundle.manifest.source.sha256,extractionSignature:bundle.manifest.signature,
+    indexSha256:bundle.manifest.indexSha256,extractorCoverage:bundle.manifest.coverage,expected:bundle.manifest.frameCount,
+    present:bundle.present.length,missing:bundle.missing,profileSha256:profile?sha(JSON.stringify(profile)):null});
+  let failures=0,viewports=0,candidates=0,mapCandidates=0,phaseCandidates=0;
+  if(o.analyze)for(const row of bundle.present){
+    try{const result=analyzeFrame(bundle,row,prepared);viewports+=Boolean(result.viewport);candidates+=result.battleState.status==='candidate';mapCandidates+=result.mapPresence.status==='candidate';phaseCandidates+=result.battlePhase.status==='candidate';emit(result);}
+    catch(e){failures++;emit({type:'error',index:row.index,file:row.file,error:e.message});}
+  }
+  emit({type:'summary',mode:o.analyze?'analyze':'verify',coverage:bundle.missing.length?'partial':'all-indexed-images',
+    processed:o.analyze?bundle.present.length-failures:bundle.present.length,viewportCandidates:viewports,stateCandidates:candidates,mapCandidates,phaseCandidates,failures});
+  return failures?1:0;
+}
+module.exports={loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath};
+if(require.main===module){try{process.exitCode=main();}catch(e){console.error(e.message);process.exitCode=1;}}

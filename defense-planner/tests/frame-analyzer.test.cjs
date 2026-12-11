@@ -1,0 +1,268 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {createHash}=require('node:crypto'),{spawnSync}=require('node:child_process');
+const {loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath}=require('../scripts/frame-analyzer.cjs');
+const sha=x=>createHash('sha256').update(x).digest('hex');
+function fixture(t,format='png',images=[Buffer.from('fake1'),Buffer.from('fake2')]){
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'analyzer 测试-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const ext=format==='webp-lossless'?'webp':format;
+  const config={format},source={key:'BV1TEad6nErK-p1',sha256:sha('source')},ffmpegVersion='test';
+  const rows=images.map((image,index)=>{const file='frame-'+String(index).padStart(6,'0')+'.'+ext;fs.writeFileSync(path.join(dir,file),image);
+    return {index,file,pts:index*1000,timestampSeconds:index,width:200,height:120,bytes:image.length,sha256:sha(image)};});
+  const index=rows.map(x=>JSON.stringify(x)).join('\n')+'\n';fs.writeFileSync(path.join(dir,'frames.jsonl'),index);
+  const m={schemaVersion:1,source,config,ffmpegVersion,signature:sha(JSON.stringify({schemaVersion:1,key:source.key,sourceSha256:source.sha256,config,ffmpegVersion})),
+    frameCount:rows.length,indexSha256:sha(index),coverage:'complete',timeBase:{numerator:1,denominator:1000},firstTimestampSeconds:0,lastTimestampSeconds:rows.length-1};
+  fs.writeFileSync(path.join(dir,'manifest.json'),JSON.stringify(m));return {dir,m,rows};
+}
+function rgb(value=50){
+  const a=Buffer.alloc(200*120*3,255);
+  for(let y=0;y<100;y++)for(let x=20;x<180;x++){const i=(y*200+x)*3;a.fill(value,i,i+3);}
+  return a;
+}
+test('verify complete bundles, partial opt-in, corrupted images/index and unexpected files',t=>{
+  const {dir,rows}=fixture(t);
+  assert.equal(loadBundle(dir).present.length,2);
+  fs.unlinkSync(path.join(dir,rows[0].file));
+  assert.throws(()=>loadBundle(dir),/Missing frame/);
+  assert.deepEqual(loadBundle(dir,true).missing,[0]);
+  fs.writeFileSync(path.join(dir,rows[1].file),'bad');
+  assert.throws(()=>loadBundle(dir,true),/checksum/);
+  fs.writeFileSync(path.join(dir,rows[1].file),'fake2');
+  fs.writeFileSync(path.join(dir,'frame-999999.webp'),'extra');
+  assert.throws(()=>loadBundle(dir,true),/Unexpected/);
+  fs.unlinkSync(path.join(dir,'frame-999999.webp'));
+  fs.appendFileSync(path.join(dir,'frames.jsonl'),'\n');
+  assert.throws(()=>loadBundle(dir,true),/index checksum/);
+});
+test('signature, ordered index and path traversal cannot be forged by changing index checksum alone',t=>{
+  const {dir,m,rows}=fixture(t);
+  const write=()=>fs.writeFileSync(path.join(dir,'manifest.json'),JSON.stringify(m));
+  m.config.format='jpg';write();assert.throws(()=>loadBundle(dir),/signature mismatch/);
+  m.config.format='png';rows[0].file='../outside.png';
+  const raw=rows.map(JSON.stringify).join('\n')+'\n';m.indexSha256=sha(raw);
+  fs.writeFileSync(path.join(dir,'frames.jsonl'),raw);write();
+  assert.throws(()=>loadBundle(dir),/Invalid frame index row/);
+});
+test('viewport detects white side margins and sustained footer, otherwise abstains',()=>{
+  assert.deepEqual(viewport(rgb(),200,120),{x:20,y:0,width:160,height:100,method:'white-side-margins-light-footer-v1',status:'candidate'});
+  assert.equal(viewport(Buffer.alloc(200*120*3,50),200,120),null);
+  assert.equal(viewport(Buffer.alloc(200*120*3,255),200,120),null);
+});
+test('bound templates and map grid yield candidates, weak and ambiguous matches stay unknown',t=>{
+  const {dir,m}=fixture(t),b=loadBundle(dir),decode=(_d,row)=>rgb(row.index?120:50);
+  const roi={x:.2,y:.2,width:.6,height:.4};
+  const profile={schemaVersion:1,signature:m.signature,templates:[{frameIndex:0,state:'victory',roi}],
+    grid:{mapId:'m0E',frameIndex:0,rect:roi}};
+  const prepared=prepareProfile(profile,b,decode);
+  const result=analyzeFrame(b,b.present[0],prepared,decode);
+  assert.equal(result.battleState.value,'victory');assert.equal(result.battleState.status,'candidate');
+  assert.equal(result.grid.mapId,'m0E');assert.equal(result.grid.columns,13);assert.equal(result.grid.rows,10);
+  assert.equal(result.bossHP,null);assert.equal(result.reviewStatus,'unreviewed');
+  assert.equal(analyzeFrame(b,b.present[1],prepared,decode).battleState.value,'unknown');
+  profile.templates.push({frameIndex:0,state:'defeat',roi});
+  assert.equal(analyzeFrame(b,b.present[0],prepareProfile(profile,b,decode),decode).battleState.value,'unknown');
+  assert.throws(()=>prepareProfile({...profile,signature:'bad'},b,decode),/bind/);
+  assert.throws(()=>prepareProfile({...profile,grid:{...profile.grid,mapId:'not-map'}},b,decode),/Unknown map/);
+  assert.equal(mapData().maps.m0E.name,'烈焰熔炉');
+});
+test('default CLI verifies only, explicit partial coverage and read-only output',t=>{
+  const {dir,rows}=fixture(t);fs.unlinkSync(path.join(dir,rows[1].file));const out=[];
+  assert.equal(main(['--frames',dir,'--allow-partial'],x=>out.push(x)),0);
+  assert.equal(out[0].mode,'verify');assert.deepEqual(out[0].missing,[1]);assert.equal(out[1].coverage,'partial');
+  assert.equal(fs.readdirSync(dir).length,3);
+});
+const available=spawnSync('ffmpeg',['-version'],{stdio:'ignore',windowsHide:true}).status===0;
+test('native FFmpeg decodes PNG/JPEG/WebP and detects synthetic viewport', {skip:!available&&!process.env.FRAME_EXTRACTOR_REQUIRE_FFMPEG?'FFmpeg not installed':false},t=>{
+  assert.ok(available);
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'analyzer image-'));t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}));
+  for(const [format,codec] of [['png','png'],['jpg','mjpeg'],['webp','libwebp'],['webp-lossless','libwebp']]){
+    const file=path.join(tmp,'image.'+(format==='webp-lossless'?'webp':format));
+    const run=spawnSync('ffmpeg',['-v','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s','200x120','-i','pipe:0','-frames:v','1','-c:v',codec,'-threads:v','1',...(format==='webp-lossless'?['-lossless','1']:[]),file],{input:rgb(),windowsHide:true});
+    assert.equal(run.status,0,String(run.stderr));
+    const {dir}=fixture(t,format,[fs.readFileSync(file)]),b=loadBundle(dir),row=b.present[0];
+    const result=analyzeFrame(b,row,prepareProfile(null,b));
+    assert.ok(result.viewport,format);assert.equal(result.battleState.value,'unknown');
+    assert.equal(decodeRgb(dir,row).length,200*120*3);
+  }
+});
+
+test('native decoder rejects changes after bundle verification without decoding different evidence',t=>{
+  const {dir,rows}=fixture(t);const b=loadBundle(dir);
+  fs.writeFileSync(path.join(dir,rows[0].file),'changed');
+  assert.throws(()=>decodeRgb(dir,b.present[0]),/Frame changed before decode/);
+});
+
+test('relative inputs resolve against npm invocation directory or direct Node cwd; absolute paths stay absolute',()=>{
+  const cwd=path.resolve(os.tmpdir(),'package'), origin=path.resolve(os.tmpdir(),'caller 测试');
+  const env={npm_lifecycle_event:'video:analyze',INIT_CWD:origin};
+  for(const value of ['frames dir','profile.json']){
+    assert.equal(resolveInputPath(value,cwd,env),path.join(origin,value));
+    assert.equal(resolveInputPath(value,cwd,{INIT_CWD:origin}),path.join(cwd,value));
+    assert.equal(resolveInputPath(value,cwd,{npm_lifecycle_event:'video:analyze'}),path.join(cwd,value));
+    assert.equal(resolveInputPath(value,cwd,{...env,INIT_CWD:'relative'}),path.join(cwd,value));
+    assert.equal(resolveInputPath(path.join(origin,value),cwd,env),path.join(origin,value));
+  }
+});
+// On Windows do not pass npm.cmd through cmd.exe: a second command-line
+// parser can change quoted arguments before npm receives them.
+function invokeNpm(args,options){
+  const candidates=[];
+  if(process.env.npm_execpath && path.basename(process.env.npm_execpath).toLowerCase()==='npm-cli.js'){
+    candidates.push(process.env.npm_execpath);
+  }
+  if(process.platform==='win32'){
+    const dirs=[path.dirname(process.execPath)];
+    // Typical Node installers and version managers put npm-cli.js beside node.exe
+    // or beside npm.cmd. Look through PATH without executing a shell.
+    for(const entry of (process.env.PATH||process.env.Path||'').split(path.delimiter)){
+      if(entry)dirs.push(entry.replace(/^"|"$/g,''));
+    }
+    for(const dir of dirs)candidates.push(path.join(dir,'node_modules','npm','bin','npm-cli.js'));
+  }
+  const cli=candidates.find(file=>path.isAbsolute(file)&&fs.existsSync(file));
+  if(cli)return spawnSync(process.execPath,[cli,...args],options);
+  if(process.platform==='win32')throw Error('Cannot locate npm-cli.js; install Node.js with npm or run the tests via npm');
+  return spawnSync('npm',args,options);
+}
+test('CLI resolves both paths under a real npm --prefix invocation and direct Node invocation',t=>{
+  const {dir,m}=fixture(t), root=path.dirname(dir);
+  const caller=fs.mkdtempSync(path.join(root,'analyzer caller 测试-'));
+  t.after(()=>fs.rmSync(caller,{recursive:true,force:true}));
+  const pkg=path.join(caller,'package dir');fs.mkdirSync(pkg);
+  const frames=path.join(caller,'frames dir');fs.renameSync(dir,frames);
+  const profile=path.join(caller,'profile 测试.json');
+  const profileData={schemaVersion:1,signature:m.signature,templates:[]};
+  fs.writeFileSync(profile,JSON.stringify(profileData));
+  const script=path.resolve(__dirname,'../scripts/frame-analyzer.cjs');
+  fs.writeFileSync(path.join(pkg,'run.cjs'),'const {main}=require('+JSON.stringify(script)+'); try{process.exitCode=main();}catch(e){console.error(e.message);process.exitCode=1;}');
+  fs.writeFileSync(path.join(pkg,'package.json'),JSON.stringify({private:true,scripts:{analyze:'node run.cjs'}}));
+  const env={...process.env};delete env.npm_lifecycle_event;delete env.INIT_CWD;
+  const options={cwd:caller,env,encoding:'utf8',windowsHide:true};
+  const launches=[
+    ['direct Node',args=>spawnSync(process.execPath,[script,...args],options)],
+    ['npm --prefix',args=>invokeNpm(['--prefix','package dir','run','--silent','analyze','--',...args],options)],
+  ];
+  function records(run,label,expectedStatus){
+    assert.ifError(run.error);
+    const context=label+'; exit='+run.status+'; stdout='+run.stdout+'; stderr='+run.stderr;
+    assert.equal(run.status,expectedStatus,context);
+    const lines=run.stdout.trim().split(/\r?\n/);
+    assert.ok(lines.every(line=>line.startsWith('{')),context);
+    return lines.map(line=>JSON.parse(line));
+  }
+  for(const [label,launch] of launches){
+    for(const [framesArg,profileArg] of [['frames dir','profile 测试.json'],[frames,profile]]){
+      const verified=records(launch(['--frames',framesArg]),label,0);
+      assert.equal(verified[0].type,'plan');
+      assert.equal(verified[0].present,2);
+      assert.equal(verified.at(-1).failures,0);
+      // Fake image bytes deliberately fail decoding; the exact profile hash
+      // proves the profile file and both indexed images were resolved.
+      const analyzed=records(launch(['--frames',framesArg,'--analyze','--profile',profileArg]),label,1);
+      assert.equal(analyzed[0].type,'plan');
+      assert.equal(analyzed[0].present,2);
+      assert.equal(analyzed[0].profileSha256,sha(JSON.stringify(profileData)));
+      assert.deepEqual(analyzed.filter(x=>x.type==='error').map(x=>x.index),[0,1]);
+      assert.equal(analyzed.at(-1).failures,2);
+    }
+  }
+});
+test('missing and wrong-type paths identify the option and resolved location before decode',t=>{
+  const {dir}=fixture(t);
+  const absent=path.join(dir,'absent 测试');
+  for(const [args,option,target,reason] of [
+    [['--frames',absent],'--frames',absent,'path not found'],
+    [['--frames',path.join(dir,'manifest.json')],'--frames',path.join(dir,'manifest.json'),'must be a directory'],
+    [['--frames',dir,'--analyze','--profile',absent],'--profile',absent,'path not found'],
+    [['--frames',dir,'--analyze','--profile',dir],'--profile',dir,'must be a file'],
+  ]){
+    assert.throws(()=>main(args,()=>{}),e=>e.message.includes(option)&&e.message.includes(target)&&e.message.includes(reason));
+  }
+  fs.unlinkSync(path.join(dir,'manifest.json'));
+  assert.throws(()=>main(['--frames',dir],()=>{}),/--frames is missing manifest\.json/);
+});
+
+test('thin terminal white edge supports cropped recordings without weakening existing footer detection',()=>{
+  function sample(w,h,left,right,bottom){
+    const a=Buffer.alloc(w*h*3,255);
+    for(let y=0;y<bottom;y++)a.fill(60,(y*w+left)*3,(y*w+right)*3);
+    return a;
+  }
+  for(const [w,h,left,right,bottom] of [[1456,1080,104,1356,1074],[1240,920,90,1154,914]]){
+    assert.deepEqual(viewport(sample(w,h,left,right,bottom),w,h),
+      {x:left,y:0,width:right-left,height:bottom,method:'white-side-margins-terminal-edge-v1',status:'candidate'});
+    const original=sample(w,h,left,right,h-30);
+    assert.deepEqual(viewport(original,w,h),
+      {x:left,y:0,width:right-left,height:h-30,method:'white-side-margins-light-footer-v1',status:'candidate'});
+  }
+});
+test('thin terminal edge requires three white rows, intact full-height side margins and a dark transition',()=>{
+  const w=320,h=920,left=25,right=295,bottom=h-5;
+  function sample(value=60,edge=bottom){
+    const a=Buffer.alloc(w*h*3,255);
+    for(let y=0;y<edge;y++)a.fill(value,(y*w+left)*3,(y*w+right)*3);
+    return a;
+  }
+  assert.ok(viewport(sample(),w,h));
+  assert.equal(viewport(sample(60,h),w,h),null,'no terminal white edge');
+  assert.equal(viewport(sample(60,h-2),w,h),null,'two rows are insufficient');
+  const gray=sample();
+  for(let y=bottom;y<h;y++)gray.fill(210,(y*w+left)*3,(y*w+right)*3);
+  assert.equal(viewport(gray,w,h),null,'light gray is not white evidence');
+  const interrupted=sample();
+  for(let y=830;y<880;y++)interrupted.fill(60,y*w*3,(y*w+left)*3);
+  assert.equal(viewport(interrupted,w,h),null,'side margin interrupted below original sampling region');
+  assert.equal(viewport(sample(200),w,h),null,'no dark transition');
+});
+
+test('start flag identifies setup or started independently of construction availability and victory',t=>{
+  const {dir,m}=fixture(t,'png',Array.from({length:6},(_,i)=>Buffer.from('frame '+i)));
+  const bundle=loadBundle(dir);
+  const flag={x:.55,y:.65,width:.15,height:.2},build={x:.75,y:.65,width:.15,height:.2};
+  function paint(a,roi,color){
+    for(let y=Math.floor(roi.y*100);y<Math.ceil((roi.y+roi.height)*100);y++)
+      for(let x=Math.floor(20+roi.x*160);x<Math.ceil(20+(roi.x+roi.width)*160);x++){
+        const offset=(y*200+x)*3;
+        a[offset]=color[0];a[offset+1]=color[1];a[offset+2]=color[2];
+      }
+  }
+  const images=Array.from({length:6},()=>rgb());
+  const yellow=[220,160,35],gray=[125,125,125];
+  paint(images[0],flag,yellow);paint(images[0],build,yellow);
+  paint(images[1],flag,gray);paint(images[1],build,gray);
+  paint(images[2],flag,gray);paint(images[2],build,yellow); // Nightmare: build still enabled
+  paint(images[3],flag,yellow);paint(images[3],build,gray);
+  // Frame 4: absent/occluded flag; frame 5: no viewport.
+  images[5]=Buffer.alloc(200*120*3,50);
+  const decode=(_dir,row)=>images[row.index];
+  const profile={schemaVersion:1,signature:m.signature,startButton:{roi:flag,setupFrameIndices:[0],startedFrameIndices:[1]}};
+  const prepared=prepareProfile(profile,bundle,decode);
+  const results=bundle.present.map(row=>analyzeFrame(bundle,row,prepared,decode));
+  assert.deepEqual(results.map(x=>x.mapPresence.value),['in-map','in-map','in-map','in-map','unknown','unknown']);
+  assert.deepEqual(results.map(x=>x.battlePhase.value),['setup','started','started','setup','unknown','unknown']);
+  assert.ok(results.every(x=>x.battleState.value==='unknown'&&x.reviewStatus==='unreviewed'));
+  assert.equal(results[4].battlePhase.reason,'start-button-mismatch');
+  assert.equal(results[5].battlePhase.reason,'no-viewport');
+  const noProfile=analyzeFrame(bundle,bundle.present[0],prepareProfile(null,bundle),decode);
+  assert.equal(noProfile.battlePhase.reason,'no-start-button-template');
+  // A victory template can coexist with a started flag; it is not overwritten.
+  const victory=prepareProfile({...profile,templates:[{state:'victory',frameIndex:2,roi:flag}]},bundle,decode);
+  const finished=analyzeFrame(bundle,bundle.present[2],victory,decode);
+  assert.equal(finished.battleState.value,'victory');
+  assert.equal(finished.battlePhase.value,'started');
+  assert.throws(()=>prepareProfile({...profile,startButton:{...profile.startButton,startedFrameIndices:[]}},bundle,decode),/requires 1/);
+  assert.throws(()=>prepareProfile({...profile,startButton:{...profile.startButton,startedFrameIndices:[0]}},bundle,decode),/must be distinct/);
+  assert.throws(()=>prepareProfile({...profile,startButton:{...profile.startButton,startedFrameIndices:[99]}},bundle,decode),/reference frame missing/);
+  assert.throws(()=>prepareProfile({...profile,mapAnchors:[]},bundle,decode),/unreleased prototype/);
+});
+test('similar start flag variants preserve map candidate but abstain on ambiguous phase',t=>{
+  const {dir,m}=fixture(t),bundle=loadBundle(dir);
+  const images=[rgb(60),rgb(62)];
+  const decode=(_dir,row)=>images[row.index];
+  const profile={schemaVersion:1,signature:m.signature,startButton:{roi:{x:.2,y:.2,width:.5,height:.4},setupFrameIndices:[0],startedFrameIndices:[1]}};
+  const prepared=prepareProfile(profile,bundle,decode);
+  const result=analyzeFrame(bundle,bundle.present[0],prepared,decode);
+  assert.equal(result.mapPresence.value,'in-map');
+  assert.equal(result.battlePhase.value,'unknown');
+  assert.equal(result.battlePhase.reason,'ambiguous-start-button-state');
+});

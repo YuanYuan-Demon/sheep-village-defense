@@ -53,7 +53,7 @@ jobs:
           node --test --test-concurrency=2 \
             benchmark-output.test.cjs benchmark-parallel.test.cjs benchmark-suite.test.cjs \
             build.test.cjs gem-budget.test.cjs layout-editor.test.cjs \
-            solver-alns-policy.test.cjs solver-topology.test.cjs video-collector.test.cjs frame-extractor.test.cjs
+            solver-alns-policy.test.cjs solver-topology.test.cjs video-collector.test.cjs frame-extractor.test.cjs frame-analyzer.test.cjs
 
   data:
     name: Data integrity

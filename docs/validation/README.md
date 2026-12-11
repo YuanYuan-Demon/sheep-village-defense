@@ -285,3 +285,70 @@ ffmpeg -v error -i frame-000095.png -frames:v 1 -c:v libwebp -lossless 1 -qualit
 - Windows 本地执行 `$env:FRAME_EXTRACTOR_REQUIRE_FFMPEG = "1"; node --test defense-planner/tests/frame-extractor.test.cjs`，12/12 通过，0 失败、0 跳过，总耗时 3045.04 ms；包含两项原生 FFmpeg 集成测试。无损 RGB 一致性来自合成样本测试，而非三个真实 MKV 的直接无损对照。
 - 300 帧的独立 PNG 时间窗共 420.85 MiB；不纳入上述 1 秒抽样对照。
 - 结论：WebP Q85 可作为批量粗筛的候选，CLI 默认仍为 PNG；真实录像 JPEG/无损 WebP 直接抽帧的像素对照、跨地图泛化、OCR/血条识别效果及端到端耗时仍待验证。真实视频与截图不提交 Git。
+
+## 本地 Frame Analyzer
+
+v1.0 为可审查的基础设施及保守视觉候选，不进行 OCR、狼群追踪或自动确认通关。读取一个 Frame Extractor 签名目录，校验 manifest 签名、索引 SHA-256、连续编号、PTS、帧文件 SHA-256、字节数及格式扩展名。默认只读验证；加 --analyze 用 FFmpeg 逐图解码 RGB24（PNG/JPEG/WebP），输出 JSONL plan/frame/summary；不改写源目录，不联网。--allow-partial 仅用于明确裁剪的样本包，缺失索引编号明确列出；不能把 partial 或 limit-reached 作为整段战斗完整证据。CLI 不独立校验原始视频 SHA-256，仅引用抽帧 manifest。分析失败返回非零退出码，不能使用失败输出作为完整数据。
+
+```powershell
+$dir = '.\video-cache\BV1TEad6nErK-p1\frames\v1-6778c8f44b26c1a0894dbe760f0c4ea7634b9b2136a86160585275753bc53fdb'
+npm --prefix defense-planner run --silent video:analyze -- --frames $dir --analyze
+# 可选：只对已经明确裁剪的样本使用 --allow-partial
+# 输出另存为 UTF-8 JSONL，保留 summary 与退出码
+npm --prefix defense-planner run --silent video:analyze -- --frames $dir --analyze | Set-Content -Encoding utf8 analysis.jsonl
+```
+
+路径参数 `--frames` 和 `--profile` 统一按调用者目录解析：通过 npm 生命周期脚本启动且 `INIT_CWD` 是绝对路径时，以 `INIT_CWD` 为基准（包括 `npm --prefix defense-planner`）；直接用 Node.js 启动时以 `process.cwd()` 为基准。绝对路径不受影响。不存在、类型错误或缺少 manifest/index 的路径会明确报告参数及解析后的完整路径；不会自动搜索其他目录。
+
+窗口检测支持两侧近白边、持续浅色底栏分隔的录像，以及带较短末端白边的裁剪录像，假定内容顶边为 y=0。优先保持原分隔检测（持续至少 max(3,ceil(height×0.009)) 行），若失败，才尝试末端白边：至少3行但不足原分隔长度，逐行近白像素比例≥95%，两侧全高度采样近白比例各≥98.5%，末端附近必须存在暗色内容跃迁（暗像素比例≥20%）。新方法标识为 white-side-margins-terminal-edge-v1。不适配时返回 null，不猜测全屏、黑边、其他录屏界面；这些是边界候选，不是游戏 UI 身份验证。坐标为半开像素矩形，所有自动输出为 candidate。地图和状态默认 unknown/null；允许提供用户核对过的参考配置 --profile FILE（JSON，绑定当前 extractor signature）。以下仅为格式示例，必须先人工核对参考帧及区域，不能直接作为精确坐标真值：
+
+```json
+{"schemaVersion":1,"signature":"<manifest.signature>","templates":[{"state":"victory","frameIndex":100,"roi":{"x":0.39,"y":0.1,"width":0.22,"height":0.18}}],"grid":{"mapId":"m0E","frameIndex":95,"rect":{"x":0.1,"y":0.05,"width":0.8,"height":0.65}}}
+```
+
+模板 ROI 和 grid rect 是相对于候选 viewport 的归一化矩形。state 可为 battle/victory/defeat/setup/paused，最多12个模板，参考帧必须在已校验图片中。模板使用16×8区域均值RGB描述符，归一化平均绝对误差≤0.045且第二不同状态至少相差0.015才给候选；单模板也只是候选，非概率或置信度，不匹配及歧义为 unknown。网格根据仓库 TerrainData 的真实行列数和人工矩形投影，不进行自动地形配准，也不能证明画面确实是该地图；仅同一签名范围内使用，不跨录屏自动传播。每帧记录源分P、抽帧签名、帧编号/文件/哈希、PTS和视频秒数、viewport、grid、battleState、reviewStatus=unreviewed；bossHP/wave 为 null。不得把候选当作已核验观察或直接传入 Battle Trace Comparator。
+
+测试：`node --test defense-planner/tests/frame-analyzer.test.cjs`；真实 FFmpeg 合成图像测试覆盖各格式、候选边界和未知状态；FRAME_EXTRACTOR_REQUIRE_FFMPEG=1 可强制运行。逐图启动 FFmpeg，未做全量性能验证；后续按实测需求改为流式解码。真实录像样本不提交仓库。
+
+### 真实样本初步核对（2026-12-11）
+
+用户提供 BV1TEad6nErK-p1 的裁剪 ZIP：完整 manifest/index，101 条索引中仅 92/93/94/95/100 共 5 张 PNG 实际提供。独立核对索引 SHA-256 与五张图 SHA-256 均一致；使用 Pillow/NumPy 按本 CLI 的窗口、区域均值及距离算法复现计算（非 Node/FFmpeg CLI 端到端实测）。5 张均得候选矩形 x=205,y=0,width=1348,height=1009（1920×1080 原分辨率）。第100秒可见过关奖励与成功消灭BOSS文字；92–95秒可见战斗画面。以第100帧的通关标题/礼盒区域（归一化 x=.39,y=.1,w=.22,h=.18）作参考，四张战斗帧距离分别约 0.262712、0.262766、0.262743、0.262744，参考帧自匹配为0。仅说明这些样本可分，不是独立正例验证、识别准确率或跨录屏泛化；地图网格坐标仍未人工校准。需要在用户完整缓存及其他地图样本上运行实际 CLI，并人工复核候选。原图和视频未加入仓库。
+
+### 完整烈焰熔炉 P1 分析（用户 Windows 输出，2026-12-11）
+
+用户提供 `furnace-p1-analysis.jsonl`：plan、101 条 frame、summary 共 103 条记录；extractorCoverage=complete，expected=present=processed=101，missing=[]，failures=0。101 张 PNG 均输出相同候选 viewport `(205,0,1348,1009)`，stateCandidates=0（未指定 profile，所有状态 unknown），coverage=all-indexed-images。说明该录像内候选矩形稳定且 CLI 成功完成，但不代表已人工核验所有帧边界或跨地图泛化。没有从 JSONL 独立验证原图或状态准确率。
+
+路径回归反馈：用户 Windows 本地直接执行 node --test 时，旧版 10 项专项测试中 9 项通过，实际 npm 子进程路径测试因非 JSON 的 npm 错误输出失败；GitHub Actions Windows 分片 4/4 同样复现，Linux 通过。用户实际 video:analyze 相对路径调用则成功，101/101 帧、101 个窗口候选、0 failures。修复仅涉及测试启动器：直接用 Node 执行 npm-cli.js，避免 Windows cmd.exe 的二次参数解析，显式检查 stdout/stderr 和退出状态；同时对 npm/直接 Node 的相对/绝对路径增加成功验证与 profile 精确哈希检查。最新修复的 Windows CI 和本地复测待确认。
+
+### 多录像验收与短末端白边修复（2026-12-11）
+
+用户 Windows 上传7份分析输出，覆盖6个分P、916张图（含同一 P1 的两种格式）；全部处理成功、无缺失或失败。旧版窗口候选：烈焰熔炉 P1 PNG 101/101、P1 WebP 101/101、P2 WebP 63/63、P3 WebP 159/159；香树镇 P1/P6/P9 分别0/238、0/123、0/131。烈焰熔炉 P2/P3 共5帧横向1像素偏差。P1 两种格式 PTS、候选窗口及状态一致，第99/100帧为 victory，其余99帧 unknown；99帧 RGB MAE 分别约0.030107、0.029721（各自格式模板，非跨格式模板迁移）。第99帧截图人工可见过关奖励弹窗，是非模板自身的正例；未逐帧人工标注其他99帧，不能推导分类准确率。
+
+随后用户上传10张 WebP 截图，与原分析输出中对应帧 SHA-256 全部一致。实际使用本地 FFmpeg 解码 RGB24、Node 执行原 viewport 函数及修复后的同一函数（非完整 CLI）。9张香树镇截图由全部 null 变为全部候选，末端近白带4～7行，原算法要求9～10行；烈焰熔炉第99帧原候选完全不变。候选半开矩形如下（像素，y均为0）：
+
+| 分P | 帧编号 | x | width | height |
+| --- | ---: | ---: | ---: | ---: |
+| BV1Kph66BEwL-p1 | 0 | 104 | 1252 | 1074 |
+| BV1Kph66BEwL-p1 | 119 | 104 | 1252 | 1073 |
+| BV1Kph66BEwL-p1 | 237 | 104 | 1252 | 1074 |
+| BV1Kph66BEwL-p6 | 0 | 88 | 1066 | 916 |
+| BV1Kph66BEwL-p6 | 61 | 90 | 1064 | 914 |
+| BV1Kph66BEwL-p6 | 122 | 90 | 1064 | 914 |
+| BV1Kph66BEwL-p9 | 0 | 90 | 1064 | 916 |
+| BV1Kph66BEwL-p9 | 65 | 90 | 1064 | 913 |
+| BV1Kph66BEwL-p9 | 130 | 90 | 1064 | 913 |
+| BV1TEad6nErK-p1 | 99 | 205 | 1348 | 1009 |
+
+真实原图未提交仓库；上述为直接函数级对照，完整492帧和原424帧回归仍需用户 Windows 本地重跑。修复不强制定位无白边的全屏或黑边录像，不扩大地图识别或战斗状态范围，不作像素级真值承诺。新增两项合成回归测试覆盖两种裁剪分辨率、旧分隔规则保留、短白带和异常证据的拒绝。
+
+### 地图界面与开战阶段：开始战斗旗帜按钮
+
+玩家指出，后提供的带旗帜按钮有黄色（未开始）和灰色（已开始）两种外观；噩梦模式允许战中建造，因此不能把建造按钮是否可用当作开战依据。此规则来自玩家说明，尚未独立验证所有模式及特殊状态。未发布的双建造图标方案由单一开始战斗按钮替换，不再要求两个建造图标同时匹配，也不引入 buildState。
+
+可选 profile.startButton 仍绑定 extractor signature，使用一个相对于候选 viewport 的归一化 ROI，分别提供 setupFrameIndices 与 startedFrameIndices，每类1–6个互不重复、人工核验过的参考帧。按两类分别取最小 RGB MAE：最佳距离≤0.045时产生地图存在候选；两类最小距离差≥0.015才进一步输出 battlePhase=setup 或 started。弱匹配、遮挡、无 viewport 或未配置时返回 unknown；两类均近似匹配时地图存在仍可为候选，阶段保留 unknown。started 指按钮呈已开始外观，不代表当前一定正在作战（暂停、通关弹窗等需独立证据）。battleState 的胜败模板不被覆盖；summary 新增 phaseCandidates，与 mapCandidates 分开计数。
+
+```json
+{"schemaVersion":1,"signature":"<extractor signature>","startButton":{"roi":{"x":0.70,"y":0.70,"width":0.08,"height":0.08},"setupFrameIndices":[0],"startedFrameIndices":[60]}}
+```
+
+上述 ROI 和帧号仅为格式示意，不是实测标注。尚未完成真实黄色/灰色图标 ROI 校准与跨模式验证；需选择能看到同一旗帜按钮的实际战前、战中帧，特别是噩梦战中可建造样本、村庄和弹窗负例。新合成回归包括旗帜灰色但建造仍可用、反向组合、遮挡、缺少窗口、缺失参考、重复参考、两种模板歧义、胜利状态独立性。不得将候选或合成测试视为已核验的原版游戏规则。
