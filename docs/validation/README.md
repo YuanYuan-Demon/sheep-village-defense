@@ -307,3 +307,7 @@ npm --prefix defense-planner run --silent video:analyze -- --frames $dir --analy
 模板 ROI 和 grid rect 是相对于候选 viewport 的归一化矩形。state 可为 battle/victory/defeat/setup/paused，最多12个模板，参考帧必须在已校验图片中。模板使用16×8区域均值RGB描述符，归一化平均绝对误差≤0.045且第二不同状态至少相差0.015才给候选；单模板也只是候选，非概率或置信度，不匹配及歧义为 unknown。网格根据仓库 TerrainData 的真实行列数和人工矩形投影，不进行自动地形配准，也不能证明画面确实是该地图；仅同一签名范围内使用，不跨录屏自动传播。每帧记录源分P、抽帧签名、帧编号/文件/哈希、PTS和视频秒数、viewport、grid、battleState、reviewStatus=unreviewed；bossHP/wave 为 null。不得把候选当作已核验观察或直接传入 Battle Trace Comparator。
 
 测试：`node --test defense-planner/tests/frame-analyzer.test.cjs`；真实 FFmpeg 合成图像测试覆盖各格式、候选边界和未知状态；FRAME_EXTRACTOR_REQUIRE_FFMPEG=1 可强制运行。逐图启动 FFmpeg，未做全量性能验证；后续按实测需求改为流式解码。真实录像样本不提交仓库。
+
+### 真实样本初步核对（2026-12-11）
+
+用户提供 BV1TEad6nErK-p1 的裁剪 ZIP：完整 manifest/index，101 条索引中仅 92/93/94/95/100 共 5 张 PNG 实际提供。独立核对索引 SHA-256 与五张图 SHA-256 均一致；使用 Pillow/NumPy 按本 CLI 的窗口、区域均值及距离算法复现计算（非 Node/FFmpeg CLI 端到端实测）。5 张均得候选矩形 x=205,y=0,width=1348,height=1009（1920×1080 原分辨率）。第100秒可见过关奖励与成功消灭BOSS文字；92–95秒可见战斗画面。以第100帧的通关标题/礼盒区域（归一化 x=.39,y=.1,w=.22,h=.18）作参考，四张战斗帧距离分别约 0.262712、0.262766、0.262743、0.262744，参考帧自匹配为0。仅说明这些样本可分，不是独立正例验证、识别准确率或跨录屏泛化；地图网格坐标仍未人工校准。需要在用户完整缓存及其他地图样本上运行实际 CLI，并人工复核候选。原图和视频未加入仓库。

@@ -58,10 +58,15 @@ function loadBundle(dir, allowPartial = false) {
   return { dir, manifest:m, present, missing };
 }
 function decodeRgb(dir, row) {
+  // Decode the exact verified bytes, not a path that might change after verification.
+  const bytes=readRegular(path.join(dir,row.file),128*1024*1024);
+  check(bytes.length===row.bytes && sha(bytes)===row.sha256,'Frame changed before decode: '+row.file);
+  const demuxer={'.png':'png_pipe','.jpg':'jpeg_pipe','.webp':'webp_pipe'}[path.extname(row.file)];
+  check(demuxer,'Unsupported image extension');
   const result = spawnSync('ffmpeg', ['-hide_banner','-nostdin','-loglevel','info','-xerror',
-    '-protocol_whitelist','file','-i',path.join(dir,row.file),'-map','0:v:0','-an','-sn','-dn',
+    '-protocol_whitelist','pipe','-f',demuxer,'-i','pipe:0','-map','0:v:0','-an','-sn','-dn',
     '-vf','showinfo','-frames:v','1','-pix_fmt','rgb24','-threads:v','1','-f','rawvideo','pipe:1'],
-    { windowsHide:true, maxBuffer:row.width*row.height*3+1024*1024 });
+    { input:bytes, windowsHide:true, maxBuffer:row.width*row.height*3+1024*1024 });
   if (result.error) throw result.error;
   check(result.status === 0, 'FFmpeg image decode failed: ' + row.file + ' ' + String(result.stderr).slice(-500));
   const dims = /\[Parsed_showinfo_\d+ @ [^\]]+\].*?\bs:(\d+)x(\d+)/.exec(String(result.stderr));

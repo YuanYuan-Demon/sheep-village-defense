@@ -85,3 +85,9 @@ test('native FFmpeg decodes PNG/JPEG/WebP and detects synthetic viewport', {skip
     assert.equal(decodeRgb(dir,row).length,200*120*3);
   }
 });
+
+test('native decoder rejects changes after bundle verification without decoding different evidence',t=>{
+  const {dir,rows}=fixture(t);const b=loadBundle(dir);
+  fs.writeFileSync(path.join(dir,rows[0].file),'changed');
+  assert.throws(()=>decodeRgb(dir,b.present[0]),/Frame changed before decode/);
+});
