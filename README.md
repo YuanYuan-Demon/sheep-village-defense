@@ -31,6 +31,15 @@ git submodule update --init --recursive
 
 新克隆也可使用 `git clone --recurse-submodules https://github.com/YuanYuan-Demon/sheep-village-defense.git`。运行 `build-data.cjs` 或开发 Vue 工具前需要初始化子模块。
 
+## 持续集成（GitHub Actions）
+
+[Regression CI](https://github.com/YuanYuan-Demon/sheep-village-defense/actions) 在目标为 main 的 PR、新提交到 main 时运行，合并工作流后也可从 Actions 手动触发。使用 Node.js 22，两个独立任务并行执行：
+
+- **Data integrity**：检出固定子模块，缺少原始配置直接失败；运行 `node --test data/tests/*.test.cjs`，重新执行提取脚本并检查已提交数据是否存在差异。
+- **Defense planner regression**：运行完整 `npm --prefix defense-planner test` 和站点构建，不减少样本或关闭现有测试。
+
+当前子模块为公开仓库，不需要额外 PAT；工作流仅授予读取仓库内容权限。默认不自动合并 PR。若要强制测试通过才允许合并，可在仓库规则集中设置上述两个必需状态检查。共享 CI runner 的耗时不作为性能基准对比。
+
 ## 运行阵容规划器
 
 阵容规划器运行、回归测试和站点构建只需要 Node.js 20+，无需安装 npm 依赖或 Python。在项目根目录执行：

@@ -1,0 +1,136 @@
+{
+  "frontline": {
+    "source": "sys_config",
+    "json_pointer": "/building/wall",
+    "data": {
+      "denglou": {
+        "build_val": {
+          "a": 50,
+          "b": 0,
+          "c": 0
+        },
+        "camp_price": [
+          "gold",
+          45
+        ],
+        "index": 11,
+        "info": "挂满华美花灯的小楼，相当喜庆。只有正月十五前后可以建造",
+        "name": "元宵灯楼",
+        "price": [
+          "gold",
+          15
+        ]
+      },
+      "niulang": {
+        "build_val": {
+          "a": 100,
+          "b": 0,
+          "c": 0
+        },
+        "camp_price": [
+          "gold",
+          53331
+        ],
+        "index": 21,
+        "info": "遥望织女的牛郎，增幅附近的塔20%攻击力。只有七夕前后可以建造，每图最多建造1个",
+        "limit_num": 1,
+        "name": "牛郎雕像",
+        "price": [
+          "gold",
+          17777
+        ],
+        "range": -3,
+        "value": [
+          "damage",
+          1.2
+        ]
+      },
+      "panlong": {
+        "build_val": {
+          "a": 100,
+          "b": 0,
+          "c": 0
+        },
+        "camp_price": [
+          "gold",
+          30000
+        ],
+        "index": 11,
+        "info": "国威浩荡，增幅附近的塔15%攻击频率。只有国庆前后可以建造，每图最多建造2个",
+        "limit_num": 2,
+        "name": "盘龙柱",
+        "price": [
+          "gold",
+          10000
+        ],
+        "range": -3,
+        "value": [
+          "rate",
+          1.15
+        ]
+      },
+      "qiang": {
+        "build_val": {
+          "a": 30,
+          "b": 0,
+          "c": 0
+        },
+        "camp_price": [
+          "gold",
+          30
+        ],
+        "index": 100,
+        "info": "无法攻击，但占位一格的障碍。可用于快速布局",
+        "name": "墙",
+        "price": [
+          "gold",
+          10
+        ]
+      },
+      "zhinv": {
+        "build_val": {
+          "a": 100,
+          "b": 0,
+          "c": 0
+        },
+        "camp_price": [
+          "gold",
+          53331
+        ],
+        "index": 11,
+        "info": "遥望牛郎的织女，增幅附近的塔20%射程。只有七夕前后可以建造，每图最多建造1个",
+        "limit_num": 1,
+        "name": "织女雕像",
+        "price": [
+          "gold",
+          17777
+        ],
+        "range": -3,
+        "value": [
+          "range",
+          1.2
+        ]
+      }
+    }
+  },
+  "nightmare": {
+    "source": "dream_config",
+    "json_pointer": "/dm_building/wall",
+    "data": {
+      "qiang": {
+        "build_val": {
+          "a": 30,
+          "b": 0,
+          "c": 0
+        },
+        "index": 100,
+        "info": "dm_building_12^无法攻击，但占位一格的障碍。可用于快速布局",
+        "name": "dm_building_11^墙",
+        "price": [
+          "gold",
+          10
+        ]
+      }
+    }
+  }
+}

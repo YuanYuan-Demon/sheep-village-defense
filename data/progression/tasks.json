@@ -1,0 +1,91 @@
+{
+  "user_task": {
+    "source": "sys_config",
+    "json_pointer": "/user_task",
+    "data": {
+      "content": {
+        "NB_invite_success": {
+          "aims": [
+            {
+              "action": "invite_success",
+              "info": "task_6^成功邀请",
+              "params": [
+                1
+              ]
+            }
+          ],
+          "aims_code": [
+            0
+          ],
+          "gifts": {
+            "invite_score": 10
+          },
+          "info": "task_5^成功邀请1个好友一起保卫羊村",
+          "name": "task_4^请求援助",
+          "status": 0,
+          "time": {
+            "$datetime": "1618712434988"
+          }
+        },
+        "TW_own_n_nlevel_xwolf_3": {
+          "aims": [
+            {
+              "action": "own_n_nlevel_xwolf",
+              "info": "task_259^10级阿伯狼",
+              "params": [
+                1,
+                10,
+                "abl"
+              ]
+            },
+            {
+              "action": "own_n_nlevel_xwolf",
+              "info": "task_260^10级灰狼宝宝",
+              "params": [
+                1,
+                10,
+                "hlbb"
+              ]
+            },
+            {
+              "action": "own_n_nlevel_xwolf",
+              "info": "task_261^10级小小狼王",
+              "params": [
+                1,
+                10,
+                "xxlw"
+              ]
+            }
+          ],
+          "aims_code": [
+            0,
+            0,
+            0
+          ],
+          "gifts": {
+            "properties": {
+              "tame": {
+                "wexp_B": 1
+              }
+            },
+            "task_ids": [
+              "TW_add_wolf_skill_4"
+            ]
+          },
+          "info": "task_258^拥有1只10级阿伯狼、1只10级灰狼宝宝、1只10级小小狼王\n（狼卡片可在竞技场抽奖或商城购买）",
+          "name": "task_257^要定你了",
+          "status": 0,
+          "time": {
+            "$datetime": "1620146445973"
+          }
+        }
+      },
+      "everyday_task": {}
+    }
+  },
+  "user_guide": {
+    "source": "sys_config",
+    "json_pointer": "/user_guide",
+    "data": {}
+  }
+}

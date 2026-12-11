@@ -1,0 +1,58 @@
+{
+  "slaves": {
+    "source": "sys_config",
+    "json_pointer": "/slaves",
+    "data": {
+      "slave1": {
+        "headurl": "img1",
+        "lev": 5,
+        "name": "slaves_1^菜鸟苦工",
+        "power": 5,
+        "price": [
+          "gold",
+          200
+        ]
+      },
+      "slave2": {
+        "headurl": "img2",
+        "lev": 15,
+        "name": "slaves_2^初级苦工",
+        "power": 20,
+        "price": [
+          "gold",
+          500
+        ]
+      },
+      "slave3": {
+        "headurl": "img3",
+        "lev": 30,
+        "name": "slaves_3^中级苦工",
+        "power": 50,
+        "price": [
+          "gold",
+          1000
+        ]
+      },
+      "slave4": {
+        "headurl": "img4",
+        "lev": 45,
+        "name": "slaves_4^高级苦工",
+        "power": 100,
+        "price": [
+          "gold",
+          2000
+        ]
+      },
+      "slave5": {
+        "headurl": "img5",
+        "lev": 80,
+        "name": "slaves_5^专家苦工",
+        "power": 200,
+        "price": [
+          "coin",
+          100
+        ]
+      }
+    }
+  }
+}

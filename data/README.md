@@ -9,11 +9,21 @@
 | [towers/](towers/) | 5 种塔的前线、竞技场防线与噩梦配置，以及技能、技能包和子弹。 |
 | [gems/catalog.jsonl](gems/catalog.jsonl) | 6 色 × 5 阶宝石、价格、合成关系和 150 个镶嵌组合。 |
 | [wolves/](wolves/) | 225 条狼记录，按前线、关底 Boss、随机 Boss、噩梦 Boss、大本营存放。另含 221 项狼技能和 69 张狼卡。 |
+| [wolves/camp-rules.json](wolves/camp-rules.json) | 完整大本营配置：战力、经验、图腾消耗、技能互斥、等级和竞技场等。 |
+| [wolves/items.jsonl](wolves/items.jsonl) | 95 条狼道具：87 本技能书定义、4 种图腾和 4 种经验书。 |
 | [maps/](maps/) | 前线地图与出没名单、波次频数、噩梦地图设置与逐波名单。 |
 | [maps/terrain.jsonl](maps/terrain.jsonl) | 45 张前线图与 2 张防线图的原始地形网格、SWF 坐标和逐图来源。 |
 | [maps/terrain-types.json](maps/terrain-types.json) | 原版客户端定义的 29 种地块编号及其建造、通行等判定。 |
 | [other/skill-packages.jsonl](other/skill-packages.jsonl) | 塔和宝石未引用的 45 个其他原始技能包。 |
 | [rules.json](rules.json) | 狼的模式难度、宝石合成参数和噩梦选项。 |
+| [towers/walls.json](towers/walls.json) | 前线和噩梦墙体。 |
+| [maps/barriers.json](maps/barriers.json) | 13 条障碍物及效果。 |
+| [items/catalog.json](items/catalog.json) | 82 条普通卡片/宝箱/礼包等配置、20 条陷阱道具配置。 |
+| [items/exchanges.json](items/exchanges.json) | 48 个兑换目标及其原始配方。 |
+| [progression/](progression/) | 奖励、任务、引导、苦工。 |
+| [other/events.json](other/events.json) | 活动与抽奖配置。 |
+| [other/system-settings.json](other/system-settings.json) | 60 项尚未在 rules.json 中收录的通用系统配置。 |
+| [other/client-config.json](other/client-config.json) | 广播、消息、返回码、版本和客户端开关。 |
 | [manifest.json](manifest.json) | 文件索引、字段约定、来源定位和已知缺口。 |
 
 ## 检索与关联
@@ -40,6 +50,43 @@ rg -n '"id":"m2A"' data/maps/terrain.jsonl
 - 塔的 `rate` 是原配置值。基础攻频换算为每秒 `Math.round(rate × 10) ÷ 100` 次，查询镶嵌或状态效果时要纳入相应技能。正 `range` 以千分之一格计，负 `range` 用于波动塔的直线射程。
 - 狼的 `defense` 保留原值，用途待确认。Flash 客户端伤害公式使用由战斗状态计算的 `Monster.defense`，无状态时取 1。 [战斗模拟设计](../docs/战斗模拟设计.md#影响布阵的结算)
 - 配置中的 `本地化键^文字` 仍在 `data` 中保留。噩梦地图记录借用相同 ID 的前线中文名作为 `display_name`，以便搜索。
+
+## 狼队养成数据
+
+- `camp-rules.json` 的 `data.skill_grade_score[等级类别][技能等级]` 为战力倍率，例如 `A/6` 为 1.08，`X2/1` 为 0.9，`Z7/1` 为 4。不要将不同弱点技能统一为 0.95。
+- `data.skill_lvup_spend[等级类别][当前技能等级].tame` 为升下一级所需图腾，键为 `items.jsonl` 中的道具 ID。初、中、高级分别使用 A、B、C 类；每类从 1 升到 10 累计消耗 55 个本级图腾和 25 个下一级图腾。空对象和未配置类别保留原样，不代表可以免费升级。
+- `items.jsonl` 中 `tt_A/tt_B/tt_C/tt_D` 依次是木质、石质、黄金、琥珀图腾；`data.skid` 指向狼技能，`data.experience` 是经验书面值。原价格仅表示配置价格，不保证当前商城供应。
+- `data.wolf_worth_factor` 保留原数组 `[2,0.5,0.065]`；结合玩家攻略，单狼战力按血量 × 移速 × 0.065 × 各技能倍率计算，队伍战力为单狼战力平方和的平方根。法师狼截图（5417 血、15 移速、Z7 与 X2）可校验 19014 战力；再加 6 级初级闪烁和 1 级初级抗冰为 20740（按四舍五入估算，未验证游戏全量取整规则）。
+- `pk_arena_succ_factor` / `pk_arena_failed_factor` 为 0.12 / 0.06；`conflict_skill_kind` 为技能类别互斥组；`wolf_lv_max` 为配置值 70，其他等级限制字段保留原值。匹配阈值 `arena_step` 原数组延伸至 290521080，不能仅凭配置断言怀旧服实际生效档位。
+- 配置不证明单狼经验如何分配、遗忘技能返还流程及所有等级限制的实际应用方式。这些规则仍需游戏实测；不把玩家经验或前线狼属性推断混入原始数据。
+
+提取与检查（在仓库根目录，Node.js 20+；提取需要已初始化子模块）：
+
+```bash
+node data/scripts/extract-wolf-growth.cjs
+node --test data/tests/wolf-growth.test.cjs
+```
+
+本次提取的两个配置子树在清单所指上游固定提交和主仓库固定子模块提交中内容一致。
+
+## 完整配置覆盖与复现
+
+四份已固定版本的上游 JSON（`sys_config.json`、`dream_config.json`、`dream_waves.json`、`wavegen_freq.json`）均纳入结构化数据覆盖范围。原有 JSONL 表保留不变；补充数据以分组 JSON 形式保存，每段包含 `source`、`json_pointer`、`data`。同一来源路径只保存一次，空表、时间对象、累计概率、数组顺序、原始价格及活动配置均原样保留。
+
+- 普通道具：`items/catalog.json` 的 `card.data` 和 `snarp.data` 保留原始道具 ID；宝石、狼卡和狼道具仍在原来的专用文件中。
+- 兑换、任务和奖励中可能引用历史道具或活动；保留引用不等于确认当前可兑换、可领取或仍开放。
+- 通用系统字段含玩家经验、等级、力量、拜访、间谍狼、随机 Boss、苦工、赠礼及活动等；字段的具体服务端算法不能仅凭配置名称断定。
+- 本地化资源 `src/assets/string_cn.xml` 与现有 [原始归档](../archive/flash-original/xmlFile/string_cn.xml) 文本一致，不重复保存。
+
+在根目录执行（Node.js 20+，提取及全量源数据比对需初始化子模块）：
+
+```bash
+node data/scripts/extract-wolf-growth.cjs
+node data/scripts/extract-extra-config.cjs
+node --test data/tests/*.test.cjs
+```
+
+覆盖测试使用清单重建四份原始 JSON，检查记录数、重复/重叠路径，并在子模块存在时逐字段比较；未初始化子模块时仍检查整理文件的结构及重复路径，但明确跳过原始数据等值检查。该检查覆盖配置文件本身，不包括 Flash 中的程序逻辑、服务端未公开配置或实时游戏状态。
 
 ## 已知缺口
 

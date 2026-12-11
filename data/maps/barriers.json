@@ -1,0 +1,183 @@
+{
+  "barrier": {
+    "source": "sys_config",
+    "json_pointer": "/barrier",
+    "data": {
+      "zhangai_fanyinglu": {
+        "effect": "effectSuicide",
+        "info": "barrier_22^间隔10秒爆发，对大范围内的塔和狼造成不利影响",
+        "kindId": "2",
+        "name": "barrier_21^反应炉",
+        "range": 2000,
+        "rate": 1,
+        "spend": {},
+        "value": [
+          2,
+          0.5,
+          1024,
+          0,
+          6,
+          0.5
+        ],
+        "x_grid": 2,
+        "y_grid": 2
+      },
+      "zhangai_hedianchang1": {
+        "effect": "effectHedian",
+        "info": "barrier_24^间隔4秒爆发，对范围内的狼造成伤害，对塔提升攻击速度",
+        "kindId": "3",
+        "name": "barrier_23^核电厂",
+        "range": 2500,
+        "rate": 2.5,
+        "spend": {},
+        "value": [
+          1000,
+          4,
+          2
+        ],
+        "x_grid": 3,
+        "y_grid": 3
+      },
+      "zhangai_hedianchang2": {
+        "effect": "effectHedian",
+        "info": "barrier_26^间隔4秒爆发，对范围内的狼造成伤害，对塔提升攻击速度",
+        "kindId": "3",
+        "name": "barrier_25^核电厂",
+        "range": 2500,
+        "rate": 2.5,
+        "spend": {},
+        "value": [
+          1000,
+          4,
+          2
+        ],
+        "x_grid": 2,
+        "y_grid": 2
+      },
+      "zhangai_huoshan1": {
+        "effect": "effectSuicide",
+        "info": "barrier_18^间隔7秒爆发，对大范围内的塔和狼造成不利影响",
+        "kindId": "1",
+        "name": "barrier_17^小火山",
+        "range": 2000,
+        "rate": 1.5,
+        "spend": {},
+        "value": [
+          0.02,
+          5000,
+          4
+        ],
+        "x_grid": 2,
+        "y_grid": 2
+      },
+      "zhangai_huoshan2": {
+        "effect": "effectSuicide",
+        "info": "barrier_20^间隔10秒爆发，对大范围内的塔和狼造成不利影响",
+        "kindId": "1",
+        "name": "barrier_19^大火山",
+        "range": 2500,
+        "rate": 1,
+        "spend": {},
+        "value": [
+          0.04,
+          10000,
+          6
+        ],
+        "x_grid": 3,
+        "y_grid": 3
+      },
+      "zhangai_shitou1": {
+        "info": "barrier_10^使用[1]个【精良的铁镐】来移除",
+        "name": "barrier_9^碎石",
+        "spend": {
+          "properties": {
+            "card": {
+              "tiegao": 1
+            }
+          }
+        }
+      },
+      "zhangai_shitou2": {
+        "info": "barrier_12^使用[2]个【精良的铁镐】来移除",
+        "name": "barrier_11^石块",
+        "spend": {
+          "properties": {
+            "card": {
+              "tiegao": 2
+            }
+          }
+        }
+      },
+      "zhangai_shitou3": {
+        "info": "barrier_14^使用[3]个【精良的铁镐】来移除",
+        "name": "barrier_13^大石块",
+        "spend": {
+          "properties": {
+            "card": {
+              "tiegao": 3
+            }
+          }
+        }
+      },
+      "zhangai_shitou4": {
+        "info": "barrier_16^使用[5]个【精良的铁镐】来移除",
+        "name": "barrier_15^巨大岩石",
+        "spend": {
+          "properties": {
+            "card": {
+              "tiegao": 5
+            }
+          }
+        },
+        "x_grid": 2,
+        "y_grid": 2
+      },
+      "zhangai_shu1": {
+        "info": "barrier_2^使用[1]个【锋利的锯子】来移除",
+        "name": "barrier_1^小树苗",
+        "spend": {
+          "properties": {
+            "card": {
+              "juzi": 1
+            }
+          }
+        }
+      },
+      "zhangai_shu2": {
+        "info": "barrier_4^使用[2]个【锋利的锯子】来移除",
+        "name": "barrier_3^小树",
+        "spend": {
+          "properties": {
+            "card": {
+              "juzi": 2
+            }
+          }
+        }
+      },
+      "zhangai_shu3": {
+        "info": "barrier_6^使用[3]个【锋利的锯子】来移除",
+        "name": "barrier_5^大树",
+        "spend": {
+          "properties": {
+            "card": {
+              "juzi": 3
+            }
+          }
+        }
+      },
+      "zhangai_shu4": {
+        "info": "barrier_8^使用[5]个【锋利的锯子】来移除",
+        "name": "barrier_7^参天大树",
+        "spend": {
+          "properties": {
+            "card": {
+              "juzi": 5
+            }
+          }
+        },
+        "x_grid": 2,
+        "y_grid": 2
+      }
+    }
+  }
+}
