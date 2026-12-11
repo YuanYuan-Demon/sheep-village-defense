@@ -35,4 +35,4 @@ main 推送、目标为 main 的 PR 及手动 CI 均自动运行 `npm run build:
 
 使用 checkout、setup-node、upload-artifact 的 v7 主版本（Action 自身运行时为 Node.js 24），项目测试与构建仍使用 Node.js 22。项目无需安装 npm 依赖，因此显式关闭 setup-node 的包管理器缓存。Dependabot 每周检查 GitHub Actions 依赖，将可更新项分组提交 PR，最多同时打开 3 个版本更新 PR。配置合并到默认分支后生效；不自动合并依赖更新，仍需通过 CI 和人工审查。
 
-Frame Extractor 的专项回归加入轻量测试列表。Linux 快速/全量测试要求 Runner PATH 中的 FFmpeg 和 ffprobe 可用，并通过本地生成的 VFR 视频完成真实解码集成测试；若 Runner 缺失工具则明确失败，而不是把跳过当作通过。Windows 全量测试也包含该文件，缺少 FFmpeg 时只跳过明确标记的原生解码集成测试。测试不联网、不下载玩家录像。
+Frame Extractor 的专项回归加入轻量测试列表。Linux 快速/全量测试要求 Runner PATH 中的 FFmpeg 和 ffprobe 可用，并通过本地生成的 VFR 视频完成真实解码集成测试；若 Runner 缺失工具，从 Ubuntu 软件源安装 ffmpeg（含 ffprobe）；安装或集成测试失败即明确失败，不把跳过当作通过。Windows 全量测试也包含该文件，缺少 FFmpeg 时只跳过明确标记的原生解码集成测试。测试不联网、不下载玩家录像。

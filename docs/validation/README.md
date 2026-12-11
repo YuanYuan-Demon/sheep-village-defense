@@ -216,4 +216,4 @@ CLI 标准输出为 JSONL（plan、result、summary）。成功为 extracted 或
 
 逐事件观察应以 manifest 的 source.sha256、分P、对应帧文件及 timestampSeconds 作为证据引用。建议先粗筛烈焰熔炉 144w、香树镇不同阵型和克勒蒙村天空萝莉的事件窗口，再密集抽取并人工记录出生、转生、空降、治疗、漏狼、血量与位置。只在画面明确可见时写入观察值；没有画面证据时留空。自动 OCR、目标追踪、游戏帧对齐、事件检测及与 Battle Trace 的逐事件匹配是后续独立开发任务。
 
-测试：`node --test tests/frame-extractor.test.cjs`（在 defense-planner 目录）。离线测试覆盖参数、缓存筛选、收据、时间戳解析、原子发布、重复运行、损坏索引和图片；真实 FFmpeg 集成使用本地生成的变帧率短视频，覆盖不等间隔时间戳、窗口、全帧、上限及 PNG。缺少 FFmpeg 时本地明确跳过集成测试，设置 FRAME_EXTRACTOR_REQUIRE_FFMPEG=1 可要求执行。CI Linux 快速/全量回归要求执行该集成测试；不访问 B 站、不使用真实玩家录像。
+测试：`node --test tests/frame-extractor.test.cjs`（在 defense-planner 目录）。离线测试覆盖参数、缓存筛选、收据、时间戳解析、原子发布、重复运行、损坏索引和图片；真实 FFmpeg 集成使用本地生成的变帧率短视频，覆盖不等间隔时间戳、窗口、全帧、上限及 PNG。缺少 FFmpeg 时本地明确跳过集成测试，设置 FRAME_EXTRACTOR_REQUIRE_FFMPEG=1 可要求执行。CI Linux 快速/全量回归要求执行该集成测试，缺少工具时通过 Ubuntu 软件源安装；测试本身不访问 B 站、不使用真实玩家录像。

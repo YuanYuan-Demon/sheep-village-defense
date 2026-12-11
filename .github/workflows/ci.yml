@@ -35,6 +35,15 @@ jobs:
           package-manager-cache: false
       - name: Check JavaScript syntax
         run: git ls-files -z -- '*.js' '*.cjs' '*.mjs' | xargs -0 -r -n 1 node --check
+      - name: Ensure FFmpeg for frame extraction tests
+        if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
       - name: Lightweight regression tests
         if: github.event_name == 'push' && github.ref != 'refs/heads/main'
         working-directory: defense-planner/tests
@@ -102,6 +111,14 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
+      - name: Ensure FFmpeg for frame extraction tests
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
       - name: Run all planner tests
         env:
           FRAME_EXTRACTOR_REQUIRE_FFMPEG: '1'
