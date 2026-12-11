@@ -33,7 +33,7 @@ git submodule update --init --recursive
 
 ## 持续集成（GitHub Actions）
 
-统一的 [Defense planner CI](https://github.com/YuanYuan-Demon/sheep-village-defense/actions) 在普通分支 push 运行快速检查，在目标为 main 的 PR 或手动运行时执行 Linux、Windows 完整回归、数据完整性验证及站点构建；main push 保留 Linux 完整回归、数据检查与构建。原 Regression CI 的子模块原始数据校验与可复现提取均已保留。所有任务使用 Node.js 22，项目无需 npm 依赖，公开子模块无需额外 PAT；工作流仅授予读取仓库内容权限。性能基准独立手动运行，不作为普通 CI 必需检查。
+统一的 [Defense planner CI](https://github.com/YuanYuan-Demon/sheep-village-defense/actions) 在普通分支 push 运行快速检查，在目标为 main 的 PR 或手动运行时执行 Linux、Windows 完整回归、数据完整性验证及站点构建；main push 只构建并上传正式站点产物，不重复回归。此策略依赖 main 分支保护（必须通过 PR、严格同步最新 main、通过 PR quality gate、限制绕过）；设置方法见下方文档。原 Regression CI 的子模块原始数据校验与可复现提取均已保留。所有任务使用 Node.js 22，项目无需 npm 依赖，公开子模块无需额外 PAT；工作流仅授予读取仓库内容权限。性能基准独立手动运行，不作为普通 CI 必需检查。
 
 完整触发矩阵、PR 聚合门禁及产物说明见[自动化验证说明](docs/ci.md)。默认不自动合并 PR，共享 Runner 耗时不作为正式性能基准。
 
