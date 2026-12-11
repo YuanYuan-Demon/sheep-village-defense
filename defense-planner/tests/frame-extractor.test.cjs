@@ -35,7 +35,7 @@ const command = exe => {
 };
 const decoder = (_file, dir) => {
   for (let i = 0; i < 2; i++) fs.writeFileSync(path.join(dir, 'frame-00000' + i + '.png'), 'fake-image-' + i);
-  return log();
+  return log([250, 1250]);
 };
 function indexOf(result) {
   return fs.readFileSync(path.join(result.output, 'frames.jsonl'), 'utf8').trim().split('\n').map(JSON.parse);
@@ -89,7 +89,7 @@ test('extract writes manifest, index and images atomically; verified rerun skips
   const first = extract(cache, key, config, version, { command, decoder });
   assert.equal(first.status, 'extracted');
   assert.equal(first.coverage, 'complete');
-  assert.deepEqual(indexOf(first).map(f => f.timestampSeconds), [.25, .75]);
+  assert.deepEqual(indexOf(first).map(f => f.timestampSeconds), [.25, 1.25]);
   const manifest = JSON.parse(fs.readFileSync(path.join(first.output, 'manifest.json')));
   assert.equal(manifest.source.key, key);
   assert.equal(manifest.source.url, url);
@@ -125,7 +125,11 @@ test('decoder failure, missing images and source mutation cannot publish partial
   const { cache, dir, file } = fixture(t);
   const attempt = decoder => extract(cache, key, configuration({}), version, { command, decoder });
   assert.throws(() => attempt(() => { throw Error('decode failed'); }), /decode failed/);
-  assert.throws(() => attempt(() => log()), /count mismatch/);
+  assert.throws(() => attempt(() => log([250, 1250])), /count mismatch/);
+  assert.throws(() => attempt((input, stage, config) => {
+    decoder(input, stage, config);
+    return log([250, 750]);
+  }), /sampling configuration/);
   assert.throws(() => attempt((input, stage, config) => {
     const output = decoder(input, stage, config);
     fs.writeFileSync(file, 'fake-other');

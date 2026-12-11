@@ -78,11 +78,11 @@ function capture(exe, args) {
 }
 
 function filterFor(config) {
-  const tests = ['gte(t,' + config.start + ')', 'lt(selected_n,' + config.maxFrames + ')'];
+  const tests = ['gte(t,' + config.start + ')'];
   if (config.end !== null) tests.push('lt(t,' + config.end + ')');
   // Select original decoded frames, never synthesize frames with the fps filter.
   if (config.interval !== null) tests.push('if(isnan(prev_selected_t),1,gte(t-prev_selected_t+1e-9,' + config.interval + '))');
-  return "setpts=PTS-STARTPTS,select='" + tests.join('*') + "',showinfo";
+  return "setpts=PTS-STARTPTS,select='lt(selected_n," + config.maxFrames + ")*if(isnan(t),1," + tests.join('*') + ")',showinfo";
 }
 
 function decoderArgs(file, dir, config) {
@@ -187,6 +187,13 @@ function extract(cache, key, config, version, { command = capture, decoder = dec
   try {
     const { timeBase, frames } = parseShowinfo(decoder(file, stage, config));
     if (frames.length > config.maxFrames) throw Error('Frame limit exceeded');
+    for (const [i, frame] of frames.entries()) {
+      const t = frame.timestampSeconds;
+      if (t + 1e-9 < config.start || (config.end !== null && t >= config.end + 1e-9)
+          || (i && config.interval !== null && t - frames[i - 1].timestampSeconds + 1e-8 < config.interval)) {
+        throw Error('Decoded timestamp does not match sampling configuration');
+      }
+    }
     const names = fs.readdirSync(stage).filter(name => /^frame-\d+\.png$/.test(name));
     if (names.length !== frames.length) throw Error('Decoded timestamp and PNG count mismatch');
     const rows = frames.map(frame => ({ ...frame, ...fileEvidence(stage, frame.file) }));
