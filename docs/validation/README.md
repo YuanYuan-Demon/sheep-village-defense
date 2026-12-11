@@ -343,7 +343,7 @@ npm --prefix defense-planner run --silent video:analyze -- --frames $dir --analy
 
 真实原图未提交仓库；上述为直接函数级对照，完整492帧和原424帧回归仍需用户 Windows 本地重跑。修复不强制定位无白边的全屏或黑边录像，不扩大地图识别或战斗状态范围，不作像素级真值承诺。新增两项合成回归测试覆盖两种裁剪分辨率、旧分隔规则保留、短白带和异常证据的拒绝。
 
-### 地图界面与开战阶段：开始战斗旗帜按钮
+### 地图界面与开战阶段：开始战斗旗帜按钮（v1.0 历史实现）
 
 玩家指出，后提供的带旗帜按钮有黄色（未开始）和灰色（已开始）两种外观；噩梦模式允许战中建造，因此不能把建造按钮是否可用当作开战依据。此规则来自玩家说明，尚未独立验证所有模式及特殊状态。未发布的双建造图标方案由单一开始战斗按钮替换，不再要求两个建造图标同时匹配，也不引入 buildState。
 
@@ -357,7 +357,7 @@ npm --prefix defense-planner run --silent video:analyze -- --frames $dir --analy
 
 ## Frame Analyzer v1.1：可复用模板库与候选时间轴
 
-主分支 v1.0 的人工 Profile 保留原有签名绑定与使用方式。新版将人工核验过的参考帧导出为可移植的形状与颜色状态参考库（同时包含 RGB 对照描述符），不包含原图/原始录像；记录源分P、源视频哈希、抽帧签名、索引哈希、原始 profile 哈希、参考帧编号/PTS/图像哈希。库自带 SHA-256 内容校验，供识别版本及传输完整性检查，不代表人工标签已独立核验。默认库格式 schemaVersion=2，iconAlgorithm=chamfer-icon-64x32-v1，原 RGB 描述符 algorithm=rgb-mae-16x8-v1 保留用于胜败模板及显式对照；不导出地图网格。旧 schema 1 只用于显式 RGB 对照。没有内置未验证的全局模板。
+人工 Profile 保留原有签名绑定与使用方式，但开战旗帜识别与便携库统一为 Chamfer。新版将人工核验过的参考帧导出为可移植的形状与颜色状态参考库，不包含原图/原始录像；记录源分P、源视频哈希、抽帧签名、索引哈希、原始 profile 哈希、参考帧编号/PTS/图像哈希。库自带 SHA-256 内容校验，供识别版本及传输完整性检查，不代表人工标签已独立核验。库格式 schemaVersion=2，iconAlgorithm=chamfer-icon-64x32-v1，algorithm=rgb-mae-16x8-v1 仅用于独立的战斗状态模板；不导出地图网格。已导出的 schema 2 库仍可用，旗帜旧 RGB 字段忽略；新导出不含旗帜 RGB 描述符。旧 schema 1 库须从原始参考帧重新导出。没有内置未验证的全局模板。
 
 ```powershell
 # 在仓库根目录；已有人工确认的烈焰熔炉 P1 profile 可直接复用
@@ -395,17 +395,17 @@ v1.0 用户控制台反馈：烈焰熔炉 P1 参考帧4（黄旗）、6（灰旗
 
 ### 形状优先原型（PR #41 架构调整）
 
-新增独立 scripts/vision/icon-detector.cjs，无额外 npm/Python 运行时依赖；继续使用 FFmpeg 解码并沿用 Node 证据验证。该模块是传统视觉 Chamfer 原型，不依赖 OpenCV；不是 Directional Chamfer、全图目标检测或训练模型。形状定位不使用阶段颜色标签，定位后才计算颜色状态。原人工 profile 直接分析保持 v1.0 行为；新的便携模板库默认 Chamfer；RGB 局部搜索仅保留为显式对照（--flag-detector rgb），不作为 Chamfer 失败时的静默兜底。胜败模板仍为 RGB，暂不扩大本次范围。
+新增独立 scripts/vision/icon-detector.cjs，无额外 npm/Python 运行时依赖；继续使用 FFmpeg 解码并沿用 Node 证据验证。该模块是传统视觉 Chamfer 原型，不依赖 OpenCV；不是 Directional Chamfer、全图目标检测或训练模型。形状定位不使用阶段颜色标签，定位后才计算颜色状态。人工 profile 与便携模板库统一使用 Chamfer；历史 RGB 局部搜索已移除，不存在静默兜底。胜败模板仍为 RGB，暂不扩大本次范围。
 
 - 从原始已校验参考帧提取 64×32 双线性采样图、亮度 Sobel 梯度/非极大抑制边缘（阈值 max(9,0.14×峰值)）、内部颜色统计。边缘索引必须合法、唯一且有足够内部边缘；拒绝平坦或无效参考图。内部近似矩形边缘权重4、外部1（不是精确前景分割）。不把旧16×8 RGB 均值当作原始形状。
 - 局部区域由归一化参考 ROI 扩展，候选宽度倍率0.85/1/1.15、高度0.75/0.85/1/1.15。基于截断为5的距离变换和单向加权 Chamfer 粗筛，最多12个非近重复候选加原始矩形，在规范网格以双向平均距离精排，并微调位置。保留最佳矩形、正向/反向距离、不同位置的备选及评估数。搜索区域规范像素上限10万，ROI 宽高不超过窗口25%；不支持任意旋转或非刚性变形。
 - 形状匹配初始实验阈值：正向≤0.70、双向平均≤0.75；若有 IoU<0.5 且合格的其他位置，其距离至少差0.12，否则 unknown。距离单位为规范网格像素，并非概率，不能与 RGB MAE 数值直接比较。
 - 颜色分类仅在形状匹配后进行：内部暖色像素比例、平均饱和度、亮度与两类参考比较。距离为0.65×暖色比例差+0.35×饱和度差，最佳≤0.18且两类差≥0.10，亮度不得低于对应参考的0.68；不足时阶段 unknown。暗化弹窗可以有图标存在候选，但阶段 unknown；setup 表示按钮可开始，不等价于录像中从未开战（结束后可能重新启用）。
-- plan/frame 的 flagDetector 区分 chamfer/rgb；形状输出 iconDetection，mapPresence 保存匹配矩形与参考索引，battlePhase 记录独立颜色分数。旧库显式 RGB 可用；默认 Chamfer 要求从原始帧重新导出 schema 2，不能静默迁移。schema 2 保存边缘、颜色统计、原 RGB 对照描述符和完整来源证据，无原图。时间轴规则不变。
+- plan/frame 的 flagDetector 为 chamfer；形状输出 iconDetection，mapPresence 保存匹配矩形与参考索引，battlePhase 记录独立颜色分数。旧 schema 1 须从原始帧重新导出 schema 2；已导出的 schema 2 继续使用。新 schema 2 保存边缘、颜色统计和完整来源证据，无原图。时间轴规则不变。
 
 本轮本地函数级真实图像测试：从两份用户 ZIP 共22张 WebP 逐张核对分析日志 SHA-256，实际 FFmpeg RGB24 解码。使用诊断包熔炉 P1 第4/6帧 WebP 构造形状参考（上传的 PNG 裁剪包不含这两帧，不能将本轮称为 PNG→WebP 实测）。上述同一 Node 模块在22张样本得17个形状候选、15个阶段候选；5张村庄/地图选择画面无形状匹配，2张暗化弹窗形状匹配但阶段 unknown。熔炉P1第5帧悬停恢复 setup、P2三帧恢复、香树P6第10帧恢复 setup。两张模板自身及用于调参的诊断图不计独立泛化证据。完整815帧、PNG参考迁移、定位误差、真实精确率/召回率及噩梦模式仍待实测。实际函数级单次搜索耗时约186–420ms（本地 Linux 样本，含粗筛精排及颜色，不含解码；非同机全量基准）。没有执行815帧 RGB v2 重跑，也不宣称速度优于 RGB。
 
-一次对照方案：从既有 P1 PNG profile 导出新的 schema 2 库（另存，不覆盖旧库），在完全相同的六段 WebP 缓存、同一环境与帧覆盖下分别运行 --template-library 新库 --flag-detector rgb --timeline 和 --template-library 新库 --flag-detector chamfer --timeline，保留各自 JSONL、退出码和总耗时。对照源帧、哈希、分类、匹配位置、负例及时间轴，不仅看候选数量。人工复核变化帧及额外独立录像；满足验收后再移除旗帜 RGB 定位基线。真实媒体不提交仓库。新增3项专项测试，保留此前19项。
+历史 A/B 对照方案（通过提交 36e0054 复现，当前 CLI 不再提供 RGB 旗帜模式）：从既有 P1 PNG profile 导出新的 schema 2 库（另存，不覆盖旧库），在完全相同的六段 WebP 缓存、同一环境与帧覆盖下分别运行 --template-library 新库 --flag-detector rgb --timeline 和 --template-library 新库 --flag-detector chamfer --timeline，保留各自 JSONL、退出码和总耗时。对照源帧、哈希、分类、匹配位置、负例及时间轴，不仅看候选数量。人工复核变化帧及额外独立录像；满足验收后再移除旗帜 RGB 定位基线。真实媒体不提交仓库。新增3项专项测试，保留此前19项。
 
 ### 815帧同源 A/B 与跨帧位置复用
 
@@ -413,4 +413,10 @@ v1.0 用户控制台反馈：烈焰熔炉 P1 参考帧4（黄旗）、6（灰旗
 
 性能优化：便携 Chamfer 默认按单次 CLI 分P建立独立 tracker，缓存最近完整搜索所得矩形与参考形状距离变换。每帧仍从当前已校验图像重新计算双向形状距离及颜色；只在连续索引、时间严格递增且间隔≤2s、同抽帧签名、原图尺寸相同、相对锚点窗口各坐标变化≤5像素、矩形仍在窗口内、正向距离≤0.55/双向≤0.60（较全搜索严格）、当前阶段明确且与前一帧一致时复用。锚点矩形不累积漂移。到第15帧强制全搜索；阶段变化、暗化/颜色不确定、形状不匹配、缺失或错误、窗口失效或变化立即全搜索或清空缓存。未知状态不作为缓存种子。复用帧不进行全区域位置歧义检查，存在新竞争图标/错误锁定风险，不能保证逐帧与全搜索完全等价。
 
-CLI --no-flag-cache 仅用于 Chamfer 便携库分析，禁用位置复用；保持相同参考及完整搜索算法。plan 记录 flagCache.enabled/policy；frame 的 iconDetection.searchMode 为 full 或 cached，full 记录 searchReason，cached 记录 anchorFrameIndex 和 locationAmbiguityChecked=false；flagDetectionMs 为当前帧旗帜检测及分类墙钟时间（不含解码、窗口、胜败、输出），summary 记录 flagFullSearches、flagCacheHits、flagDetectionMs。无窗口时不计搜索。旧库无需重新导出。使用之前815帧无缓存 Chamfer 日志作功能/耗时历史对照，新版仅运行默认缓存模式；比较逐帧 mapPresence/battlePhase、时间轴区间和矩形，若存在差异人工复核；若需严格性能基准应同版本同机重复 --no-flag-cache 与缓存模式、交替次序。新增缓存测试及原生 CLI 检查；真实全量收益尚未测量。
+CLI --no-flag-cache 用于包含旗帜模板的 profile 或便携库分析，禁用位置复用；保持相同参考及完整搜索算法。plan 记录 flagCache.enabled/policy；frame 的 iconDetection.searchMode 为 full 或 cached，full 记录 searchReason，cached 记录 anchorFrameIndex 和 locationAmbiguityChecked=false；flagDetectionMs 为当前帧旗帜检测及分类墙钟时间（不含解码、窗口、胜败、输出），summary 记录 flagFullSearches、flagCacheHits、flagDetectionMs。无窗口时不计搜索。旧库无需重新导出。使用之前815帧无缓存 Chamfer 日志作功能/耗时历史对照，新版仅运行默认缓存模式；比较逐帧 mapPresence/battlePhase、时间轴区间和矩形，若存在差异人工复核；若需严格性能基准应同版本同机重复 --no-flag-cache 与缓存模式、交替次序。新增缓存测试及原生 CLI 检查；真实全量收益见下节。
+
+### 缓存回归及 RGB 旗帜路径清理
+
+用户提交的 detector-cache.zip 与无缓存 Chamfer 815帧日志逐帧对照：源哈希、PTS、窗口、模板库及地图/阶段/战斗状态候选一致，时间轴记录完全一致。0失败，完整搜索129次、缓存命中686次（84.17%），129次完整搜索结果与旧版一致。端到端110.169s 对比255.980s，2.324倍加速、下降56.96%；累计旗帜检测31.086s。788个图标矩形690完全一致，98个变化，平均IoU 0.996259，最低0.84375（香树P1第185/187帧）。这些是历史单轮对照及相对旧版的一致性，不是真值精度或同提交多轮基准。已有截图复核覆盖部分新增黄旗、暗化弹窗；其余熔炉P2第3/4帧、香树P6第121帧、P9第12帧及香树P1第185/187帧原图未提供，不标记为已人工验证。独立录像泛化及噩梦真实正负例待补。
+
+清理：删除 RGB 旗帜定位、局部搜索及 --flag-detector CLI 参数；人工 profile 直接分析、便携库统一使用同一 Chamfer 识别与跨帧缓存。保留 --no-flag-cache 和独立的 victory/defeat 等 RGB 状态模板。新导出 schema 2 旗帜条目只含形状、颜色和来源证据；旧 schema 2 中多余 RGB 字段在原始 checksum 验证后忽略，不改写库、不需要重新导出。旧 schema 1 明确拒绝并提示重新导出。旧 RGB 对照可通过历史提交 36e0054 或 d5487eb 复现；不再维护其运行路径。旧平坦颜色测试替换为合成有形图标，保留状态独立、歧义、来源和签名校验、原生 FFmpeg PNG/WebP 等覆盖；原生状态模板测试单独保留。形状检测模块、阈值、缓存、时间轴及仿真均未调整。本轮需要重新检查CI，历史815帧实验不作为清理后重新运行的证据。
