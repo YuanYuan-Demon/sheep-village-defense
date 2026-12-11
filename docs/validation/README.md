@@ -298,6 +298,8 @@ npm --prefix defense-planner run --silent video:analyze -- --frames $dir --analy
 npm --prefix defense-planner run --silent video:analyze -- --frames $dir --analyze | Set-Content -Encoding utf8 analysis.jsonl
 ```
 
+路径参数 `--frames` 和 `--profile` 统一按调用者目录解析：通过 npm 生命周期脚本启动且 `INIT_CWD` 是绝对路径时，以 `INIT_CWD` 为基准（包括 `npm --prefix defense-planner`）；直接用 Node.js 启动时以 `process.cwd()` 为基准。绝对路径不受影响。不存在、类型错误或缺少 manifest/index 的路径会明确报告参数及解析后的完整路径；不会自动搜索其他目录。
+
 窗口检测仅支持两侧近白边和持续浅色底栏分隔的录像，假定内容顶边为 y=0；不适配时返回 null，不猜测全屏、黑边、其他录屏界面。坐标为半开像素矩形，所有自动输出为 candidate。地图和状态默认 unknown/null；允许提供用户核对过的参考配置 --profile FILE（JSON，绑定当前 extractor signature）。以下仅为格式示例，必须先人工核对参考帧及区域，不能直接作为精确坐标真值：
 
 ```json
@@ -311,3 +313,7 @@ npm --prefix defense-planner run --silent video:analyze -- --frames $dir --analy
 ### 真实样本初步核对（2026-12-11）
 
 用户提供 BV1TEad6nErK-p1 的裁剪 ZIP：完整 manifest/index，101 条索引中仅 92/93/94/95/100 共 5 张 PNG 实际提供。独立核对索引 SHA-256 与五张图 SHA-256 均一致；使用 Pillow/NumPy 按本 CLI 的窗口、区域均值及距离算法复现计算（非 Node/FFmpeg CLI 端到端实测）。5 张均得候选矩形 x=205,y=0,width=1348,height=1009（1920×1080 原分辨率）。第100秒可见过关奖励与成功消灭BOSS文字；92–95秒可见战斗画面。以第100帧的通关标题/礼盒区域（归一化 x=.39,y=.1,w=.22,h=.18）作参考，四张战斗帧距离分别约 0.262712、0.262766、0.262743、0.262744，参考帧自匹配为0。仅说明这些样本可分，不是独立正例验证、识别准确率或跨录屏泛化；地图网格坐标仍未人工校准。需要在用户完整缓存及其他地图样本上运行实际 CLI，并人工复核候选。原图和视频未加入仓库。
+
+### 完整烈焰熔炉 P1 分析（用户 Windows 输出，2026-12-11）
+
+用户提供 `furnace-p1-analysis.jsonl`：plan、101 条 frame、summary 共 103 条记录；extractorCoverage=complete，expected=present=processed=101，missing=[]，failures=0。101 张 PNG 均输出相同候选 viewport `(205,0,1348,1009)`，stateCandidates=0（未指定 profile，所有状态 unknown），coverage=all-indexed-images。说明该录像内候选矩形稳定且 CLI 成功完成，但不代表已人工核验所有帧边界或跨地图泛化。没有从 JSONL 独立验证原图或状态准确率。

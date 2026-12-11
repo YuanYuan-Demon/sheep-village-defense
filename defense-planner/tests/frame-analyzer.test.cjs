@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createHash}=require('node:crypto'),{spawnSync}=require('node:child_process');
-const {loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData}=require('../scripts/frame-analyzer.cjs');
+const {loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath}=require('../scripts/frame-analyzer.cjs');
 const sha=x=>createHash('sha256').update(x).digest('hex');
 function fixture(t,format='png',images=[Buffer.from('fake1'),Buffer.from('fake2')]){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'analyzer 测试-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
@@ -90,4 +90,66 @@ test('native decoder rejects changes after bundle verification without decoding 
   const {dir,rows}=fixture(t);const b=loadBundle(dir);
   fs.writeFileSync(path.join(dir,rows[0].file),'changed');
   assert.throws(()=>decodeRgb(dir,b.present[0]),/Frame changed before decode/);
+});
+
+test('relative inputs resolve against npm invocation directory or direct Node cwd; absolute paths stay absolute',()=>{
+  const cwd=path.resolve(os.tmpdir(),'package'), origin=path.resolve(os.tmpdir(),'caller 测试');
+  const env={npm_lifecycle_event:'video:analyze',INIT_CWD:origin};
+  for(const value of ['frames dir','profile.json']){
+    assert.equal(resolveInputPath(value,cwd,env),path.join(origin,value));
+    assert.equal(resolveInputPath(value,cwd,{INIT_CWD:origin}),path.join(cwd,value));
+    assert.equal(resolveInputPath(value,cwd,{npm_lifecycle_event:'video:analyze'}),path.join(cwd,value));
+    assert.equal(resolveInputPath(value,cwd,{...env,INIT_CWD:'relative'}),path.join(cwd,value));
+    assert.equal(resolveInputPath(path.join(origin,value),cwd,env),path.join(origin,value));
+  }
+});
+test('CLI resolves both paths under a real npm --prefix invocation and direct Node invocation',t=>{
+  const {dir,m}=fixture(t), root=path.dirname(dir);
+  // Isolated package reproduces npm's cwd switch without modifying the repo.
+  const caller=fs.mkdtempSync(path.join(root,'analyzer caller 测试-'));
+  t.after(()=>fs.rmSync(caller,{recursive:true,force:true}));
+  const pkg=path.join(caller,'package dir');fs.mkdirSync(pkg);
+  const frames=path.join(caller,'frames dir');fs.renameSync(dir,frames);
+  const profile=path.join(caller,'profile 测试.json');
+  fs.writeFileSync(profile,JSON.stringify({schemaVersion:1,signature:m.signature,templates:[]}));
+  const script=path.resolve(__dirname,'../scripts/frame-analyzer.cjs');
+  // A profile with no reference frames is prepared before decoding; the fake
+  // image bytes will fail decoding, but plan emission proves both paths resolved.
+  const args=['--frames','frames dir','--analyze','--profile','profile 测试.json'];
+  const env={...process.env};delete env.npm_lifecycle_event;delete env.INIT_CWD;
+  const direct=spawnSync(process.execPath,[script,...args],{cwd:caller,env,encoding:'utf8',windowsHide:true});
+  const checkPlan=run=>{
+    assert.equal(run.status,1,run.stderr);
+    const out=run.stdout.trim().split(/\r?\n/).map(JSON.parse);
+    assert.equal(out[0].type,'plan');assert.equal(out[0].present,2);assert.ok(out[0].profileSha256);
+    assert.equal(out.at(-1).failures,2);
+  };
+  checkPlan(direct);
+  fs.writeFileSync(path.join(pkg,'run.cjs'),'const {main}=require('+JSON.stringify(script)+'); try{process.exitCode=main();}catch(e){console.error(e.message);process.exitCode=1;}');
+  fs.writeFileSync(path.join(pkg,'package.json'),JSON.stringify({private:true,scripts:{analyze:'node run.cjs'}}));
+  // npm_execpath points to npm-cli.js under npm test; for direct node --test
+  // resolve the platform npm executable, using cmd.exe for the Windows shim.
+  const npmArgs=['--prefix','package dir','run','--silent','analyze','--',...args];
+  const npmCli=process.env.npm_execpath;
+  let run;
+  if(npmCli&&fs.existsSync(npmCli))run=spawnSync(process.execPath,[npmCli,...npmArgs],{cwd:caller,env,encoding:'utf8',windowsHide:true});
+  else if(process.platform==='win32'){
+    // All command arguments here are controlled fixture names, not user input.
+    run=spawnSync(process.env.ComSpec||'cmd.exe',['/d','/s','/c','npm.cmd --prefix "package dir" run --silent analyze -- --frames "frames dir" --analyze --profile "profile 测试.json"'],{cwd:caller,env,encoding:'utf8',windowsHide:true});
+  }else run=spawnSync('npm',npmArgs,{cwd:caller,env,encoding:'utf8',windowsHide:true});
+  checkPlan(run);
+});
+test('missing and wrong-type paths identify the option and resolved location before decode',t=>{
+  const {dir}=fixture(t);
+  const absent=path.join(dir,'absent 测试');
+  for(const [args,option,target,reason] of [
+    [['--frames',absent],'--frames',absent,'path not found'],
+    [['--frames',path.join(dir,'manifest.json')],'--frames',path.join(dir,'manifest.json'),'must be a directory'],
+    [['--frames',dir,'--analyze','--profile',absent],'--profile',absent,'path not found'],
+    [['--frames',dir,'--analyze','--profile',dir],'--profile',dir,'must be a file'],
+  ]){
+    assert.throws(()=>main(args,()=>{}),e=>e.message.includes(option)&&e.message.includes(target)&&e.message.includes(reason));
+  }
+  fs.unlinkSync(path.join(dir,'manifest.json'));
+  assert.throws(()=>main(['--frames',dir],()=>{}),/--frames is missing manifest\.json/);
 });

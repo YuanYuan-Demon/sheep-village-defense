@@ -197,13 +197,39 @@ function analyzeFrame(bundle,row,prepared,decode=decodeRgb){
     index:row.index,file:row.file,sha256:row.sha256,pts:row.pts,timestampSeconds:row.timestampSeconds,
     width:row.width,height:row.height,viewport:box,grid,battleState,bossHP:null,wave:null,reviewStatus:'unreviewed'};
 }
+// npm runs scripts from the package directory, not the caller's directory.
+// INIT_CWD alone may be inherited by unrelated Node processes; require npm's
+// lifecycle marker as well. Absolute paths retain their normal interpretation.
+function resolveInputPath(value, cwd=process.cwd(), env=process.env){
+  const base=env.npm_lifecycle_event && env.INIT_CWD && path.isAbsolute(env.INIT_CWD)
+    ? env.INIT_CWD : cwd;
+  return path.resolve(base,value);
+}
+function requireInputPath(value, option, kind){
+  const resolved=resolveInputPath(value);
+  let stat;
+  try{stat=fs.statSync(resolved);}
+  catch(e){
+    if(e.code==='ENOENT'||e.code==='ENOTDIR')throw Error(option+' path not found: '+resolved+' (input: '+value+')');
+    throw Error(option+' cannot access path: '+resolved+' ('+e.message+')');
+  }
+  check(kind==='directory'?stat.isDirectory():stat.isFile(),option+' must be a '+kind+': '+resolved);
+  return resolved;
+}
 function main(argv=process.argv.slice(2),emit=x=>console.log(JSON.stringify(x))){
   const {values:o}=parseArgs({args:argv,options:{frames:{type:'string'},analyze:{type:'boolean'},'allow-partial':{type:'boolean'},profile:{type:'string'},help:{type:'boolean'}},strict:true});
-  if(o.help){console.log('Frame Analyzer: --frames DIR [--analyze] [--allow-partial] [--profile JSON]\nDefault verifies evidence only. --analyze emits per-frame JSONL candidates; no files written.');return 0;}
+  if(o.help){console.log('Frame Analyzer: --frames DIR [--analyze] [--allow-partial] [--profile JSON]\nDefault verifies evidence only. --analyze emits per-frame JSONL candidates; no files written.\nRelative --frames and --profile paths use npm INIT_CWD when launched by npm; otherwise the current directory.');return 0;}
   check(o.frames,'--frames is required');
-  check(!o.profile||o.analyze,'--profile requires --analyze');
-  const bundle=loadBundle(path.resolve(o.frames),o['allow-partial']);
-  const profile=o.profile?JSON.parse(readRegular(path.resolve(o.profile),1024*1024).toString('utf8').replace(/^\uFEFF/,'')):null;
+  check(o.profile===undefined||o.analyze,'--profile requires --analyze');
+  check(o.profile===undefined||o.profile.length>0,'--profile requires a non-empty file path');
+  const framesDir=requireInputPath(o.frames,'--frames','directory');
+  const profilePath=o.profile!==undefined?requireInputPath(o.profile,'--profile','file'):null;
+  for(const name of ['manifest.json','frames.jsonl']){
+    const file=path.join(framesDir,name);
+    if(!fs.existsSync(file))throw Error('--frames is missing '+name+': '+file+' (select an extractor signature directory)');
+  }
+  const bundle=loadBundle(framesDir,o['allow-partial']);
+  const profile=profilePath?JSON.parse(readRegular(profilePath,1024*1024).toString('utf8').replace(/^\uFEFF/,'')):null;
   const prepared=prepareProfile(profile,bundle);
   emit({type:'plan',schemaVersion:1,algorithm:'frame-analyzer-v1',mode:o.analyze?'analyze':'verify',
     sourceKey:bundle.manifest.source.key,sourceSha256:bundle.manifest.source.sha256,extractionSignature:bundle.manifest.signature,
@@ -218,5 +244,5 @@ function main(argv=process.argv.slice(2),emit=x=>console.log(JSON.stringify(x)))
     processed:o.analyze?bundle.present.length-failures:bundle.present.length,viewportCandidates:viewports,stateCandidates:candidates,failures});
   return failures?1:0;
 }
-module.exports={loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData};
+module.exports={loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath};
 if(require.main===module){try{process.exitCode=main();}catch(e){console.error(e.message);process.exitCode=1;}}
