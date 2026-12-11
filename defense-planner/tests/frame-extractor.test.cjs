@@ -33,8 +33,9 @@ const command = exe => {
   assert.equal(exe, 'ffprobe');
   return JSON.stringify({ streams: [{ codec_type: 'video', width: 32, height: 24 }], format: { duration: '2' } });
 };
-const decoder = (_file, dir) => {
-  for (let i = 0; i < 2; i++) fs.writeFileSync(path.join(dir, 'frame-00000' + i + '.png'), 'fake-image-' + i);
+const decoder = (_file, dir, config) => {
+  const extension = config.format === 'png' ? 'png' : config.format === 'jpg' ? 'jpg' : 'webp';
+  for (let i = 0; i < 2; i++) fs.writeFileSync(path.join(dir, 'frame-00000' + i + '.' + extension), 'fake-image-' + i);
   return log([250, 1250]);
 };
 function indexOf(result) {
@@ -173,4 +174,79 @@ test('native FFmpeg: VFR timestamps, range sampling, every-frame and cap, actual
     assert.equal(capped.coverage, 'limit-reached');
     assert.deepEqual(indexOf(capped).map(f => f.timestampSeconds), [0, .25]);
     assert.throws(() => native({ start: '3' }), /No selected decoded frames/);
+  });
+
+test('formats and quality validate; aliases normalize; legacy PNG config stays identical', () => {
+  assert.deepEqual(configuration({ format: 'png' }), configuration({}));
+  assert.deepEqual(configuration({ format: 'jpeg' }), configuration({ format: 'jpg' }));
+  assert.equal(configuration({ format: 'jpg' }).quality, 95);
+  assert.equal(configuration({ format: 'webp', quality: '90' }).quality, 90);
+  assert.equal(configuration({ format: 'webp-lossless' }).quality, undefined);
+  for (const options of [{ format: 'gif' }, { format: '../png' }, { quality: '90' },
+    { format: 'webp-lossless', quality: '90' }, { format: 'jpg', quality: '0' },
+    { format: 'jpg', quality: '100.5' }, { format: 'webp', quality: '101' }]) {
+    assert.throws(() => configuration(options), /--format|--quality/);
+  }
+  const args = (format, quality) => decoderArgs('input', 'output', configuration({ format, quality }));
+  assert.equal(args('jpg', '100')[args('jpg', '100').indexOf('-q:v') + 1], '2');
+  assert.equal(args('jpg', '1')[args('jpg', '1').indexOf('-q:v') + 1], '31');
+  assert.equal(args('webp', '85')[args('webp', '85').indexOf('-quality') + 1], '85');
+  assert.equal(args('webp-lossless')[args('webp-lossless').indexOf('-lossless') + 1], '1');
+});
+
+test('compressed formats preserve PTS, use distinct cache signatures, and validate files on rerun', t => {
+  const { cache } = fixture(t);
+  const options = [{}, { format: 'jpg' }, { format: 'jpg', quality: '85' },
+    { format: 'webp' }, { format: 'webp-lossless' }];
+  const results = options.map(o => extract(cache, key, configuration(o), version, { command, decoder }));
+  assert.equal(new Set(results.map(r => r.output)).size, options.length);
+  for (const [i, result] of results.entries()) {
+    const config = configuration(options[i]);
+    const rows = indexOf(result);
+    assert.deepEqual(rows.map(r => r.pts), [250, 1250]);
+    assert.match(rows[0].file, config.format === 'png' ? /\.png$/ : config.format === 'jpg' ? /\.jpg$/ : /\.webp$/);
+    assert.equal(extract(cache, key, config, version, { command, decoder() { assert.fail('must skip'); } }).status, 'skipped-verified');
+  }
+  const jpg = results[1];
+  fs.writeFileSync(path.join(jpg.output, 'frame-000000.jpg'), 'bad-image');
+  assert.throws(() => extract(cache, key, configuration(options[1]), version, { command, decoder }), /checksum mismatch/);
+  const webp = results[3];
+  fs.writeFileSync(path.join(webp.output, 'frame-000000.png'), 'unexpected');
+  assert.throws(() => extract(cache, key, configuration(options[3]), version, { command, decoder }), /image count mismatch/);
+});
+
+test('native FFmpeg: all formats keep identical VFR PTS and dimensions, lossless WebP preserves RGB pixels',
+  { skip: !available && !process.env.FRAME_EXTRACTOR_REQUIRE_FFMPEG ? 'FFmpeg/ffprobe not installed' : false }, t => {
+    assert.ok(available, 'FFmpeg/ffprobe required for native integration test');
+    const { cache, file, writeReceipt } = fixture(t);
+    const encode = spawnSync('ffmpeg', ['-hide_banner', '-v', 'error', '-nostdin', '-y', '-f', 'lavfi',
+      '-i', 'testsrc2=s=64x48:r=4:d=2', '-vf', "select='not(eq(n,2)+eq(n,5))'",
+      '-fps_mode', 'passthrough', '-c:v', 'ffv1', file], { encoding: 'utf8', windowsHide: true });
+    assert.equal(encode.status, 0, encode.stderr);
+    writeReceipt();
+    const configs = [{}, { format: 'jpg', quality: '95' }, { format: 'webp', quality: '90' }, { format: 'webp-lossless' }];
+    const outputs = configs.map(options => extract(cache, key, configuration({ ...options, 'every-frame': true }), 'ffmpeg integration'));
+    const baseline = indexOf(outputs[0]);
+    const pixels = (dir, name) => {
+      const result = spawnSync('ffmpeg', ['-v', 'error', '-nostdin', '-i', path.join(dir, name),
+        '-frames:v', '1', '-pix_fmt', 'rgb24', '-f', 'rawvideo', '-'], { windowsHide: true });
+      assert.equal(result.status, 0, result.stderr?.toString());
+      assert.equal(result.stdout.length, 64 * 48 * 3);
+      return result.stdout;
+    };
+    for (const [i, output] of outputs.entries()) {
+      const rows = indexOf(output);
+      assert.deepEqual(rows.map(r => [r.pts, r.timestampSeconds, r.width, r.height]),
+        baseline.map(r => [r.pts, r.timestampSeconds, r.width, r.height]));
+      for (const [j, row] of rows.entries()) {
+        const file = fs.readFileSync(path.join(output.output, row.file));
+        if (i === 1) assert.equal(file.subarray(0, 2).toString('hex'), 'ffd8');
+        if (i >= 2) {
+          assert.equal(file.subarray(0, 4).toString(), 'RIFF');
+          assert.equal(file.subarray(8, 12).toString(), 'WEBP');
+        }
+        const rgb = pixels(output.output, row.file);
+        if (i === 3) assert.deepEqual(rgb, pixels(outputs[0].output, baseline[j].file));
+      }
+    }
   });
