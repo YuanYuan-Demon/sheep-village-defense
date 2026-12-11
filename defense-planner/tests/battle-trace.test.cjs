@@ -1,0 +1,161 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { traceWave, review } = require('../src/simulation/battle-trace.cjs');
+const B = globalThis.Battle, S = globalThis.Stability;
+const furnace = require('../layouts/烈焰熔炉-玩家-严谨挂机-144w.json');
+const tree = require('../layouts/香树镇-玩家-严谨挂机-914w.json');
+
+test('追踪不改变战斗结果，实际出口、未结算和事件顺序可区分', () => {
+  const plan = B.prepare(S.loadBoard('m1', S.parseTerrain('S......E\n........\n########')));
+  const order = ['xiaohuil', 'dahuil'];
+  const config = { score: 39, difficulty: 1.3, spacing: 100001, randomBossIndex: 1 };
+  const events = [];
+  const report = traceWave(plan, order, config, { write: event => events.push(event) });
+  assert.deepEqual(report.result, B.simulate(plan, order, config));
+  assert.equal(report.exitLeaks.length, 1);
+  assert.equal(report.routeLeaks.length, 0);
+  assert.equal(report.pending.length, 1);
+  assert.equal(report.pending[0].reason, 'not-spawned');
+  assert.equal(report.pending[0].boss, true);
+  assert.ok(events.some(event => event.type === 'state'));
+  assert.ok(events.every((event, i) => event.sequence === i && (!i || event.frame >= events[i - 1].frame)));
+  assert.equal(report.truncated, false);
+  const capped = traceWave(plan, order, config, { maxEvents: 1 });
+  assert.equal(capped.truncated, true);
+  assert.equal(capped.written, 1);
+  assert.deepEqual(capped.exitLeaks, report.exitLeaks);
+  assert.deepEqual(capped.pending, report.pending);
+});
+
+test('烈焰熔炉关底复用正式配置，最终击杀不是漏狼', () => {
+  const { plan, waves: [wave] } = review(furnace, 'boss', 1);
+  const expected = S.prepareBossBattle(furnace);
+  const baseline = B.simulate(expected.plan, expected.order, expected.config);
+  const events = [];
+  const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
+  assert.deepEqual(report.result, baseline);
+  assert.equal(report.result.frames, 25901);
+  assert.equal(report.exitLeaks.length, 0);
+  assert.equal(report.pending.length, 0);
+  assert.ok(events.some(event => event.type === 'defeat' && event.boss));
+});
+
+test('香树镇随机BOSS正式抽样前缀及结果一致', async () => {
+  const { plan, seed, waves } = review(tree, 'randomBoss', 2);
+  const map = B.maps[tree.scenario.map];
+  const expected = S.sampleRandomBossWaves(map, 2, seed);
+  const formal = await S.evaluate(tree, expected);
+  let leaks = 0, pending = 0, wins = 0;
+  for (const [index, { order, config }] of waves.entries()) {
+    assert.deepEqual(order, expected[index].order);
+    assert.equal(config.randomBossIndex, expected[index].randomBossIndex);
+    assert.equal(config.combatSeed, expected[index].combatSeed);
+    assert.equal(config.difficulty, expected[index].difficulty);
+    const report = traceWave(plan, order, config, { interval: 0, maxEvents: 0 });
+    assert.deepEqual(report.result, B.simulate(plan, order, config));
+    assert.equal(report.result.leaks, report.exitLeaks.length + report.routeLeaks.length);
+    leaks += report.result.leaks;
+    pending += Number(Boolean(report.result.pending));
+    wins += Number(!report.result.leaks && !report.result.pending);
+  }
+  assert.deepEqual({ leaks, pending, wins }, { leaks: formal.leaks, pending: formal.pending, wins: formal.wins });
+});
+
+test('无有效路径事件与实际抵达出口区分，保留原仿真计数', () => {
+  const plan = B.prepare(S.loadBoard('m1', S.parseTerrain('S......E\n........\n########')));
+  const broken = { ...plan, routes: { ...plan.routes, ground: [null] } };
+  const order = ['xiaohuil'];
+  const config = { score: 39, difficulty: 1.3, spacing: 50 };
+  const report = traceWave(broken, order, config);
+  assert.deepEqual(report.result, B.simulate(broken, order, config));
+  assert.equal(report.result.leaks, 1);
+  assert.equal(report.routeLeaks.length, 1);
+  assert.equal(report.exitLeaks.length, 0);
+  assert.equal(report.pending.length, 0);
+});
+
+test('烈焰熔炉随机BOSS转生漏出具有可关联的父子事件链', () => {
+  const { plan, waves: [wave] } = review(furnace, 'randomBoss', 1);
+  const events = [];
+  const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
+  assert.equal(report.result.leaks, 4);
+  assert.equal(report.result.bossLeaks, 1);
+  const leak = report.exitLeaks.find(event => event.boss);
+  const child = events.find(event => event.type === 'spawn' && event.wolf === leak.wolf);
+  const parent = events.find(event => event.type === 'spawn' && event.wolf === child.parent);
+  assert.equal(parent.id, 'daomu6');
+  assert.equal(child.id, 'daomu6X');
+  assert.equal(child.hp, 967599);
+  assert.equal(leak.hp, 937434);
+  assert.ok(events.some(event => event.type === 'reborn' && event.wolf === parent.wolf));
+  assert.equal(report.pending.length, 0);
+});
+
+test('香树镇关底样本中实际漏出的武生狼血量收支可核对', () => {
+  const { plan, waves: [wave] } = review(tree, 'boss', 1);
+  const events = [];
+  const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
+  assert.equal(report.result.bossLeaks, 5);
+  const wolf = events.find(event => event.type === 'spawn' && event.id === 'wushengl_Z' && report.exitLeaks.some(leak => leak.wolf === event.wolf));
+  assert.ok(wolf);
+  const history = events.filter(event => event.wolf === wolf.wolf);
+  const heal = history.filter(event => event.type === 'heal').reduce((total, event) => total + event.recovery, 0);
+  const damage = history.filter(event => event.type === 'damage').reduce((total, event) => total + event.damage, 0);
+  assert.equal(heal, 180000);
+  assert.equal(damage, 308564);
+  assert.equal(wolf.hp + heal - damage, history.find(event => event.type === 'leak').hp);
+});
+
+test('不可用波型不是零漏；CLI all 明确跳过，单独请求则失败', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { spawnSync } = require('node:child_process');
+  const board = S.loadBoard('m1', S.parseTerrain('S......E\n........\n########'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'battle-trace-'));
+  try {
+    const layout = path.join(dir, 'layout.json');
+    fs.writeFileSync(layout, JSON.stringify(board));
+    const unavailable = review(board, 'randomBoss', 1);
+    assert.equal(unavailable.unavailableReason, 'no-random-boss');
+    assert.equal(unavailable.waves.length, 0);
+    const cli = path.join(__dirname, '../scripts/battle-trace.cjs');
+    const run = mode => spawnSync(process.execPath, [cli, '--layout', layout, '--mode', mode,
+      '--samples', '1', '--max-traces', '0'], { encoding: 'utf8' });
+    const one = run('randomBoss');
+    assert.notEqual(one.status, 0);
+    assert.match(one.stderr, /no-random-boss/);
+    const all = run('all');
+    assert.equal(all.status, 0, all.stderr);
+    const summaries = all.stdout.trim().split(/\r?\n/).map(JSON.parse);
+    assert.equal(summaries.length, 3);
+    const skipped = summaries.find(row => row.mode === 'randomBoss');
+    assert.equal(skipped.status, 'unavailable');
+    assert.equal(skipped.requested, 1);
+    assert.equal(skipped.scanned, 0);
+    assert.equal(skipped.leaks, null);
+    assert.equal(skipped.failed, null);
+    assert.ok(summaries.filter(row => row.mode !== 'randomBoss').every(row => row.status === 'complete' && row.scanned === 1));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('长度为1的无效路线保留实际长度，事件路线为独立快照', () => {
+  const plan = B.prepare(S.loadBoard('m1', S.parseTerrain('S......E\n........\n########')));
+  const order = ['xiaohuil'];
+  const config = { score: 39, difficulty: 1.3, spacing: 50 };
+  const broken = { ...plan, routes: { ...plan.routes, ground: [[[0, 0]]] } };
+  const events = [];
+  const report = traceWave(broken, order, config, { write: event => events.push(event) });
+  assert.equal(events.find(event => event.type === 'spawn').routeLength, 1);
+  assert.equal(report.routeLeaks.length, 1);
+  const baseline = B.simulate(plan, order, config);
+  const original = structuredClone(plan.routes);
+  const traced = traceWave(plan, order, config, { write(event) {
+    if (event.type === 'spawn' && event.route) event.route[0][0] = -999;
+  } });
+  assert.deepEqual(traced.result, baseline);
+  assert.deepEqual(plan.routes, original);
+});

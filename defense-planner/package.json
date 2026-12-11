@@ -11,6 +11,7 @@
     "build:data": "node scripts/build-data.cjs",
     "build:site": "node scripts/stage-site.cjs",
     "benchmark": "node scripts/benchmark.cjs",
-    "video:collect": "node scripts/video-collector.cjs"
+    "video:collect": "node scripts/video-collector.cjs",
+    "battle:trace": "node scripts/battle-trace.cjs"
   }
 }
