@@ -43,12 +43,13 @@ jobs:
         working-directory: defense-planner
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
+          package-manager-cache: false
       - name: Run benchmark with original sample counts
         env:
           SUITE: ${{ inputs.suite }}
@@ -62,7 +63,7 @@ jobs:
             --jobs 1 --output-dir benchmark-results --jsonl
       - name: Archive benchmark reports and layouts
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: defense-planner-benchmark
           path: defense-planner/benchmark-results/

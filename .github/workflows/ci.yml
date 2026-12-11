@@ -25,12 +25,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
+          package-manager-cache: false
       - name: Check JavaScript syntax
         run: git ls-files -z -- '*.js' '*.cjs' '*.mjs' | xargs -0 -r -n 1 node --check
       - name: Lightweight regression tests
@@ -53,12 +54,13 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
+          package-manager-cache: false
       - name: Run native Node.js regression shard
         working-directory: defense-planner/tests
         env:
@@ -68,7 +70,7 @@ jobs:
   gate:
     name: PR quality gate
     if: ${{ always() && github.event_name != 'push' }}
-    needs: [quick, regression]
+    needs: [quick, regression, build]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -77,25 +79,27 @@ jobs:
         env:
           QUICK: ${{ needs.quick.result }}
           REGRESSION: ${{ needs.regression.result }}
+          BUILD: ${{ needs.build.result }}
         run: |
-          printf 'Quick checks: %s\nFull regression: %s\n' "$QUICK" "$REGRESSION"
-          test "$QUICK" = success && test "$REGRESSION" = success
+          printf 'Quick checks: %s\nFull regression: %s\nBuild site: %s\n' "$QUICK" "$REGRESSION" "$BUILD"
+          test "$QUICK" = success && test "$REGRESSION" = success && test "$BUILD" = success
 
   build:
     name: Build site
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     needs: quick
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
+          package-manager-cache: false
       - run: npm run build:site
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: defense-planner-site
           path: defense-planner/dist/
