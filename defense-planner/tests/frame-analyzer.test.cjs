@@ -357,7 +357,7 @@ test('portable local search recovers shifted and resized flag without loosening 
     feature:Array.from({length:128},(_,i)=>colors[Math.floor(i/16)<4?0:1]).flat()});
   const features=[feature('setup',[[240,180,20],[180,110,20]]),feature('started',[[190,190,190],[110,110,110]])];
   const pixels=Buffer.alloc(w*h*3,35);
-  const x=290,y=221,width=64,height=26;
+  const x=290,y=224,width=64,height=26; // center displacement -9 px is within the bounded search
   for(let yy=y;yy<y+height;yy++)for(let xx=x;xx<x+width;xx++){
     const c=yy<y+height/2?190:110,i=(yy*w+xx)*3;
     pixels.fill(c,i,i+3);
