@@ -256,7 +256,7 @@ function prepareLibrary(library){
       &&new Set(button.features.map(t=>t.frameIndex)).size===button.features.length,'Invalid reusable start button');
   }
   check(button||library.templates.length,'Empty template library');
-  return {templates:library.templates,grid:null,startButton:button,librarySource:source,libraryChecksum:checksum};
+  return {templates:library.templates,grid:null,startButton:button?{...button,localSearch:true}:null,librarySource:source,libraryChecksum:checksum};
 }
 // Compact observation runs. Unknown is an observation, not a negative label;
 // missing/error records break runs and cannot establish an adjacent transition.
@@ -268,9 +268,9 @@ function buildTimeline(records){
     r.battlePhase?.status==='candidate'?r.battlePhase.value:'unknown',
     r.battleState?.status==='candidate'?r.battleState.value:'unknown'
   ]:['unavailable','unavailable','unavailable'];
-  let previous=null,current=null;
+  let previous=null,beforePrevious=null,current=null;
   for(const row of records){
-    if(row.type!=='frame'){previous=null;current=null;continue;}
+    if(row.type!=='frame'){previous=null;beforePrevious=null;current=null;continue;}
     const [map,phase,state]=label(row);
     const adjacent=previous!==null&&row.index===previous.index+1;
     const same=adjacent&&current&&current.mapPresence===map&&current.battlePhase===phase&&current.battleState===state;
@@ -286,6 +286,18 @@ function buildTimeline(records){
         events.push({type:'timeline-event',event:'battle-start-candidate',status:'candidate',previous:evidence(previous),observed:evidence(row),
           interval:{afterSeconds:previous.timestampSeconds,atOrBeforeSeconds:row.timestampSeconds}});
       }
+      // A single observed unknown frame may widen the candidate interval,
+      // but never bridge missing/error frames, long gaps or known end states.
+      if(pp==='unknown'&&ps==='unknown'&&phase==='started'&&map==='in-map'
+        &&beforePrevious&&previous.index===beforePrevious.index+1
+        &&label(beforePrevious)[0]==='in-map'&&label(beforePrevious)[1]==='setup'
+        &&!['victory','defeat'].includes(label(beforePrevious)[2])&&!['victory','defeat'].includes(state)
+        &&previous.timestampSeconds>beforePrevious.timestampSeconds&&row.timestampSeconds>previous.timestampSeconds
+        &&row.timestampSeconds-beforePrevious.timestampSeconds<=2){
+        events.push({type:'timeline-event',event:'battle-start-gap-candidate',status:'candidate',
+          previous:evidence(beforePrevious),observed:evidence(row),unknownFrames:[evidence(previous)],
+          interval:{afterSeconds:beforePrevious.timestampSeconds,atOrBeforeSeconds:row.timestampSeconds}});
+      }
       if(['victory','defeat'].includes(state)&&state!==ps){
         events.push({type:'timeline-event',event:state+'-first-observed-candidate',status:'candidate',
           previous:evidence(previous),observed:evidence(row)});
@@ -293,9 +305,62 @@ function buildTimeline(records){
     }else if(['victory','defeat'].includes(state)){
       events.push({type:'timeline-event',event:state+'-first-observed-candidate',status:'candidate',previous:null,observed:evidence(row)});
     }
-    previous=row;
+    beforePrevious=previous;previous=row;
   }
   return {runs,events};
+}
+// Bounded, multi-scale ROI search only for portable flags whose original
+// fixed ROI failed. Integral RGB sums reproduce the original cell means
+// without rereading the same pixels for each candidate.
+function searchStartButton(rgb,row,box,rect,features){
+  // This is a UI-local fallback, not a whole-window detector.
+  if(rect.width>box.width*.25||rect.height>box.height*.25)return null;
+  const x0=Math.max(box.x,Math.floor(rect.x-.019*box.width-.08*rect.width));
+  const y0=Math.max(box.y,Math.floor(rect.y-.034*box.height-.08*rect.height));
+  const x1=Math.min(box.x+box.width,Math.ceil(rect.x+1.08*rect.width+.019*box.width));
+  const y1=Math.min(box.y+box.height,Math.ceil(rect.y+1.08*rect.height+.019*box.height));
+  const w=x1-x0,h=y1-y0,stride=w+1;
+  if(w<1||h<1||w*h>1000000)return null;
+  const sums=Array.from({length:3},()=>new Uint32Array((w+1)*(h+1)));
+  for(let y=1;y<=h;y++){
+    const acc=[0,0,0];
+    for(let x=1;x<=w;x++){
+      const pixel=((y0+y-1)*row.width+x0+x-1)*3,i=y*stride+x;
+      for(let c=0;c<3;c++){acc[c]+=rgb[pixel+c];sums[c][i]=sums[c][i-stride]+acc[c];}
+    }
+  }
+  const best=[null,null];
+  const fits=r=>r.width>=16&&r.height>=8&&Math.floor(r.x)>=x0&&Math.floor(r.y)>=y0
+    &&Math.ceil(r.x+r.width)<=x1&&Math.ceil(r.y+r.height)<=y1
+    &&r.x>=box.x&&r.y>=box.y&&r.x+r.width<=box.x+box.width&&r.y+r.height<=box.y+box.height;
+  function evaluate(r){
+    if(!fits(r))return;
+    const feature=[];
+    for(let gy=0;gy<8;gy++)for(let gx=0;gx<16;gx++){
+      const xa=Math.floor(r.x+r.width*gx/16)-x0,xb=Math.ceil(r.x+r.width*(gx+1)/16)-x0;
+      const ya=Math.floor(r.y+r.height*gy/8)-y0,yb=Math.ceil(r.y+r.height*(gy+1)/8)-y0;
+      const n=(xb-xa)*(yb-ya);
+      for(const a of sums)feature.push((a[yb*stride+xb]-a[ya*stride+xb]-a[yb*stride+xa]+a[ya*stride+xa])/n);
+    }
+    for(const t of features){
+      const i=t.phase==='setup'?0:1,d=distance(feature,t.feature);
+      if(!best[i]||d<best[i].distance)best[i]={phase:t.phase,distance:d,referenceFrameIndex:t.frameIndex,rect:r};
+    }
+  }
+  function shifted(r,dx,dy,sx,sy){
+    return {x:r.x+dx+(r.width-r.width*sx)/2,y:r.y+dy+(r.height-r.height*sy)/2,
+      width:r.width*sx,height:r.height*sy};
+  }
+  for(const sx of [.9,1,1.1])for(const sy of [.8,.9,1,1.1])
+    for(let ix=-2;ix<=2;ix++)for(let iy=-4;iy<=2;iy++)
+      evaluate(shifted(rect,ix*.0075*box.width,iy*.0075*box.height,sx,sy));
+  if(!best.every(Boolean))return null;
+  // Refine around each state's coarse optimum independently.
+  const coarse=best.map(t=>t.rect);
+  for(const r of coarse)for(const dx of [-.00375,0,.00375])for(const dy of [-.00375,0,.00375])
+    for(const sx of [.95,1,1.05])for(const sy of [.95,1,1.05])
+      evaluate(shifted(r,dx*box.width,dy*box.height,sx,sy));
+  return best.sort((a,b)=>a.distance-b.distance);
 }
 function startButtonEvidence(rgb,row,box,button){
   const unknown=(reason,extra={})=>({
@@ -307,19 +372,24 @@ function startButtonEvidence(rgb,row,box,button){
   const rect=project(button.roi,box);
   if(rect.width<16||rect.height<8)return unknown('start-button-roi-too-small');
   const feature=descriptor(rgb,row.width,row.height,rect);
-  const scores=['setup','started'].map(phase=>{
+  const fixed=['setup','started'].map(phase=>{
     const ranked=button.features.filter(t=>t.phase===phase)
       .map(t=>({phase,distance:distance(feature,t.feature),referenceFrameIndex:t.frameIndex}))
       .sort((a,b)=>a.distance-b.distance);
     return ranked[0];
   }).sort((a,b)=>a.distance-b.distance);
+  const searched=button.localSearch&&fixed[0].distance>.045?searchStartButton(rgb,row,box,rect,button.features):null;
+  const scores=searched??fixed;
   const [best,second]=scores;
-  if(best.distance>.045)return unknown('start-button-mismatch',{scores});
-  const mapPresence={value:'in-map',status:'candidate',method:'start-flag-rgb-mae-v1',distance:best.distance,referenceFrameIndex:best.referenceFrameIndex};
+  const method=searched?'start-flag-local-search-rgb-mae-v1':'start-flag-rgb-mae-v1';
+  const diagnostics=searched?{fixedScores:fixed,searchMethod:method}:{};
+  if(best.distance>.045)return unknown('start-button-mismatch',{scores,...diagnostics});
+  const mapPresence={value:'in-map',status:'candidate',method,distance:best.distance,referenceFrameIndex:best.referenceFrameIndex,
+    ...(searched?{matchedRect:best.rect}:{})};
   if(second.distance-best.distance<.015)return {
-    mapPresence,battlePhase:{value:'unknown',status:'unknown',reason:'ambiguous-start-button-state',scores}
+    mapPresence,battlePhase:{value:'unknown',status:'unknown',reason:'ambiguous-start-button-state',scores,...diagnostics}
   };
-  return {mapPresence,battlePhase:{value:best.phase,status:'candidate',method:'start-flag-rgb-mae-v1',scores}};
+  return {mapPresence,battlePhase:{value:best.phase,status:'candidate',method,scores,...diagnostics}};
 }
 function analyzeFrame(bundle,row,prepared,decode=decodeRgb){
   const rgb=decode(bundle.dir,row), box=viewport(rgb,row.width,row.height);
@@ -409,5 +479,5 @@ function main(argv=process.argv.slice(2),emit=x=>console.log(JSON.stringify(x)))
     processed:o.analyze?bundle.present.length-failures:bundle.present.length,viewportCandidates:viewports,stateCandidates:candidates,mapCandidates,phaseCandidates,failures,...timelineCounts});
   return failures?1:0;
 }
-module.exports={loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath,createTemplateLibrary,prepareLibrary,buildTimeline};
+module.exports={loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath,createTemplateLibrary,prepareLibrary,buildTimeline,searchStartButton};
 if(require.main===module){try{process.exitCode=main();}catch(e){console.error(e.message);process.exitCode=1;}}

@@ -87,4 +87,4 @@ npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK-p1 --extract 
 
 ## Frame Analyzer v1.1（模板复用与候选时间轴）
 
-使用 `--frames DIR --profile FILE --export-templates` 导出一次人工核验的模板描述符库，使用 `--frames OTHER_DIR --analyze --template-library FILE --timeline` 跨签名分析并输出连续观察段及开战/胜败观察候选。仍依赖窗口定位及固定归一化 ROI；不保证任意录屏布局泛化。详见[录像校准说明](../docs/validation/README.md#frame-analyzer-v11可复用模板库与候选时间轴)。
+使用 `--frames DIR --profile FILE --export-templates` 导出一次人工核验的模板描述符库，使用 `--frames OTHER_DIR --analyze --template-library FILE --timeline` 跨签名分析并输出连续观察段及开战/胜败观察候选。仍依赖窗口定位，便携旗帜固定 ROI 失败时可进行有界局部搜索；不保证任意录屏布局泛化。详见[录像校准说明](../docs/validation/README.md#frame-analyzer-v11可复用模板库与候选时间轴)。

@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createHash}=require('node:crypto'),{spawnSync}=require('node:child_process');
-const {loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath,createTemplateLibrary,prepareLibrary,buildTimeline}=require('../scripts/frame-analyzer.cjs');
+const {loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath,createTemplateLibrary,prepareLibrary,buildTimeline,searchStartButton}=require('../scripts/frame-analyzer.cjs');
 const sha=x=>createHash('sha256').update(x).digest('hex');
 function fixture(t,format='png',images=[Buffer.from('fake1'),Buffer.from('fake2')]){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'analyzer 测试-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
@@ -300,7 +300,14 @@ test('timeline retains unknown runs and source evidence, never infers a start ac
   assert.equal(events[0].previous.sha256,sha('2'));assert.equal(events[0].observed.sha256,sha('3'));
   assert.equal(runs[1].frameCount,2);assert.equal(runs[1].first.index,1);assert.equal(runs[1].last.index,2);
   assert.ok(runs.some(r=>r.battlePhase==='unknown'&&r.battleState==='victory'));
-  assert.equal(buildTimeline([row(0,'setup'),row(1),row(2,'started')]).events.length,0);
+  const gap=buildTimeline([row(0,'setup'),row(1),row(2,'started')]).events;
+  assert.equal(gap.length,1);assert.equal(gap[0].event,'battle-start-gap-candidate');
+  assert.deepEqual(gap[0].interval,{afterSeconds:0,atOrBeforeSeconds:2});
+  assert.deepEqual(gap[0].unknownFrames,[{index:1,pts:1000,timestampSeconds:1,sha256:sha('1')}]);
+  assert.equal(buildTimeline([row(0,'setup'),row(1),row(2),row(3,'started')]).events.length,0);
+  assert.equal(buildTimeline([row(0,'setup'),row(1,'unknown','victory'),row(2,'started')]).events.filter(e=>e.event.includes('battle-start')).length,0);
+  assert.equal(buildTimeline([row(0,'setup'),row(1),{...row(2,'started'),timestampSeconds:4}]).events.length,0);
+  assert.equal(buildTimeline([row(0,'setup'),row(2),row(3,'started')]).events.length,0);
   assert.equal(buildTimeline([row(0,'unknown','victory')]).events[0].previous,null);
 });
 test('portable library and timeline CLI validate options, paths and preserve verification default',t=>{
@@ -341,4 +348,25 @@ test('native FFmpeg export and cross-format reusable template analysis with time
   assert.ok(out.filter(x=>x.type==='frame').every(x=>x.templateLibrarySource.extractionSignature===a.m.signature));
   assert.equal(out.filter(x=>x.type==='timeline-event')[0].event,'battle-start-candidate');
   assert.equal(out.at(-1).timelineEvents,1);assert.equal(out.at(-1).failures,0);
+});
+
+test('portable local search recovers shifted and resized flag without loosening distances',()=>{
+  const w=400,h=300,box={x:20,y:0,width:360,height:280};
+  const row={width:w,height:h},rect={x:290,y:230,width:64,height:32};
+  const feature=(phase,colors)=>({phase,frameIndex:phase==='setup'?4:6,
+    feature:Array.from({length:128},(_,i)=>colors[Math.floor(i/16)<4?0:1]).flat()});
+  const features=[feature('setup',[[240,180,20],[180,110,20]]),feature('started',[[190,190,190],[110,110,110]])];
+  const pixels=Buffer.alloc(w*h*3,35);
+  const x=290,y=221,width=64,height=26;
+  for(let yy=y;yy<y+height;yy++)for(let xx=x;xx<x+width;xx++){
+    const c=yy<y+height/2?190:110,i=(yy*w+xx)*3;
+    pixels.fill(c,i,i+3);
+  }
+  const result=searchStartButton(pixels,row,box,rect,features);
+  assert.equal(result[0].phase,'started');assert.ok(result[0].distance<=.045,JSON.stringify(result));
+  assert.ok(result[1].distance-result[0].distance>=.015);
+  assert.ok(result[0].rect.y<rect.y);
+  const blank=searchStartButton(Buffer.alloc(w*h*3,35),row,box,rect,features);
+  assert.ok(blank[0].distance>.045);
+  assert.equal(searchStartButton(pixels,row,box,{...rect,width:100},features),null);
 });

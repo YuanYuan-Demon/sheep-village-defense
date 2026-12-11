@@ -371,8 +371,20 @@ npm --prefix defense-planner run --silent video:analyze -- --frames $target --an
 if ($LASTEXITCODE -ne 0) { throw 'Analysis failed' }
 ```
 
---export-templates 只输出一个 JSON 对象，由调用者保存；需要 --profile，不能与 --analyze/--template-library/--timeline 共用。--template-library 与 --profile 在分析时互斥，避免不明确的优先级；相对路径同样使用 npm INIT_CWD。库必须来自人工校准的 Profile，两个阶段参考及状态模板沿用 v1.0 的阈值。plan 与 frame 保留库来源和 checksum，跨签名时参考帧编号属于原始来源而非目标录像。当前仍需要 viewport，使用归一化固定 ROI，不是全图搜索或自动配准；不同宽高比、界面布局、遮挡与缩放可能导致 unknown。跨模式和真实跨录像精度需要本地验证。
+--export-templates 只输出一个 JSON 对象，由调用者保存；需要 --profile，不能与 --analyze/--template-library/--timeline 共用。--template-library 与 --profile 在分析时互斥，避免不明确的优先级；相对路径同样使用 npm INIT_CWD。库必须来自人工校准的 Profile，两个阶段参考及状态模板沿用 v1.0 的阈值。plan 与 frame 保留库来源和 checksum，跨签名时参考帧编号属于原始来源而非目标录像。当前仍需要 viewport，先使用归一化固定 ROI，再对未匹配的便携旗帜模板执行有界局部搜索，不是全图搜索或自动配准；不同宽高比、界面布局、遮挡与缩放仍可能导致 unknown。跨模式和真实跨录像精度需要本地验证。
 
---timeline 为可选输出：在逐帧记录后、summary 前追加 timeline-segment 与 timeline-event，summary 增加 timelineSegments/timelineEvents。段仅聚合连续索引、相同候选 mapPresence/battlePhase/battleState 的帧，first/last 含 index、PTS、视频秒数、SHA-256。Unknown 保持原样；缺失或处理失败打断连续性。只在相邻已观察 setup→started 且两帧均有 in-map 候选时输出 battle-start-candidate，时间范围是上一观察之后至当前观察时刻（不代表准确点击时刻，假定该变化连续）；不得越过 unknown、缺失、错误推断开战。胜败输出首次观察候选而非真实结束时刻；遮挡不产生退出地图事件。时间轴并非正式战斗校准数据，所有候选仍需核验。若 analysis 失败或抽帧覆盖不完整，不得把段或事件当完整战斗证据。
+--timeline 为可选输出：在逐帧记录后、summary 前追加 timeline-segment 与 timeline-event，summary 增加 timelineSegments/timelineEvents。段仅聚合连续索引、相同候选 mapPresence/battlePhase/battleState 的帧，first/last 含 index、PTS、视频秒数、SHA-256。Unknown 保持原样；缺失或处理失败打断连续性。只在相邻已观察 setup→started 且两帧均有 in-map 候选时输出 battle-start-candidate，时间范围是上一观察之后至当前观察时刻（不代表准确点击时刻，假定该变化连续）；新增单个已观察 unknown 的间隔开战候选（详见下节）；不得越过缺失或错误推断开战。胜败输出首次观察候选而非真实结束时刻；遮挡不产生退出地图事件。时间轴并非正式战斗校准数据，所有候选仍需核验。若 analysis 失败或抽帧覆盖不完整，不得把段或事件当完整战斗证据。
 
 v1.0 用户控制台反馈：烈焰熔炉 P1 参考帧4（黄旗）、6（灰旗），原图 ROI (1367,911) 至 (1498,976)，候选 viewport (205,0,1348,1009)。101帧全部处理，setup=2（4–5），started=93（6–98），unknown=6（0–3、99–100）；此为用户提供的输出，不是本轮独立重跑或跨录像验证。香树镇全量窗口复测与真实模板跨录像测试仍按原始输出核查。
+
+### 跨录像诊断与局部搜索（2026-12-11）
+
+用户上传6份便携分析日志及模板库，815帧全部处理、窗口候选815、阶段候选245（P1 94、P2 0、P3 151、香树镇 P1/P6/P9 均0）。模板库来自烈焰熔炉 P1 PNG 第4/6帧。另上传12张 WebP 诊断截图，逐张与日志 SHA-256 对照一致。人工查看：熔炉 P2 旗帜向下移动约8像素；香树镇窗口宽高比及旗帜纵向尺寸不同；熔炉 P1 第5帧有鼠标悬停高亮，香树 P1 第6帧是村庄，P9 第10帧是暗化 BOSS 弹窗。
+
+使用 FFmpeg 7.1.5 实际解码 RGB24、Python/NumPy 复现原描述符与有界搜索（不是新版 Node CLI 端到端测试），12张固定 ROI 距离与用户日志一致；保持0.045/0.015阈值，阶段候选由2张增至8张，村庄及暗化弹窗继续 unknown，悬停黄旗及香树 P6 第10帧黄旗仍 unknown。六张恢复样本最佳距离：熔炉 P2 第2/5/30帧 0.026817/0.014870/0.015486；香树 P1 第170帧 0.031584、P6 第84帧 0.023825、P9 第126帧 0.023443。诊断样本偏向失败场景，不能推断全录像准确率。
+
+实现：仅便携 startButton 固定 ROI 最佳距离>0.045时启用局部搜索。候选中心相对窗口 x±1.5%、y −3%～+1.5%，宽度倍率0.9/1/1.1，高度0.8/0.9/1/1.1；每类粗最佳附近再微调中心±0.375%窗口尺寸、宽高倍率0.95/1/1.05。最多582次矩形描述符计算，局部积分图复用 RGB 区域求和；限制 ROI 宽高各≤窗口25%、积分区域≤100万像素，超出则保守不搜索。保留原阈值与两类距离差，记录 fixedScores、searchMethod、各类最优矩形、mapPresence.matchedRect；固定成功的结果和原人工 profile 不变。当前不改变胜败模板、不识别悬停或暗化变体。额外计算成本及全量实测待验证。
+
+时间轴新增 battle-start-gap-candidate：连续三个已处理索引 setup → unknown → started，两端均 in-map、前后时刻严格递增且总跨度≤2秒、中间无已识别 battleState、两端无胜败候选。保留 unknownFrames 的完整帧证据和较宽时间区间；不会修改原帧状态，不跨缺失/错误/多个 unknown，不代表精确开战时刻。熔炉 P1 WebP 预期产生 (4,6] 秒候选，待新版实际分析验证。
+
+测试新增有界平移/缩放合成用例及间隔时间轴边界断言；完整815帧复测和负例扩充仍需进行。真实截图未入仓库。
