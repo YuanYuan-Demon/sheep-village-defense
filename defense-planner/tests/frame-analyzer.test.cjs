@@ -103,41 +103,69 @@ test('relative inputs resolve against npm invocation directory or direct Node cw
     assert.equal(resolveInputPath(path.join(origin,value),cwd,env),path.join(origin,value));
   }
 });
+// On Windows do not pass npm.cmd through cmd.exe: a second command-line
+// parser can change quoted arguments before npm receives them.
+function invokeNpm(args,options){
+  const candidates=[];
+  if(process.env.npm_execpath && path.basename(process.env.npm_execpath).toLowerCase()==='npm-cli.js'){
+    candidates.push(process.env.npm_execpath);
+  }
+  if(process.platform==='win32'){
+    const dirs=[path.dirname(process.execPath)];
+    // Typical Node installers and version managers put npm-cli.js beside node.exe
+    // or beside npm.cmd. Look through PATH without executing a shell.
+    for(const entry of (process.env.PATH||process.env.Path||'').split(path.delimiter)){
+      if(entry)dirs.push(entry.replace(/^"|"$/g,''));
+    }
+    for(const dir of dirs)candidates.push(path.join(dir,'node_modules','npm','bin','npm-cli.js'));
+  }
+  const cli=candidates.find(file=>path.isAbsolute(file)&&fs.existsSync(file));
+  if(cli)return spawnSync(process.execPath,[cli,...args],options);
+  if(process.platform==='win32')throw Error('Cannot locate npm-cli.js; install Node.js with npm or run the tests via npm');
+  return spawnSync('npm',args,options);
+}
 test('CLI resolves both paths under a real npm --prefix invocation and direct Node invocation',t=>{
   const {dir,m}=fixture(t), root=path.dirname(dir);
-  // Isolated package reproduces npm's cwd switch without modifying the repo.
   const caller=fs.mkdtempSync(path.join(root,'analyzer caller 测试-'));
   t.after(()=>fs.rmSync(caller,{recursive:true,force:true}));
   const pkg=path.join(caller,'package dir');fs.mkdirSync(pkg);
   const frames=path.join(caller,'frames dir');fs.renameSync(dir,frames);
   const profile=path.join(caller,'profile 测试.json');
-  fs.writeFileSync(profile,JSON.stringify({schemaVersion:1,signature:m.signature,templates:[]}));
+  const profileData={schemaVersion:1,signature:m.signature,templates:[]};
+  fs.writeFileSync(profile,JSON.stringify(profileData));
   const script=path.resolve(__dirname,'../scripts/frame-analyzer.cjs');
-  // A profile with no reference frames is prepared before decoding; the fake
-  // image bytes will fail decoding, but plan emission proves both paths resolved.
-  const args=['--frames','frames dir','--analyze','--profile','profile 测试.json'];
-  const env={...process.env};delete env.npm_lifecycle_event;delete env.INIT_CWD;
-  const direct=spawnSync(process.execPath,[script,...args],{cwd:caller,env,encoding:'utf8',windowsHide:true});
-  const checkPlan=run=>{
-    assert.equal(run.status,1,run.stderr);
-    const out=run.stdout.trim().split(/\r?\n/).map(JSON.parse);
-    assert.equal(out[0].type,'plan');assert.equal(out[0].present,2);assert.ok(out[0].profileSha256);
-    assert.equal(out.at(-1).failures,2);
-  };
-  checkPlan(direct);
   fs.writeFileSync(path.join(pkg,'run.cjs'),'const {main}=require('+JSON.stringify(script)+'); try{process.exitCode=main();}catch(e){console.error(e.message);process.exitCode=1;}');
   fs.writeFileSync(path.join(pkg,'package.json'),JSON.stringify({private:true,scripts:{analyze:'node run.cjs'}}));
-  // npm_execpath points to npm-cli.js under npm test; for direct node --test
-  // resolve the platform npm executable, using cmd.exe for the Windows shim.
-  const npmArgs=['--prefix','package dir','run','--silent','analyze','--',...args];
-  const npmCli=process.env.npm_execpath;
-  let run;
-  if(npmCli&&fs.existsSync(npmCli))run=spawnSync(process.execPath,[npmCli,...npmArgs],{cwd:caller,env,encoding:'utf8',windowsHide:true});
-  else if(process.platform==='win32'){
-    // All command arguments here are controlled fixture names, not user input.
-    run=spawnSync(process.env.ComSpec||'cmd.exe',['/d','/s','/c','npm.cmd --prefix "package dir" run --silent analyze -- --frames "frames dir" --analyze --profile "profile 测试.json"'],{cwd:caller,env,encoding:'utf8',windowsHide:true});
-  }else run=spawnSync('npm',npmArgs,{cwd:caller,env,encoding:'utf8',windowsHide:true});
-  checkPlan(run);
+  const env={...process.env};delete env.npm_lifecycle_event;delete env.INIT_CWD;
+  const options={cwd:caller,env,encoding:'utf8',windowsHide:true};
+  const launches=[
+    ['direct Node',args=>spawnSync(process.execPath,[script,...args],options)],
+    ['npm --prefix',args=>invokeNpm(['--prefix','package dir','run','--silent','analyze','--',...args],options)],
+  ];
+  function records(run,label,expectedStatus){
+    assert.ifError(run.error);
+    const context=label+'; exit='+run.status+'; stdout='+run.stdout+'; stderr='+run.stderr;
+    assert.equal(run.status,expectedStatus,context);
+    const lines=run.stdout.trim().split(/\r?\n/);
+    assert.ok(lines.every(line=>line.startsWith('{')),context);
+    return lines.map(line=>JSON.parse(line));
+  }
+  for(const [label,launch] of launches){
+    for(const [framesArg,profileArg] of [['frames dir','profile 测试.json'],[frames,profile]]){
+      const verified=records(launch(['--frames',framesArg]),label,0);
+      assert.equal(verified[0].type,'plan');
+      assert.equal(verified[0].present,2);
+      assert.equal(verified.at(-1).failures,0);
+      // Fake image bytes deliberately fail decoding; the exact profile hash
+      // proves the profile file and both indexed images were resolved.
+      const analyzed=records(launch(['--frames',framesArg,'--analyze','--profile',profileArg]),label,1);
+      assert.equal(analyzed[0].type,'plan');
+      assert.equal(analyzed[0].present,2);
+      assert.equal(analyzed[0].profileSha256,sha(JSON.stringify(profileData)));
+      assert.deepEqual(analyzed.filter(x=>x.type==='error').map(x=>x.index),[0,1]);
+      assert.equal(analyzed.at(-1).failures,2);
+    }
+  }
 });
 test('missing and wrong-type paths identify the option and resolved location before decode',t=>{
   const {dir}=fixture(t);

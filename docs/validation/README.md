@@ -317,3 +317,5 @@ npm --prefix defense-planner run --silent video:analyze -- --frames $dir --analy
 ### 完整烈焰熔炉 P1 分析（用户 Windows 输出，2026-12-11）
 
 用户提供 `furnace-p1-analysis.jsonl`：plan、101 条 frame、summary 共 103 条记录；extractorCoverage=complete，expected=present=processed=101，missing=[]，failures=0。101 张 PNG 均输出相同候选 viewport `(205,0,1348,1009)`，stateCandidates=0（未指定 profile，所有状态 unknown），coverage=all-indexed-images。说明该录像内候选矩形稳定且 CLI 成功完成，但不代表已人工核验所有帧边界或跨地图泛化。没有从 JSONL 独立验证原图或状态准确率。
+
+路径回归反馈：用户 Windows 本地直接执行 node --test 时，旧版 10 项专项测试中 9 项通过，实际 npm 子进程路径测试因非 JSON 的 npm 错误输出失败；GitHub Actions Windows 分片 4/4 同样复现，Linux 通过。用户实际 video:analyze 相对路径调用则成功，101/101 帧、101 个窗口候选、0 failures。修复仅涉及测试启动器：直接用 Node 执行 npm-cli.js，避免 Windows cmd.exe 的二次参数解析，显式检查 stdout/stderr 和退出状态；同时对 npm/直接 Node 的相对/绝对路径增加成功验证与 profile 精确哈希检查。最新修复的 Windows CI 和本地复测待确认。
