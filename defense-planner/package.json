@@ -12,6 +12,7 @@
     "build:site": "node scripts/stage-site.cjs",
     "benchmark": "node scripts/benchmark.cjs",
     "video:collect": "node scripts/video-collector.cjs",
-    "battle:trace": "node scripts/battle-trace.cjs"
+    "battle:trace": "node scripts/battle-trace.cjs",
+    "video:frames": "node scripts/frame-extractor.cjs"
   }
 }

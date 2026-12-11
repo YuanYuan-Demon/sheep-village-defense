@@ -68,3 +68,15 @@ mode-summary 的 status=complete 表示指定抽样已执行；all 模式中不�
 实际抵达出口标记 reason=exit，无有效路线标记 reason=no-route；两者暂保留现有仿真 leaks 汇总口径。pending 不计实际出口漏狼；普通击杀及死亡技能最终结算记录 defeat。事件是当前模型内部证据，不代表原版机制已验证；随机 BOSS 难度作用范围、特殊地形和技能仍需原版录像或数据校准。诊断抽样不替代完整验收。建议 JSONL 使用 UTF-8 保存（旧版 Windows PowerShell 重定向可能生成 UTF-16）。
 
 首轮固定玩家阵重放证据、对照实验及未核实项见 [Battle Trace 初步校准记录](../docs/Battle%20Trace%20初步校准记录.md)。
+
+## Frame Extractor（本地录像抽帧）
+
+复用仓库根目录的 Video Collector 缓存，不联网，不下载媒体，不改变战斗仿真。默认离线预览；显式选择已采集的 BV/分P 后才写入 PNG 和带 PTS 的 JSONL 帧索引。需要 Node.js 20+；实际抽帧需要 FFmpeg 5.1+（含 ffprobe）。详细用法、输出规范与限制见[录像校准说明](../docs/validation/README.md#本地-frame-extractor)。
+
+```powershell
+npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK
+npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK-p1 --extract --interval 1
+npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK-p1 --extract --start 30 --end 40 --every-frame
+```
+
+专项测试：`node --test tests/frame-extractor.test.cjs`（在 defense-planner 目录）。无 FFmpeg 时可执行离线逻辑测试，真实解码测试明确跳过；CI Linux 要求真实解码测试执行。

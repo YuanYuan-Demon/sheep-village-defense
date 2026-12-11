@@ -38,11 +38,13 @@ jobs:
       - name: Lightweight regression tests
         if: github.event_name == 'push' && github.ref != 'refs/heads/main'
         working-directory: defense-planner/tests
+        env:
+          FRAME_EXTRACTOR_REQUIRE_FFMPEG: '1'
         run: |
           node --test --test-concurrency=2 \
             benchmark-output.test.cjs benchmark-parallel.test.cjs benchmark-suite.test.cjs \
             build.test.cjs gem-budget.test.cjs layout-editor.test.cjs \
-            solver-alns-policy.test.cjs solver-topology.test.cjs video-collector.test.cjs
+            solver-alns-policy.test.cjs solver-topology.test.cjs video-collector.test.cjs frame-extractor.test.cjs
 
   data:
     name: Data integrity
@@ -101,6 +103,8 @@ jobs:
           node-version: '22'
           package-manager-cache: false
       - name: Run all planner tests
+        env:
+          FRAME_EXTRACTOR_REQUIRE_FFMPEG: '1'
         run: npm test
 
   regression:
