@@ -259,7 +259,7 @@ npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK-p1 --extract 
 | WebP | 75 | 791454 | 11.08% | 35.318 | 0.987993 | 1.461 | 0.136 |
 | WebP lossless | — | 4633008 | 64.87% | ∞ | 1 | 4.765 | 0.207 |
 
-无损 WebP 与 PNG 的五张解码 RGB 像素完全一致；其余均非完全一致。该实验输入是已提取的 PNG，而非原始 MKV 直接解码，实际视频 CLI 的 YUV→RGB/编码色彩转换、码率、耗时可能不同。真实录像的直接多格式抽帧、不同地图及 OCR/血条识别 A/B 尚未验证；全画面 PSNR/SSIM 高不等于小字号血量可靠。故保留 PNG 默认。推荐在批量粗筛中试用 WebP 85 或 JPEG 95，关键校准使用原始录像按需提取 PNG / 经像素验证的无损 WebP。不要以 5 张单地图截图推导所有地图的准确率或绝对存储成本。实验未上传真实玩家媒体至仓库。
+无损 WebP 与 PNG 的五张解码 RGB 像素完全一致；其余均非完全一致。该实验输入是已提取的 PNG，而非原始 MKV 直接解码，实际视频 CLI 的 YUV→RGB/编码色彩转换、码率、耗时可能不同。此前未验证真实录像的直接多格式抽帧；下节补充 PNG/WebP Q85 的 Windows 实测。不同地图及 OCR/血条识别 A/B 尚未验证；全画面 PSNR/SSIM 高不等于小字号血量可靠。故保留 PNG 默认。推荐在批量粗筛中试用 WebP 85 或 JPEG 95，关键校准使用原始录像按需提取 PNG / 经像素验证的无损 WebP。不要以 5 张单地图截图推导所有地图的准确率或绝对存储成本。实验未上传真实玩家媒体至仓库。
 
 复现单帧编码参数示例（FFmpeg 5.1+，libwebp 可用）：
 
@@ -268,3 +268,20 @@ ffmpeg -v error -i frame-000095.png -frames:v 1 -c:v mjpeg -q:v 3 -pix_fmt yuvj4
 ffmpeg -v error -i frame-000095.png -frames:v 1 -c:v libwebp -lossless 0 -quality 85 -pix_fmt yuv420p -threads:v 1 compare-q85.webp
 ffmpeg -v error -i frame-000095.png -frames:v 1 -c:v libwebp -lossless 1 -quality 75 -pix_fmt bgra -threads:v 1 compare-lossless.webp
 ```
+
+#### 原始录像直接抽帧验收（用户 Windows 本地实测，2026-12-11）
+
+测试分支：`feat/frame-extractor-compression`（基线整理前 `240baa7`，抽帧实现与本次整理后相同）。样本：BV1TEad6nErK-p1/p2/p3，原始 MKV，`--interval 1`，默认起止范围和上限。以下数值来自用户提供的 CLI 输出及按 `frames.jsonl` 的 bytes 字段求和的 PowerShell 统计；单位是 MiB（1 MiB = 1048576 bytes），原始统计保留两位小数，因此压缩率为近似值。未在 CI 重新运行真实媒体或独立复核全部原图。
+
+| 分P | 帧数（每种格式） | PNG MiB | WebP Q85 MiB | 节省 |
+| --- | ---: | ---: | ---: | ---: |
+| P1 | 101 | 139.50 | 21.49 | 84.59% |
+| P2 | 63 | 90.61 | 13.68 | 84.90% |
+| P3 | 159 | 225.80 | 34.34 | 84.79% |
+| 合计 | 323 | 455.91 | 69.51 | 84.75% |
+
+- PNG 与 WebP Q85 的三分P帧数一致，配置对应独立签名目录；WebP 首次全部 extracted、coverage=complete，重跑全部 skipped-verified，两次均 0 failures。PNG 重跑同样通过。
+- P1 `--start 20 --end 30 --every-frame` 输出 300 张 PNG，coverage=complete；与该 10 秒窗口平均 30 fps 相符，不单凭帧数证明逐帧时间戳精度。
+- Windows 本地执行 `$env:FRAME_EXTRACTOR_REQUIRE_FFMPEG = "1"; node --test defense-planner/tests/frame-extractor.test.cjs`，12/12 通过，0 失败、0 跳过，总耗时 3045.04 ms；包含两项原生 FFmpeg 集成测试。无损 RGB 一致性来自合成样本测试，而非三个真实 MKV 的直接无损对照。
+- 300 帧的独立 PNG 时间窗共 420.85 MiB；不纳入上述 1 秒抽样对照。
+- 结论：WebP Q85 可作为批量粗筛的候选，CLI 默认仍为 PNG；真实录像 JPEG/无损 WebP 直接抽帧的像素对照、跨地图泛化、OCR/血条识别效果及端到端耗时仍待验证。真实视频与截图不提交 Git。
