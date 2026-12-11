@@ -67,3 +67,7 @@ npm --prefix defense-planner run build:site
 首次使用默认巴罗村原版空地图；切换关卡保留预算并清空阵容和底阵。可导入玩家布局或自行布阵。预算按实际总造价校验，通关造价（仅塔）独立展示。
 
 性能测试使用 `npm --prefix defense-planner run benchmark`，参数见[目录说明](defense-planner/README.md#性能基准nodejs无额外依赖)。旧实现和修复记录仅作[历史归档](archive/algorithm-history/README.md)，不属于现行运行或测试入口。
+
+## 自动化验证
+
+GitHub Actions 的快速检查、PR 完整回归、站点构建与手动性能基准见[自动化验证说明](docs/ci.md)。
