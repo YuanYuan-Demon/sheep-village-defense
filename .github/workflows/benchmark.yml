@@ -1,0 +1,71 @@
+name: Defense planner benchmark
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Benchmark case suite
+        type: choice
+        options: [core, historical, extended, all, group1, group2, group3, group4]
+        default: core
+      mode:
+        description: Search or fixed-layout evaluation
+        type: choice
+        options: [timed, economy, review]
+        default: timed
+      seconds:
+        description: Search time budget per case in seconds
+        type: number
+        default: 60
+      repeat:
+        description: Repetitions per case
+        type: number
+        default: 3
+      seed:
+        description: Search seed
+        type: number
+        default: 12345
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    name: Run benchmark suite
+    runs-on: windows-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        working-directory: defense-planner
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Run benchmark with original sample counts
+        env:
+          SUITE: ${{ inputs.suite }}
+          MODE: ${{ inputs.mode }}
+          SECONDS_BUDGET: ${{ inputs.seconds }}
+          REPEAT: ${{ inputs.repeat }}
+          SEED: ${{ inputs.seed }}
+        run: |
+          npm run benchmark -- --case "$SUITE" --mode "$MODE" \
+            --seconds "$SECONDS_BUDGET" --repeat "$REPEAT" --seed "$SEED" \
+            --jobs 1 --output-dir benchmark-results --jsonl
+      - name: Archive benchmark reports and layouts
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: defense-planner-benchmark
+          path: defense-planner/benchmark-results/
+          if-no-files-found: warn
+          retention-days: 30
