@@ -29,6 +29,9 @@ test('剩余预算精调可组合墙转塔与升级，三类复测不退步', as
   assert.ok(result.review.stats.wins >= 511, JSON.stringify(result.review));
   assert.equal(result.review.randomBoss.stats.wins, 128);
   assert.equal(result.review.boss.stats.wins, 64);
+  const reviewed = [result.review.stats, result.review.randomBoss.stats, result.review.boss.stats];
+  assert.deepEqual(reviewed.map(stats => stats.waves), [512, 128, 64]);
+  assert.deepEqual(reviewed.map(stats => stats.pending), [0, 0, 0]);
   assert.ok(S.withinBudget(B.budget(result.board.cells), caps));
   assert.deepEqual(S.canEvaluate(result.board), S.canEvaluate(candidate));
   assert.deepEqual(cells, before);
