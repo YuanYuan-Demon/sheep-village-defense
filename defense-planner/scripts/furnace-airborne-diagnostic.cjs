@@ -23,7 +23,7 @@ function replaceOnce(source, from, to) {
   if (source.split(from).length !== 2) throw Error('Diagnostic source marker changed: ' + from);
   return source.replace(from, to);
 }
-function run(samples = 16, emit = () => {}, {variant: selected, mode: selectedMode} = {}) {
+function run(samples = 16, emit = () => {}, {variant: selected, mode: selectedMode, instrument, observe} = {}) {
   if (!Number.isInteger(samples) || samples < 1 || samples > 10000) throw Error('samples must be 1..10000');
   if (selected && !cases.some(c=>c.name===selected)) throw Error('Unknown variant');
   if (selectedMode && !['ordinary','randomBoss'].includes(selectedMode)) throw Error('Unknown mode');
@@ -65,6 +65,7 @@ function run(samples = 16, emit = () => {}, {variant: selected, mode: selectedMo
             point=path[idx];
           }`);
     }
+    if(instrument) code=instrument(code,g);
     vm.runInContext(code,g);
     vm.runInContext(src[3],g);
     const B=g.Battle,S=g.Stability;
@@ -83,6 +84,7 @@ function run(samples = 16, emit = () => {}, {variant: selected, mode: selectedMo
       for(let i=0;i<waves.length;i++){
         const {order,config}=waves[i],spawn=new Map();let airLeaks=0;
         const result=B.simulate(plan,order,{...config,onEvent(e){
+          observe?.({mode,i,order,config,event:e});
           if(e.type==='spawn'){
             spawn.set(e.wolf,e);
             if(e.id==='sujiangl'&&Number.isInteger(e.queueIndex)){
@@ -93,6 +95,7 @@ function run(samples = 16, emit = () => {}, {variant: selected, mode: selectedMo
           }
           if(e.type==='leak'&&spawn.get(e.wolf)?.id==='sujiangl')airLeaks++;
         }});
+        observe?.({mode,i,order,config,result});
         sums.wins+=!result.leaks&&!result.pending?1:0;
         sums.leaks+=result.leaks;sums.pending+=result.pending;
         sums.bossLeaks+=result.bossLeaks??0;sums.airLeaks+=airLeaks;
