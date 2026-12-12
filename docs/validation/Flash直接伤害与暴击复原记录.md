@@ -46,3 +46,7 @@ node defense-planner/scripts/flash-combat-evidence.cjs --class Monster --method 
 node defense-planner/scripts/flash-combat-evidence.cjs --class CritSkill --method damageEffectRate
 node --test defense-planner/tests/flash-critical-damage.test.cjs
 ```
+
+## 与 #51、#52 合并后的组合验证
+
+#51 a24a5ee、#52 0db768f 均已 squash 合并，后者原生组合 CI #191 通过。合并前的隔离三项组合复测：21 项模型专项通过，原生 SWF 专项未在隔离适配器中执行；熔炉随机0/3/7/9 漏5/11/5/1、漏血1169407/938942/122186/917562；关底25939帧零漏，香树关底漏3、漏血501369；呼噜噜完整32/62/8、去冰32/49/8、去黄0/0/0，未结算均0，与 #51+#52 组合观测一致。此次同步最新 main，保留原有回归断言，合并前运行原生三项组合 CI。

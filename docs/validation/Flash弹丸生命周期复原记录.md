@@ -58,3 +58,39 @@ npm --prefix defense-planner test
 ```
 
 已追到 Wave.getNearestMonster 169–264、390–502 和 Monster.distance 24–69。后者在求长度后、扣除三分之一狼宽后各做一次整数转换。当前 JS 仍用浮点坐标，未同时改动碰撞距离、弹速和高度取整。负射程穿透、完整命中列表与枚举顺序、溅射资格、闪电和转生引用仍需单独对照。没有运行原版客户端实战，文中的数值为 JS 回归样本。
+
+
+## 后续：直接碰撞的整数距离边界
+
+基线 main 135ba968fcdb38c75b3cad995dc623d2b907d046。重新通过 GitHub 读取原始 SWF blob 57e450e8a43452a430748296d014f379f2345258（969585 字节），以现有 AVM2 解析器和隔离 V8 的二进制/DEFLATE 适配器解析，验证 CWS 解压长度、Adler-32、424 个 SWF 标签及 413 个 DoABC；本轮未独立计算 SHA-256，未执行原版客户端。
+
+* Monster.distance 45–63：Point.length 转 int，减 monsterData.width/3，再转 int。不能用浮点距离减浮点半径直接比较。AS3 int 在本地图数值范围内向零截断。
+* Wave.getNearestMonster 390–502：仅在距离严格小于当前最佳且严格大于最小距离时替换目标；最后距离大于最大距离才返回 null。因此最大距离包含等号、同距保留首个枚举对象。
+* Bullet.checkHit 208–249：正射程弹丸将 bulletData.radii、height、m_hitList、int.MIN_VALUE、attackType 传入 getNearestMonster。
+* Wave.getNearestMonsterList 359–515：最大距离和最小距离均为严格比较。Bullet.checkAoe 141–161 则调用不同的 getMonsterList，传入 subPos、radii、height、true，不能直接套用 getNearestMonsterList 的边界。
+
+本次只修改普通/炮弹直接碰撞的距离计算及比较单位：把现有浮点格坐标的中心距离换为千分格，依次做两次截断；项目已有 projectileRadius 来源为整数 radii / 1000，因此用 round 恢复整数配置，避免二进制浮点误差。保留现有碰撞资格、塔索敌、溅射、负射程穿透、坐标轨迹及单位枚举顺序，未假定这些机制已经与原版等价。现有 activeWolves 顺序只保证模型内首个等距对象保留，并非已证明原版 aliveList 顺序一致。
+
+隔离 V8 执行修改后的 battle.js 和当前 data.js：原有 13 项弹丸生命周期测试均通过（使用同步断言/测试适配器，非原生 Node 测试运行器）。新增四个边界输入对照：旧浮点模型均在弹龄 2 命中，新模型 y=1.0005、1.0008 时在弹龄 1 命中，y=1.0012、1.0015 时仍在弹龄 2 命中。新增两项字节码证据测试，原生 SWF 哈希和完整 Node CI、正式玩家阵回归及同机性能仍待验证；不降低原验收门槛。下一步核实 Wave.getMonsterList、Monster.isHeightFit、Bullet.hitMonster 的完整控制流，再恢复溅射资格和命中列表语义。
+
+复现：
+
+```sh
+node defense-planner/scripts/flash-combat-evidence.cjs --class Monster --method distance
+node defense-planner/scripts/flash-combat-evidence.cjs --class Wave --method getNearestMonster
+node defense-planner/scripts/flash-combat-evidence.cjs --class Bullet --method checkHit
+node --test defense-planner/tests/flash-projectile-lifecycle.test.cjs defense-planner/tests/flash-combat-evidence.test.cjs
+```
+
+### #51 原生 CI 差异与固定样本复核
+
+初始提交 8bc92e4，CI #178 Linux 完整回归 241 通过、6 失败；Windows 分片复现相同六个失败。新增字节码和弹丸专项测试通过。失败是旧的固定模型输出断言，尚不能据此判断原版精度。用相同仓库数据、同样本与种子的隔离 V8 对照 main 135ba96 和 #51：
+
+| 样本 | main 漏狼 / 漏血 | #51 漏狼 / 漏血 |
+| --- | --- | --- |
+| 熔炉随机 3 | 8 / 782132 | 9 / 753928 |
+| 熔炉随机 0 | 4 / 1029086 | 5 / 1169407 |
+| 熔炉随机 7 | 3 / 996577 | 5 / 122186 |
+| 香树关底 0 | 2 / 223823 | 3 / 501369 |
+
+全部自然结算，pending=0。熔炉随机 3 的盗墓老大仍直接漏出（1396 帧，121663 HP）；随机 0 的转生链仍在 1203/1330/1330/1492 帧，子狼 967599 初始 HP、75811 伤害、891788 漏血；随机 7 的盗墓老大改为 1736 帧直接漏出（215022 初始 HP、203992 伤害、11030 漏血），不是转生。保留该种子直接漏出断言，并追加随机 9（992513336）转生链，1356/1485/1485/1570 帧、967599 初始 HP、50037 伤害、917562 漏血，确保两条转生测试仍存在。香树武生狼 200000+300000-404651=95349，新增漏出的 BOSS 为 ybklr_AX；保持血量收支和事件链断言。呼噜噜全阵 32/62/8、去冰 32/49/8、去黄 0/0/0，样本量不变、未结算均为 0，保留消融对照。卡西 21502 银起始阵为 504/512、127/128、64/64；E6 无宝石七级散弹塔 21982 银候选实测为 511/512、128/128、64/64，pending=0。它是可行性见证，不写死进求解器；精调自动搜索的隔离执行超时，继续保留原 511/128/64 门槛及预算、路线、样本量、无未结算断言，由新 CI 验证。以上是 JS 固定样本结果，不是原版通关结果。

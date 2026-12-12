@@ -1220,12 +1220,16 @@
 
     function splash(bullet, frame, directHit) {
       const { tower, x, y, z } = bullet;
-      for (const wolf of activeWolves) {
-        if (wolf === directHit || wolf.hp <= 0 || wolf.airborne || (directHit && wolf.height < z)) continue;
-        if (distance(x, y, wolf.x, wolf.y) - wolf.radius <= tower.splashRadius) {
-          attack(wolf, tower.damage, frame, tower, tower.splashMultiplier, 'splash');
-        }
-      }
+      // Wave.getMonsterList allows hidden wolves and uses the actual vertical interval.
+      // Monster.isInternally uses a strict upper radius, unlike direct collision.
+      const radius = Math.round(tower.splashRadius * 1000);
+      const targets = activeWolves.filter((wolf) => {
+        if (wolf === directHit || wolf.hp <= 0 || wolf.invincible
+            || z < wolf.bottom || z > wolf.bottom + wolf.height) return false;
+        const range = Math.trunc(Math.trunc(distance(x, y, wolf.x, wolf.y) * 1000) - wolf.data.width / 3);
+        return range < radius;
+      });
+      for (const wolf of targets) attack(wolf, tower.damage, frame, tower, tower.splashMultiplier, 'splash');
     }
 
     function steer(bullet) {
@@ -1304,13 +1308,17 @@
           if (candidate.hp <= 0 || candidate.invincible || frame < candidate.invisibleUntil
               || !(candidate.airborne ? tower.airRate : tower.groundRate)
               || candidate.bottom > bullet.z || candidate.bottom + candidate.height < bullet.z) continue;
-          const range = distance(bullet.x, bullet.y, candidate.x, candidate.y) - candidate.radius;
+          // Monster.distance: truncate the center distance in sub-grid units,
+          // then subtract width / 3 and truncate again. Equal distances keep
+          // the first eligible wolf, as in Wave.getNearestMonster.
+          const range = Math.trunc(Math.trunc(distance(bullet.x, bullet.y, candidate.x, candidate.y) * 1000) - candidate.data.width / 3);
           if (range < nearest) {
             nearest = range;
             hit = candidate;
           }
         }
-        if (hit && nearest <= tower.projectileRadius) {
+        // BulletData.radii is an integer in the original sub-grid units.
+        if (hit && nearest <= Math.round(tower.projectileRadius * 1000)) {
           if (onEvent) endBullet(bullet, frame, 'impact', hit);
           attack(hit, tower.damage, frame, tower);
           if (tower.cannon) splash(bullet, frame, hit);
