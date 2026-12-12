@@ -528,7 +528,7 @@
         stopped: 0, stunnedUntil: 0, silencedUntil: 0, curse: null,
         frightenedUntil: 0, nextCast: frame + 125 + castOffset, castAt: -1,
         invisibleUntil: 0, sprintUntil: 0, sprintRate: 1, tauntUntil: 0,
-        events: child?.cloneOf ? undefined : data.events?.map((skill) => ({ skill, ready: frame + toFrames(skill.warmup) })),
+        events: child?.cloneOf ? undefined : data.events?.map((skill) => ({ skill, warmupTicks: 0, cooldownTicks: 0 })),
         casting: null, castStatusTime: 0, skillRandom: (combatSeed ^ Math.imul(activeWolves.length + 1, 0x9e3779b9)) >>> 0,
         revives: data.revive?.[0] ?? 0,
         cloneOf: child?.cloneOf, cloneUntil: child?.cloneUntil,
@@ -600,6 +600,7 @@
         defeat(wolf, frame);
         return;
       }
+      wolf.awaitingRevive = Boolean(revive && wolf.revives && !reborn);
       dying.push({ wolf, burstAt: burst ? statusFrame(frame, .5) : Infinity,
         rebornAt: reborn ? statusFrame(frame, 5) : Infinity,
         reviveAt: revive && wolf.revives ? statusFrame(frame, 8) : Infinity });
@@ -634,6 +635,7 @@
           spawnNear(wolf, wolf.data.reborn, wolf.multiplier, frame, false);
         } else if (frame === reviveAt) {
           wolf.revives--;
+          wolf.awaitingRevive = false;
           wolf.hp = Math.max(1, Math.floor(wolf.maxHP * wolf.data.revive[1]));
           wolf.speed = 0;
           wolf.poison.length = 0;
@@ -860,17 +862,36 @@
       }
     }
 
-    function updateSkills(wolf, frame) {
-      if (!wolf.events || frame % statusInterval !== eventSkillPhase
-          || wolf.casting || wolf.castStatusTime > 0) return;
-      const health = wolf.hp === wolf.maxHP ? 4 : wolf.hp * 3 < wolf.maxHP ? 1 : wolf.hp * 3 <= wolf.maxHP * 2 ? 2 : 3;
+    // MonsterEventSkill.warmupAndCooldown: increment/decrement and return
+    // false on the same tick, even when the counter reaches its threshold.
+    // Warmup is compared to a Number; cooldown is stored in an AS3 int.
+    function advanceSkillClock(state) {
+      if (state.warmupTicks < state.skill.warmup * 5) {
+        state.warmupTicks++;
+        return false;
+      }
+      if (state.cooldownTicks > 0) {
+        state.cooldownTicks--;
+        return false;
+      }
+      return true;
+    }
+
+    function updateSkills(wolf, frame, blocked = false) {
+      if (!wolf.events) return;
+      // Original eventSkill walks the skill dictionary, ticking each entry
+      // even while casting/stunned/silenced. Keep the model's array order and
+      // seeded RNG; exact dictionary enumeration and target gates are pending.
       for (const state of wolf.events) {
         const { skill } = state;
-        if (frame < state.ready || !skill.health.includes(health)
+        const ready = advanceSkillClock(state);
+        if (!ready || blocked || wolf.hp <= 0 || wolf.casting || wolf.castStatusTime > 0) continue;
+        const health = wolf.hp === wolf.maxHP ? 4 : wolf.hp * 3 < wolf.maxHP ? 1 : wolf.hp * 3 <= wolf.maxHP * 2 ? 2 : 3;
+        if (!skill.health.includes(health)
             || (skill.kind === 'divide' && wolf.clones?.some((clone) => clone.hp > 0))) continue;
         wolf.skillRandom = (Math.imul(wolf.skillRandom, 1664525) + 1013904223) >>> 0;
-        if (wolf.skillRandom / 4294967296 >= skill.chance) continue;
-        state.ready = frame + toFrames(skill.cooldown);
+        if (wolf.skillRandom / 4294967296 > skill.chance) continue;
+        state.cooldownTicks = Math.trunc(skill.cooldown * 5);
         if (['summon', 'cloud', 'massTreatment', 'shield', 'morph'].includes(skill.kind)) {
           // Monster.startCast stores duration * .9 in logical frames.
           // stepMove first checks the remaining count, then decrements it.
@@ -879,7 +900,6 @@
           wolf.castStatusTime = skill.duration;
           onEvent?.({ frame, type: 'cast-start', wolf: wolf.index, skill: skill.kind, end });
         } else useSkill(wolf, skill, frame);
-        return;
       }
     }
 
@@ -995,15 +1015,21 @@
       // event skill, before proceeding to the next aliveList entry. Preserve
       // the model's insertion-order traversal (including appended children).
       for (const wolf of activeWolves) {
-        if (wolf.hp <= 0) continue;
+        if (wolf.hp <= 0) {
+          // Revivable corpses remain eligible for counter-only event checks.
+          if (skillTick && wolf.awaitingRevive && !(wolf.descent && wolf.descentHeight > 0)) updateSkills(wolf, frame, true);
+          continue;
+        }
         if (hasCasters) legacySummon(wolf, frame);
         moveWolf(wolf, frame);
         if (wolf.hp <= 0) continue;
         if (hasCurse || poisonTick || thermalTick || decayTick && wolf.castStatusTime > 0) {
           settleWolfStatuses(wolf, frame, poisonTick, thermalTick);
         }
-        if (skillTick && wolf.hp > 0 && !wolf.cloneOf && !(wolf.descent && wolf.descentHeight > 0)
-            && wolf.stopped <= frame && canCast(wolf, frame)) updateSkills(wolf, frame);
+        if (skillTick && !wolf.cloneOf && !(wolf.descent && wolf.descentHeight > 0)
+            && (wolf.hp > 0 || wolf.awaitingRevive)) {
+          updateSkills(wolf, frame, wolf.hp <= 0 || wolf.stopped > frame || !canCast(wolf, frame));
+        }
       }
     }
 

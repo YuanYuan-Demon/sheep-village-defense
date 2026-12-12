@@ -164,3 +164,53 @@ test('仅允许不可达的编译器尾部跳转，不接受可达的 EOF 或异
   abc.bodies.set(0, Buffer.from([0x10, 1, 0, 0, 0x47, 0x10, 0, 0, 0]));
   assert.throws(() => disassemble(abc, 0), /Branch does not target/);
 });
+
+test('MonsterEventSkill 预热和冷却按调用计数，达到边界的调用返回 false', () => {
+  const init = method('MonsterEventSkill', 'init');
+  expectInstruction(init, 11, 'pushbyte', 0);
+  expectInstruction(init, 13, 'initproperty', 'm_warmupNum');
+  expectInstruction(init, 19, 'pushbyte', 0);
+  expectInstruction(init, 21, 'initproperty', 'm_cooldownNum');
+  const meta = inspect(raw, 'MonsterEventSkill');
+  for (const name of ['m_warmupNum', 'm_cooldownNum']) {
+    assert.equal(meta.instance.find(row => row.name === name).type, 'int');
+  }
+  const tick = method('MonsterEventSkill', 'warmupAndCooldown');
+  assert.equal(tick.byteLength, 87);
+  expectInstruction(tick, 14, 'callproperty', 'warmup', 0);
+  expectInstruction(tick, 17, 'pushbyte', 5);
+  expectInstruction(tick, 20, 'ifnlt', 47);
+  expectInstruction(tick, 32, 'increment_i');
+  expectInstruction(tick, 36, 'setproperty', 'm_warmupNum');
+  expectInstruction(tick, 45, 'pushfalse');
+  expectInstruction(tick, 55, 'ifngt', 82);
+  expectInstruction(tick, 67, 'decrement_i');
+  expectInstruction(tick, 71, 'setproperty', 'm_cooldownNum');
+  expectInstruction(tick, 80, 'pushfalse');
+  expectInstruction(tick, 85, 'pushtrue');
+  const check = method('MonsterEventSkill', 'checkEvent');
+  expectInstruction(check, 11, 'callproperty', 'warmupAndCooldown', 0);
+  expectInstruction(check, 22, 'callproperty', 'canEvent', 0);
+  expectInstruction(check, 36, 'callproperty', 'random', 0);
+  expectInstruction(check, 43, 'ifnle', 101);
+  expectInstruction(check, 52, 'callproperty', 'cooldown', 0);
+  expectInstruction(check, 55, 'pushbyte', 5);
+  expectInstruction(check, 58, 'initproperty', 'm_cooldownNum');
+});
+
+test('Monster.eventSkill 阻塞时仍推进技能计数，且继续枚举技能', () => {
+  const result = method('Monster', 'eventSkill');
+  expectInstruction(result, 308, 'ifngt', 313);
+  expectInstruction(result, 438, 'getproperty', 'STATUS_SILENCE');
+  expectInstruction(result, 465, 'getproperty', 'STATUS_VERTIGO');
+  expectInstruction(result, 492, 'getproperty', 'STATUS_CAST');
+  expectInstruction(result, 514, 'getproperty', 'isTeleporting');
+  expectInstruction(result, 611, 'getproperty', 'castEvent');
+  expectInstruction(result, 627, 'callproperty', 'warmupAndCooldown', 0);
+  expectInstruction(result, 635, 'jump', 4032);
+  expectInstruction(result, 678, 'callproperty', 'checkEvent', 0);
+  expectInstruction(result, 779, 'jump', 4032);
+  expectInstruction(result, 1947, 'callproperty', 'warmupAndCooldown', 0);
+  expectInstruction(result, 4035, 'hasnext2', 33, 32);
+  expectInstruction(result, 4038, 'iftrue', 545);
+});

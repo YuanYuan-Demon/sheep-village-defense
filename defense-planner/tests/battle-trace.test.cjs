@@ -141,18 +141,18 @@ test('香树镇关底样本中实际漏出的武生狼血量收支可核对', ()
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, B.simulate(plan, wave.order, wave.config));
-  assert.equal(report.result.bossLeaks, 3);
-  assert.equal(report.result.leaks, 3);
-  assert.equal(report.exitLeaks.length, 3);
+  assert.equal(report.result.bossLeaks, 2);
+  assert.equal(report.result.leaks, 2);
+  assert.equal(report.exitLeaks.length, 2);
   assert.equal(report.pending.length, 0);
   const wolf = events.find(event => event.type === 'spawn' && event.id === 'wushengl_Z' && report.exitLeaks.some(leak => leak.wolf === event.wolf));
   assert.ok(wolf);
   const history = events.filter(event => event.wolf === wolf.wolf);
   const heal = history.filter(event => event.type === 'heal').reduce((total, event) => total + event.recovery, 0);
   const damage = history.filter(event => event.type === 'damage').reduce((total, event) => total + event.damage, 0);
-  assert.equal(heal, 180000);
-  assert.equal(damage, 376399);
-  assert.equal(history.find(event => event.type === 'leak').hp, 3601);
+  assert.equal(heal, 240000);
+  assert.equal(damage, 368936);
+  assert.equal(history.find(event => event.type === 'leak').hp, 71064);
   assert.equal(wolf.hp + heal - damage, history.find(event => event.type === 'leak').hp);
 });
 
