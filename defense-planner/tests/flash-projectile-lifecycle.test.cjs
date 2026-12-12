@@ -68,3 +68,23 @@ test('显式炮弹旧寿命参数只作为诊断覆盖，不再默认截断', ()
   assert.equal(events.find(event => event.type === 'projectile-expired').age, 20);
   assert.ok(!events.some(event => event.type === 'impact'));
 });
+
+test('已失活的导引弹即使有其他狼进入碰撞半径也不直接命中', () => {
+  const { events, states, result } = trace({ cannon: false, arc: -.003, guide: [.25, 0, 1],
+    height: .8, projectileRadius: 100 }, { killer: true });
+  const second = events.find(event => event.type === 'spawn' && event.wolf === 1);
+  assert.ok(states.some(event => event.frame >= second.frame && event.z > 0 && !event.active));
+  assert.ok(!events.some(event => event.type === 'damage' && event.tower === 'B2'));
+  assert.equal(result.leaks, 1);
+});
+
+test('失活导引炮弹落地仍先执行溅射', () => {
+  const { events, states } = trace({ cannon: true, arc: -.003, guide: [.25, 0, 1],
+    height: .8, projectileRadius: 100, splashRadius: 100, splashMultiplier: 1 }, { killer: true });
+  const impact = events.find(event => event.type === 'impact' && event.tower === 'B2');
+  assert.equal(states.at(-1).active, false);
+  assert.equal(states.at(-1).z, 0);
+  assert.equal(impact.wolf, undefined);
+  assert.ok(events.some(event => event.type === 'damage' && event.tower === 'B2'
+    && event.source === 'splash' && event.wolf === 1 && event.frame === impact.frame));
+});
