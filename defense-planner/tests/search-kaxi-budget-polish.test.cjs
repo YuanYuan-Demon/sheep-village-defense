@@ -22,7 +22,8 @@ test('剩余预算精调可组合墙转塔与升级，三类复测不退步', as
   const before = structuredClone(cells);
   const candidate = { ...board, cells, limits: caps };
   const original = await S.evaluateLayout(candidate);
-  assert.deepEqual([original.stats.wins, original.randomBoss.stats.wins, original.boss.stats.wins], [507, 128, 64]);
+  // Post-movement status decay changes this diagnostic starting layout, not the acceptance target.
+  assert.deepEqual([original.stats.wins, original.randomBoss.stats.wins, original.boss.stats.wins], [503, 127, 64]);
   assert.equal(B.budget(cells).total, 21502);
   t.mock.method(globalThis.LayoutSolver, 'search', async () => ({ board: candidate, tested: 1 }));
   const result = await S.search({ ...board, limits: caps }, caps, .99);
