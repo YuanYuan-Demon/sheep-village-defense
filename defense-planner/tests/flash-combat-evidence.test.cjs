@@ -100,3 +100,67 @@ test('解析器拒绝截断、未知指令和非指令边界跳转，不输出�
   abc.bodies.set(0, Buffer.from([0x10, 0xfe, 0xff, 0xff, 0x47]));
   assert.throws(() => disassemble(abc, 0), /Branch does not target/);
 });
+
+test('原版空降使用欧氏圆环、有效格、独立坐标扰动及最近可走点', () => {
+  const ring = inspect(raw, 'Position', 'getRingPosList', 'static');
+  expectInstruction(ring, 135, 'getproperty', 'length');
+  expectInstruction(ring, 138, 'greaterequals');
+  expectInstruction(ring, 149, 'getproperty', 'length');
+  expectInstruction(ring, 152, 'lessequals');
+  const pick = method('GameMap', 'getDisPos');
+  expectInstruction(pick, 83, 'callproperty', 'getRingPosList', 3);
+  expectInstruction(pick, 150, 'callproperty', 'isEffective', 2);
+  expectInstruction(pick, 199, 'callproperty', 'random', 0);
+  expectInstruction(pick, 208, 'callproperty', 'floor', 1);
+  const nearest = method('GameMap', 'getNearestSubPos');
+  assert.deepEqual(nearest.signature.defaults, [4]);
+  expectInstruction(nearest, 99, 'callproperty', 'getCirclePosList', 2);
+  expectInstruction(nearest, 103, 'callproperty', 'sortPosList', 2);
+  expectInstruction(nearest, 161, 'callproperty', 'canWalk', 2);
+  expectInstruction(nearest, 183, 'callproperty', 'getTeleport', 2);
+  expectInstruction(nearest, 204, 'callproperty', 'getNearestSubPosInPos', 2);
+  assert.deepEqual(inspect(raw, 'Position', 'getNearestSubPosInPos', 'static').signature.defaults, [400]);
+  const randomPos = inspect(raw, 'Position', 'getRandomPos', 'static');
+  expectInstruction(randomPos, 53, 'callproperty', 'random', 0);
+  expectInstruction(randomPos, 77, 'callproperty', 'random', 0);
+  const spawn = method('Monster', 'setFlyHeight');
+  expectInstruction(spawn, 427, 'callproperty', 'getDisPos', 3);
+  expectInstruction(spawn, 511, 'callproperty', 'getDisPos', 3);
+  expectInstruction(spawn, 666, 'pushshort', 400);
+  expectInstruction(spawn, 669, 'callproperty', 'getRandomPos', 2);
+  expectInstruction(spawn, 688, 'callproperty', 'getNearestSubPos', 1);
+  expectInstruction(spawn, 719, 'callproperty', 'findPath', 0);
+  expectInstruction(spawn, 780, 'pushdouble', -0.2);
+  expectInstruction(spawn, 782, 'callproperty', 'getPathPos', 3);
+});
+
+test('原版地面通行检查障碍物，普通最近落脚点不检查临时占用', () => {
+  const walk = method('GameMap', 'canWalk');
+  assert.deepEqual(walk.signature.defaults, [false]);
+  expectInstruction(walk, 68, 'callproperty', 'canWalk', 0);
+  expectInstruction(walk, 85, 'callproperty', 'getTower', 2);
+  expectInstruction(walk, 102, 'callproperty', 'getWall', 2);
+  expectInstruction(walk, 119, 'callproperty', 'getBarrier', 2);
+  expectInstruction(walk, 134, 'iffalse', 165);
+  const barrier = method('GameMap', 'addBarrier');
+  assert.deepEqual(barrier.signature.defaults, [true]);
+  expectInstruction(barrier, 54, 'callproperty', 'getPosIdList', 0);
+  expectInstruction(barrier, 73, 'setproperty', '[runtime]');
+  expectInstruction(barrier, 102, 'setproperty', '[runtime]');
+  expectInstruction(method('Barrier', 'updateBarrier'), 81, 'callproperty', 'addBarrier', 1);
+  expectInstruction(method('GameMap', 'createFloorMap'), 147, 'callproperty', 'canWalk', 3);
+  expectInstruction(method('Monster', 'checkShift'), 455, 'callproperty', 'startMove', 0);
+});
+
+test('仅允许不可达的编译器尾部跳转，不接受可达的 EOF 或异常入口', () => {
+  const abc = { bodies: new Map([[0, Buffer.from([0x47, 0x10, 0, 0, 0])]]) };
+  assert.equal(disassemble(abc, 0).byteLength, 5);
+  abc.exceptionTargets = new Map([[0, [1]]]);
+  assert.throws(() => disassemble(abc, 0), /Branch does not target/);
+  abc.exceptionTargets.clear();
+  abc.bodies.set(0, Buffer.from([0x10, 0, 0, 0]));
+  assert.throws(() => disassemble(abc, 0), /Branch does not target/);
+  // Direct incoming branch makes the otherwise dead jump reachable.
+  abc.bodies.set(0, Buffer.from([0x10, 1, 0, 0, 0x47, 0x10, 0, 0, 0]));
+  assert.throws(() => disassemble(abc, 0), /Branch does not target/);
+});

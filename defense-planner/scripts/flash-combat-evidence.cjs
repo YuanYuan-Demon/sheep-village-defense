@@ -123,12 +123,15 @@ function readAbc(bytes) {
     }
   };
   const methodCount = u();
-  r.repeat(methodCount, () => {
+  const methodSignatures = r.repeat(methodCount, () => {
     const n = u();
-    u(); r.repeat(n, u); u();
+    const returnType = name(u());
+    const parameters = r.repeat(n, () => name(u()));
+    u();
     const flags = r.byte();
-    if (flags & 8) r.repeat(u(), () => { u(); r.byte(); });
+    const defaults = flags & 8 ? r.repeat(u(), () => { const index = u(); return constant(index, r.byte()); }) : [];
     if (flags & 128) r.repeat(n, u);
+    return { returnType, parameters, defaults };
   });
   r.repeat(u(), () => { u(); const count = u(); r.repeat(count * 2, u); });
   function traits() {
@@ -159,16 +162,17 @@ function readAbc(bytes) {
   });
   for (const cls of classes) { cls.cinit = u(); cls.static = traits(); }
   r.repeat(u(), () => { u(); traits(); });
-  const bodies = new Map();
+  const bodies = new Map(), exceptionTargets = new Map();
   r.repeat(u(), () => {
     const method = u();
     u(); u(); u(); u();
     bodies.set(method, r.take(u()));
-    r.repeat(u(), () => r.repeat(5, u)); // exception table
+    const exceptions = r.repeat(u(), () => r.repeat(5, u));
+    exceptionTargets.set(method, exceptions.map(row => row[2]));
     traits();
   });
   if (r.pos !== bytes.length) throw Error('Trailing ABC bytes');
-  return { minor, major, classes, bodies, name, strings, ints, uints, doubles };
+  return { minor, major, classes, bodies, name, strings, ints, uints, doubles, methodSignatures, exceptionTargets };
 }
 
 const zero = {
@@ -231,9 +235,20 @@ function disassemble(abc, method) {
     instructions.push({ offset, op, args });
   }
   const boundaries = new Set(instructions.map(row => row.offset));
-  for (const row of instructions) {
-    if (Object.values(branches).includes(row.op) || row.op === 'lookupswitch') {
-      for (const dest of row.args) if (!boundaries.has(dest)) throw Error('Branch does not target an instruction: ' + dest);
+  const isBranch = row => Object.values(branches).includes(row.op) || row.op === 'lookupswitch';
+  const incoming = new Set(instructions.filter(isBranch).flatMap(row => row.args));
+  for (const target of abc.exceptionTargets?.get(method) ?? []) incoming.add(target);
+  for (let i = 0; i < instructions.length; i++) {
+    const row = instructions[i];
+    if (!isBranch(row)) continue;
+    for (const dest of row.args) {
+      if (boundaries.has(dest)) continue;
+      // Original compiler emits a dead jump to the method end after return.
+      // Accept only an unconditional jump with no possible entry, never a live branch to EOF.
+      if (dest === body.length && row.op === 'jump' && i > 0
+        && ['returnvalue', 'returnvoid', 'throw'].includes(instructions[i-1].op)
+        && !incoming.has(row.offset)) continue;
+      throw Error('Branch does not target an instruction: ' + dest);
     }
   }
   return { byteLength: body.length, instructions };
@@ -253,7 +268,8 @@ function inspect(raw, className, methodName, scope = 'instance') {
   if (!['instance', 'static'].includes(scope)) throw Error('Invalid method scope');
   const traits = cls[scope].filter(t => t.name === methodName && t.method !== undefined);
   if (traits.length !== 1) throw Error('Expected one matching method: ' + methodName);
-  return { ...metadata, method: methodName, scope, ...disassemble(abc, traits[0].method) };
+  return { ...metadata, method: methodName, scope, signature: abc.methodSignatures[traits[0].method],
+    ...disassemble(abc, traits[0].method) };
 }
 
 function main() {
