@@ -38,6 +38,38 @@ test('正射程普通弹在第 50 帧后仍参与飞行直至自然落地', () =
   assert.ok(!events.some(event => event.type === 'projectile-expired'));
 });
 
+test('落地帧先结算落点，普通弹和炮弹都不再水平移动', () => {
+  for (const [cannon, speed, arc, height, offset, age] of [
+    [false, .045, -.001, .6, .35, 79],
+    [true, .025, -.01, .75, 0, 42],
+  ]) {
+    const { events, states } = trace({ cannon, speed, arc, height, x: 3, y: 1, range: 30, projectileRadius: 0 });
+    const impact = events.find(event => event.type === 'impact');
+    assert.deepEqual([impact.frame, impact.age, impact.wolf], [age - 1, age, undefined]);
+    const previous = states.at(-2);
+    assert.equal(previous.age, age - 1);
+    assert.ok(previous.z > 0);
+    assert.equal(states.at(-1).z, 0);
+    assert.deepEqual([impact.x, impact.y], [previous.x, previous.y]);
+    close(Math.hypot(impact.x - 3, impact.y - 1), offset + (age - 1) * speed);
+  }
+});
+
+test('分数导引在弹龄 50 时仍修正高度，51 时停止修正，64 时仍可直接命中', () => {
+  const { events, states } = trace({ cannon: false, x: 3, y: 1, range: 30, projectileRadius: 0,
+    speed: .025, arc: -.001, height: .8, guide: [.25, 0, 0] });
+  const [before, last, after] = states.slice(48, 51);
+  assert.deepEqual([before.age, last.age, after.age], [49, 50, 51]);
+  close(last.vz, (before.vz - .001) * .25);
+  close(after.vz, last.vz - .001);
+  close(after.z, last.z + after.vz);
+  const hit = events.find(event => event.type === 'impact');
+  assert.deepEqual([hit.frame, hit.age, hit.wolf], [63, 64, 0]);
+  assert.equal(hit.projectile, last.projectile);
+  assert.ok(events.some(event => event.type === 'damage' && event.tower === 'B2'
+    && event.frame === hit.frame && event.wolf === hit.wolf && event.source === 'direct'));
+});
+
 test('初始向上速度限幅、高度封顶 5 格并清除向上速度', () => {
   const { states } = trace({ y: 11, speed: .05 });
   close(states[0].vz, .5 - .01);

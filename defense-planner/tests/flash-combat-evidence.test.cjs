@@ -223,6 +223,7 @@ test('Tower.fire 先用塔心距离计算初速、限制向上速度并写入射
   expectInstruction(fire, 89, 'setlocal', 4);
   expectInstruction(fire, 863, 'getproperty', 'length');
   expectInstruction(fire, 866, 'convert_i');
+  expectInstruction(fire, 1081, 'setproperty', 'heightSpeed');
   expectInstruction(fire, 1103, 'getproperty', 'fallAccSpeed');
   expectInstruction(fire, 1106, 'negate');
   expectInstruction(fire, 1113, 'getproperty', 'MAX_LIFE_FRAME');
@@ -274,12 +275,17 @@ test('Bullet.updateDir 在分数导引、目标死亡且射程小于 int.MAX_VAL
   expectInstruction(guide, 401, 'findpropstrict', 'MAX_LIFE_FRAME');
   expectInstruction(guide, 405, 'ifnle', 480);
   expectInstruction(guide, 447, 'getlocal1');
+  expectInstruction(guide, 448, 'findpropstrict', 'Position');
+  expectInstruction(guide, 462, 'callproperty', 'min', 2);
   expectInstruction(guide, 478, 'initproperty', 'heightSpeed');
   const hit = method('Bullet', 'checkHit');
   expectInstruction(hit, 50, 'getproperty', 'isAlive');
+  expectInstruction(hit, 52, 'not');
   expectInstruction(hit, 57, 'returnvoid');
   const move = method('Bullet', 'stepMove');
+  expectInstruction(move, 28, 'increment_i');
   expectInstruction(move, 45, 'callproperty', 'fall', 0);
+  expectInstruction(move, 50, 'ifnle', 100);
   expectInstruction(move, 58, 'callproperty', 'checkAoe', 0);
   expectInstruction(move, 92, 'callproperty', 'clear', 0);
   expectInstruction(move, 99, 'returnvoid');
