@@ -1,0 +1,4 @@
+# Generated game configuration is written as UTF-8 LF by data/scripts.
+# Keep its checkout bytes identical to the indexed data on Windows and Linux.
+data/**/*.json text eol=lf
+data/**/*.jsonl text eol=lf
