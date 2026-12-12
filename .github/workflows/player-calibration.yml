@@ -43,13 +43,13 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: |
           set -o pipefail
-          node defense-planner/scripts/player-calibration.cjs --shard "$SHARD/9" | tee "player-calibration-$SHARD.jsonl"
+          node defense-planner/scripts/player-calibration.cjs --shard "$SHARD/9" | tee "$RUNNER_TEMP/player-calibration-$SHARD.jsonl"
       - name: Archive layout results
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: player-calibration-${{ matrix.shard }}
-          path: player-calibration-${{ matrix.shard }}.jsonl
+          path: ${{ runner.temp }}/player-calibration-${{ matrix.shard }}.jsonl
           if-no-files-found: warn
           retention-days: 30
 
