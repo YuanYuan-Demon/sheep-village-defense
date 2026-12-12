@@ -404,6 +404,7 @@
     const node = typeof module !== 'undefined' && module.exports;
     const { bestExit } = node ? require('./flash-astar.js') : globalThis.FlashAStar;
     const Ledger = node ? require('./path-reservations.js').PathReservations : globalThis.PathReservations;
+    const geometry = node ? require('./flash-airborne-geometry.js') : globalThis.FlashAirborneGeometry;
     const landmarks = board.terrain ? terrainLandmarks(board) : undefined;
     const floor = routeGraph(board, routeLayer(board, false, landmarks));
     const air = routeGraph(board, routeLayer(board, true, landmarks));
@@ -415,20 +416,26 @@
 
     // Flash Teleport.nextEndPos picks an actual destination. getEndPos(false)
     // is a separate, lazy cached lookup used by OptimizeAStar.getArounds.
-    function nextPortalExit(portal, advance) {
+    function nextPortalExit(portal, advance, rule = portalRule) {
       let index = 0;
-      if (portalRule < 0) {
+      if (rule < 0) {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
         index = Math.floor(seed / 4294967296 * portal.ends.length);
-      } else if (portalRule > 0) {
-        index = Math.floor(portal.count / portalRule) % portal.ends.length;
+      } else if (rule > 0) {
+        index = Math.floor(portal.count / rule) % portal.ends.length;
         if (advance) portal.count++;
       }
       return portal.ends[index];
     }
 
-    function searchPortalExit(portal) {
-      return portal.cached ??= nextPortalExit(portal, false);
+    function searchPortalExit(portal, rule = portalRule) {
+      return portal.cached ??= nextPortalExit(portal, false, rule);
+    }
+
+    function search(graph, start, costMap, rule = portalRule) {
+      return bestExit(graph, start, { costMap, hasTeleport: portals.size > 0,
+        neighbors: portals.size ? key => portals.has(key)
+          ? [searchPortalExit(portals.get(key), rule)] : graph.edges.get(key) : undefined });
     }
 
     if (landmarks?.portals.size) {
@@ -454,7 +461,41 @@
       wolf.invincible = terrainAt(board, Math.round(x), Math.round(y)) === 21;
     }
 
-    function plan(wolf, frame, reason, point) {
+    // The original samples terrain before checking structures or reachability.
+    function airbornePoint(wolf, random) {
+      const [, minimum, maximum] = wolf.data.airborne;
+      const graph = wolf.flying ? air : floor;
+      const exits = floor.exits.map(position);
+      const ring = geometry.chooseRing({ width: board.width, height: board.height, exits, minimum, maximum,
+        isEffective: (x,y) => !board.terrain || terrainAt(board,x,y) !== 20, random });
+      if (ring) {
+        const raw = geometry.perturb(ring, random);
+        const landing = geometry.nearestLanding(raw, (x,y) => x >= 0 && y >= 0
+          && x < board.width && y < board.height && floor.edges.has(cellKey(x,y)),
+          (x,y) => portals.has(cellKey(x,y)));
+        if (landing && search(graph, cellKey(...landing.grid), ledger.snapshot()))
+          return { point: landing.sub, method: 'ring', ring, raw, grid: landing.grid };
+      }
+      // getPathPos uses MAP_CHECK, a random entrance and zero costs.
+      // Isolate the check costs from live reservations; the original's
+      // destructive shared costMap replacement is not yet reconstructed.
+      const length = geometry.randomPathLength(minimum, maximum, random);
+      const entrance = floor.entrances[Math.floor(random() * floor.entrances.length)];
+      const checked = search(floor, entrance, new Map(), 1);
+      if (checked) {
+        const index = geometry.fallbackIndex(checked.path.length, length, random);
+        const key = checked.path[index];
+        if (key !== undefined) {
+          const point = geometry.perturb(position(key), random);
+          return { point, method: 'path-fallback', ring, grid: position(key), index };
+        }
+      }
+      // No evidenced valid fallback: keep an explicitly blocked unit, not
+      // a fabricated normal entrance route or a premature leak.
+      return { method: 'unresolved', ring };
+    }
+
+    function plan(wolf, frame, reason, point, forceBlocked = false) {
       const graph = wolf.flying ? air : floor;
       const { charm } = wolf.data;
       const entry = reason === 'spawn' && !point;
@@ -483,9 +524,7 @@
       setPosition(wolf, x, y);
       const anchor = ledger.next(wolf) ?? current;
       const result = ledger.replan(wolf, current, charm, (start, costMap) =>
-        bestExit(graph, start, { costMap, hasTeleport: portals.size > 0,
-          neighbors: portals.size ? key => portals.has(key)
-            ? [searchPortalExit(portals.get(key))] : graph.edges.get(key) : undefined }));
+        forceBlocked ? null : search(graph, start, costMap));
       wolf.blocked = !result;
       wolf.route = [[x, y], ...prefix, ...(result ? result.path.map(position) : [])];
       wolf.nextIndex = 1;
@@ -646,7 +685,7 @@
     function finish(frame) {
       if (ledger.size || ledger.snapshot().size) throw Error('Unreleased paths at frame ' + frame);
     }
-    return { plan, clear, forward, retreat, restart, offset, knockback, displace, finish };
+    return { plan, clear, forward, retreat, restart, offset, knockback, displace, finish, airbornePoint };
   }
 
   function landingCells(board, minimum, maximum) {
@@ -738,6 +777,10 @@
     let minMargin = Infinity;
     let randomState = combatSeed;
     let landingRandom = (combatSeed ^ 0x367a8eb5) >>> 0;
+    function nextLandingRandom() {
+      landingRandom = (Math.imul(landingRandom, 1664525) + 1013904223) >>> 0;
+      return landingRandom / 4294967296;
+    }
     let groundLayer, airLayer;
     const auraWolves = [];
 
@@ -768,7 +811,7 @@
       let pointOnMap = child?.point;
       let route = paths ? null : child ? child.route : (flying ? routes.air : routes.ground)[entrance];
       const descending = Boolean(data.airborne && !child?.cloneOf);
-      if (descending && !child) {
+      if (descending && !child && !paths) {
         const [, minimum, maximum] = data.airborne;
         const cache = plan.landings ??= new Map();
         const key = minimum + ':' + maximum;
@@ -820,8 +863,14 @@
         revives: data.revive?.[0] ?? 0,
         cloneOf: child?.cloneOf, cloneUntil: child?.cloneUntil,
       };
-      if (paths) paths.plan(wolf, frame, 'spawn', pointOnMap);
-      else {
+      if (paths) {
+        const landing = descending && !child ? paths.airbornePoint(wolf, nextLandingRandom) : null;
+        if (landing) {
+          pointOnMap = landing.point;
+          onEvent?.({ frame, type: 'airborne-placement', wolf: wolf.index, ...landing });
+        }
+        paths.plan(wolf, frame, 'spawn', pointOnMap, landing?.method === 'unresolved');
+      } else {
         wolf.progress = Math.min(wolf.progress, wolf.finish - .05);
         locate(wolf);
       }

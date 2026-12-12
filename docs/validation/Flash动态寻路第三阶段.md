@@ -93,3 +93,13 @@ Node.js 24.22.3，Windows。从 `defense-planner/layouts` 按文件名排序，�
 - FOLLOWED：修正前搜索 D1/D2/D1/D2，修正后 D1/D1/D1/D1；实际传送两者均 D1/D2/D1/D2。
 - RANDOM（combatSeed=0）：修正前搜索 D2/D1/D2/D2，修正后 D2/D2/D2/D2；修正后实际传送 D1/D1/D1/D2（原版随机序列未校准）。额外放置不可达传送入口不改变访问入口的选择。
 - 旧版两条新增回归均失败，修改后动态寻路专项 18/18 通过（隔离适配器），并增加上述 SWF 指令断言；原生 Node 全量回归待执行。未切换正式默认 BFS，未进行全量校准。
+
+## 空降几何与动态战斗接线
+
+再次直接读取归档 SWF（969585 bytes，CWS 长度及 Adler-32 校验）。`Monster.setFlyHeight` 382/427 单出口直接尝试；456/511 无点时随机出口再取圆环，579/583/596 按整数欧氏距离排除离任何出口过近的点；666/669 两轴 400 子格扰动，688 最近可走子格，719 验证 findPath。失败时 776/782 取 AirborneSkill.pathLength 并 getPathPos(length,true,-0.2)，819 再扰动。AirborneSkill.pathLength 13/17/20 调 Tools.getRandom（相同边界无随机抽取，否则闭区间整数，35/40/74/91/97）。GameMap.getPathPos 279 替换 costMap，314 随机入口，480 MAP_CHECK，507/550/556/566/597/601 原版索引公式。
+
+复用既有几何模块，移至 src/simulation 并保留旧诊断 CJS 入口；网页、Worker、站点构建及本地服务白名单同步。动态模式初始空降狼改用圆环、连续子格修正、当前共享代价的 A* 验证；失败时随机长度、随机入口、空代价 MAP_CHECK A* 及原版偏移索引，再扰动。不再依赖静态 BFS 距离落点，不加入左下配额或狼占位。无法取到有效兜底时记录 unresolved 与 no-route 未结算，不伪造合法入场路线。新增 airborne-placement 诊断事件区分 ring/path-fallback/unresolved。
+
+边界：原版 getPathPos 替换共享 costMap 的副作用本次仍隔离，避免破坏未走路径记账；MAP_CHECK 用独立空代价且强制轮转规则（共用当前传送缓存），未实现战中临时建筑图。原版空降初始化其它形态调用、随机全局序列、等距排序、连续移动子格取整、无兜底原版行为及地图实例障碍物未完整还原。仅初始波次空降接线，子形态当前逻辑不变。静态 BFS 保持原样。
+
+隔离 V8 实际执行动态战斗20项及几何6项全部通过（26/26），包括建筑格圆环点 F1 经连续扰动后修正为 F2 边缘 y=.6、落地坐标保持，三格地图走 MAP_CHECK 兜底，完全无路仍 pending，原版指令断言新增待原生 Node 运行。浏览器无 module/require 的实际模块装载烟测通过；完整站点构建/原生全量回归待执行。

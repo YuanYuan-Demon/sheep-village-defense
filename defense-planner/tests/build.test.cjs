@@ -37,6 +37,9 @@ test('站点构建保留页面资源、Worker 和核心脚本的相对路径', t
     const result = context.Battle.simulate(plan, ['dahuil'], { score: 0, difficulty: 1, spacing: 1, pathMode: 'dynamic' });
     assert.equal(result.leaks, 1);
     assert.equal(result.pending, 0);
+    const descent = context.Battle.simulate(plan, ['sujiangl'], { score: 0, difficulty: 1, spacing: 1, pathMode: 'dynamic' });
+    assert.equal(descent.pending, 0);
+    assert.equal(descent.leaks, 1);
   }
 });
 

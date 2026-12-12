@@ -72,3 +72,23 @@ test('原版 A* 懒读取传送缓存，实际传送独立取值且不刷新缓�
   exact('GameMap', 'checkAllMonsterPath', [541,'callproperty','init',0],
     [578,'callproperty','next',0], [621,'callproperty','init',0]);
 });
+
+test('原版空降选择顺序及兜底路径取点：非 BFS 距离、连续坐标和随机长度', () => {
+  check('setFlyHeight', [382,'ifne',435], [427,'callproperty','getDisPos',3],
+    [456,'callproperty','random',0], [511,'callproperty','getDisPos',3],
+    [579,'callproperty','getDistance',2], [583,'convert_i'], [596,'ifnlt',615],
+    [666,'pushshort',400], [669,'callproperty','getRandomPos',2], [688,'callproperty','getNearestSubPos',1],
+    [719,'callproperty','findPath',0], [776,'getproperty','pathLength'], [780,'pushdouble',-.2],
+    [782,'callproperty','getPathPos',3], [819,'callproperty','getRandomPos',2]);
+  const exact=(cls,method,scope,...rows)=>{
+    const {instructions}=inspect(raw,cls,method,scope);
+    for(const [offset,op,...args] of rows)assert.deepEqual(instructions.find(i=>i.offset===offset),{offset,op,args});
+  };
+  exact('AirborneSkill','pathLength','instance',[13,'callproperty','pathLengthMin',0],
+    [17,'callproperty','pathLengthMax',0],[20,'callproperty','getRandom',2]);
+  exact('Tools','getRandom','static',[35,'ifne',41],[40,'returnvalue'],[74,'pushbyte',1],[91,'callproperty','random',0],[97,'callproperty','floor',1]);
+  exact('GameMap','getPathPos','instance',[275,'callproperty','createCostMap',0],[279,'setproperty','costMap'],
+    [314,'callproperty','random',0],[477,'getproperty','MAP_CHECK'],[480,'callproperty','findPath',1],
+    [507,'subtract'],[550,'pushdouble',.75],[556,'callproperty','random',0],[566,'callproperty','round',1],
+    [597,'callproperty','min',2],[601,'callproperty','max',2]);
+});

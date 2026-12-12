@@ -46,7 +46,12 @@ test('阻挡仅限制地面，空降从落点预订地面路线，飞行可越�
   const drop = fixture(t, { airborne: [-100,4,4] });
   const plan = B.prepare(board([[31,10,32],[10,10,10]], { barrierCells: ['B1'] }));
   const { events, paths } = run(plan, [drop, 'amstl']);
-  assert.deepEqual(paths.map(p => p.path), [['A2','B2','C2','C1'], ['B1','C1']]);
+  assert.deepEqual(paths.map(p => p.path), [['B2','C2','C1'], ['B1','C1']]);
+  const placement = events.find(e => e.type === 'airborne-placement');
+  assert.equal(placement.method, 'path-fallback');
+  assert.deepEqual(placement.grid, [0,1]);
+  assert.equal(placement.index, 0);
+  assert.deepEqual([events.find(e => e.type === 'land').x,events.find(e => e.type === 'land').y], placement.point);
   assert.equal(paths[0].flying, false);
   assert.equal(events.find(e => e.type === 'land').frame, 19);
   assert.ok(events.find(e => e.type === 'path-shift' && e.wolf === 0).frame > 19);
@@ -245,4 +250,31 @@ test('随机搜索缓存独立于实际传送抽取，不因未访问传送入�
   assert.equal(a.result.pending, 0);
   assert.equal(b.result.pending, 0);
   assert.deepEqual(replay(simple).paths, a.paths);
+});
+
+test('空降圆环先允许建筑格，再按最近合法格边缘修正，落地保留连续坐标', t => {
+  const unit = fixture(t, { airborne: [-100,4,4] });
+  const plan = B.prepare(board([[31,...Array(8).fill(10),32],Array(10).fill(10),Array(10).fill(10)],
+    { cells: { F1: { type:'wall' } } }));
+  const { paths, events, result } = run(plan, [unit], {}, 1);
+  const placement = events.find(e => e.type === 'airborne-placement');
+  assert.equal(placement.method, 'ring');
+  assert.deepEqual(placement.ring, [5,0]);
+  assert.deepEqual(placement.grid, [5,1]);
+  assert.equal(placement.point[0], placement.raw[0]);
+  assert.equal(placement.point[1], .6);
+  const spawn = events.find(e => e.type === 'spawn'), land = events.find(e => e.type === 'land');
+  assert.deepEqual([spawn.x,spawn.y], placement.point);
+  assert.deepEqual([land.x,land.y], placement.point);
+  assert.equal(paths[0].start,'F2');
+  assert.equal(result.pending,0);
+});
+
+test('空降圆环与检查路径均失败时保留未结算，不伪造入口正常路线', t => {
+  const unit = fixture(t, { airborne: [-100,7,9] });
+  const { paths, events, result } = run(B.prepare(board([[31,20,32]])), [unit]);
+  assert.equal(events.find(e=>e.type==='airborne-placement').method,'unresolved');
+  assert.equal(paths[0].path,null);
+  assert.equal(events.find(e=>e.type==='pending').reason,'no-route');
+  assert.deepEqual([result.leaks,result.pendingUnits,result.termination],[0,1,'no-progress']);
 });
