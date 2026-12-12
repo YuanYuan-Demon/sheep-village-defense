@@ -81,7 +81,7 @@ test('死亡当帧归还剩余路径，等待复活不占路，复活保留连�
   const revived = paths[2];
   assert.deepEqual([revived.reason, revived.start, revived.frame, revived.cost], ['revive','B1',265,410]);
   const state = events.find(e => e.type === 'state' && e.wolf === 0 && e.frame === revived.frame);
-  assert.ok(Math.abs(state.x - death.x - .0022) < 1e-9);
+  assert.ok(Math.round((state.x-death.x)*1000)===2);
   assert.equal(result.leaks, 2);
   assert.equal(result.pending, 0);
 });
@@ -187,19 +187,19 @@ test('胆怯按 reachedPath 回退，节点无扣款插回，状态结束继续�
   assert.ok(x(65) > 1 && x(85) < 1);
   assert.deepEqual(paths.map(p => [p.reason,p.cost]), [['spawn',500]]);
   const rewinds = events.filter(e=>e.type==='path-rewind');
-  assert.deepEqual(rewinds.map(e=>[e.frame,e.key]),[[77,'B1']]);
-  assert.deepEqual(events.filter(e=>e.type==='path-shift'&&e.key==='B1').map(e=>e.frame),[54,92]);
+  assert.deepEqual(rewinds.map(e=>[e.frame,e.key]),[[75,'B1']]);
+  assert.deepEqual(events.filter(e=>e.type==='path-shift'&&e.key==='B1').map(e=>e.frame),[55,94]);
   assert.deepEqual(events.find(e=>e.type==='path-cost-residual').costs,{B1:-5});
   assert.equal(events.find(e => e.type === 'path-clear').reason, 'exit');
 });
 
 test('默认传送只归还入口，下一帧新狼仍看到出口代价', () => {
   const plan = B.prepare(board([[31,10,41,20,20,42,10,32]]));
-  const { paths, events, result } = run(plan, ['dahuil','dahuil'], { spacing: 100 }, 1);
+  const { paths, events, result } = run(plan, ['dahuil','dahuil'], { spacing: 104 }, 1);
   const shifted = events.filter(e => e.type === 'path-shift' && e.wolf === 0);
   const entry = shifted.find(e => e.key === 'C1'), exit = shifted.find(e => e.key === 'F1');
-  assert.deepEqual([entry.frame, exit.frame], [99,100]);
-  assert.equal(paths[1].frame, 100);
+  assert.deepEqual([entry.frame, exit.frame], [103,104]);
+  assert.equal(paths[1].frame, 104);
   assert.deepEqual(paths[1].path, paths[0].path);
   // The exit F1 and G1/H1 are still booked at spawn.
   assert.equal(paths[1].cost, paths[0].cost - 3 * B.wolves.dahuil.charm);
@@ -267,7 +267,7 @@ test('空降圆环先允许建筑格，再按最近合法格边缘修正，落�
   assert.equal(placement.method, 'ring');
   assert.deepEqual(placement.ring, [5,0]);
   assert.deepEqual(placement.grid, [5,1]);
-  assert.equal(placement.point[0], placement.raw[0]);
+  assert.equal(placement.point[0], Math.trunc(placement.raw[0]*1000)/1000);
   assert.equal(placement.point[1], .6);
   const spawn = events.find(e => e.type === 'spawn'), land = events.find(e => e.type === 'land');
   assert.deepEqual([spawn.x,spawn.y], placement.point);
@@ -285,7 +285,8 @@ test('空降圆环与检查路径均失败时保留未结算，不伪造入口�
   assert.deepEqual([result.leaks,result.pendingUnits,result.termination],[0,1,'no-progress']);
 });
 
-test('传送带四方向仅在同向近节点时归还路径并移动固定12子格，飞行不触发', () => {
+test('传送带四方向仅在同向近节点时归还路径并移动固定12子格，飞行不触发', t => {
+  const unit=fixture(t,{speed:10});
   assert.equal(globalThis.BattleData.conveyerSpeed,12);
   for(const [tile,terrain,key,axis,sign] of [
     [71,[[31,71,10,32]],'B1',0,1],
@@ -293,14 +294,26 @@ test('传送带四方向仅在同向近节点时归还路径并移动固定12子
     [73,[[32],[10],[73],[31]],'A3',1,-1],
     [74,[[31],[74],[10],[32]],'A2',1,1],
   ]) {
-    const {events,result}=run(B.prepare(board(terrain)),['dahuil','amstl'],{},1);
+    const {events,result}=run(B.prepare(board(terrain)),[unit,'amstl'],{},1);
     const moves=events.filter(e=>e.type==='conveyer');
     assert.equal(moves.length,1);
     const [move]=moves;
-    assert.deepEqual([move.tile,move.key,move.wolf,move.frame],[tile,key,0,53]);
+    assert.deepEqual([move.tile,move.key,move.wolf],[tile,key,0]);
+    // Independent one-dimensional AS3 reference.
+    let pos=sign>0?0:3000,speed=0,frame=0;
+    const target=B.position(key)[axis]*1000;
+    for(;frame<300;frame++){
+      speed=Math.max(1,10*.1+speed*.9);
+      const gap=(target-pos)*sign;
+      assert.ok(gap>=speed);
+      pos=Math.trunc(pos+sign*speed);
+      if((target-pos)*sign>0 && (target-pos)*sign<12)break;
+    }
+    assert.equal(move.frame,frame);
+    assert.equal(Math.round(move.from[axis]*1000),pos);
     const center=B.position(key)[axis], gap=(center-move.from[axis])*sign;
     assert.ok(gap>0&&gap<.012);
-    assert.equal(move.to[axis],move.from[axis]+sign*.012);
+    assert.equal(Math.round(move.to[axis]*1000),Math.round(move.from[axis]*1000)+sign*12);
     assert.equal(move.to[1-axis],move.from[1-axis]);
     const refunds=events.filter(e=>e.type==='path-shift'&&e.wolf===0&&e.key===key);
     assert.equal(refunds.length,1);
@@ -348,7 +361,7 @@ test('默认反向传送依 reachedPath 成对跳转，回退节点不扣款',()
   Object.assign(plan.roster[0],{flash:true,damage:1,cooldown:10000,range:100,fearChance:1,fearTime:60});
   const {events,result}=run(plan,['dahuil'],{phase:125},1);
   const rewinds=events.filter(e=>e.type==='path-rewind');
-  assert.deepEqual(rewinds.map(e=>[e.frame,e.key]),[[151,'F1'],[152,'C1']]);
+  assert.deepEqual(rewinds.map(e=>[e.frame,e.key]),[[147,'F1'],[148,'C1']]);
   assert.ok(!events.some(e=>e.type==='state'&&e.x>2&&e.x<5));
   assert.deepEqual(events.find(e=>e.type==='path-cost-residual').costs,{C1:-5,F1:-5});
   assert.deepEqual([result.leaks,result.pending],[1,0]);
@@ -363,10 +376,29 @@ test('飞行转生地面狼保留原位置，挤位按距离逐帧结束再重�
   const death=events.find(e=>e.type==='death'), spawn=events.find(e=>e.type==='spawn'&&e.wolf===1);
   const shift=events.find(e=>e.type==='jostle'&&e.wolf===1);
   assert.deepEqual([spawn.x,spawn.y],[death.x,death.y]);
-  assert.equal(paths.find(p=>p.wolf===1&&p.reason==='spawn').path,null);
+  assert.deepEqual(paths.find(p=>p.wolf===1&&p.reason==='spawn').path,['C1','D1','E1']);
   assert.deepEqual(shift.target,[1.6,0]);
   assert.equal(shift.frames,Math.trunc(Math.hypot(shift.target[0]-shift.from[0],shift.target[1]-shift.from[1])*25));
   assert.equal(paths.find(p=>p.reason==='jostle').frame,shift.frame+shift.frames-1);
   assert.equal(paths.find(p=>p.reason==='jostle').start,'C1');
   assert.deepEqual([result.leaks,result.pending,result.defeated],[1,0,1]);
+});
+
+
+test('原版整数子格逐帧移动，正反方向均与独立递推一致',()=>{
+  for(const sign of [1,-1]){
+    const terrain=[sign>0?[31,10,10,32]:[32,10,10,31]];
+    const {events}=run(B.prepare(board(terrain)),['dahuil'],{},1);
+    let pos=sign>0?0:3000, target=pos+1000*sign,speed=0;
+    const states=events.filter(e=>e.type==='state'&&e.frame<100);
+    assert.equal(states.length,100);
+    for(const state of states){
+      speed=Math.max(1,B.wolves.dahuil.speed*.1+speed*.9);
+      let amount=speed;
+      while(Math.abs(target-pos)<amount){amount-=Math.abs(target-pos);pos=target;target+=1000*sign;}
+      pos=Math.trunc(pos+sign*amount);
+      assert.equal(state.x,pos/1000);
+      assert.equal(state.y,0);
+    }
+  }
 });

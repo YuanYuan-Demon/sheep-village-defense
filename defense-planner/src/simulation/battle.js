@@ -155,14 +155,14 @@
     return routeGraph(board, routeLayer(board, false, board.terrain ? terrainLandmarks(board) : undefined));
   }
 
-  function routeGraph(board, layer) {
+  function routeGraph(board, layer, traverseExits = false) {
     const edges = new Map();
     for (let x = 0; x < board.width; x++) {
       for (let y = 0; y < board.height; y++) {
         if (!layer.isOpen(x, y)) continue;
         const key = cellKey(x, y);
         const adjacent = [];
-        if (!layer.exits.has(key)) layer.visitNeighbors(x, y, (nx, ny) => adjacent.push(cellKey(nx, ny)));
+        if (traverseExits || !layer.exits.has(key)) layer.visitNeighbors(x, y, (nx, ny) => adjacent.push(cellKey(nx, ny)));
         edges.set(key, adjacent);
       }
     }
@@ -410,14 +410,26 @@
     const Ledger = node ? require('./path-reservations.js').PathReservations : globalThis.PathReservations;
     const geometry = node ? require('./flash-airborne-geometry.js') : globalThis.FlashAirborneGeometry;
     const landmarks = board.terrain ? terrainLandmarks(board) : undefined;
-    const floor = routeGraph(board, routeLayer(board, false, landmarks));
-    const air = routeGraph(board, routeLayer(board, true, landmarks));
+    const floor = routeGraph(board, routeLayer(board, false, landmarks), Boolean(board.terrain));
+    const air = routeGraph(board, routeLayer(board, true, landmarks), Boolean(board.terrain));
     const ledger = new Ledger(Array.from({ length: board.width * board.height },
       (_, i) => cellKey(i % board.width, Math.floor(i / board.width))));
     const mapPortalRule = maps[board.scenario?.map]?.teleportRule ?? 0;
     let portalRule = mapPortalRule;
     const portals = new Map();
+    // BaseUnit.subPosX/Y are AS3 int fields. Preserve exact n/1000 round trips.
+    const toSub = v => {
+      const n = Math.round(v * 1000);
+      return v === n / 1000 ? n : Math.trunc(v * 1000);
+    };
     const grid = (x, y) => cellKey(Math.round(x), Math.round(y));
+    const motionScale = board.terrain ? 1000 : 1;
+    function gapTo(wolf, x, y) {
+      if (!board.terrain) return distance(wolf.x, wolf.y, x, y);
+      const dx = toSub(x) - wolf.subX, dy = toSub(y) - wolf.subY;
+      return Math.sqrt(dx*dx + dy*dy);
+    }
+    const atExit = wolf => gapTo(wolf, ...wolf.route.at(-1)) < .2 * motionScale;
 
     // Flash Teleport.nextEndPos picks an actual destination. getEndPos(false)
     // is a separate, lazy cached lookup used by OptimizeAStar.getArounds.
@@ -438,9 +450,17 @@
     }
 
     function search(graph, start, costMap, rule = portalRule) {
-      return bestExit(graph, start, { costMap, hasTeleport: portals.size > 0,
+      let edges = graph.edges;
+      // OptimizeAStar.find opens its start unconditionally; only neighbors
+      // must be passable. An occupied start can leave but cannot be entered.
+      if (board.terrain && start && !edges.has(start) && inside(board, ...position(start))) {
+        const [x,y] = position(start);
+        edges = new Map(edges);
+        edges.set(start, terrainDirections.map(([dx,dy])=>cellKey(x+dx,y+dy)).filter(key=>graph.edges.has(key)));
+      }
+      return bestExit({ ...graph, edges }, start, { costMap, hasTeleport: portals.size > 0,
         neighbors: portals.size ? key => portals.has(key)
-          ? [searchPortalExit(portals.get(key), rule)] : graph.edges.get(key) : undefined });
+          ? [searchPortalExit(portals.get(key), rule)] : edges.get(key) : undefined });
     }
 
     if (landmarks?.portals.size) {
@@ -455,12 +475,19 @@
 
     function clear(wolf, frame, reason) {
       const count = ledger.clear(wolf);
-      wolf.speed = 0;
+      wolf.speed = wolf.speedSub = 0;
       wolf.shift = null;
       if (count) onEvent?.({ type: 'path-clear', frame, wolf: wolf.index, reason, count });
     }
 
+    function setSubPosition(wolf, x, y) {
+      wolf.subX = Math.trunc(x); wolf.subY = Math.trunc(y);
+      wolf.x = wolf.subX / 1000; wolf.y = wolf.subY / 1000;
+      wolf.invincible = terrainAt(board, Math.round(wolf.x), Math.round(wolf.y)) === 21;
+    }
+
     function setPosition(wolf, x, y) {
+      if (board.terrain) return setSubPosition(wolf, toSub(x), toSub(y));
       wolf.x = x;
       wolf.y = y;
       wolf.invincible = terrainAt(board, Math.round(x), Math.round(y)) === 21;
@@ -479,7 +506,7 @@
           && x < board.width && y < board.height && floor.edges.has(cellKey(x,y)),
           (x,y) => portals.has(cellKey(x,y)));
         if (landing && search(graph, cellKey(...landing.grid), ledger.snapshot()))
-          return { point: landing.sub, method: 'ring', ring, raw, grid: landing.grid };
+          return { point: board.terrain ? landing.sub.map(v=>toSub(v)/1000) : landing.sub, method: 'ring', ring, raw, grid: landing.grid };
       }
       // GameMap.getPathPos replaces the shared costMap before its preview
       // search. Existing paths remain owned and subsequently refund into it.
@@ -495,7 +522,7 @@
         const key = checked.path[index];
         if (key !== undefined) {
           const point = geometry.perturb(position(key), random);
-          return { point, method: 'path-fallback', ring, grid: position(key), index };
+          return { point: board.terrain ? point.map(v=>toSub(v)/1000) : point, method: 'path-fallback', ring, grid: position(key), index };
         }
       }
       // No evidenced valid fallback: keep an explicitly blocked unit, not
@@ -508,8 +535,9 @@
       const { charm } = wolf.data;
       const entry = reason === 'spawn' && !point;
       let [x, y] = point ?? (entry ? position(graph.entrances[wolf.entrance]) : [wolf.x, wolf.y]);
+      if (board.terrain) [x,y] = [toSub(x)/1000,toSub(y)/1000];
       let current = grid(x, y);
-      wolf.speed = wolf.pathStep = 0;
+      wolf.speed = wolf.speedSub = wolf.pathStep = 0;
       wolf.returning = false;
       // Manual boards have extra approach/departure segments outside the grid.
       const prefix = [];
@@ -550,7 +578,26 @@
     }
 
     // Position.checkStep uses the shorter axis first, with y first on ties.
-    function step(wolf, dx, dy, amount) {
+    function step(wolf, x, y, amount) {
+      if (board.terrain) {
+        const dx=toSub(x)-wolf.subX, dy=toSub(y)-wolf.subY;
+        let sx, sy, dir;
+        if (Math.abs(dx)<Math.abs(dy)) {
+          if (Math.abs(dx)>=amount) {
+            sx=dx>0?amount:-amount; sy=0; dir=[dx>0?1:-1,0];
+          } else {
+            sx=dx; sy=(dy>0?1:-1)*(amount-Math.abs(dx)); dir=[0,dy>0?1:-1];
+          }
+        } else if (Math.abs(dy)>=amount) {
+          sx=0; sy=dy>0?amount:-amount; dir=[0,dy>0?1:-1];
+        } else {
+          sx=(dx>0?1:-1)*(amount-Math.abs(dy)); sy=dy; dir=[dx>0?1:-1,0];
+        }
+        setSubPosition(wolf,wolf.subX+sx,wolf.subY+sy);
+        wolf.direction=dir;
+        return;
+      }
+      const dx=x-wolf.x,dy=y-wolf.y;
       const horizontal = Math.abs(dx) < Math.abs(dy);
       const first = Math.min(amount, Math.abs(horizontal ? dx : dy));
       const sx = Math.sign(dx) * (horizontal ? first : amount - first);
@@ -577,11 +624,12 @@
       const direction = conveyerDirections[tile];
       if (!direction) return;
       const [dx,dy] = direction, [nx,ny] = wolf.route[wolf.nextIndex];
-      const gap = dx ? (nx - wolf.x) * dx : (ny - wolf.y) * dy;
-      if (!(gap > 0 && gap < conveyerStep)) return;
+      const gap = dx ? (toSub(nx)-wolf.subX)*dx : (toSub(ny)-wolf.subY)*dy;
+      const amount = Math.round(conveyerStep*1000);
+      if (!(gap > 0 && gap < amount)) return;
       const x = wolf.x, y = wolf.y, key = cellKey(nx,ny);
       consume(wolf, frame);
-      setPosition(wolf, x + dx * conveyerStep, y + dy * conveyerStep);
+      setSubPosition(wolf,wolf.subX+dx*amount,wolf.subY+dy*amount);
       onEvent?.({type:'conveyer',frame,wolf:wolf.index,tile,key,from:[x,y],to:[wolf.x,wolf.y]});
     }
 
@@ -622,7 +670,7 @@
     // Quantization affects the stall heuristic only, not movement or collision.
     function forward(wolf, frame, amount, blink = false) {
       const x = wolf.x, y = wolf.y;
-      const arrived = advance(wolf, frame, amount, blink);
+      const arrived = advance(wolf, frame, board.terrain ? (blink ? amount*1000 : wolf.speedSub) : amount, blink);
       if (!wolf.cloneOf && (wolf.x !== x || wolf.y !== y)) {
         const seen = wolf.forwardPositions ??= new Set();
         seen.add(Math.round(x * 100) + ':' + Math.round(y * 100));
@@ -636,20 +684,20 @@
       // distance to the still-unconsumed head before checkMove.
       const current=grid(wolf.x,wolf.y), portal=portals.get(current);
       if (!blink && portal && wolf.nextIndex < wolf.route.length
-          && distance(wolf.x,wolf.y,...wolf.route[wolf.nextIndex]) < amount) {
+          && gapTo(wolf,...wolf.route[wolf.nextIndex]) < amount) {
         teleport(wolf,frame,portal);
         return false;
       }
       while (wolf.nextIndex < wolf.route.length) {
         const [x, y] = wolf.route[wolf.nextIndex];
-        const gap = distance(wolf.x, wolf.y, x, y);
+        const gap = gapTo(wolf,x,y);
         const key = cellKey(x, y);
         const portal = portals.get(key);
         const stopBlink = blink && (portal || wolf.nextIndex === wolf.route.length - 1);
         if (gap >= amount || stopBlink) {
-          if (gap < amount) amount = Math.min(gap, .001);
-          step(wolf, x - wolf.x, y - wolf.y, amount);
-          wolf.progress = wolf.nextIndex - Math.min(1, distance(wolf.x, wolf.y, x, y));
+          if (gap < amount) amount = Math.min(gap, .001*motionScale);
+          step(wolf,x,y,amount);
+          wolf.progress = wolf.nextIndex - Math.min(1, gapTo(wolf,x,y)/motionScale);
           if (!blink) convey(wolf, frame);
           return false;
         }
@@ -669,7 +717,7 @@
         const [x, y] = wolf.route[wolf.nextIndex - 1];
         const gap = distance(wolf.x, wolf.y, x, y);
         if (gap >= amount) {
-          step(wolf, x - wolf.x, y - wolf.y, amount);
+          step(wolf,x,y,amount);
           wolf.progress = wolf.nextIndex - 1 + distance(wolf.x, wolf.y, x, y);
           return;
         }
@@ -687,12 +735,12 @@
 
     function retreatReached(wolf, frame) {
       wolf.returning = true;
-      let amount = wolf.speed;
+      let amount = wolf.speedSub;
       while (wolf.reached.length) {
         const key = wolf.reached.at(-1), [x,y] = position(key);
-        const gap = distance(wolf.x,wolf.y,x,y);
+        const gap = gapTo(wolf,x,y);
         if (gap >= amount) {
-          step(wolf,x-wolf.x,y-wolf.y,amount);
+          step(wolf,x,y,amount);
           return;
         }
         // returnMove calls teleport(exit, entrance), then pops reachedPath
@@ -739,13 +787,14 @@
     function jostle(wolf, frame, restartMovement = false) {
       const nearest = nearestGround(wolf);
       if (!nearest) return false;
-      const dx=nearest.sub[0]-wolf.x,dy=nearest.sub[1]-wolf.y;
+      const dx=board.terrain ? toSub(nearest.sub[0])-wolf.subX : nearest.sub[0]-wolf.x;
+      const dy=board.terrain ? toSub(nearest.sub[1])-wolf.subY : nearest.sub[1]-wolf.y;
       if (restartMovement) {
         const shift=wolf.shift;
         restart(wolf,frame,'land');
         wolf.shift=shift;
       }
-      const frames=Math.trunc(Math.hypot(dx,dy)*framesPerSecond);
+      const frames=Math.trunc(Math.sqrt(dx*dx+dy*dy)/motionScale*framesPerSecond);
       if (frames>0) {
         addShift(wolf,dx,dy,frames,'jostle');
         onEvent?.({type:'jostle',frame,wolf:wolf.index,from:[wolf.x,wolf.y],target:nearest.sub,frames});
@@ -753,7 +802,18 @@
       return true;
     }
 
+    function offsetSub(wolf, dx, dy, origin = [wolf.subX,wolf.subY]) {
+      for (let scale=1;scale>=.25;scale/=2) {
+        const x=Math.max(0,Math.min((board.width-1)*1000,origin[0]+dx*scale));
+        const y=Math.max(0,Math.min((board.height-1)*1000,origin[1]+dy*scale));
+        const key=grid(Math.trunc(x)/1000,Math.trunc(y)/1000);
+        if (!portals.has(key) && !floor.exits.includes(key) && (wolf.bottom>0 || floor.edges.has(key))) return [x,y];
+      }
+      return null;
+    }
+
     function offset(wolf, dx, dy, origin = [wolf.x, wolf.y]) {
+      if (board.terrain) return offsetSub(wolf,dx*1000,dy*1000,origin.map(toSub))?.map(v=>Math.trunc(v)/1000) ?? null;
       for (let scale = 1; scale >= .25; scale /= 2) {
         const x = Math.max(0, Math.min(board.width - 1, origin[0] + dx * scale));
         const y = Math.max(0, Math.min(board.height - 1, origin[1] + dy * scale));
@@ -764,9 +824,11 @@
     }
 
     function knockback(wolf, angle, amount) {
-      const target = offset(wolf, Math.cos(angle) * amount, Math.sin(angle) * amount);
+      const target = board.terrain
+        ? offsetSub(wolf,Math.cos(angle)*amount*1000,Math.sin(angle)*amount*1000)
+        : offset(wolf,Math.cos(angle)*amount,Math.sin(angle)*amount);
       if (!target) return false;
-      addShift(wolf, target[0] - wolf.x, target[1] - wolf.y, toFrames(.2), 'knockback');
+      addShift(wolf,target[0]-(board.terrain?wolf.subX:wolf.x),target[1]-(board.terrain?wolf.subY:wolf.y),toFrames(.2),'knockback');
       return true;
     }
 
@@ -777,9 +839,15 @@
       const check = floor.edges.has(key) && !portals.has(key) && !floor.exits.includes(key);
       // Position.gridToVector takes int coordinates. The direct branch on
       // blocked cells instead applies the untruncated displacement.
-      const next = check ? offset(wolf, Math.trunc(dx*1000)/1000, Math.trunc(dy*1000)/1000)
-        : [wolf.x + dx, wolf.y + dy];
-      if (next) setPosition(wolf, ...next);
+      let next;
+      if (board.terrain) {
+        const ix=Math.trunc(dx),iy=Math.trunc(dy),angle=Math.atan2(iy,ix),len=Math.sqrt(ix*ix+iy*iy);
+        next=check ? offsetSub(wolf,Math.cos(angle)*len,Math.sin(angle)*len) : [wolf.subX+dx,wolf.subY+dy];
+        if (next) setSubPosition(wolf,...next);
+      } else {
+        next=check ? offset(wolf,Math.trunc(dx*1000)/1000,Math.trunc(dy*1000)/1000) : [wolf.x+dx,wolf.y+dy];
+        if (next) setPosition(wolf,...next);
+      }
       shift.dx -= dx;
       shift.dy -= dy;
       if (!next || --shift.frames === 0) restart(wolf, frame, shift.reason);
@@ -790,7 +858,7 @@
       const residual = ledger.snapshot();
       if (residual.size) onEvent?.({type:'path-cost-residual',frame,costs:Object.fromEntries(residual)});
     }
-    return { plan, clear, forward, retreat, restart, offset, knockback, displace, finish, airbornePoint, jostle };
+    return { plan, clear, forward, retreat, restart, offset, knockback, displace, finish, airbornePoint, jostle, atExit };
   }
 
   function landingCells(board, minimum, maximum) {
@@ -957,7 +1025,7 @@
       const wolf = {
         id, index: activeWolves.length, data, flying, airborne, descent, route, entrance, finish: route ? route.length - 1 - .2 : 0,
         progress, hp, maxHP, boss, multiplier, approach: child?.approach,
-        speed: 0, velocity: data.speed / 1000,
+        speed: 0, speedSub: 0, velocity: data.speed / 1000,
         radius: data.width / 3000, height: data.height / 1000, poison: [], burn: 0,
         bottom, descentHeight: Math.round(bottom * 1000),
         stopped: 0, stunnedUntil: 0, silencedUntil: 0, curse: null,
@@ -1106,7 +1174,7 @@
           wolf.revives--;
           wolf.awaitingRevive = false;
           wolf.hp = Math.max(1, Math.floor(wolf.maxHP * wolf.data.revive[1]));
-          wolf.speed = 0;
+          wolf.speed = wolf.speedSub = 0;
           wolf.poison.length = 0;
           wolf.burn = 0;
           wolf.curse = null;
@@ -1187,7 +1255,9 @@
       if (tower?.firePower || tower?.frostPower) {
         wolf.burn += (tower.firePower - tower.frostPower) * multiplier;
         if (tower.frostPower && wolf.burn < -4) {
-          wolf.speed *= Math.max(0, 1 - frostSlow(wolf));
+          const factor=Math.max(0,1-frostSlow(wolf));
+          wolf.speed *= factor;
+          wolf.speedSub *= factor;
         }
       }
       if (tower?.fearChance && roll(tower.fearChance)) {
@@ -1214,7 +1284,7 @@
             interrupt(wolf, frame);
             if (!paths) {
               wolf.progress = Math.max(0, wolf.progress - amount);
-              wolf.speed = 0;
+              wolf.speed = wolf.speedSub = 0;
               locate(wolf);
             }
           }
@@ -1287,7 +1357,7 @@
           wolf.curse = null;
           wolf.shields = wolf.soulLink = null;
           wolf.invisibleUntil = wolf.sprintUntil = wolf.tauntUntil = 0;
-          wolf.speed = 0;
+          wolf.speed = wolf.speedSub = 0;
           spawnNear(wolf, Array(first).fill(wolf.id), wolf.multiplier, frame, false, {
             cloneOf: wolf, cloneUntil: frame + toFrames(skill.duration),
             maxHP: Math.max(1, Math.floor(wolf.maxHP * second)),
@@ -1305,7 +1375,7 @@
           break;
         case 'taunt':
           wolf.tauntUntil = frame + toFrames(skill.duration);
-          wolf.speed = 0;
+          wolf.speed = wolf.speedSub = 0;
           addShield(wolf, second, wolf.tauntUntil, frame);
           for (const tower of activeTowers) {
             if (distance(wolf.x, wolf.y, tower.x, tower.y) <= first / 1000) tower.taunt = wolf;
@@ -1511,11 +1581,14 @@
           paths.plan(wolf, frame, 'refind');
           if (wolf.blocked) return;
         }
-        arrived = !frightened && distance(wolf.x, wolf.y, ...wolf.route.at(-1)) < .2;
+        arrived = !frightened && paths.atExit(wolf);
       }
       if (!arrived) {
         const sprint = frame < wolf.sprintUntil ? wolf.sprintRate : 1;
-        wolf.speed = Math.max(.001, wolf.speed * .9 + wolf.velocity * Math.max(0, 1 - frostSlow(wolf)) * sprint * .1);
+        if (paths && terrain) {
+          wolf.speedSub=Math.max(1,wolf.data.speed*Math.max(0,1-frostSlow(wolf))*sprint*.1+wolf.speedSub*.9);
+          wolf.speed=wolf.speedSub/1000;
+        } else wolf.speed = Math.max(.001, wolf.speed * .9 + wolf.velocity * Math.max(0, 1 - frostSlow(wolf)) * sprint * .1);
         if (frightened) return paths.retreat(wolf, frame);
         if (paths) arrived = paths.forward(wolf, frame, wolf.speed);
         else {
