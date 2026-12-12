@@ -421,13 +421,13 @@ test('忍者狼分身按当前和最大血量分别缩放，分身到期消失�
   'S......E\n........\n########'));
   const [parent, ...clones] = events.filter((event) => event.type === 'spawn');
   assert.equal(clones.length, 2);
-  assert.ok(clones.every((event) => event.cloneOf === parent.wolf && event.frame === 100));
+  assert.ok(clones.every((event) => event.cloneOf === parent.wolf && event.frame === 103));
   const health = events.find((event) => event.type === 'damage' && event.wolf === parent.wolf).hp;
   assert.ok(health < parent.maxHP);
   assert.deepEqual(clones.map(({ hp, maxHP }) => [hp, maxHP]), Array(2).fill([
     Math.floor(health * .35), Math.floor(parent.maxHP * .35),
   ]));
-  assert.deepEqual(events.filter((event) => event.type === 'clone-end').map(({ frame }) => frame), [225, 225]);
+  assert.deepEqual(events.filter((event) => event.type === 'clone-end').map(({ frame }) => frame), [228, 228]);
   assert.equal(result.leaks, 1);
   assert.equal(result.defeated, 0);
 });
@@ -440,7 +440,7 @@ test('异变科里尔变身恢复新形态的满血，延续随机 BOSS 身份�
   const [original, transformed] = events.filter((event) => event.type === 'spawn');
   assert.equal(original.hp, 777);
   assert.equal(transformed.id, 'ybklr_AX');
-  assert.equal(transformed.frame, 150);
+  assert.equal(transformed.frame, 152);
   assert.equal(transformed.hp, 648);
   assert.equal(transformed.hp, transformed.maxHP);
   assert.equal(transformed.boss, true);
@@ -455,13 +455,14 @@ test('嘲讽使范围内普通塔改射施法狼，配置护盾吸收伤害，�
   }, ['dahuil', 'sdys'], { spacing: 10 }, ([tower]) =>
     Object.assign(tower, { damage: 10, range: 6, cooldown: 5 })));
   const taunt = events.find((event) => event.type === 'cast' && event.skill === 'taunt');
-  assert.equal(taunt.frame, 60);
+  assert.equal(taunt.frame, 63);
+  const until = taunt.frame + 75;
   const fire = events.filter((event) => event.type === 'fire');
-  assert.equal(fire.findLast((event) => event.frame < 60).wolf, 0);
-  assert.ok(fire.some((event) => event.frame >= 60 && event.frame < 135 && event.wolf === 1));
-  assert.equal(fire.find((event) => event.frame >= 135).wolf, 0);
+  assert.equal(fire.findLast((event) => event.frame < taunt.frame).wolf, 0);
+  assert.ok(fire.some((event) => event.frame >= taunt.frame && event.frame < until && event.wolf === 1));
+  assert.equal(fire.find((event) => event.frame >= until).wolf, 0);
   assert.ok(events.some((event) => event.type === 'damage' && event.wolf === 1
-    && event.frame >= 60 && event.frame < 135 && event.damage === 1));
+    && event.frame >= taunt.frame && event.frame < until && event.damage === 1));
 });
 
 test('灵魂治愈转移子弹伤害，施法者倒地后恢复原伤害', () => {
@@ -542,11 +543,12 @@ test('隐身期间普通塔无法攻击，光镶仍可命中', () => {
     C2: { type: 'xiangqianta', level: 8, gem: 'huang5' }, D2: { type: 'shaota', level: 5, gem: '' },
   }, ['wushil'], { baseLevel: 18 });
   const hide = events.find((event) => event.skill === 'invisible');
-  assert.equal(hide.frame, 50);
-  const hiddenHits = events.filter((event) => event.type === 'damage' && event.frame >= hide.frame && event.frame < 200);
+  assert.equal(hide.frame, 53);
+  const until = hide.frame + 150;
+  const hiddenHits = events.filter((event) => event.type === 'damage' && event.frame >= hide.frame && event.frame < until);
   assert.ok(hiddenHits.length > 0);
   assert.ok(hiddenHits.every(({ tower }) => tower === 'C2'));
-  assert.ok(events.some(({ type, tower, frame }) => type === 'damage' && tower === 'D2' && frame >= 200));
+  assert.ok(events.some(({ type, tower, frame }) => type === 'damage' && tower === 'D2' && frame >= until));
 });
 
 test('护士群疗在前摇后同时恢复多只狼，固定种子可重放', () => {
@@ -556,7 +558,8 @@ test('护士群疗在前摇后同时恢复多只狼，固定种子可重放', ()
   assert.deepEqual(run(), trace);
   const start = trace.events.find((event) => event.type === 'cast-start');
   const heals = trace.events.filter((event) => event.type === 'heal' && event.frame === start.end);
-  assert.equal(start.end - start.frame, 25);
+  assert.equal(start.frame % 5, 3);
+  assert.equal(start.end - start.frame, 24);
   assert.deepEqual(heals.map(({ wolf, recovery }) => [wolf, recovery]), [[0, 19], [1, 19]]);
 });
 
