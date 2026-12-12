@@ -68,7 +68,7 @@ test('BaseUnit.statusDecay 的毒伤与冰火相位和伤害取整顺序', () =>
   expectInstruction(result, 670, 'convert_i');
   expectInstruction(result, 680, 'ifnlt', 688);
   expectInstruction(result, 695, 'callproperty', 'injured', 1);
-  expectInstruction(result, 784, 'getproperty', 'DECAY_RATE');
+  expectInstruction(result, 786, 'getproperty', 'DECAY_RATE');
 });
 
 test('Bullet.fall 超过 50 帧并非直接删除，而是条件性增加向下加速度', () => {
