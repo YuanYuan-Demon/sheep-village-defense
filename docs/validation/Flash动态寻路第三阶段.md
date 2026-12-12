@@ -57,3 +57,19 @@ Node.js 24.22.3，Windows。从 `defense-planner/layouts` 按文件名排序，�
 - DEFAULT 传送：依据本页 checkTeleport 的 246/255 指令，实际传送与出口节点归还必须同帧发生；保留原路线、仍结束本帧移动。修正初版推迟到下一移动帧的行为。合成双狼测试中，第一只在 99 帧传送，第二只在 100 帧出场，不再为已归还的出口节点付费；只计剩余 G1、H1。非 DEFAULT 的旧路径释放及重算保持原实现，其随机序列/缓存问题仍待复原。
 - 动态无进展判据：原路径局部 progress 在重算时归零，不能作为跨窗口单调量。动态模式改为记录每只非镜像狼实际向前移动所经过的不同位置，按 10 子格（0.01 格）量化起止点，只在实际位移时登记，并在重寻路时保留。重复走过已登记的位置、仅重算路径、胆怯后退或击退本身不增加计数。无进展窗口数和 100000 帧硬上限不变。此为空间覆盖启发式，不是到出口的最短距离或原版战斗参数；循环内不同相位的未登记位置仍可能暂时延后停止，长时间循环仍受硬上限约束。仅对实验模式生效，不修改碰撞和移动坐标；静态模式仍按原 progress 判定。动态 pendingProgress/minMargin 仍是当前路径的诊断量，暂不用于正式求解器比较。
 - 合成频繁重寻路用例（20 格直线、每 5 帧无分身镜像重算、速度 3000/262.882）：初版在 5807 帧误判无进展（初始估计 3807 帧），修正后自然到达出口；另用不可达图验证反复重算而不移动仍触发无进展。新增 3 项战斗专项用例，更新 1 项传送时序断言。实际 PR 源码在隔离 V8 测试适配器执行全部 16 项动态寻路测试通过（初版运行新断言有 3 项失败）。尚需对修正后提交运行 Windows 原生全量回归、动态双 Node 版本确定性与代表性阵容重放。未切换正式求解器。
+
+### 修正后独立复测
+
+实际修正提交 `7070aa9` 在隔离 V8 重放：合成重算案例 5807 帧误判未结算 → 6269 帧真实抵达出口（pending 1 → 0）；默认传送 C1/F1 归还从 99/100 帧变为 99/99 帧，第二只狼 A* 代价 515 → 510。四个上述玩家阵普通波样本0静态完整结果与初版一致，动态组漏狼、结算帧数及 pending 也与初版记录一致。未重跑132波或全量原生回归。
+
+`battle-determinism.cjs` 增加显式 `--path-mode dynamic`，沿用固定齿轮工厂随机 BOSS 128 波、普通 512 波，报告与输入摘要区分静态和动态模式；比较时拒绝模式混用。旧静态报告兼容，历史引擎不支持动态时拒绝运行，动态 selection 自动携带模式。使用同一个干净的 PR 检出目录，两个确切 Node 版本各执行一次：
+
+```powershell
+& $node22 defense-planner/scripts/battle-determinism.cjs --path-mode dynamic --output ../dynamic-node22.json
+& $node24 defense-planner/scripts/battle-determinism.cjs --path-mode dynamic --output ../dynamic-node24.json
+& $node24 defense-planner/scripts/battle-determinism.cjs --compare ../dynamic-node22.json ../dynamic-node24.json --output ../dynamic-selection.json
+# selection 非空时分别用两个 Node 重放：--selection ../dynamic-selection.json --output ../dynamic-trace22.json / ../dynamic-trace24.json
+# 再 --compare-traces 两个 trace 文件
+```
+
+此处 $node22/$node24 为实际 Node 可执行文件路径。输出在仓库外，不修改正式复测模式或样本数。双版本原生结果尚待执行。

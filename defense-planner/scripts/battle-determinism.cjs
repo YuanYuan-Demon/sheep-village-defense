@@ -20,10 +20,18 @@ function outcome(result) {
   return { leaks: result.leaks, bossLeaks: result.bossLeaks ?? 0, pending: result.pending,
     pendingBosses: result.pendingBosses ?? 0, termination: result.termination ?? null };
 }
+function reportPathMode(report) {
+  const mode = report.pathMode ?? 'static';
+  if (!['static', 'dynamic'].includes(mode)) throw Error('Invalid report path mode');
+  return mode;
+}
+function modeMetadata(mode) { return mode === 'dynamic' ? {pathMode: mode} : {}; }
 function compareScans(reports) {
   if (reports.length < 2) throw Error('Need at least two scans');
   const first = reports[0];
   for (const report of reports) {
+    if (reportPathMode(report) !== reportPathMode(first))
+      throw Error('Incompatible scan path modes');
     if (report.commit !== first.commit || report.dirty || first.dirty ||
         report.schema !== first.schema || report.rows.length !== first.rows.length)
       throw Error('Incompatible scan provenance or sample counts');
@@ -48,12 +56,13 @@ function compareScans(reports) {
     }
     pairs.push({ a: a.environment, b: b.environment, changes });
   }
-  return { schema: 1, commit: first.commit, pairs, selected: [...selected.values()] };
+  return { schema: 1, commit: first.commit, ...modeMetadata(reportPathMode(first)), pairs, selected: [...selected.values()] };
 }
 function compareTraces(reports) {
   if (reports.length < 2) throw Error('Need at least two traces');
   const first = reports[0], pairs = [];
   for (const r of reports) {
+    if (reportPathMode(r) !== reportPathMode(first)) throw Error('Incompatible trace path modes');
     if (r.commit !== first.commit || r.dirty || first.dirty || r.schema !== first.schema ||
         canonical(r.rows.map(x => [x.id, x.sample, x.input])) !== canonical(first.rows.map(x => [x.id, x.sample, x.input])))
       throw Error('Incompatible trace inputs');
@@ -70,7 +79,7 @@ function compareTraces(reports) {
         sameResult: x.resultHash === y.resultHash };
     }) });
   }
-  return { schema: 1, commit: first.commit, pairs };
+  return { schema: 1, commit: first.commit, ...modeMetadata(reportPathMode(first)), pairs };
 }
 function engine(root) {
   const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -81,15 +90,19 @@ function engine(root) {
     require(path.join(planner, f));
   return { planner, commit, dirty, B: globalThis.Battle, S: globalThis.Stability };
 }
-function run(root, selection, trace = false, emitEvent) {
+function run(root, selection, trace = false, emitEvent, pathMode = 'static') {
+  if (!['static','dynamic'].includes(pathMode)) throw Error('Invalid --path-mode');
   const { planner, commit, dirty, B, S } = engine(root);
+  if (pathMode === 'dynamic' && !B.pathModes?.includes(pathMode))
+    throw Error('Engine does not support dynamic path mode');
   const rows = [];
   for (const c of cases) {
     const board = JSON.parse(fs.readFileSync(path.join(planner,'layouts',c.file),'utf8'));
     const { plan, waves } = S.prepareTraceReview(board,c.mode,c.count);
     if (waves.length !== c.count) throw Error('Unexpected sample count for '+c.id);
-    for (const [sample, {order,config}] of waves.entries()) {
+    for (const [sample, {order,config: original}] of waves.entries()) {
       if (selection && !selection.some(x=>x.id===c.id&&x.sample===sample)) continue;
+      const config = pathMode === 'dynamic' ? {...original,pathMode} : original;
       const input = hash({board,order,config});
       const result = B.simulate(plan,order,config);
       const row = { id:c.id, mode:c.mode, sample, input, outcome:outcome(result), resultHash:hash(result), result };
@@ -108,23 +121,29 @@ function run(root, selection, trace = false, emitEvent) {
     }
   }
   if(selection && rows.length!==selection.length) throw Error('Invalid or duplicate trace selection');
-  return {schema:1,commit,dirty,environment:{platform:process.platform,arch:process.arch,node:process.version,v8:process.versions.v8},rows};
+  return {schema:1,commit,dirty,...modeMetadata(pathMode),environment:{platform:process.platform,arch:process.arch,node:process.version,v8:process.versions.v8},rows};
 }
 function main() {
   const {values,positionals}=parseArgs({allowPositionals:true,options:{
     'engine-root':{type:'string',default:path.resolve(__dirname,'../..')},output:{type:'string'},
     compare:{type:'boolean'},'compare-traces':{type:'boolean'},selection:{type:'string'},
-    case:{type:'string'},sample:{type:'string'},events:{type:'string'}
+    case:{type:'string'},sample:{type:'string'},events:{type:'string'},'path-mode':{type:'string'}
   }});
   const read=p=>JSON.parse(fs.readFileSync(p,'utf8').replace(/^\uFEFF/,''));
   let result;
   if(values.compare||values['compare-traces']) {
+    if (values['path-mode'] !== undefined) throw Error('Comparison reads path mode from reports');
     result=(values.compare?compareScans:compareTraces)(positionals.map(read));
   } else {
-    const selection=values.selection?read(values.selection).selected:values.case!==undefined?
+    const selectedReport=values.selection?read(values.selection):null;
+    const selection=selectedReport?selectedReport.selected:values.case!==undefined?
       [{id:values.case,sample:Number(values.sample)}]:null;
+    const pathMode=values['path-mode'] ?? (selectedReport ? reportPathMode(selectedReport) : 'static');
+    if (selectedReport && pathMode !== reportPathMode(selectedReport))
+      throw Error('Selection path mode does not match --path-mode');
+    if (!['static','dynamic'].includes(pathMode)) throw Error('Invalid --path-mode');
     const fd=values.events?fs.openSync(values.events,'w'):null;
-    try{result=run(path.resolve(values['engine-root']),selection,Boolean(selection),fd===null?undefined:e=>fs.writeSync(fd,JSON.stringify(e)+'\n'));}
+    try{result=run(path.resolve(values['engine-root']),selection,Boolean(selection),fd===null?undefined:e=>fs.writeSync(fd,JSON.stringify(e)+'\n'),pathMode);}
     finally{if(fd!==null)fs.closeSync(fd);}
   }
   const json=JSON.stringify(result,null,2)+'\n';
