@@ -1217,12 +1217,16 @@
 
     function splash(bullet, frame, directHit) {
       const { tower, x, y, z } = bullet;
-      for (const wolf of activeWolves) {
-        if (wolf === directHit || wolf.hp <= 0 || wolf.airborne || (directHit && wolf.height < z)) continue;
-        if (distance(x, y, wolf.x, wolf.y) - wolf.radius <= tower.splashRadius) {
-          attack(wolf, tower.damage, frame, tower, tower.splashMultiplier, 'splash');
-        }
-      }
+      // Wave.getMonsterList allows hidden wolves and uses the actual vertical interval.
+      // Monster.isInternally uses a strict upper radius, unlike direct collision.
+      const radius = Math.round(tower.splashRadius * 1000);
+      const targets = activeWolves.filter((wolf) => {
+        if (wolf === directHit || wolf.hp <= 0 || wolf.invincible
+            || z < wolf.bottom || z > wolf.bottom + wolf.height) return false;
+        const range = Math.trunc(Math.trunc(distance(x, y, wolf.x, wolf.y) * 1000) - wolf.data.width / 3);
+        return range < radius;
+      });
+      for (const wolf of targets) attack(wolf, tower.damage, frame, tower, tower.splashMultiplier, 'splash');
     }
 
     function steer(bullet) {

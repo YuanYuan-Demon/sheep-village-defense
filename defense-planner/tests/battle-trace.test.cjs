@@ -76,7 +76,7 @@ test('无有效路径事件与实际抵达出口区分，保留原仿真计数',
 });
 
 for (const [index, seed, leaks, leakHP, initialHP, bossHP, leakFrame] of [
-  [3, 3826732731, 9, 753928, 279528, 121663, 1396],
+  [3, 3826732731, 11, 938942, 279528, 45573, 1536],
   [7, 1225815750, 5, 122186, 215022, 11030, 1736],
 ]) test(`烈焰熔炉随机BOSS样本 ${index} 直接漏出而未转生，追踪保留全部出口事件`, () => {
   const { plan, waves } = review(furnace, 'randomBoss', index + 1);
