@@ -413,7 +413,9 @@
     const portals = new Map();
     const grid = (x, y) => cellKey(Math.round(x), Math.round(y));
 
-    function portalExit(portal, advance) {
+    // Flash Teleport.nextEndPos picks an actual destination. getEndPos(false)
+    // is a separate, lazy cached lookup used by OptimizeAStar.getArounds.
+    function nextPortalExit(portal, advance) {
       let index = 0;
       if (portalRule < 0) {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
@@ -425,16 +427,17 @@
       return portal.ends[index];
     }
 
+    function searchPortalExit(portal) {
+      return portal.cached ??= nextPortalExit(portal, false);
+    }
+
     if (landmarks?.portals.size) {
       for (const key of floor.edges.keys()) {
         const tile = terrainAt(board, ...position(key));
         if (!landmarks.portals.has(tile)) continue;
         const ends = [...floor.edges.keys()].filter(k => terrainAt(board, ...position(k)) === tile + 1);
-        const portal = { ends, count: 0 };
+        const portal = { ends, count: 0, cached: null };
         portals.set(key, portal);
-        const edge = [portalExit(portal, false)];
-        floor.edges.set(key, edge);
-        air.edges.set(key, edge);
       }
     }
 
@@ -480,7 +483,9 @@
       setPosition(wolf, x, y);
       const anchor = ledger.next(wolf) ?? current;
       const result = ledger.replan(wolf, current, charm, (start, costMap) =>
-        bestExit(graph, start, { costMap, hasTeleport: portals.size > 0 }));
+        bestExit(graph, start, { costMap, hasTeleport: portals.size > 0,
+          neighbors: portals.size ? key => portals.has(key)
+            ? [searchPortalExit(portals.get(key))] : graph.edges.get(key) : undefined }));
       wolf.blocked = !result;
       wolf.route = [[x, y], ...prefix, ...(result ? result.path.map(position) : [])];
       wolf.nextIndex = 1;
@@ -515,10 +520,11 @@
     }
 
     function teleport(wolf, frame, key, portal) {
-      const end = portalExit(portal, true);
+      const end = nextPortalExit(portal, true);
       setPosition(wolf, ...position(end));
       if (portalRule !== 0) {
-        floor.edges.get(key)[0] = portalExit(portal, false);
+        // nextEndPos itself does not write m_endPos. Preserve the search
+        // cache instead of drawing a fresh destination after every jump.
         restart(wolf, frame, 'teleport');
       } else {
         // Monster.checkTeleport consumes the exit in the same call. Keeping

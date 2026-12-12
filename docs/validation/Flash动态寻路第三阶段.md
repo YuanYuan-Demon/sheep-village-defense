@@ -73,3 +73,23 @@ Node.js 24.22.3，Windows。从 `defense-planner/layouts` 按文件名排序，�
 ```
 
 此处 $node22/$node24 为实际 Node 可执行文件路径。输出在仓库外，不修改正式复测模式或样本数。双版本原生结果尚待执行。
+
+## 传送缓存原版证据与修正
+
+对归档 MainClass.swf（969585 bytes，CWS 解压长度与 Adler-32 校验通过，424 标签、413 ABC）直接复核。遍历含 teleport 名称的 ABC 类方法及构造入口，共成功反汇编 354 个方法，无解析错误（隔离适配器未重算 SHA-256）。
+
+| 原版方法 | 字节偏移 | 语义 |
+|---|---|---|
+| OptimizeAStar.getArounds | 140–141 | 扩展传送入口才调用 getEndPos(false) |
+| Teleport.getEndPos | 14–36 | 缓存非 null 直接返回；为空才调用 nextEndPos 并写入 m_endPos |
+| Teleport.nextEndPos | 62、109–154、182 | RANDOM 独立抽取；FOLLOWED 按 int(count/rule)%length，参数 true 时加一；DEFAULT 首项。方法不读取或写入 m_endPos |
+| Teleport.init / next | 11、17 / 17、27 | 前者清计数与缓存，后者递增计数并清缓存 |
+| GameMap.showPath / checkAllMonsterPath | 652/689/732、541/578/621 | 地图预检循环调用 init/next/init |
+| Monster.checkTeleport / teleport | 242/246/255、311/336/345/355 | 实际传送独立 nextEndPos()，非 DEFAULT 从实际出口重寻路；传送并不调用缓存刷新 |
+
+旧 JS 在波开始预取每个传送出口（包括未访问入口），每次实际传送后又预取并修改地空图边，错误地刷新缓存。改为 A* 扩展传送节点时按需读取共享缓存，实际传送保留独立随机抽取/轮转计数，不刷新缓存；地空共享且每个独立模拟波次初始化。仍用现有独立种子 LCG，不能复现 Flash Math.random 的实际全局序列。原版连续多波地图缓存生命周期、战中建拆塔预检副作用、具体出口枚举顺序与非 DEFAULT 临时路径插入的逐帧细节尚未完整实现；目前只声明修正已取证的读取与选择规则。
+
+隔离 V8 对照（合成棋盘，4只狼，最后一只飞行）：
+- FOLLOWED：修正前搜索 D1/D2/D1/D2，修正后 D1/D1/D1/D1；实际传送两者均 D1/D2/D1/D2。
+- RANDOM（combatSeed=0）：修正前搜索 D2/D1/D2/D2，修正后 D2/D2/D2/D2；修正后实际传送 D1/D1/D1/D2（原版随机序列未校准）。额外放置不可达传送入口不改变访问入口的选择。
+- 旧版两条新增回归均失败，修改后动态寻路专项 18/18 通过（隔离适配器），并增加上述 SWF 指令断言；原生 Node 全量回归待执行。未切换正式默认 BFS，未进行全量校准。

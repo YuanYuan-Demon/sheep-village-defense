@@ -44,3 +44,31 @@ test('原版移动先检查进村距离，严格跨点才归还，死亡和进�
   check('checkShift', [455, 'callproperty', 'startMove', 0]);
   check('startMove', [11, 'callproperty', 'stopMove', 0], [38, 'callproperty', 'findPath', 0]);
 });
+
+test('原版 A* 懒读取传送缓存，实际传送独立取值且不刷新缓存', () => {
+  const exact = (cls, method, ...rows) => {
+    const { instructions } = inspect(raw, cls, method);
+    for (const [offset, op, ...args] of rows) {
+      assert.deepEqual(instructions.find(i => i.offset === offset), { offset, op, args }, cls + '.' + method + '+' + offset);
+    }
+    return instructions;
+  };
+  exact('OptimizeAStar', 'getArounds', [140,'pushfalse'], [141,'callproperty','getEndPos',1]);
+  exact('Teleport', 'getEndPos', [14,'getproperty','m_endPos'], [16,'pushnull'],
+    [17,'ifne',31], [26,'callproperty','nextEndPos',1], [29,'initproperty','m_endPos']);
+  const next = exact('Teleport', 'nextEndPos', [62,'callproperty','random',0],
+    [109,'getproperty','m_teleportCount'], [112,'divide'], [121,'modulo'],
+    [135,'iffalse',160], [147,'increment_i'], [154,'setproperty','m_teleportCount'],
+    [182,'pushbyte',0]);
+  assert.ok(!next.some(i => i.args[0] === 'm_endPos'));
+  exact('Teleport', 'init', [11,'initproperty','m_teleportCount'], [17,'initproperty','m_endPos']);
+  exact('Teleport', 'next', [17,'setproperty','m_teleportCount'], [27,'initproperty','m_endPos']);
+  exact('Monster', 'checkTeleport', [242,'callproperty','nextEndPos',0],
+    [246,'callproperty','teleport',2], [255,'callproperty','shiftPathPoint',0]);
+  exact('Monster', 'teleport', [311,'ifeq',360], [336,'callproperty','unshiftPathPoint',1],
+    [345,'callproperty','findPath',0], [355,'callproperty','unshiftPathPoint',1]);
+  exact('GameMap', 'showPath', [652,'callproperty','init',0], [689,'callproperty','next',0],
+    [732,'callproperty','init',0]);
+  exact('GameMap', 'checkAllMonsterPath', [541,'callproperty','init',0],
+    [578,'callproperty','next',0], [621,'callproperty','init',0]);
+});

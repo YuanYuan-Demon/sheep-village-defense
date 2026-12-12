@@ -3,17 +3,17 @@
 // The caller supplies a directed grid graph and the current shared costMap.
 const position = key => [key.charCodeAt(0)-65, Number(key.slice(1))-1];
 const cell = (x,y) => String.fromCharCode(65+x)+(y+1);
-function orderedNeighbors(edges, key) {
-  const [x,y]=position(key), adjacent=edges.get(key);
+function orderedNeighbors(adjacent, key) {
+  const [x,y]=position(key);
   if(adjacent.length<=1) return adjacent; // directed portal entrance has one edge
   const order=[cell(x+1,y),cell(x-1,y),cell(x,y+1),cell(x,y-1)];
   const result=order.filter(k=>adjacent.includes(k));
   if(result.length!==adjacent.length) throw Error('Unexpected non-grid or duplicate neighbors at '+key);
   return result;
 }
-function find(edges,start,goal,{costMap=new Map(),hasTeleport=false,maxTries=15000}={}) {
+function find(edges,start,goal,{costMap=new Map(),hasTeleport=false,maxTries=15000,neighbors}={}) {
   if(!(edges instanceof Map)||!(costMap instanceof Map)||typeof hasTeleport!=='boolean'||
-      !Number.isSafeInteger(maxTries)||maxTries<1) throw Error('Invalid Flash A* inputs');
+      !Number.isSafeInteger(maxTries)||maxTries<1||(neighbors!==undefined&&typeof neighbors!=='function')) throw Error('Invalid Flash A* inputs');
   if(!edges.has(start)||!edges.has(goal)) return null;
   if(start===goal) return {path:[goal],cost:0};
   const [gx,gy]=position(goal);
@@ -58,7 +58,7 @@ function find(edges,start,goal,{costMap=new Map(),hasTeleport=false,maxTries=150
   while(heap.length>1){
     if(++tries>maxTries)return null;
     const top=pop();
-    for(const key of orderedNeighbors(edges,top.key)){
+    for(const key of orderedNeighbors(neighbors ? neighbors(top.key) : edges.get(top.key),top.key)){
       if(!edges.has(key))throw Error('Edge points outside graph: '+key);
       if(closed.has(key))continue;
       const extra=costMap.get(key)??0;

@@ -220,3 +220,29 @@ test('仅反复重寻路但无实际移动，仍触发无进展终止', t => {
   assert.deepEqual([result.leaks, result.pendingUnits, result.termination], [0,1,'no-progress']);
   assert.equal(result.frames, result.initialFrameLimit + 2000);
 });
+
+test('轮转传送实际出口变化不刷新 A* 的缓存，地空共用同一缓存', () => {
+  const plan = B.prepare(board([[31,41,20,42,10,32],[20,20,20,42,10,10]], { scenario: { map: 'm10' } }));
+  const { paths, result } = run(plan, ['dahuil','dahuil','dahuil','amstl'], { spacing: 100 });
+  assert.deepEqual(paths.filter(p => p.reason === 'spawn').map(p => p.path[1]), ['D1','D1','D1','D1']);
+  assert.deepEqual(paths.filter(p => p.reason === 'teleport').map(p => p.start), ['D1','D2','D1','D2']);
+  assert.equal(result.pending, 0);
+});
+
+test('随机搜索缓存独立于实际传送抽取，不因未访问传送入口提前消耗随机数', () => {
+  const simple = [[31,41,20,42,10,32],[20,20,20,42,10,10]];
+  const extra = [[43,20,20,20,20,20],[44,20,20,20,20,20],[44,20,20,20,20,20],
+    [20,20,20,20,20,20],...simple];
+  const replay = terrain => run(B.prepare(board(terrain, { scenario: { map: 'm9C' } })),
+    ['dahuil','dahuil','dahuil','amstl'], { spacing: 100, combatSeed: 0 });
+  const a = replay(simple), b = replay(extra);
+  const planned = x => x.paths.filter(p => p.reason === 'spawn').map(p => p.path[1]);
+  const actual = x => x.paths.filter(p => p.reason === 'teleport').map(p => p.start);
+  assert.deepEqual(planned(a), ['D2','D2','D2','D2']);
+  assert.deepEqual(actual(a), ['D1','D1','D1','D2']);
+  assert.deepEqual(planned(b), ['D6','D6','D6','D6']);
+  assert.deepEqual(actual(b), ['D5','D5','D5','D6']);
+  assert.equal(a.result.pending, 0);
+  assert.equal(b.result.pending, 0);
+  assert.deepEqual(replay(simple).paths, a.paths);
+});
