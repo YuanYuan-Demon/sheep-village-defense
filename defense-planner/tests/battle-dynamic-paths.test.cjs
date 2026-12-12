@@ -178,13 +178,17 @@ test('轮转传送从实际出口重算，原路径只释放一次', () => {
   assert.deepEqual(events.filter(e => e.type === 'path-clear' && e.reason === 'teleport').map(e => e.count), [3,3]);
 });
 
-test('胆怯退回已归还的格子，恢复时先清剩余代价，不重复归还', () => {
+test('胆怯按 reachedPath 回退，节点无扣款插回，状态结束继续旧路', () => {
   const plan = flash({ damage: 1, fearChance: 1, fearTime: 20 });
   const { paths, events } = run(plan, ['dahuil'], { phase: 65 }, 1);
   const x = frame => events.find(e => e.type === 'state' && e.frame === frame).x;
   assert.ok(x(65) > 1 && x(85) < 1);
-  assert.deepEqual(paths.map(p => [p.reason,p.cost]), [['spawn',500],['fear',400]]);
-  assert.equal(events.find(e => e.type === 'path-clear').count, 4);
+  assert.deepEqual(paths.map(p => [p.reason,p.cost]), [['spawn',500]]);
+  const rewinds = events.filter(e=>e.type==='path-rewind');
+  assert.deepEqual(rewinds.map(e=>[e.frame,e.key]),[[77,'B1']]);
+  assert.deepEqual(events.filter(e=>e.type==='path-shift'&&e.key==='B1').map(e=>e.frame),[54,92]);
+  assert.deepEqual(events.find(e=>e.type==='path-cost-residual').costs,{B1:-5});
+  assert.equal(events.find(e => e.type === 'path-clear').reason, 'exit');
 });
 
 test('默认传送出口在到达帧退还，下一帧出场的狼不为已到达的出口付费', () => {
@@ -318,11 +322,19 @@ test('空降 MAP_CHECK 重置共享代价，旧路径仍归还且漂移保留到
   const plan=B.prepare(board([[31,10,10,32]]));
   const {events,paths,result}=run(plan,['dahuil',unit,'dahuil'],{spacing:10});
   assert.deepEqual(paths.map(p=>p.cost),[300,200,310]);
-  assert.deepEqual(events.filter(e=>e.type==='path-cost-reset'),[
-    {type:'path-cost-reset',frame:10,wolf:1,owners:1}
-  ]);
+  assert.deepEqual(events.filter(e=>e.type==='path-cost-reset').map(({frame,wolf,owners})=>[frame,wolf,owners]),[[10,1,1]]);
   assert.deepEqual(events.find(e=>e.type==='path-cost-residual').costs,{B1:-5,C1:-5,D1:-5});
   assert.deepEqual([result.leaks,result.pending],[3,0]);
   const replay=run(plan,['dahuil',unit,'dahuil'],{spacing:10});
   assert.deepEqual(replay.events,events);
+});
+
+test('MAP_CHECK 将后续实际传送规则保持为 FOLLOWED，而非恢复随机规则',t=>{
+  const unit=fixture(t,{airborne:[-100,99,99]});
+  const plan=B.prepare(board([[31,41,20,42,10,32],[20,20,20,42,10,10]],{scenario:{map:'m9C'}}));
+  const {paths,events,result}=run(plan,['dahuil',unit,'dahuil'],{spacing:1,combatSeed:0});
+  assert.ok(events.some(e=>e.type==='path-cost-reset'));
+  assert.equal(paths.find(p=>p.wolf===0&&p.reason==='spawn').path[1],'D2');
+  assert.equal(paths.find(p=>p.wolf===0&&p.reason==='teleport').start,'D1');
+  assert.equal(result.pending,0);
 });

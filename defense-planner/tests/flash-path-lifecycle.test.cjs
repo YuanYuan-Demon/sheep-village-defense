@@ -103,3 +103,19 @@ test('原版 MAP_CHECK 替换共享 costMap，不清除现存狼路径，归还�
   check('shiftPathPoint',[43,'getproperty','costMap'],[63,'getproperty','costMap'],[82,'add']);
   check('clearPath',[92,'getproperty','costMap'],[112,'getproperty','costMap'],[131,'add']);
 });
+
+test('原版胆怯按 reachedPath 返回，popReachedPathPoint 不扣代价；MAP_CHECK 保持轮转规则',()=>{
+  check('returnMove',[225,'callproperty','gridToSubGrid',1],[340,'getproperty','speed'],
+    [804,'callproperty','popReachedPathPoint',0],[839,'callproperty','giveWay',1],
+    [918,'iflt',782],[934,'callproperty','checkStep',3]);
+  check('popReachedPathPoint',[24,'callproperty','pop',0],[54,'callproperty','unshift',1]);
+  assert.ok(!inspect(raw,'Monster','popReachedPathPoint').instructions.some(i=>i.args[0]==='costMap'));
+  check('giveWay',[129,'getproperty','STATUS_INTIMIDATE'],[132,'callproperty','removeStatus',1],[141,'callproperty','startMove',0]);
+  const exact=(cls,method,...rows)=>{
+    const {instructions}=inspect(raw,cls,method);
+    for(const [offset,op,...args] of rows)assert.deepEqual(instructions.find(i=>i.offset===offset),{offset,op,args});
+  };
+  exact('GameMap','startFight',[909,'getproperty','teleportRule'],[912,'setproperty','teleportRule']);
+  exact('OptimizeAStar','setMap',[154,'setproperty','m_map'],[162,'getproperty','TELEPORT_RULE_FOLLOWED'],[164,'initproperty','teleportRule']);
+  exact('Teleport','nextEndPos',[34,'getproperty','teleportRule']);
+});

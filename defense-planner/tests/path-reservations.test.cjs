@@ -128,3 +128,19 @@ test('a second MAP_CHECK reset discards earlier drift but keeps all remaining ow
   assert.deepEqual(wave.snapshot(),new Map([['C1',5],['C2',10]]));
   wave.assertSettled();
 });
+
+test('reached history can reinsert nodes without charging, drift composes with MAP_CHECK',()=>{
+  const wave=make();
+  wave.reserve(0,['B1','C1'],-5);
+  wave.shift(0,'B1');
+  wave.prependReached(0,'B1',-5);
+  assert.deepEqual(wave.remaining(0),['B1','C1']);
+  assert.deepEqual(wave.snapshot(),new Map([['C1',5]]));
+  wave.shift(0,'B1');
+  assert.equal(wave.snapshot().get('B1'),-5);
+  wave.resetCosts();
+  wave.prependReached(0,'B1',-5);
+  wave.clear(0);
+  assert.deepEqual(wave.snapshot(),new Map([['B1',-5],['C1',-5]]));
+  wave.assertSettled();
+});

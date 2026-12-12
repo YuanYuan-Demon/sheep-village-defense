@@ -7,7 +7,7 @@ class PathReservations {
   #costs = new Map();
   // MAP_CHECK replaces the live costMap but does not clear monsters' paths.
   // Subsequent refunds from pre-reset paths are real negative/positive drift.
-  #resetResidual = new Map();
+  #residual = new Map();
   #paths = new Map();
   #cells;
 
@@ -28,16 +28,16 @@ class PathReservations {
         else residual.delete(key);
       }
     }
-    this.#resetResidual = residual;
+    this.#residual = residual;
     this.#costs = new Map();
     return this.#paths.size;
   }
 
   // At wave end all owners must be released. A nonzero costMap is legal
-  // only if exactly explained by the last original-style reset.
+  // only if explained by original-style resets or uncharged rewinds.
   assertSettled() {
-    if (this.#paths.size || this.#costs.size !== this.#resetResidual.size ||
-        [...this.#resetResidual].some(([key, value]) => this.#costs.get(key) !== value))
+    if (this.#paths.size || this.#costs.size !== this.#residual.size ||
+        [...this.#residual].some(([key, value]) => this.#costs.get(key) !== value))
       throw Error('Unreleased or inconsistent paths');
   }
   get size() { return this.#paths.size; }
@@ -71,6 +71,19 @@ class PathReservations {
     const owned = path.slice();
     this.#apply(owned, -charm);
     this.#paths.set(unit, { path: owned, charm });
+  }
+
+  // Monster.popReachedPathPoint unshifts without debiting costMap.
+  prependReached(unit, key, charm) {
+    if (!this.#cells.has(key) || !Number.isInteger(charm) || charm < -2147483648 || charm > 2147483647)
+      throw Error('Invalid reached path point');
+    const entry = this.#paths.get(unit);
+    if (entry && entry.charm !== charm) throw Error('Unexpected charm');
+    if (entry) entry.path.unshift(key);
+    else this.#paths.set(unit, { path: [key], charm });
+    const value = (this.#residual.get(key) ?? 0) + charm;
+    if (value) this.#residual.set(key, value);
+    else this.#residual.delete(key);
   }
 
   shift(unit, expected) {

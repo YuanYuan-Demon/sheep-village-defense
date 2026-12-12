@@ -62,3 +62,11 @@ Monster.stepMove 1936/1947 传送成功直接返回；1958 正常移动后 1967/
 动态空降兜底不再使用与真实战斗隔离的空表，改为 resetCosts 保留路径所有权、仅清空当前费用。单独记录最后一次重置时旧路径未来归还的净值；波末必须无路径所有者，且实际残值与该净值完全相等，不能用直接清空掩盖记账缺陷。保留现有极端 int 溢出保护（尚未复现 AS3 溢出）。新增 path-cost-reset/residual 诊断事件。旧 checkOnly 通用预览保持无副作用；仅有明确原版调用证据的空降 getPathPos 执行此重置。固定布局暂无 tempLib，MAP_CHECK 仍采用实际地面图。原版单例传送规则后续生命周期及战中临时建筑仍待核对。
 
 三狼固定直线用例，第二只空降触发兜底：规划代价从 300/210/325 修正为 300/200/310；原有路径完整保留，三狼都正常结算，波末 B1/C1/D1 各 -5；下一波重新初始化。新增双重置、地空共享、原版指令和战斗回归。
+
+## 胆怯回退及 MAP_CHECK 传送规则
+
+全局扫描含 teleportRule 的原版 ABC，发现战斗规则写入点为 GameMap.startFight 909/912 和 OptimizeAStar.setMap(MAP_CHECK) 162/164；普通 FLOOR/AIR 不恢复，Teleport.nextEndPos 34 读取单例当前值。故 MAP_CHECK 后本波沿用 FOLLOWED，原有传送缓存不因此刷新。
+
+Monster.returnMove(false) 340 读取平滑 speed，804 popReachedPathPoint 将已走节点插回 path（24 pop/54 unshift），没有访问 costMap；状态结束可直接继续原路径，历史耗尽 839 giveWay(false) 移除胆怯再 startMove。动态地形地图保留 reached 历史（周期 findPath 不清），回退节点插回不扣 charm，随后归还产生原版残差；波末所有权和残差仍严格核对。手工虚拟棋盘沿用旧退回逻辑。反向传送暂保留有界重寻路近似，未宣称完整还原。
+
+固定恐惧用例：B1 在54帧正常归还，77帧插回，92帧再次归还，状态结束无重寻路，波末仅 B1:-5 合法残差。新增 MAP_CHECK 后随机转轮转回归、原版断言及账本组合测试。修正此前测试直接比较 trace 对象漏掉 sequence 的断言错误（不降低语义约束）。

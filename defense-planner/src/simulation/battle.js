@@ -414,7 +414,7 @@
     const air = routeGraph(board, routeLayer(board, true, landmarks));
     const ledger = new Ledger(Array.from({ length: board.width * board.height },
       (_, i) => cellKey(i % board.width, Math.floor(i / board.width))));
-    const portalRule = maps[board.scenario?.map]?.teleportRule ?? 0;
+    let portalRule = maps[board.scenario?.map]?.teleportRule ?? 0;
     const portals = new Map();
     const grid = (x, y) => cellKey(Math.round(x), Math.round(y));
 
@@ -486,7 +486,9 @@
       const owners = ledger.resetCosts();
       onEvent?.({type:'path-cost-reset',frame,wolf:wolf.index,owners});
       const entrance = floor.entrances[Math.floor(random() * floor.entrances.length)];
-      const checked = search(floor, entrance, ledger.snapshot(), 1);
+      // setMap(MAP_CHECK) changes the singleton rule until the next startFight.
+      portalRule = 1;
+      const checked = search(floor, entrance, ledger.snapshot());
       if (checked) {
         const index = geometry.fallbackIndex(checked.path.length, length, random);
         const key = checked.path[index];
@@ -538,6 +540,8 @@
       if (result && !board.terrain) {
         for (let i = 1; i <= board.exit.length; i++) wolf.route.push(outside(board.exit, i));
       }
+      if (board.terrain && (!wolf.reached || !['refind','mirror'].includes(reason)))
+        wolf.reached = [current];
       wolf.progress = 0;
       wolf.finish = result ? wolf.route.length - 1 - .2 : 1;
       onEvent?.({ type: 'path', frame, wolf: wolf.index, reason, current, start: anchor,
@@ -559,6 +563,7 @@
       if (index >= wolf.bookedFrom && index <= wolf.exitIndex) {
         const key = ledger.shift(wolf, cellKey(...wolf.route[index]));
         onEvent?.({ type: 'path-shift', frame, wolf: wolf.index, key });
+        wolf.reached?.push(key);
       }
       wolf.progress = index;
     }
@@ -645,6 +650,7 @@
     }
 
     function retreat(wolf, frame) {
+      if (board.terrain) return retreatReached(wolf, frame);
       wolf.returning = true;
       let amount = wolf.speed;
       while (wolf.nextIndex > 0) {
@@ -665,6 +671,39 @@
       }
       wolf.frightenedUntil = frame;
       restart(wolf, frame, 'fear');
+    }
+
+    function retreatReached(wolf, frame) {
+      wolf.returning = true;
+      let amount = wolf.speed;
+      while (wolf.reached.length) {
+        const key = wolf.reached.at(-1), [x,y] = position(key);
+        const gap = distance(wolf.x,wolf.y,x,y);
+        if (gap >= amount) {
+          step(wolf,x-wolf.x,y-wolf.y,amount);
+          return;
+        }
+        // A reverse portal jump is a separate original teleport operation.
+        // Keep that transition bounded pending exact reverse-portal replay.
+        const previous = wolf.reached.at(-2);
+        if (previous && portals.get(previous)?.ends.includes(key)) {
+          setPosition(wolf,...position(previous));
+          wolf.reached.pop();
+          restart(wolf,frame,'fear-teleport');
+          return;
+        }
+        amount -= gap;
+        setPosition(wolf,x,y);
+        wolf.reached.pop();
+        // popReachedPathPoint re-inserts the reached node without charging charm.
+        ledger.prependReached(wolf,key,wolf.data.charm);
+        wolf.route.splice(wolf.nextIndex,0,[x,y]);
+        wolf.exitIndex++;
+        wolf.finish++;
+        onEvent?.({type:'path-rewind',frame,wolf:wolf.index,key});
+      }
+      wolf.frightenedUntil = frame;
+      restart(wolf,frame,'fear');
     }
 
     function restart(wolf, frame, reason) {
@@ -1409,7 +1448,10 @@
       }
       let arrived = false;
       if (paths) {
-        if (wolf.returning && !frightened) paths.restart(wolf, frame, 'fear');
+        if (wolf.returning && !frightened) {
+          if (terrain) wolf.returning = false;
+          else paths.restart(wolf, frame, 'fear');
+        }
         if (wolf.blocked) return;
         if (!frightened && ++wolf.pathStep >= 2500) {
           paths.plan(wolf, frame, 'refind');
