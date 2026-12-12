@@ -150,3 +150,36 @@ test('Monster.eventSkill 阻塞时仍推进技能计数，且继续枚举技能'
   expectInstruction(result, 4035, 'hasnext2', 33, 32);
   expectInstruction(result, 4038, 'iftrue', 545);
 });
+
+test('Bullet.stepMove 先落体，再导引、移动与碰撞；失活弹不直接命中', () => {
+  const step = method('Bullet', 'stepMove');
+  assert.equal(step.byteLength, 508);
+  expectInstruction(step, 28, 'increment_i');
+  expectInstruction(step, 45, 'callproperty', 'fall', 0);
+  expectInstruction(step, 50, 'ifnle', 100);
+  expectInstruction(step, 58, 'callproperty', 'checkAoe', 0);
+  expectInstruction(step, 92, 'callproperty', 'clear', 0);
+  expectInstruction(step, 430, 'callproperty', 'updateDir', 1);
+  expectInstruction(step, 438, 'callproperty', 'move', 0);
+  expectInstruction(step, 500, 'callproperty', 'checkHit', 0);
+  const hit = method('Bullet', 'checkHit');
+  expectInstruction(hit, 50, 'getproperty', 'isAlive');
+  expectInstruction(hit, 52, 'not');
+  expectInstruction(hit, 57, 'returnvoid');
+  const dir = method('Bullet', 'updateDir');
+  assert.equal(dir.byteLength, 519);
+  expectInstruction(dir, 193, 'getproperty', 'hp');
+  expectInstruction(dir, 198, 'ifnle', 230);
+  expectInstruction(dir, 227, 'pushfalse');
+  expectInstruction(dir, 228, 'initproperty', 'isAlive');
+  expectInstruction(dir, 405, 'ifnle', 480);
+  expectInstruction(dir, 448, 'findpropstrict', 'Position');
+  expectInstruction(dir, 462, 'callproperty', 'min', 2);
+  expectInstruction(dir, 478, 'initproperty', 'heightSpeed');
+  const fire = method('Tower', 'fire');
+  expectInstruction(fire, 1081, 'setproperty', 'heightSpeed');
+  expectInstruction(fire, 1106, 'negate');
+  expectInstruction(fire, 1113, 'getproperty', 'MAX_LIFE_FRAME');
+  expectInstruction(fire, 1117, 'callproperty', 'min', 2);
+  expectInstruction(fire, 1120, 'setproperty', 'heightSpeed');
+});
