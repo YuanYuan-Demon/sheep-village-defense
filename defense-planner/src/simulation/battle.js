@@ -704,7 +704,14 @@
       // Monster.hit truncates the base damage before applying the critical multiplier.
       // Keep the existing minimum damage and soul-link policy in this change.
       const baseHit = Math.trunc(damage * multiplier / defense);
-      const hit = Math.max(1, critical ? Math.ceil(baseHit * (1 + tower.critBonus)) : baseHit);
+      let damageAfterCrit = critical ? Math.ceil(baseHit * (1 + tower.critBonus)) : baseHit;
+      // Monster.hit applies STRSMOOTH after critical damage and before soul links.
+      const smooth = tower && wolf.data.strsmooth;
+      if (smooth && smooth[1] > 0) {
+        const [rate, cap] = smooth;
+        damageAfterCrit -= Math.min(Math.max(Math.floor(damageAfterCrit * rate), 1), cap);
+      }
+      const hit = Math.max(1, damageAfterCrit);
       const link = tower && !tower.lightning && !tower.flash && liveLink(wolf, frame);
       const transferred = link ? Math.min(hit, Math.max(1, Math.floor(hit * link.ratio))) : 0;
       if (hit > transferred) takeDamage(wolf, hit - transferred, frame, tower, source);
