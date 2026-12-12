@@ -53,9 +53,11 @@ const wolves = [...readRows('wolves/camp.jsonl').filter(({ id }) => !frontIds.ha
   ...readRows('wolves/stage-bosses.jsonl'), ...frontline]
   .filter(({ data }) => data.speed > 0 && data.hp_factor)
   .map(({ id, display_name, movement, data }) => {
-    const { hp_factor, speed, height, width, defense, pop } = data;
+    const { hp_factor, speed, height, width, defense, pop, charm } = data;
+    if (!Number.isInteger(charm) || charm < -2147483648 || charm > 2147483647)
+      throw new Error(`无效的狼 charm: ${id}`);
     const skills = data.skills ?? [];
-    const entry = { name: display_name, movement, hp_factor, speed, height, width, defense, pop,
+    const entry = { name: display_name, movement, hp_factor, speed, height, width, defense, pop, charm,
       fire: 1, poison: 1, summon: false, otherSkills: [] };
     for (const { skid, lev } of skills) {
       const resistance = resistances.get(skid);
