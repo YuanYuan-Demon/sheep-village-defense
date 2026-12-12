@@ -36,8 +36,9 @@
   const poly = ({ a, b, c }, level) => a + b * level + c * level * level;
   const distance = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
   const terrainAt = (board, x, y) => board.terrain?.[y]?.[x];
-  const canBuild = (board, x, y) => board.terrain ? buildable.has(terrainAt(board, x, y))
-    : ![board.entry.cell, board.exit.cell].includes(cellKey(x, y));
+  const canBuild = (board, x, y) => !board.barrierCells?.includes(cellKey(x, y))
+    && (board.terrain ? buildable.has(terrainAt(board, x, y))
+      : ![board.entry.cell, board.exit.cell].includes(cellKey(x, y)));
   const canWalk = (board, x, y) => board.terrain ? ground.has(terrainAt(board, x, y))
     : x >= 0 && y >= 0 && x < board.width && y < board.height;
 
@@ -69,14 +70,36 @@
     return { entrances, exits, portals };
   }
 
+  // Fixed map-instance occupancy, not a terrain code or purchased building.
+  // Only explicit data are accepted; an absent layer preserves existing behavior.
+  function fixedBarrierCells(board) {
+    if (board.barrierCells === undefined) return new Set();
+    if (!Array.isArray(board.barrierCells)) throw new Error('Invalid barrierCells');
+    const blocked = new Set();
+    for (const key of board.barrierCells) {
+      if (typeof key !== 'string' || !/^[A-Z][1-9][0-9]*$/.test(key) || blocked.has(key))
+        throw new Error('Invalid or duplicate barrier cell: ' + key);
+      const [x, y] = position(key);
+      const tile = terrainAt(board, x, y);
+      if (x < 0 || y < 0 || x >= board.width || y >= board.height ||
+          !canWalk(board, x, y) || [31, 32, 41, 42, 43, 44, 45, 46].includes(tile) ||
+          key === board.entry?.cell || key === board.exit?.cell || board.cells[key])
+        throw new Error('Invalid or overlapping barrier cell: ' + key);
+      blocked.add(key);
+    }
+    return blocked;
+  }
+
   function routeLayer(board, flying, landmarks) {
     const { terrain, cells } = board;
+    const barriers = fixedBarrierCells(board);
     const { entrances, exits, portals } = landmarks ?? {
       entrances: [position(board.entry.cell)], exits: new Set([board.exit.cell]),
     };
     const tiles = flying ? aerial : ground;
     const steps = terrain ? terrainDirections : manualDirections;
     const isOpen = (x, y) => (terrain ? tiles.has(terrainAt(board, x, y)) : canWalk(board, x, y))
+      && (flying || !barriers.has(cellKey(x, y)))
       && (flying || !cells[cellKey(x, y)]);
     function visitNeighbors(x, y, visit) {
       const portal = portals?.get(terrainAt(board, x, y));
