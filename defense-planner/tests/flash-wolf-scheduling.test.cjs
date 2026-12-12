@@ -70,3 +70,16 @@ test('施法检查相位、逐帧回调及 200 ms 移动锁衰减分别结算', 
   assert.equal(state(events, 30).progress, state(events, 3).progress);
   assert.ok(state(events, 31).progress > state(events, 30).progress);
 });
+
+test('冰火衰减帧先用旧冰冻值计算移动，下一帧才使用衰减后的值', () => {
+  const events = trace(['dahuil'], null, { frostPower: 10000 });
+  const before = state(events, 9), tick = state(events, 10), after = state(events, 11);
+  assert.deepEqual([before.burn, tick.burn, after.burn], [-10000, -5000, -5000]);
+  const velocity = B.wolves.dahuil.speed / 1000;
+  const rate = B.wolves.dahuil.frost ?? 1;
+  const expectedSpeed = (prev, burn) => Math.max(.001,
+    prev.speed * .9 + velocity * Math.max(0, 1 - (-burn) ** .25 * .03 * rate) * .1);
+  assert.ok(Math.abs(tick.speed - expectedSpeed(before, before.burn)) < 1e-12);
+  assert.ok(Math.abs(after.speed - expectedSpeed(tick, tick.burn)) < 1e-12);
+  assert.ok(Math.abs(tick.progress - before.progress - tick.speed) < 1e-12);
+});
