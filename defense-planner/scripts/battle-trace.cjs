@@ -8,6 +8,7 @@ const B = globalThis.Battle;
 function main() {
   const { values: args } = parseArgs({ options: {
     layout: { type: 'string' }, mode: { type: 'string', default: 'all' },
+    'path-mode': { type: 'string', default: 'static' },
     samples: { type: 'string' }, sample: { type: 'string' },
     'max-traces': { type: 'string', default: '3' },
     interval: { type: 'string', default: '25' },
@@ -19,6 +20,8 @@ function main() {
     return n;
   };
   if (!args.layout) throw Error('--layout is required');
+  const pathMode = args['path-mode'];
+  if (!['static', 'dynamic'].includes(pathMode)) throw Error('Invalid --path-mode');
   const modes = args.mode === 'all' ? ['ordinary', 'randomBoss', 'boss'] : [args.mode];
   if (modes.some(mode => !['ordinary', 'randomBoss', 'boss'].includes(mode))) throw Error('Invalid --mode');
   if (args.sample !== undefined && modes.length !== 1) throw Error('--sample requires a single --mode');
@@ -43,8 +46,9 @@ function main() {
     assert.equal(waves.length, count, 'Trace sample count must match requested count');
     if (selected !== null && selected >= waves.length) throw Error('Sample is not available');
     let scanned = 0, failed = 0, traced = 0, leaks = 0, pendingWaves = 0;
-    for (const [sample, { order, config }] of waves.entries()) {
+    for (const [sample, { order, config: original }] of waves.entries()) {
       if (selected !== null && sample !== selected) continue;
+      const config = pathMode === 'dynamic' ? { ...original, pathMode } : original;
       const baseline = B.simulate(plan, order, config);
       scanned++;
       leaks += baseline.leaks;
@@ -60,7 +64,7 @@ function main() {
       emit({ type: 'wave-end', ...key, ...report });
       traced++;
     }
-    emit({ type: 'mode-summary', mode, seed, status: 'complete', requested: count,
+    emit({ type: 'mode-summary', mode, seed, ...(pathMode === 'dynamic' ? { pathMode } : {}), status: 'complete', requested: count,
       scanned, failed, traced, leaks, pendingWaves });
   }
 }

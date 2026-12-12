@@ -4,6 +4,7 @@ const { execFileSync, spawn } = require('node:child_process');
 const { once } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
+const vm = require('node:vm');
 const path = require('node:path');
 const test = require('node:test');
 const root = path.resolve(__dirname, '..');
@@ -24,6 +25,19 @@ test('站点构建保留页面资源、Worker 和核心脚本的相对路径', t
   const worker = path.join(dist, 'web/site-search-worker.js');
   const imports = read(worker).match(/importScripts\(([\s\S]*?)\);/)[1];
   for (const [, name] of imports.matchAll(/'([^']+)'/g)) assert.ok(fs.existsSync(path.resolve(path.dirname(worker), name)), name);
+  // Run both browser load orders without Node's module or require.
+  for (const files of [assets(html).filter(name => name.startsWith('src/')),
+    [...imports.matchAll(/'([^']+)'/g)].map(m => path.resolve(path.dirname(worker), m[1]))]) {
+    const context = vm.createContext({});
+    for (const file of files) {
+      vm.runInContext(read(path.resolve(dist, file)), context);
+      if (context.Battle) break;
+    }
+    const plan = context.Battle.prepare({ width: 3, height: 1, terrain: [[31,10,32]], cells: {} });
+    const result = context.Battle.simulate(plan, ['dahuil'], { score: 0, difficulty: 1, spacing: 1, pathMode: 'dynamic' });
+    assert.equal(result.leaks, 1);
+    assert.equal(result.pending, 0);
+  }
 });
 
 test('本地服务根入口与页面目录入口均可加载白名单资源', { timeout: 15000 }, async t => {
