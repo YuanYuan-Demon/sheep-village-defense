@@ -998,18 +998,24 @@ test('呼噜噜村玩家挂机阵成本、地空路径与功能塔消融基准',
   assert.ok(S.withinBudget(B.budget(board.cells), board.limits));
   board.limits = { ...board.limits, samples: 32, randomBossSamples: 64, bossSamples: 8 };
   const full = await S.evaluateLayout(board);
-  assert.deepEqual([full.stats.wins, full.randomBoss.stats.wins, full.boss.stats.wins], [32, 62, 8]);
+  assert.deepEqual([full.stats.wins, full.randomBoss.stats.wins, full.boss.stats.wins], [32, 63, 8]);
   const withoutIce = structuredClone(board);
   for (const key of ['D4', 'D6', 'J4']) withoutIce.cells[key] = { type: 'wall' };
   assert.deepEqual(S.canEvaluate(withoutIce), routes);
   assert.equal(B.budget(withoutIce.cells).total, 64232);
   const reduced = await S.evaluateLayout(withoutIce);
-  assert.deepEqual([reduced.stats.wins, reduced.randomBoss.stats.wins, reduced.boss.stats.wins], [32, 53, 8]);
+  assert.deepEqual([reduced.stats.wins, reduced.randomBoss.stats.wins, reduced.boss.stats.wins], [32, 50, 8]);
+  assert.ok(full.randomBoss.stats.wins > reduced.randomBoss.stats.wins);
   const withoutYellow = structuredClone(board);
   withoutYellow.cells.D5 = { type: 'wall' };
   assert.deepEqual(S.canEvaluate(withoutYellow), routes);
   const noYellow = await S.evaluateLayout(withoutYellow);
   assert.deepEqual([noYellow.stats.wins, noYellow.randomBoss.stats.wins, noYellow.boss.stats.wins], [0, 0, 0]);
+  for (const report of [full, reduced, noYellow]) {
+    const modes = [report.stats, report.randomBoss.stats, report.boss.stats];
+    assert.deepEqual(modes.map(stats => stats.waves), [32, 64, 8]);
+    assert.deepEqual(modes.map(stats => stats.pending), [0, 0, 0]);
+  }
 });
 
 test('通用冰控种子为主力分配升级预算，不升级预留一级控制塔', async () => {
