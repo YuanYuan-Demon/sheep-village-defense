@@ -1,0 +1,80 @@
+name: Player layout calibration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/player-calibration.yml'
+      - 'defense-planner/scripts/player-calibration.cjs'
+      - 'defense-planner/tests/player-calibration.test.cjs'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  players:
+    name: Player layouts (${{ matrix.shard }}/9)
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Verify index and report contract
+        run: node --test defense-planner/tests/player-calibration.test.cjs
+      - name: Review indexed official layouts at original sample counts
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -o pipefail
+          node defense-planner/scripts/player-calibration.cjs --shard "$SHARD/9" | tee "player-calibration-$SHARD.jsonl"
+      - name: Archive layout results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: player-calibration-${{ matrix.shard }}
+          path: player-calibration-${{ matrix.shard }}.jsonl
+          if-no-files-found: warn
+          retention-days: 30
+
+  representative:
+    name: Existing representative calibration suite
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Run existing calibration benchmark without sample reductions
+        shell: bash
+        run: |
+          npm --prefix defense-planner run benchmark -- --case calibration --mode review --jobs auto --jsonl
+      - name: Archive benchmark
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: player-calibration-representative
+          path: defense-planner/benchmark-results/
+          if-no-files-found: warn
+          retention-days: 30
