@@ -1,0 +1,116 @@
+'use strict';
+// Diagnostic-only source instrumentation. Never use as a formal evaluator.
+// Explicitly scoped to the 144w furnace board, single exit, original sample seeds.
+// The hypothesized barrier footprint is not verified map-instance data.
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const { parseArgs } = require('node:util');
+const root = path.resolve(__dirname, '..');
+const files = [
+  'src/data/data.js', 'src/data/terrain-data.js', 'src/simulation/battle.js',
+  'src/evaluation/stability.js', 'layouts/烈焰熔炉-玩家-严谨挂机-144w.json',
+];
+const footprints = 'F3 G3 H3 F4 G4 H4 F5 G5 H5 D7 E7 I7 J7 D8 E8 I8 J8'.split(' ');
+const cases = [
+  { name: 'baseline', ring: false, barrier: false },
+  { name: 'barrier-only', ring: false, barrier: true },
+  { name: 'euclidean-only', ring: true, barrier: false },
+  { name: 'euclidean+barrier', ring: true, barrier: true },
+];
+function replaceOnce(source, from, to) {
+  if (source.split(from).length !== 2) throw Error('Diagnostic source marker changed: ' + from);
+  return source.replace(from, to);
+}
+function run(samples = 16, emit = () => {}) {
+  if (!Number.isInteger(samples) || samples < 1 || samples > 10000) throw Error('samples must be 1..10000');
+  const src = files.map(file => fs.readFileSync(path.join(root, file), 'utf8'));
+  const board = JSON.parse(src[4]);
+  if (board.scenario.map !== 'm0E' || board.scenario.score !== 1799 || board.width !== 13 || board.height !== 10 ||
+      Object.keys(board.cells).length !== 42) throw Error('Unexpected diagnostic board');
+  const rows = [];
+  for (const variant of cases) {
+    const g = vm.createContext({ SolverEvaluation: {}, diagnosticBlocked: new Set(variant.barrier ? footprints : []), diagnosticStats: {} });
+    for (const s of src.slice(0, 2)) vm.runInContext(s, g);
+    let code = src[2];
+    if (variant.barrier) code = replaceOnce(code,
+      '&& (flying || !cells[cellKey(x, y)]);',
+      '&& (flying || (!cells[cellKey(x, y)] && !globalThis.diagnosticBlocked.has(cellKey(x,y))));');
+    if (variant.ring) {
+      code = replaceOnce(code,
+        'if (!cache.has(key)) cache.set(key, landingCells(board, minimum, maximum));',
+        'if (!cache.has(key)) cache.set(key, globalThis.diagnosticRing(board, minimum, maximum));');
+      code = replaceOnce(code,
+        'const point = choices[Math.floor(landingRandom / 4294967296 * choices.length)];',
+        `const pick = choices[Math.floor(landingRandom / 4294967296 * choices.length)];
+          const nextLanding = () => { landingRandom = (Math.imul(landingRandom,1664525)+1013904223)>>>0; return landingRandom/4294967296; };
+          const rawX=pick[0]+(nextLanding()*2-1)*.4, rawY=pick[1]+(nextLanding()*2-1)*.4;
+          const candidates=[];
+          const ll=groundLayer??=routeLayer(board,false,terrainLandmarks(board));
+          for(let x=pick[0]-4;x<=pick[0]+4;x++)for(let y=pick[1]-4;y<=pick[1]+4;y++){
+            if(Math.hypot(x-pick[0],y-pick[1])>4||!ll.isOpen(x,y)||[41,42,43,44,45,46].includes(terrain[y]?.[x]))continue;
+            candidates.push([x,y,Math.hypot(x-rawX,y-rawY)]);
+          }
+          candidates.sort((a,b)=>a[2]-b[2]);
+          let point=candidates[0]?.slice(0,2);
+          globalThis.diagnosticStats.attempts++;
+          if(point&&shortestRoute(point,ll)){
+            if(point[0]!==pick[0]||point[1]!==pick[1])globalThis.diagnosticStats.shifted++;
+          }else{
+            globalThis.diagnosticStats.fallback++;
+            // Approximate fallback only: existing static path and clipped index, not original MAP_CHECK A*.
+            const path=routes.ground[entrance];
+            const d=minimum+Math.floor(nextLanding()*(maximum-minimum+1));
+            const idx=Math.max(0,Math.min(path.length-1,Math.round(path.length-d+path.length*(-.2)*(.75+nextLanding()/2))));
+            point=path[idx];
+          }`);
+    }
+    vm.runInContext(code,g);
+    vm.runInContext(src[3],g);
+    const B=g.Battle,S=g.Stability;
+    const graph=B.groundGraph(board);
+    if (graph.exits.length!==1||graph.exits[0]!=='M6'||footprints.some(k=>{const [x,y]=B.position(k);return board.terrain[y][x]!==12||board.cells[k];}))
+      throw Error('Diagnostic footprint or exit changed');
+    g.diagnosticRing=(board,mi,ma)=>{
+      const exit=B.position('M6'),a=[];
+      for(let x=0;x<board.width;x++)for(let y=0;y<board.height;y++){
+        const d=Math.hypot(x-exit[0],y-exit[1]);
+        if(d>=mi&&d<=ma&&board.terrain[y][x]!==20)a.push([x,y]);
+      }
+      return a;
+    };
+    for(const mode of ['ordinary','randomBoss']){
+      const {plan,waves}=S.prepareTraceReview(board,mode,samples);
+      const sums={wins:0,leaks:0,pending:0,bossLeaks:0,airLeaks:0,airCount:0,leftBottom:0,routeMin:Infinity,routeMax:0,routeSum:0};
+      const first=[];
+      g.diagnosticStats={attempts:0,shifted:0,fallback:0};
+      for(let i=0;i<waves.length;i++){
+        const {order,config}=waves[i],spawn=new Map();let airLeaks=0;
+        const result=B.simulate(plan,order,{...config,onEvent(e){
+          if(e.type==='spawn'){
+            spawn.set(e.wolf,e);
+            if(e.id==='sujiangl'&&Number.isInteger(e.queueIndex)){
+              sums.airCount++;
+              if(e.x<board.width/2&&e.y>=board.height/2)sums.leftBottom++;
+              if(e.route){const n=e.route.length-1;sums.routeMin=Math.min(sums.routeMin,n);sums.routeMax=Math.max(sums.routeMax,n);sums.routeSum+=n;}
+            }
+          }
+          if(e.type==='leak'&&spawn.get(e.wolf)?.id==='sujiangl')airLeaks++;
+        }});
+        sums.wins+=!result.leaks&&!result.pending?1:0;
+        sums.leaks+=result.leaks;sums.pending+=result.pending;
+        sums.bossLeaks+=result.bossLeaks??0;sums.airLeaks+=airLeaks;
+        if(i<3)first.push({i,leaks:result.leaks,airLeaks,pending:result.pending,bossLeaks:result.bossLeaks??0});
+      }
+      const row={case:variant.name,mode,samples:waves.length,groundSteps:plan.routes.ground[0].length-1,...sums,
+        meanAirSteps:sums.airCount?sums.routeSum/sums.airCount:null,stats:{...g.diagnosticStats},first};
+      rows.push(row);emit(row);
+    }
+  }
+  return rows;
+}
+module.exports={run};
+if(require.main===module){
+  const {values}=parseArgs({options:{samples:{type:'string',default:'16'}}});
+  run(Number(values.samples),row=>console.log(JSON.stringify(row)));
+}

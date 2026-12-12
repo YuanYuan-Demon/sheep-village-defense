@@ -123,12 +123,15 @@ function readAbc(bytes) {
     }
   };
   const methodCount = u();
-  r.repeat(methodCount, () => {
+  const methodSignatures = r.repeat(methodCount, () => {
     const n = u();
-    u(); r.repeat(n, u); u();
+    const returnType = name(u());
+    const parameters = r.repeat(n, () => name(u()));
+    u();
     const flags = r.byte();
-    if (flags & 8) r.repeat(u(), () => { u(); r.byte(); });
+    const defaults = flags & 8 ? r.repeat(u(), () => { const index = u(); return constant(index, r.byte()); }) : [];
     if (flags & 128) r.repeat(n, u);
+    return { returnType, parameters, defaults };
   });
   r.repeat(u(), () => { u(); const count = u(); r.repeat(count * 2, u); });
   function traits() {
@@ -168,7 +171,7 @@ function readAbc(bytes) {
     traits();
   });
   if (r.pos !== bytes.length) throw Error('Trailing ABC bytes');
-  return { minor, major, classes, bodies, name, strings, ints, uints, doubles };
+  return { minor, major, classes, bodies, name, strings, ints, uints, doubles, methodSignatures };
 }
 
 const zero = {
@@ -253,7 +256,8 @@ function inspect(raw, className, methodName, scope = 'instance') {
   if (!['instance', 'static'].includes(scope)) throw Error('Invalid method scope');
   const traits = cls[scope].filter(t => t.name === methodName && t.method !== undefined);
   if (traits.length !== 1) throw Error('Expected one matching method: ' + methodName);
-  return { ...metadata, method: methodName, scope, ...disassemble(abc, traits[0].method) };
+  return { ...metadata, method: methodName, scope, signature: abc.methodSignatures[traits[0].method],
+    ...disassemble(abc, traits[0].method) };
 }
 
 function main() {
