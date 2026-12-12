@@ -2,3 +2,7 @@
 # Keep its checkout bytes identical to the indexed data on Windows and Linux.
 data/**/*.json text eol=lf
 data/**/*.jsonl text eol=lf
+
+# Generated planner data
+defense-planner/src/data/data.js text eol=lf
+defense-planner/src/data/terrain-data.js text eol=lf
