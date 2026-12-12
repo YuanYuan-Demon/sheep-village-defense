@@ -1,0 +1,32 @@
+# Flash 火山与转生机制复原记录
+
+## 范围
+原版 SWF blob 57e450e8a43452a430748296d014f379f2345258，沿用 #46 已验证的字节码检查器。本轮重新读取实际归档，通过隔离 JS 解压适配器验证 CWS 长度及 Adler-32、413 个 DoABC。原生 SHA-256 和回归由 CI 验证；未运行原版战斗。实验基线为 main 206ad175c045d75f106a758845386b709cdfa2b0 的战斗代码，叠加 #46 的诊断几何与假定障碍物。#44/#45 尚未合并，未重复其持续伤害与调度修复。所有偏移为方法体字节偏移。
+
+## 火山、反应炉、核电厂
+Barrier.checkFire (1522 字节) 先扣除 buildingData.rate，冷却 <=0 后按 kindId 分支：
+- KIND_VOLCANIC（266–557）：getNearestMonsterList(subPos,range)；对每只狼取 min(hpMax*value[0],value[1])，平方后构造 BurnColdStatus，再加 MonsterStatus(STATUS_DARK,2)。getNearestTowerList 后写 TowerStatus(STATUS_CLOUD,value[2])。不直接调用 injured。
+- KIND_REACTOR（561–955）：写 STATUS_SLOW(value[0],value[1])、负冰火状态 -value[2]，lastSpeed=0，可选直接 injured(value[3])；对塔写 STATUS_COLD(value[4])，BarrierData.$COLDSPEED=value[5]。本轮未模拟。
+- KIND_POWERPLANT（959–1225）：正 value[0] 直接 injured，对塔写 STATUS_SPEED_UP(value[1],value[2])。本轮未模拟。
+- 结束时冷却重置 COOLDOWN_NUM (1514–1516)。BaseBuilding.cinit (9、24、43、44)：100000/40=2500；BuildingData 构造 277–283 round(rate*10)。小火山 rate=1.5 -> 167帧(6.68秒)，大火山 rate=1 -> 250帧(10秒)。GameMap.startFight 823 刷新 Barrier CD。原版逻辑帧编号与本模型首帧仍可能相差一帧。
+- 状态构造参数为 statusTime（秒）和 statusValue，BurnColdStatus 为永久状态并随冰火相位衰减。BaseUnit.STATUS_TIME=.2；statusDecay 1509–1520 每次扣 .2。BaseUnit.addStatus 647–681 冰火叠加，云/暗状态取时间最大值。BaseUnit.autoFilter 82–116 使用 darkFilter/darkGlow；已扫描的 STATUS_DARK 其他引用为显示逻辑和状态施加，未发现控制或减防证据，不将其当致盲、沉默或眩晕。
+- BaseUnit.addStatus 263 对 STATUS_CLOUD 调 Tower.rest；rest 清 STATUS_READY 和 castEvent；Tower.checkFire 150–155 在未 ready 时直接返回，冷却冻结。BaseUnit.removeStatus 712 调 ready。
+- Wave.getNearestMonsterList 默认 [-2147483648,-2147483648,"3",false]，不限定高度和空地类型；isInvincible(false) 排除死亡、传送、无敌地形和隐身。距离 Monster.distance 先整数化中心距离再减 width/3 转 int，严格 < range；Tower.distance 类似减 350 (TOWER_WIDTH/2)。getNearestTowerList 173 同样严格 < range。
+
+## 转生
+Monster.dead 785–788 使用 ReincarnateSkill.REINCARNATE_TIME=5，构造转生状态；BaseUnit.removeStatus 681 到期调用 startReincarnate。startReincarnate 248–258 只向 Monster 构造传 ID 和父级 level；其默认参数 [1,1,0,null,null]，第三参数 hpRate 默认1（构造 165–166）。refreshLevel 14–53 的成长多项式再乘 hpRate 和地图 unkennelSoloDifficulty。当前模型 spawnNear 继承父 multiplier；在本轮样本中用 waveHP 近似原版单口倍率，不能从该公式推断所有服务端难度规则。转生子单位 index=父index+i，沿当前方向的横向偏移调用 getShiftSubPos，MirrorSkill.DEFAULT_DISTANCE=750。父能飞且子不能飞时 initMonsterSkills 后 jostle；jostle 31 获取最近子坐标，若无合法点则 injured(hp)，否则向目标位置添加 shift 事件，时间=位移长度/1000。原版 initMonster 初始化 hp=hpMax 和 startMove；当前 pathFromPoint 是格级近似，未实现持续挤出和原版 A*，不能因调整倍率就称转生复原。
+
+## 隔离实验
+`node defense-planner/scripts/furnace-volcano-diagnostic.cjs --samples 16`
+
+固定 #46 联合方案、同一16个正式随机BOSS波（10天空萝莉、6盗墓老大）。每组仅追加表中机制，共80次。障碍物中心为已推定3个矩形的中心；火山周期从模型 frame=0 开始计，严格距离使用整数截断近似；按现有仿真冰火结算，封塔暂停冷却并取消 extraShots，固定帧期限而非完整原版状态调度；未模拟传送中的免疫、连续坐标/移动、STATUS_DARK的表现或原版塔就绪动画。未改正式引擎，也未加入 #44/#45。火山实例注册仍缺直接地图文件证据。
+
+| 方案 | 零漏/16 | 累计漏 | BOSS漏 | 天空萝莉漏出血量合计 | 盗墓老大漏出血量合计 | 燃烧施加 | 封塔施加 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 基线 | 0 | 16 | 16 | 8542673 | 3414604 | 0 | 0 |
+| 仅转生倍率 | 0 | 16 | 16 | 7671833 | 3414604 | 0 | 0 |
+| 仅燃烧 | 1 | 16 | 15 | 7004619 | 3294201 | 510 | 0 |
+| 燃烧+封塔 | 0 | 19 | 16 | 7901564 | 3072366 | 511 | 758 |
+| 燃烧+封塔+转生倍率 | 0 | 19 | 16 | 7030724 | 3072366 | 511 | 758 |
+
+全部 pending=0，每组92只初始速降狼均未漏出。基线10只转生初始HP 967599–1257879，倍率诊断均967599。仅燃烧组漏9只天空萝莉、6盗墓老大、1山贼狼；联合封塔组漏10天空萝莉、6盗墓老大、3山贼狼。燃烧和封塔共同作用并不保证提升胜率；剩余BOSS问题需独立验证 jostle、动态路径、隐身、击退、弹道和伤害。以上是实际隔离运行，不是原版运行、全量正式复测或正式稳定率。脚本保持严格源代码标记，拒绝不匹配的引擎版本。
