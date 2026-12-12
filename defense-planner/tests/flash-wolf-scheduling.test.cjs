@@ -1,0 +1,72 @@
+'use strict';
+const assert = require('node:assert/strict');
+const test = require('node:test');
+require('../src/data/data.js');
+require('../src/simulation/battle.js');
+const B = globalThis.Battle;
+
+function trace(order, skill, effects) {
+  const wolf = B.wolves.dahuil, previous = wolf.events;
+  try {
+    if (skill) wolf.events = [skill];
+    const terrain = [
+      [31, ...Array(11).fill(10), 32], Array(13).fill(10), Array(13).fill(20),
+    ];
+    const board = { width: 13, height: 3, terrain,
+      cells: effects ? { B2: { type: 'shaota', level: 1 } } : {} };
+    const plan = B.prepare(board);
+    if (effects) Object.assign(plan.roster[0], {
+      x: 0, y: 1, range: 6, flash: true, damage: 10, cooldown: 10000,
+      groundRate: 1, airRate: 1, firePower: 0, frostPower: 0, poison: 0, poisonTime: 300,
+      ...effects,
+    });
+    const events = [];
+    const result = B.simulate(plan, order, { baseLevel: 1, score: 0, difficulty: 1, spacing: 1,
+      traceInterval: 1, onEvent: event => events.push(event) });
+    assert.equal(result.pending, 0);
+    return events;
+  } finally {
+    if (previous === undefined) delete wolf.events;
+    else wolf.events = previous;
+  }
+}
+const state = (events, frame, wolf = 0) => events.find(event =>
+  event.type === 'state' && event.frame === frame && event.wolf === wolf);
+const skill = { warmup: 0, cooldown: 100, chance: 1, health: [4], duration: 1 };
+
+test('毒伤在同一只狼完成当前帧移动后结算', () => {
+  const events = trace(['dahuil'], null, { poison: .2 });
+  const damage = events.find(event => event.type === 'damage' && event.source === 'poison');
+  assert.deepEqual([damage.frame, damage.damage], [25, 2]);
+  assert.equal(damage.progress, state(events, 25).progress);
+  assert.ok(damage.progress > state(events, 24).progress);
+});
+
+test('先出场狼的技能读取后出场狼尚未移动的当前位置，不先移动全体', () => {
+  const run = range => trace(['dahuil', 'abl'], { ...skill, kind: 'links', params: [range, .2] });
+  const short = run(10), long = run(14);
+  const cast = short.find(event => event.type === 'cast');
+  assert.equal(cast.frame, 3);
+  const before = state(short, 3, 0).progress - state(short, 2, 1).progress;
+  const after = state(short, 3, 0).progress - state(short, 3, 1).progress;
+  assert.ok(before > .01 && before < .014 && after < .01);
+  assert.equal(short.some(event => event.type === 'link'), false);
+  assert.deepEqual(long.filter(event => event.type === 'link').map(({ frame, caster, wolf }) =>
+    [frame, caster, wolf]), [[3, 0, 1]]);
+});
+
+test('施法检查相位、逐帧回调及 200 ms 移动锁衰减分别结算', () => {
+  const events = trace(['dahuil'], { ...skill, kind: 'massTreatment', params: [10000, .1] });
+  const starts = events.filter(event => event.type === 'cast-start');
+  const casts = events.filter(event => event.type === 'cast');
+  assert.deepEqual(starts.map(({ frame, end }) => [frame, end]), [[3, 27]]);
+  assert.deepEqual(casts.map(({ frame }) => frame), [27]);
+  assert.ok(state(events, 3).progress > state(events, 2).progress);
+  assert.equal(state(events, 26).casting, 'massTreatment');
+  assert.equal(state(events, 27).casting, undefined);
+  assert.equal(state(events, 27).castLocked, true);
+  assert.equal(state(events, 29).castLocked, true);
+  assert.equal(state(events, 30).castLocked, false);
+  assert.equal(state(events, 30).progress, state(events, 3).progress);
+  assert.ok(state(events, 31).progress > state(events, 30).progress);
+});
