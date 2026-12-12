@@ -82,17 +82,17 @@ test('烈焰熔炉随机BOSS样本 3 直接漏出而未转生，追踪保留全�
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, B.simulate(plan, wave.order, wave.config));
-  assert.equal(report.result.leaks, 8);
+  assert.equal(report.result.leaks, 11);
   assert.equal(report.result.bossLeaks, 1);
-  assert.equal(report.exitLeaks.length, 8);
+  assert.equal(report.exitLeaks.length, 11);
   assert.equal(report.routeLeaks.length, 0);
-  assert.equal(report.result.leakHP, 782132);
+  assert.equal(report.result.leakHP, 837476);
   const leak = report.exitLeaks.find(event => event.boss);
   const wolf = events.find(event => event.type === 'spawn' && event.wolf === leak.wolf);
   assert.equal(wolf.id, 'daomu6');
   assert.equal(wolf.hp, 279528);
-  assert.equal(leak.hp, 134127);
-  assert.equal(leak.frame, 1396);
+  assert.equal(leak.hp, 58848);
+  assert.equal(leak.frame, 1529);
   assert.ok(!events.some(event => event.type === 'reborn' && event.wolf === wolf.wolf));
   assert.ok(!events.some(event => event.type === 'spawn' && event.parent === wolf.wolf));
   const damage = events.filter(event => event.type === 'damage' && event.wolf === wolf.wolf)

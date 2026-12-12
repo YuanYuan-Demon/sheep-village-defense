@@ -32,3 +32,7 @@ node defense-planner/scripts/flash-combat-evidence.cjs --class Monster --method 
 node defense-planner/scripts/flash-combat-evidence.cjs --class Bullet --method hitMonster
 node --test defense-planner/tests/flash-splash-targets.test.cjs
 ```
+
+## 独立分支 CI 复核
+
+CI #183 Linux 全量 247 通过、1 失败，Windows 分片复现同一固定战斗断言失败。原版字节码及新增几何测试、求解器预算精调、呼噜噜消融均通过。隔离 V8 使用 cd4dee8 的实际代码和正式种子 3826732731 重跑烈焰熔炉随机样本3：漏狼 8→11，漏血 782132→837476，BOSS 漏狼仍1，盗墓老大仍直接漏出而非转生，初始279528、伤害220680、漏血58848，漏出帧1396→1529，pending=0。此次只更新该固定战斗的精确输出，保留血量收支、事件链、无未结算、种子和所有求解验收断言；未降低测试门槛。仍需复核新 CI，及与 #51 组合后的输出。
