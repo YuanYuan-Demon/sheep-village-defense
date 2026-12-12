@@ -1252,6 +1252,13 @@
           if (ratio > 0 && ratio < 1 && wolf.hp <= 0 && bullet.isAlive) {
             bullet.isAlive = false;
             onEvent?.({ frame, type: 'projectile-inactive', tower: tower.key, wolf: wolf.index, age: bullet.age });
+            // A non-AOE inactive bullet has no remaining battle effect in
+            // this model. The client may keep drawing it; don't retain
+            // potentially endless visual-only homing paths in the solver.
+            if (!tower.cannon) {
+              bullets.splice(index, 1);
+              continue;
+            }
           }
           let turn = Math.atan2(wolf.y - bullet.y, wolf.x - bullet.x) - bullet.angle;
           while (turn > Math.PI) turn -= 2 * Math.PI;
