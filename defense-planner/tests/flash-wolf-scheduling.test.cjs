@@ -5,7 +5,7 @@ require('../src/data/data.js');
 require('../src/simulation/battle.js');
 const B = globalThis.Battle;
 
-function trace(order, skill, effects) {
+function trace(order, skill, effects, spacing = 1) {
   const wolf = B.wolves.dahuil, previous = wolf.events;
   try {
     if (skill) wolf.events = [skill];
@@ -21,7 +21,7 @@ function trace(order, skill, effects) {
       ...effects,
     });
     const events = [];
-    const result = B.simulate(plan, order, { baseLevel: 1, score: 0, difficulty: 1, spacing: 1,
+    const result = B.simulate(plan, order, { baseLevel: 1, score: 0, difficulty: 1, spacing,
       traceInterval: 1, onEvent: event => events.push(event) });
     assert.equal(result.pending, 0);
     return events;
@@ -43,16 +43,23 @@ test('毒伤在同一只狼完成当前帧移动后结算', () => {
 });
 
 test('先出场狼的技能读取后出场狼尚未移动的当前位置，不先移动全体', () => {
-  const run = range => trace(['dahuil', 'abl'], { ...skill, kind: 'links', params: [range, .2] });
-  const short = run(10), long = run(14);
+  // Keep the real target width. A longer spawn gap makes the strict
+  // body-edge radius distinguish the two movement/skill schedules.
+  const run = range => trace(['dahuil', 'abl'], { ...skill, kind: 'links',
+    warmup: 2, params: [range, .2] }, undefined, 20);
+  const short = run(260), long = run(273);
   const cast = short.find(event => event.type === 'cast');
-  assert.equal(cast.frame, 3);
-  const before = state(short, 3, 0).progress - state(short, 2, 1).progress;
-  const after = state(short, 3, 0).progress - state(short, 3, 1).progress;
-  assert.ok(before > .01 && before < .014 && after < .01);
+  assert.equal(cast.frame, 53);
+  const edge = (a, b) => Math.trunc(Math.trunc(Math.hypot(a.x - b.x, a.y - b.y) * 1000)
+    - B.wolves.abl.width / 3);
+  const before = edge(state(short, 53, 0), state(short, 52, 1));
+  const after = edge(state(short, 53, 0), state(short, 53, 1));
+  assert.equal(B.wolves.abl.width, 550);
+  assert.deepEqual([before, after], [272, 251]);
+  assert.ok(after < 260 && 260 <= before && before < 273);
   assert.equal(short.some(event => event.type === 'link'), false);
   assert.deepEqual(long.filter(event => event.type === 'link').map(({ frame, caster, wolf }) =>
-    [frame, caster, wolf]), [[3, 0, 1]]);
+    [frame, caster, wolf]), [[53, 0, 1]]);
 });
 
 test('施法检查相位、逐帧回调及 200 ms 移动锁衰减分别结算', () => {

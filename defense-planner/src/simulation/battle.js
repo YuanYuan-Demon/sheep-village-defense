@@ -703,7 +703,14 @@
       const defense = tower ? 1 / (1 - shieldAt(wolf, frame)) : 1;
       // Monster.hit truncates the base damage before applying the critical multiplier.
       const baseHit = Math.trunc(damage * multiplier / defense);
-      const hit = critical ? Math.ceil(baseHit * (1 + tower.critBonus)) : baseHit;
+      let damageAfterCrit = critical ? Math.ceil(baseHit * (1 + tower.critBonus)) : baseHit;
+      // Monster.hit applies STRSMOOTH after critical damage and before soul links.
+      const smooth = tower && wolf.data.strsmooth;
+      if (smooth && smooth[1] > 0) {
+        const [rate, cap] = smooth;
+        damageAfterCrit -= Math.min(Math.max(Math.floor(damageAfterCrit * rate), 1), cap);
+      }
+      const hit = damageAfterCrit;
       const link = tower && !tower.lightning && !tower.flash && liveLink(wolf, frame);
       // Monster.hit transfers first; each injured call independently clamps to one.
       const transferred = link ? Math.max(1, Math.floor(hit * link.ratio)) : 0;

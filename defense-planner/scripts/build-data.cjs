@@ -43,7 +43,7 @@ const modeledEvents = new Set(['massTreatment', 'invisible', 'cloud', 'sprint', 
   'divide', 'morph', 'taunt', 'links']);
 const wolfEvents = new Map(readRows('wolves/skills/active.jsonl')
   .filter(({ id, data }) => id !== 'Summon_Z7' && modeledEvents.has(data.kindId)).map(({ id, data }) => [id, data]));
-const modeledTraits = new Set(['fly', 'isolation', 'burst', 'revive', 'reborn', 'airborne', 'slowf']);
+const modeledTraits = new Set(['fly', 'isolation', 'burst', 'revive', 'reborn', 'airborne', 'slowf', 'strsmooth']);
 const wolfTraits = new Map(readRows('wolves/skills/other.jsonl')
   .filter(({ data }) => modeledTraits.has(data.kindId)).map(({ id, data }) => [id, data]));
 const frontline = readRows('wolves/frontline.jsonl');

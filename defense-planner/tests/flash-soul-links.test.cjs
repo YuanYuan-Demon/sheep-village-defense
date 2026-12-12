@@ -8,10 +8,12 @@ const B = globalThis.Battle;
 // Real wolf species with deterministic event-skill fixtures; override only
 // schedule/range to isolate the selection and settlement, not real balance.
 function trace({ range = 3000, damage = 10, order = ['dahuil', 'yemanl_A'],
-  otherChance = 0, invincible = false, hidden = false } = {}) {
+  otherChance = 0, invincible = false, hidden = false, smooth } = {}) {
   const ids = ['yemanl_A', 'sdsl_B', 'dahuil'];
   const saved = ids.map(id => B.wolves[id].events);
+  const previousSmooth = B.wolves.dahuil.strsmooth;
   try {
+    if (smooth) B.wolves.dahuil.strsmooth = smooth;
     const skill = { kind: 'links', warmup: 0, cooldown: 100, chance: 1, health: [1, 2, 3, 4],
       duration: 14, params: [range, .4] };
     B.wolves.yemanl_A.events = [skill];
@@ -34,6 +36,8 @@ function trace({ range = 3000, damage = 10, order = ['dahuil', 'yemanl_A'],
     return { events, links: events.filter(e => e.type === 'link'),
       hits: events.filter(e => e.type === 'damage').map(e => [e.frame, e.wolf, e.source, e.damage]) };
   } finally {
+    if (previousSmooth === undefined) delete B.wolves.dahuil.strsmooth;
+    else B.wolves.dahuil.strsmooth = previousSmooth;
     ids.forEach((id, i) => {
       if (saved[i] === undefined) delete B.wolves[id].events;
       else B.wolves[id].events = saved[i];
@@ -78,6 +82,12 @@ test('承伤狼在同次分摊死亡后，本次被攻击狼的剩余伤害仍�
   assert.deepEqual(hits, [[125, 1, 'soul-link', 40000], [125, 0, 'direct', 60000]]);
   assert.deepEqual(events.filter(e => e.frame === 125 && ['damage', 'defeat'].includes(e.type))
     .map(e => [e.type, e.wolf]), [['damage', 1], ['defeat', 1], ['damage', 0], ['defeat', 0]]);
+});
+test('组合回归：特殊减伤先于灵魂链接，最低伤害在两次 injured 中各自应用', () => {
+  assert.deepEqual(trace({ damage: 100, smooth: [.7, 2000] }).hits,
+    [[125, 1, 'soul-link', 12], [125, 0, 'direct', 18]]);
+  assert.deepEqual(trace({ damage: 1, smooth: [.99, 250000] }).hits,
+    [[125, 1, 'soul-link', 1], [125, 0, 'direct', 1]]);
 });
 test('原版灵魂链接技能选取、分摊顺序与状态清理字节码', () => {
   const fs = require('node:fs');
