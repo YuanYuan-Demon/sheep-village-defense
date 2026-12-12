@@ -144,3 +144,14 @@ test('reached history can reinsert nodes without charging, drift composes with M
   assert.deepEqual(wave.snapshot(),new Map([['B1',-5],['C1',-5]]));
   wave.assertSettled();
 });
+
+test('原版 unshiftPathPoint 显式扣款，与不扣款的 reached 回退区分',()=>{
+  const wave=make();
+  wave.reserve(0,['B1','C1'],-5);
+  wave.prependCharged(0,'C1',-5);
+  assert.deepEqual(wave.remaining(0),['C1','B1','C1']);
+  assert.equal(wave.snapshot().get('C1'),10);
+  wave.clear(0);
+  wave.assertSettled();
+  assert.equal(wave.snapshot().size,0);
+});

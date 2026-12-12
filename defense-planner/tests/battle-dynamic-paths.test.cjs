@@ -106,7 +106,7 @@ test('击退按命中方向移动五帧，结束清掉旧账并从落点重新�
   assert.equal(events.find(e => e.type === 'path-clear').frame, 70);
 });
 
-test('闪烁不穿传送入口，移动传送不插值，同帧归还默认出口', t => {
+test('闪烁不穿传送入口，移动传送不插值，下一移动帧归还默认出口', t => {
   const blink = fixture(t, { events: [{ kind: 'blink', params: [5000], health: [4], chance: 1,
     warmup: 0, cooldown: 100, duration: 1 }] });
   const plan = B.prepare(board([[31,10,41,20,20,42,10,32]]));
@@ -116,7 +116,7 @@ test('闪烁不穿传送入口，移动传送不插值，同帧归还默认出�
   assert.ok(!events.some(e => e.type === 'state' && e.x > 2 && e.x < 5));
   const shifts = events.filter(e => e.type === 'path-shift');
   assert.deepEqual(shifts.map(e => e.key), ['B1','C1','F1','G1']);
-  assert.equal(shifts[2].frame, shifts[1].frame);
+  assert.equal(shifts[2].frame, shifts[1].frame + 1);
 });
 
 test('2500 个移动帧后从下个点重算，不折返、不叠加自身代价', t => {
@@ -175,7 +175,7 @@ test('轮转传送从实际出口重算，原路径只释放一次', () => {
   const plan = B.prepare(board([[31,41,20,42,10,32],[20,20,20,42,10,10]], { scenario: { map: 'm10' } }));
   const { paths, events } = run(plan, ['dahuil','dahuil']);
   assert.deepEqual(paths.filter(p => p.reason === 'teleport').map(p => p.start), ['D1','D2']);
-  assert.deepEqual(events.filter(e => e.type === 'path-clear' && e.reason === 'teleport').map(e => e.count), [3,3]);
+  assert.deepEqual(events.filter(e => e.type === 'path-clear' && e.reason === 'teleport').map(e => e.count), [5,5]);
 });
 
 test('胆怯按 reachedPath 回退，节点无扣款插回，状态结束继续旧路', () => {
@@ -191,16 +191,16 @@ test('胆怯按 reachedPath 回退，节点无扣款插回，状态结束继续�
   assert.equal(events.find(e => e.type === 'path-clear').reason, 'exit');
 });
 
-test('默认传送出口在到达帧退还，下一帧出场的狼不为已到达的出口付费', () => {
+test('默认传送只归还入口，下一帧新狼仍看到出口代价', () => {
   const plan = B.prepare(board([[31,10,41,20,20,42,10,32]]));
   const { paths, events, result } = run(plan, ['dahuil','dahuil'], { spacing: 100 }, 1);
   const shifted = events.filter(e => e.type === 'path-shift' && e.wolf === 0);
   const entry = shifted.find(e => e.key === 'C1'), exit = shifted.find(e => e.key === 'F1');
-  assert.deepEqual([entry.frame, exit.frame], [99,99]);
+  assert.deepEqual([entry.frame, exit.frame], [99,100]);
   assert.equal(paths[1].frame, 100);
   assert.deepEqual(paths[1].path, paths[0].path);
-  // Only the two remaining nodes (G1/H1) are still booked.
-  assert.equal(paths[1].cost, paths[0].cost - 2 * B.wolves.dahuil.charm);
+  // The exit F1 and G1/H1 are still booked at spawn.
+  assert.equal(paths[1].cost, paths[0].cost - 3 * B.wolves.dahuil.charm);
   assert.equal(result.pending, 0);
 });
 
@@ -337,4 +337,16 @@ test('MAP_CHECK 将后续实际传送规则保持为 FOLLOWED，而非恢复随�
   assert.equal(paths.find(p=>p.wolf===0&&p.reason==='spawn').path[1],'D2');
   assert.equal(paths.find(p=>p.wolf===0&&p.reason==='teleport').start,'D1');
   assert.equal(result.pending,0);
+});
+
+test('默认反向传送依 reachedPath 成对跳转，回退节点不扣款',()=>{
+  const plan=B.prepare(board([[31,10,41,20,20,42,10,32],[10,10,20,20,20,10,10,10]],
+    {cells:{A2:{type:'shaota',level:1}}}));
+  Object.assign(plan.roster[0],{flash:true,damage:1,cooldown:10000,range:100,fearChance:1,fearTime:60});
+  const {events,result}=run(plan,['dahuil'],{phase:125},1);
+  const rewinds=events.filter(e=>e.type==='path-rewind');
+  assert.deepEqual(rewinds.map(e=>[e.frame,e.key]),[[151,'F1'],[152,'C1']]);
+  assert.ok(!events.some(e=>e.type==='state'&&e.x>2&&e.x<5));
+  assert.deepEqual(events.find(e=>e.type==='path-cost-residual').costs,{C1:-5,F1:-5});
+  assert.deepEqual([result.leaks,result.pending],[1,0]);
 });

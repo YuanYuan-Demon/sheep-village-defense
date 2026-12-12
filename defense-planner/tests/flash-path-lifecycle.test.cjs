@@ -119,3 +119,15 @@ test('原版胆怯按 reachedPath 返回，popReachedPathPoint 不扣代价；MA
   exact('OptimizeAStar','setMap',[154,'setproperty','m_map'],[162,'getproperty','TELEPORT_RULE_FOLLOWED'],[164,'initproperty','teleportRule']);
   exact('Teleport','nextEndPos',[34,'getproperty','teleportRule']);
 });
+
+test('原版传送检查先于 checkMove，DEFAULT 不改路径，非 DEFAULT 两次有扣款的插入',()=>{
+  check('stepMove',[1936,'callproperty','checkTeleport',2],[1947,'returnvoid'],[1958,'callproperty','checkMove',4]);
+  check('checkTeleport',[55,'callproperty','getTeleport',2],[225,'getlocal1'],[226,'getproperty','length'],
+    [229,'ifnlt',265],[242,'callproperty','nextEndPos',0],[246,'callproperty','teleport',2],[255,'callproperty','shiftPathPoint',0]);
+  check('teleport',[71,'setproperty','pos'],[299,'getproperty','teleportRule'],[311,'ifeq',360],
+    [327,'callproperty','push',1],[336,'callproperty','unshiftPathPoint',1],
+    [345,'callproperty','findPath',0],[355,'callproperty','unshiftPathPoint',1]);
+  check('unshiftPathPoint',[26,'getproperty','costMap'],[62,'getproperty','charm'],[65,'subtract'],[79,'callproperty','unshift',1]);
+  check('returnMove',[724,'callproperty','teleport',2],[733,'callproperty','popReachedPathPoint',0]);
+  check('startMove',[11,'callproperty','stopMove',0],[30,'callproperty','push',1],[38,'callproperty','findPath',0]);
+});

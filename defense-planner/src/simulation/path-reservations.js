@@ -73,6 +73,14 @@ class PathReservations {
     this.#paths.set(unit, { path: owned, charm });
   }
 
+  prependCharged(unit,key,charm) {
+    const entry = this.#paths.get(unit);
+    if (entry && entry.charm !== charm) throw Error('Unexpected charm');
+    if (!entry) return this.reserve(unit,[key],charm);
+    this.#apply([key],-charm);
+    entry.path.unshift(key);
+  }
+
   // Monster.popReachedPathPoint unshifts without debiting costMap.
   prependReached(unit, key, charm) {
     if (!this.#cells.has(key) || !Number.isInteger(charm) || charm < -2147483648 || charm > 2147483647)

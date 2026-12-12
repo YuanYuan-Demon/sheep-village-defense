@@ -70,3 +70,9 @@ Monster.stepMove 1936/1947 传送成功直接返回；1958 正常移动后 1967/
 Monster.returnMove(false) 340 读取平滑 speed，804 popReachedPathPoint 将已走节点插回 path（24 pop/54 unshift），没有访问 costMap；状态结束可直接继续原路径，历史耗尽 839 giveWay(false) 移除胆怯再 startMove。动态地形地图保留 reached 历史（周期 findPath 不清），回退节点插回不扣 charm，随后归还产生原版残差；波末所有权和残差仍严格核对。手工虚拟棋盘沿用旧退回逻辑。反向传送暂保留有界重寻路近似，未宣称完整还原。
 
 固定恐惧用例：B1 在54帧正常归还，77帧插回，92帧再次归还，状态结束无重寻路，波末仅 B1:-5 合法残差。新增 MAP_CHECK 后随机转轮转回归、原版断言及账本组合测试。修正此前测试直接比较 trace 对象漏掉 sequence 的断言错误（不降低语义约束）。
+
+## 完整传送与反向传送指令复核（纠正 #63 的默认出口时序）
+
+Monster.stepMove 1936 checkTeleport 在 checkMove 前执行；checkTeleport 55 按当前取整格找入口，229 判断首节点距离严格小于速度，246 teleport，255 shiftPathPoint。原版 Monster.teleport 71 只改位置；地图规则为 DEFAULT 时 311 跳过全部路径修改。因此 255 归还的是仍在 path[0] 的入口，出口由下一移动帧 checkMove 归还，而不是当帧归还。此前 #63 对 246/255 的解释有误，本次纠正，固定双狼 99/100 帧分别还入口/出口，第二狼代价回到515（不是510）。
+
+非 DEFAULT 读取 GameMapData.teleportRule（不是 MAP_CHECK 修改后的 A* 单例规则），先 push 原位置到 reachedPath，336 有扣款地插入实际出口以锚定 findPath，345 清旧路重算，再355有扣款插入实际出口，调用方 shift 归还。unshiftPathPoint 65 subtract/79 unshift 与 popReachedPathPoint 无扣款区分。动态按真实前置检查和临时节点顺序执行；普通 checkMove 不人为增加跨点传送判断。原版 startMove 30 push 当前格，不清历史，重寻路只保留历史。returnMove 724 反向传送后 733 popReachedPathPoint，默认反向样本 F1/C1 在151/152回插，不穿越中间黑洞，波末两格各-5。非默认反向也执行同一临时插入逻辑；极端无路异常仍用未结算表示。先前文档关于反向传送近似、默认同帧出口归还的描述以本节为准。

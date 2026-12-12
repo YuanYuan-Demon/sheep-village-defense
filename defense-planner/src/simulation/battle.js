@@ -414,7 +414,8 @@
     const air = routeGraph(board, routeLayer(board, true, landmarks));
     const ledger = new Ledger(Array.from({ length: board.width * board.height },
       (_, i) => cellKey(i % board.width, Math.floor(i / board.width))));
-    let portalRule = maps[board.scenario?.map]?.teleportRule ?? 0;
+    const mapPortalRule = maps[board.scenario?.map]?.teleportRule ?? 0;
+    let portalRule = mapPortalRule;
     const portals = new Map();
     const grid = (x, y) => cellKey(Math.round(x), Math.round(y));
 
@@ -540,8 +541,8 @@
       if (result && !board.terrain) {
         for (let i = 1; i <= board.exit.length; i++) wolf.route.push(outside(board.exit, i));
       }
-      if (board.terrain && (!wolf.reached || !['refind','mirror'].includes(reason)))
-        wolf.reached = [current];
+      if (board.terrain && !['refind','mirror','teleport'].includes(reason))
+        (wolf.reached ??= []).push(current);
       wolf.progress = 0;
       wolf.finish = result ? wolf.route.length - 1 - .2 : 1;
       onEvent?.({ type: 'path', frame, wolf: wolf.index, reason, current, start: anchor,
@@ -584,19 +585,35 @@
       onEvent?.({type:'conveyer',frame,wolf:wolf.index,tile,key,from:[x,y],to:[wolf.x,wolf.y]});
     }
 
-    function teleport(wolf, frame, key, portal) {
-      const end = nextPortalExit(portal, true);
-      setPosition(wolf, ...position(end));
-      if (portalRule !== 0) {
-        // nextEndPos itself does not write m_endPos. Preserve the search
-        // cache instead of drawing a fresh destination after every jump.
-        restart(wolf, frame, 'teleport');
-      } else {
-        // Monster.checkTeleport consumes the exit in the same call. Keeping
-        // it booked until the next frame would overcharge the next wolf.
-        consume(wolf, frame);
+    function prependRoute(wolf,key,charged) {
+      if (charged) ledger.prependCharged(wolf,key,wolf.data.charm);
+      else ledger.prependReached(wolf,key,wolf.data.charm);
+      wolf.route.splice(wolf.nextIndex,0,position(key));
+      wolf.exitIndex++;
+      wolf.finish++;
+    }
+
+    function relocatePortal(wolf, frame, destination) {
+      const previous = grid(wolf.x,wolf.y);
+      setPosition(wolf, ...position(destination));
+      if (mapPortalRule !== 0) {
+        // Monster.teleport tests GameMapData's rule, not the mutable A* rule.
+        // Push the old position, charge/prepend the actual exit to anchor
+        // findPath, then charge/prepend it again before the caller shifts.
+        wolf.reached.push(previous);
+        ledger.prependCharged(wolf,destination,wolf.data.charm);
+        const count=ledger.remaining(wolf).length;
+        onEvent?.({type:'path-clear',frame,wolf:wolf.index,reason:'teleport',count});
+        plan(wolf,frame,'teleport');
+        if (!wolf.blocked) prependRoute(wolf,destination,true);
       }
-      // Teleport always ends the current movement tick.
+    }
+
+    function teleport(wolf, frame, portal) {
+      relocatePortal(wolf,frame,nextPortalExit(portal,true));
+      // DEFAULT: the head is still the entrance, not the exit.
+      // Non-DEFAULT: the head is the newly prepended actual exit.
+      if (!wolf.blocked) consume(wolf,frame);
     }
 
     // A path-local progress index resets during replanning. Count newly
@@ -615,15 +632,13 @@
     }
 
     function advance(wolf, frame, amount, blink) {
-      // A restart from a rounded portal cell excludes the entrance from
-      // the new path. Never interpolate through the intervening terrain.
-      if (portals.size && wolf.nextIndex === 1) {
-        const start = grid(...wolf.route[0]);
-        const portal = portals.get(start);
-        if (portal && grid(wolf.x, wolf.y) === start && portal.ends.includes(cellKey(...wolf.route[1]))) {
-          if (!blink) teleport(wolf, frame, start, portal);
-          return false;
-        }
+      // checkTeleport reads the current rounded grid and compares the
+      // distance to the still-unconsumed head before checkMove.
+      const current=grid(wolf.x,wolf.y), portal=portals.get(current);
+      if (!blink && portal && wolf.nextIndex < wolf.route.length
+          && distance(wolf.x,wolf.y,...wolf.route[wolf.nextIndex]) < amount) {
+        teleport(wolf,frame,portal);
+        return false;
       }
       while (wolf.nextIndex < wolf.route.length) {
         const [x, y] = wolf.route[wolf.nextIndex];
@@ -641,10 +656,7 @@
         amount -= gap;
         setPosition(wolf, x, y);
         consume(wolf, frame);
-        if (portal) {
-          teleport(wolf, frame, key, portal);
-          return false;
-        }
+        // checkMove itself does not test portals after crossing a point.
       }
       return true;
     }
@@ -683,23 +695,23 @@
           step(wolf,x-wolf.x,y-wolf.y,amount);
           return;
         }
-        // A reverse portal jump is a separate original teleport operation.
-        // Keep that transition bounded pending exact reverse-portal replay.
+        // returnMove calls teleport(exit, entrance), then pops reachedPath
+        // (not shiftPathPoint). The popped point is reinserted without debit.
         const previous = wolf.reached.at(-2);
-        if (previous && portals.get(previous)?.ends.includes(key)) {
-          setPosition(wolf,...position(previous));
-          wolf.reached.pop();
-          restart(wolf,frame,'fear-teleport');
+        if (grid(wolf.x,wolf.y)===key && previous && portals.get(previous)?.ends.includes(key)) {
+          relocatePortal(wolf,frame,previous);
+          const popped=wolf.reached.pop();
+          if (!wolf.blocked) {
+            prependRoute(wolf,popped,false);
+            onEvent?.({type:'path-rewind',frame,wolf:wolf.index,key:popped});
+          }
           return;
         }
         amount -= gap;
         setPosition(wolf,x,y);
         wolf.reached.pop();
         // popReachedPathPoint re-inserts the reached node without charging charm.
-        ledger.prependReached(wolf,key,wolf.data.charm);
-        wolf.route.splice(wolf.nextIndex,0,[x,y]);
-        wolf.exitIndex++;
-        wolf.finish++;
+        prependRoute(wolf,key,false);
         onEvent?.({type:'path-rewind',frame,wolf:wolf.index,key});
       }
       wolf.frightenedUntil = frame;
