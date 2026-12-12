@@ -702,7 +702,6 @@
       // Flash Monster.defense starts at 1 and is modified by combat statuses.
       const defense = tower ? 1 / (1 - shieldAt(wolf, frame)) : 1;
       // Monster.hit truncates the base damage before applying the critical multiplier.
-      // Keep the existing minimum damage and soul-link policy in this change.
       const baseHit = Math.trunc(damage * multiplier / defense);
       let damageAfterCrit = critical ? Math.ceil(baseHit * (1 + tower.critBonus)) : baseHit;
       // Monster.hit applies STRSMOOTH after critical damage and before soul links.
@@ -711,11 +710,12 @@
         const [rate, cap] = smooth;
         damageAfterCrit -= Math.min(Math.max(Math.floor(damageAfterCrit * rate), 1), cap);
       }
-      const hit = Math.max(1, damageAfterCrit);
+      const hit = damageAfterCrit;
       const link = tower && !tower.lightning && !tower.flash && liveLink(wolf, frame);
-      const transferred = link ? Math.min(hit, Math.max(1, Math.floor(hit * link.ratio))) : 0;
-      if (hit > transferred) takeDamage(wolf, hit - transferred, frame, tower, source);
-      if (transferred) takeDamage(link.caster, transferred, frame, tower, 'soul-link');
+      // Monster.hit transfers first; each injured call independently clamps to one.
+      const transferred = link ? Math.max(1, Math.floor(hit * link.ratio)) : 0;
+      if (transferred && link.caster.hp > 0) takeDamage(link.caster, transferred, frame, tower, 'soul-link');
+      if (wolf.hp > 0) takeDamage(wolf, Math.max(1, hit - transferred), frame, tower, source);
       if (wolf.hp <= 0) return;
       if (critical) multiplier *= tower.critEffect;
       if (tower?.firePower || tower?.frostPower) {
@@ -834,8 +834,12 @@
           const link = { caster: wolf, generation: wolf.linkGeneration, ratio: second,
             until: frame + toFrames(skill.duration * 5) };
           for (const target of activeWolves) {
-            if (target === wolf || target.hp <= 0 || liveLink(target, frame)
-                || distance(wolf.x, wolf.y, target.x, target.y) > first / 1000) continue;
+            // Wave.getMonsterList uses integer body-edge distance and a strict radius.
+            // The original excludes link-skill owners and already linked targets.
+            if (target === wolf || target.hp <= 0 || target.invincible
+                || target.data.events?.some(skill => skill.kind === 'links') || liveLink(target, frame)) continue;
+            const range = Math.trunc(Math.trunc(distance(wolf.x, wolf.y, target.x, target.y) * 1000) - target.data.width / 3);
+            if (range >= first) continue;
             target.soulLink = link;
             onEvent?.({ frame, type: 'link', wolf: target.index, caster: wolf.index, until: link.until });
           }
