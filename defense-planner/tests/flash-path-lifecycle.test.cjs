@@ -145,3 +145,17 @@ test('原版落地及飞行转生执行 jostle，位移叠加时取较长持续�
   check('checkShift',[176,'callproperty','canAirborne',2],[211,'callproperty','gridToVector',2],
     [228,'callproperty','getShiftSubPos',2],[455,'callproperty','startMove',0]);
 });
+
+
+test('原版整数子格坐标、短轴移动与 A* 起点直接入开放表',()=>{
+  const {instance}=inspect(raw,'BaseUnit');
+  for(const field of ['subPosX','subPosY'])
+    assert.equal(instance.find(x=>x.name===field).type,'int');
+  const step=inspect(raw,'Position','checkStep','static').instructions;
+  for(const [offset,op,...args] of [[87,'ifnlt',299],[105,'ifnge',189],[313,'ifnge',397]])
+    assert.deepEqual(step.find(i=>i.offset===offset),{offset,op,args});
+  const find=inspect(raw,'OptimizeAStar','find').instructions;
+  for(const [offset,op,...args] of [[226,'returnvalue'],[230,'getlocal0'],[231,'getlocal1'],
+    [232,'getlocal2'],[233,'pushbyte',0],[235,'pushbyte',0],[237,'pushbyte',0],[239,'callproperty','openNote',5]])
+    assert.deepEqual(find.find(i=>i.offset===offset),{offset,op,args});
+});
