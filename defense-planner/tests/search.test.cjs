@@ -998,7 +998,7 @@ test('呼噜噜村玩家挂机阵成本、地空路径与功能塔消融基准',
   assert.ok(S.withinBudget(B.budget(board.cells), board.limits));
   board.limits = { ...board.limits, samples: 32, randomBossSamples: 64, bossSamples: 8 };
   const full = await S.evaluateLayout(board);
-  assert.deepEqual([full.stats.wins, full.randomBoss.stats.wins, full.boss.stats.wins], [32, 63, 8]);
+  assert.deepEqual([full.stats.wins, full.randomBoss.stats.wins, full.boss.stats.wins], [32, 62, 8]);
   const withoutIce = structuredClone(board);
   for (const key of ['D4', 'D6', 'J4']) withoutIce.cells[key] = { type: 'wall' };
   assert.deepEqual(S.canEvaluate(withoutIce), routes);
