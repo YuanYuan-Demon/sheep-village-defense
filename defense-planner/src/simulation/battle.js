@@ -766,7 +766,10 @@
     }
 
     function frostSlow(wolf) {
-      return wolf.burn < -4 ? (-wolf.burn) ** .25 * .03 * (wolf.data.frost ?? 1) : 0;
+      // Keep the fourth root on the IEEE-754 square-root path. Fractional
+      // exponentiation differed by one ULP between Node 22 and 24 and could
+      // change movement, projectile contacts and the final leak outcome.
+      return wolf.burn < -4 ? Math.sqrt(Math.sqrt(-wolf.burn)) * .03 * (wolf.data.frost ?? 1) : 0;
     }
 
     function blink(wolf, amount, frame) {

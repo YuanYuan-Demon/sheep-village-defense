@@ -85,8 +85,22 @@ test('冰火衰减帧先用旧冰冻值计算移动，下一帧才使用衰减�
   const velocity = B.wolves.dahuil.speed / 1000;
   const rate = B.wolves.dahuil.frost ?? 1;
   const expectedSpeed = (prev, burn) => Math.max(.001,
-    prev.speed * .9 + velocity * Math.max(0, 1 - (-burn) ** .25 * .03 * rate) * .1);
+    prev.speed * .9 + velocity * Math.max(0, 1 - Math.sqrt(Math.sqrt(-burn)) * .03 * rate) * .1);
   assert.ok(Math.abs(tick.speed - expectedSpeed(before, before.burn)) < 1e-12);
   assert.ok(Math.abs(after.speed - expectedSpeed(tick, tick.burn)) < 1e-12);
   assert.ok(Math.abs(tick.progress - before.progress - tick.speed) < 1e-12);
+});
+
+test('冰冻四次方根使用确定的平方根顺序，逐帧速度精确相等', () => {
+  for (const frostPower of [21100.22850036621, 8064.875]) {
+    const events = trace(['dahuil'], null, { frostPower });
+    const first = state(events, 0), next = state(events, 1);
+    assert.equal(first.burn, -frostPower);
+    const rate = B.wolves.dahuil.frost ?? 1;
+    const velocity = B.wolves.dahuil.speed / 1000;
+    const slow = Math.sqrt(Math.sqrt(frostPower)) * .03 * rate;
+    const expected = Math.max(.001, first.speed * .9 + velocity * Math.max(0, 1 - slow) * .1);
+    assert.equal(next.speed, expected);
+    assert.equal(next.progress, first.progress + expected);
+  }
 });
