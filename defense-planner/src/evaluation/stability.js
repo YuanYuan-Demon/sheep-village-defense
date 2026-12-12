@@ -589,15 +589,15 @@
     const { compareKeys, residualThreat } = globalThis.LayoutSolver;
     const rank = (a, b) => b.trial.wins - a.trial.wins
       || compareKeys(residualThreat(a.trial), residualThreat(b.trial)) || a.cost - b.cost;
-    async function gather(candidates, limit) {
+    async function gather(candidates, limit, waves = control, output = screened, visited = seen) {
       const legal = [];
       for (const board of candidates) {
         await checkpoint?.();
         const key = layoutKey(board.cells);
-        if (seen.has(key)) continue;
+        if (visited.has(key)) continue;
         const valid = validateCandidate(board, caps, canUseRoutes);
         if (!valid) continue;
-        seen.add(key);
+        visited.add(key);
         legal.push({ board, routes: valid.routes, cost: valid.budget.total });
       }
       if (legal.length > limit) {
@@ -608,8 +608,8 @@
         legal.sort((a, b) => b.quick - a.quick || a.cost - b.cost);
       }
       for (const entry of legal.slice(0, limit)) {
-        entry.trial = await prepareEvaluator(entry.board, entry.routes)(control, checkpoint);
-        screened.push(entry);
+        entry.trial = await prepareEvaluator(entry.board, entry.routes)(waves, checkpoint);
+        output.push(entry);
         tested++;
         await progress?.(tested, '剩余预算精调');
       }
@@ -622,28 +622,55 @@
     await gather(combinations(), 48);
 
     const impossible = Symbol('精调候选无法改善');
-    for (const entry of screened.sort(rank).slice(0, 12)) {
-      const incumbent = reviewModes(best.review);
-      const failures = new Map();
-      let report;
-      try {
-        report = await review.progressive(entry.board, [1, 2, 0], checkpoint,
-          (label, wave, simulation) => rememberFailure(failures, label, wave, simulation),
-          {
-            priorityWaves: best.failures.map(({ wave }) => wave),
-            orderStage: (partial, totals) => reviewOrder(partial, totals, incumbent, target, false),
-            onWave: (partial, totals) => {
-              const upper = screeningModes(partial, totals);
-              if (incumbent.some((before, i) => before && upper[i].wins < before.wins)
-                  || !incumbent.some((before, i) => before && upper[i].wins > before.wins)) throw impossible;
-            },
-          });
-      } catch (error) {
-        if (error !== impossible) throw error;
-        continue;
+    async function reviewCandidates(entries) {
+      for (const entry of entries) {
+        const incumbent = reviewModes(best.review);
+        const failures = new Map();
+        let report;
+        try {
+          report = await review.progressive(entry.board, [1, 2, 0], checkpoint,
+            (label, wave, simulation) => rememberFailure(failures, label, wave, simulation),
+            {
+              priorityWaves: best.failures.map(({ wave }) => wave),
+              orderStage: (partial, totals) => reviewOrder(partial, totals, incumbent, target, false),
+              onWave: (partial, totals) => {
+                const upper = screeningModes(partial, totals);
+                if (incumbent.some((before, i) => before && upper[i].wins < before.wins)
+                    || !incumbent.some((before, i) => before && upper[i].wins > before.wins)) throw impossible;
+              },
+            });
+        } catch (error) {
+          if (error !== impossible) throw error;
+          continue;
+        }
+        const candidate = { ...entry, review: report, failures: [...failures.values()].flat() };
+        if (improvesReviewed(candidate, best, target)) best = candidate;
       }
-      const candidate = { ...entry, review: report, failures: [...failures.values()].flat() };
-      if (improvesReviewed(candidate, best, target)) best = candidate;
+    }
+    await reviewCandidates(screened.sort(rank).slice(0, 12));
+
+    // A maximum-level first edit often spends nearly all remaining silver,
+    // starving the second beam expansion. Reserve a separate half-budget
+    // beam, even when its partial edits rank below the fully funded singles.
+    // Probe only the incumbent's known failures for this bounded proposal
+    // stage; shortlist combinations on the original independent controls.
+    // Acceptance still requires complete review of all configured families.
+    if (best.failures.length) {
+      const splitCaps = { ...caps, silver: initial.cost + Math.floor((caps.silver - initial.cost) / 2) };
+      const probes = initial.failures.map(({ wave }) => wave);
+      const partial = [], combined = [];
+      const splitSeen = new Set([layoutKey(initial.board.cells)]);
+      await gather(variants(initial, splitCaps), 64, probes, partial, splitSeen);
+      const splitBeam = partial.sort(rank).slice(0, 12);
+      function* splitCombinations() {
+        for (const entry of splitBeam) yield* variants(entry, caps, true);
+      }
+      await gather(splitCombinations(), 96, probes, combined, splitSeen);
+      const shortlisted = combined.sort(rank).slice(0, 12);
+      for (const entry of shortlisted) {
+        entry.trial = await prepareEvaluator(entry.board, entry.routes)(control, checkpoint);
+      }
+      await reviewCandidates(shortlisted.sort(rank));
     }
     return { best, tested };
   }
