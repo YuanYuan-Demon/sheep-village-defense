@@ -75,24 +75,27 @@ test('无有效路径事件与实际抵达出口区分，保留原仿真计数',
   assert.equal(report.pending.length, 0);
 });
 
-test('烈焰熔炉随机BOSS样本 3 直接漏出而未转生，追踪保留全部出口事件', () => {
-  const { plan, waves } = review(furnace, 'randomBoss', 4);
-  const wave = waves[3];
-  assert.equal(wave.config.combatSeed, 3826732731);
+for (const [index, seed, leaks, leakHP, initialHP, bossHP, leakFrame] of [
+  [3, 3826732731, 9, 753928, 279528, 121663, 1396],
+  [7, 1225815750, 5, 122186, 215022, 11030, 1736],
+]) test(`烈焰熔炉随机BOSS样本 ${index} 直接漏出而未转生，追踪保留全部出口事件`, () => {
+  const { plan, waves } = review(furnace, 'randomBoss', index + 1);
+  const wave = waves[index];
+  assert.equal(wave.config.combatSeed, seed);
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, B.simulate(plan, wave.order, wave.config));
-  assert.equal(report.result.leaks, 8);
+  assert.equal(report.result.leaks, leaks);
   assert.equal(report.result.bossLeaks, 1);
-  assert.equal(report.exitLeaks.length, 8);
+  assert.equal(report.exitLeaks.length, leaks);
   assert.equal(report.routeLeaks.length, 0);
-  assert.equal(report.result.leakHP, 782132);
+  assert.equal(report.result.leakHP, leakHP);
   const leak = report.exitLeaks.find(event => event.boss);
   const wolf = events.find(event => event.type === 'spawn' && event.wolf === leak.wolf);
   assert.equal(wolf.id, 'daomu6');
-  assert.equal(wolf.hp, 279528);
-  assert.equal(leak.hp, 134127);
-  assert.equal(leak.frame, 1396);
+  assert.equal(wolf.hp, initialHP);
+  assert.equal(leak.hp, bossHP);
+  assert.equal(leak.frame, leakFrame);
   assert.ok(!events.some(event => event.type === 'reborn' && event.wolf === wolf.wolf));
   assert.ok(!events.some(event => event.type === 'spawn' && event.parent === wolf.wolf));
   const damage = events.filter(event => event.type === 'damage' && event.wolf === wolf.wolf)
@@ -101,10 +104,11 @@ test('烈焰熔炉随机BOSS样本 3 直接漏出而未转生，追踪保留全�
   assert.equal(report.pending.length, 0);
 });
 
-// Both original samples now reach rebirth with the shorter magic-tower muzzle offset.
+// Integer collision preserves sample 0's rebirth; sample 7 now leaks directly.
+// Sample 9 independently exercises the second rebirth chain without dropping sample 7.
 for (const [index, seed, leaks, leakHP, childHP, damageTaken, frames] of [
-  [0, 950843062, 4, 1029086, 881353, 86246, [1203, 1330, 1330, 1513]],
-  [7, 1225815750, 3, 996577, 954857, 12742, [1712, 1840, 1840, 1865]],
+  [0, 950843062, 5, 1169407, 891788, 75811, [1203, 1330, 1330, 1492]],
+  [9, 992513336, 1, 917562, 917562, 50037, [1356, 1485, 1485, 1570]],
 ]) test(`烈焰熔炉随机BOSS样本 ${index} 转生漏出具有可关联的父子事件链`, () => {
   const { plan, waves } = review(furnace, 'randomBoss', index + 1);
   const wave = waves[index];
@@ -145,9 +149,10 @@ test('香树镇关底样本中实际漏出的武生狼血量收支可核对', ()
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, B.simulate(plan, wave.order, wave.config));
-  assert.equal(report.result.bossLeaks, 2);
-  assert.equal(report.result.leaks, 2);
-  assert.equal(report.exitLeaks.length, 2);
+  assert.equal(report.result.bossLeaks, 3);
+  assert.equal(report.result.leaks, 3);
+  assert.equal(report.exitLeaks.length, 3);
+  assert.equal(report.result.leakHP, 501369);
   assert.equal(report.pending.length, 0);
   const wolf = events.find(event => event.type === 'spawn' && event.id === 'wushengl_Z' && report.exitLeaks.some(leak => leak.wolf === event.wolf));
   assert.ok(wolf);
@@ -155,8 +160,8 @@ test('香树镇关底样本中实际漏出的武生狼血量收支可核对', ()
   const heal = history.filter(event => event.type === 'heal').reduce((total, event) => total + event.recovery, 0);
   const damage = history.filter(event => event.type === 'damage').reduce((total, event) => total + event.damage, 0);
   assert.equal(heal, 300000);
-  assert.equal(damage, 388210);
-  assert.equal(history.find(event => event.type === 'leak').hp, 111790);
+  assert.equal(damage, 404651);
+  assert.equal(history.find(event => event.type === 'leak').hp, 95349);
   assert.equal(wolf.hp + heal - damage, history.find(event => event.type === 'leak').hp);
 });
 
