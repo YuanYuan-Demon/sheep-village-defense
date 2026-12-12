@@ -28,6 +28,8 @@ function replaceOnce(source, from, to) {
   return source.replace(from,to);
 }
 function instrumentBattle(code,g,volcanoes,{burn,cloud,reborn}) {
+  // Git checkout may use CRLF on Windows; keep exact markers in canonical LF form.
+  code=code.replace(/\r\n/g,'\n');
   g.diagnosticVolcanoes=volcanoes;g.diagnosticEffects={burn,cloud};
   if(reborn) code=replaceOnce(code,
     'spawnNear(wolf, wolf.data.reborn, wolf.multiplier, frame, false);',
