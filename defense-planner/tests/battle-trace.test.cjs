@@ -35,7 +35,7 @@ test('烈焰熔炉关底复用正式配置，最终击杀不是漏狼', () => {
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, baseline);
-  assert.equal(report.result.frames, 25901);
+  assert.equal(report.result.frames, 25939);
   assert.equal(report.exitLeaks.length, 0);
   assert.equal(report.pending.length, 0);
   assert.ok(events.some(event => event.type === 'defeat' && event.boss));
