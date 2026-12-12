@@ -701,7 +701,10 @@
       const critical = tower?.critChance && roll(tower.critChance * (wolf.data.crit ?? 1));
       // Flash Monster.defense starts at 1 and is modified by combat statuses.
       const defense = tower ? 1 / (1 - shieldAt(wolf, frame)) : 1;
-      const hit = Math.max(1, Math.floor(damage * multiplier * (critical ? 1 + tower.critBonus : 1) / defense));
+      // Monster.hit truncates the base damage before applying the critical multiplier.
+      // Keep the existing minimum damage and soul-link policy in this change.
+      const baseHit = Math.trunc(damage * multiplier / defense);
+      const hit = Math.max(1, critical ? Math.ceil(baseHit * (1 + tower.critBonus)) : baseHit);
       const link = tower && !tower.lightning && !tower.flash && liveLink(wolf, frame);
       const transferred = link ? Math.min(hit, Math.max(1, Math.floor(hit * link.ratio))) : 0;
       if (hit > transferred) takeDamage(wolf, hit - transferred, frame, tower, source);
