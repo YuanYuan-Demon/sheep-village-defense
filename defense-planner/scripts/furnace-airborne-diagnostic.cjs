@@ -37,8 +37,8 @@ function run(samples = 16, emit = () => {}, {variant: selected, mode: selectedMo
     for (const s of src.slice(0, 2)) vm.runInContext(s, g);
     let code = src[2];
     if (variant.barrier) code = replaceOnce(code,
-      '&& (flying || !cells[cellKey(x, y)]);',
-      '&& (flying || (!cells[cellKey(x, y)] && !globalThis.diagnosticBlocked.has(cellKey(x,y))));');
+      "const isOpen = (x, y) => flying ? canFly(board, x, y) : groundOpen(board, x, y, key => barriers.has(key));",
+      "const isOpen = (x, y) => flying ? canFly(board, x, y) : groundOpen(board, x, y, key => barriers.has(key) || globalThis.diagnosticBlocked.has(key));");
     if (variant.ring) {
       code = replaceOnce(code,
         'if (!cache.has(key)) cache.set(key, landingCells(board, minimum, maximum));',

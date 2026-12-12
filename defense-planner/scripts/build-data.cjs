@@ -143,9 +143,11 @@ const gemSkills = Object.fromEntries(gemRows.map(({ id, data }) => [id,
 ]));
 const names = new Intl.Collator('zh-CN');
 maps.sort((a, b) => names.compare(a[1].name, b[1].name));
+const { types: terrainTypes } = require('../../data/maps/terrain-types.json');
 const data = {
   towers: Object.fromEntries(towers), supports: Object.fromEntries(supports), wolves: Object.fromEntries(wolves),
   maps: Object.fromEntries(maps), gems, gemColors, gemSkills, projectiles: Object.fromEntries(projectiles),
+  terrainTypes,
 };
 fs.writeFileSync(path.join(__dirname, '../src/data/data.js'), `globalThis.BattleData = ${JSON.stringify(data)};\n`);
 

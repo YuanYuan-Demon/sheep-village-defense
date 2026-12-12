@@ -7,9 +7,7 @@
   const directions = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] };
   const terrainDirections = Object.values(directions);
   const manualDirections = ['east', 'south', 'west', 'north'].map((direction) => directions[direction]);
-  const buildable = new Set([10, 11, 12, 13, 51, 60]);
-  const ground = new Set([10, 11, 12, 14, 15, 16, 21, 31, 32, 41, 42, 43, 44, 45, 46, 50, 51, 52, 60, 61, 71, 72, 73, 74]);
-  const aerial = new Set([10, 11, 13, 14, 15, 17, 18, 21, 31, 32, 41, 42, 43, 44, 45, 46, 50, 51, 52, 60, 61, 71, 72, 73, 74]);
+  const { terrainTypes } = globalThis.BattleData;
   const timing = [
     { childAhead: .75 },
     { childAhead: 0, castStopExtra: 3 },
@@ -37,11 +35,18 @@
   const poly = ({ a, b, c }, level) => a + b * level + c * level * level;
   const distance = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
   const terrainAt = (board, x, y) => board.terrain?.[y]?.[x];
+  const inside = (board, x, y) => x >= 0 && y >= 0 && x < board.width && y < board.height;
+  const terrainAllows = (board, x, y, flag) => inside(board, x, y)
+    && (!board.terrain || terrainTypes[terrainAt(board, x, y)]?.[flag] === true);
+  // Site eligibility, not vacancy: the editor and candidate validator also
+  // call this for existing buildings. Original GameMap.canBuild checks both.
   const canBuild = (board, x, y) => !board.barrierCells?.includes(cellKey(x, y))
-    && (board.terrain ? buildable.has(terrainAt(board, x, y))
+    && (board.terrain ? terrainTypes[terrainAt(board, x, y)]?.canBuild === true
       : ![board.entry.cell, board.exit.cell].includes(cellKey(x, y)));
-  const canWalk = (board, x, y) => board.terrain ? ground.has(terrainAt(board, x, y))
-    : x >= 0 && y >= 0 && x < board.width && y < board.height;
+  const groundOpen = (board, x, y, isBarrier) => terrainAllows(board, x, y, 'canWalk')
+    && !isBarrier(cellKey(x, y)) && !board.cells?.[cellKey(x, y)];
+  const canWalk = (board, x, y) => groundOpen(board, x, y, key => board.barrierCells?.includes(key));
+  const canFly = (board, x, y) => terrainAllows(board, x, y, 'canFly');
 
   function faces(x, y, width, height) {
     return Object.keys(directions).filter((direction) => {
@@ -83,7 +88,7 @@
       const [x, y] = position(key);
       const tile = terrainAt(board, x, y);
       if (x < 0 || y < 0 || x >= board.width || y >= board.height ||
-          !canWalk(board, x, y) || [31, 32, 41, 42, 43, 44, 45, 46].includes(tile) ||
+          !terrainAllows(board, x, y, 'canWalk') || [31, 32, 41, 42, 43, 44, 45, 46].includes(tile) ||
           key === board.entry?.cell || key === board.exit?.cell || board.cells[key])
         throw new Error('Invalid or overlapping barrier cell: ' + key);
       blocked.add(key);
@@ -92,16 +97,13 @@
   }
 
   function routeLayer(board, flying, landmarks) {
-    const { terrain, cells } = board;
+    const { terrain } = board;
     const barriers = fixedBarrierCells(board);
     const { entrances, exits, portals } = landmarks ?? {
       entrances: [position(board.entry.cell)], exits: new Set([board.exit.cell]),
     };
-    const tiles = flying ? aerial : ground;
     const steps = terrain ? terrainDirections : manualDirections;
-    const isOpen = (x, y) => (terrain ? tiles.has(terrainAt(board, x, y)) : canWalk(board, x, y))
-      && (flying || !barriers.has(cellKey(x, y)))
-      && (flying || !cells[cellKey(x, y)]);
+    const isOpen = (x, y) => flying ? canFly(board, x, y) : groundOpen(board, x, y, key => barriers.has(key));
     function visitNeighbors(x, y, visit) {
       const portal = portals?.get(terrainAt(board, x, y));
       if (portal) {
@@ -467,7 +469,7 @@
       const graph = wolf.flying ? air : floor;
       const exits = floor.exits.map(position);
       const ring = geometry.chooseRing({ width: board.width, height: board.height, exits, minimum, maximum,
-        isEffective: (x,y) => !board.terrain || terrainAt(board,x,y) !== 20, random });
+        isEffective: (x,y) => !board.terrain || terrainTypes[terrainAt(board,x,y)]?.isBlackHole === false, random });
       if (ring) {
         const raw = geometry.perturb(ring, random);
         const landing = geometry.nearestLanding(raw, (x,y) => x >= 0 && y >= 0
@@ -1965,7 +1967,7 @@
 
   globalThis.Battle = {
     towers, supports, wolves, maps, towerTypes, directions, timing, biqiuScores, difficultyLevels,
-    cellKey, position, faces, outside, canBuild, canWalk, findRoute, findRoutes, groundGraph, walkSegments, piercingLanes,
+    cellKey, position, faces, outside, canBuild, canWalk, canFly, findRoute, findRoutes, groundGraph, walkSegments, piercingLanes,
     towerCost, wallCost, inAura, gemEffects, availableGems,
     budget, prepare, simulate, playBattle, enumerateWaves, preset, pathModes,
   };
