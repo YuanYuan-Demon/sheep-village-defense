@@ -24,7 +24,8 @@
   const statusInterval = 5;
   const eventSkillPhase = 3;
   const statusTime = .2; // Flash BaseUnit.STATUS_TIME (seconds per decay)
-  const projectileLifetime = 50; // Flash MAX_LIFE_FRAME: a guidance/fall threshold, not deletion
+  const projectileGuideFrames = 50; // Flash MAX_LIFE_FRAME
+  const unlimitedRange = 0x7fffffff / 1000; // AS3 int.MAX_VALUE in grid units
   const projectileMaxHeight = 5;
   const projectileFallThreshold = -.007;
   const toFrames = (seconds) => Math.round(seconds * framesPerSecond);
@@ -332,7 +333,7 @@
           : Math.round(baseDamage);
         const rate = Math.ceil(stat.rate * 10 * aura.rate * effect.rateMultiplier);
         return {
-          key, x, y, cannon, guided, range: range / 1000,
+          key, x, y, cannon, guided, magic: type === 'xiangqianta', range: range / 1000,
           ability: towerAbility(cell),
           lanes: piercing ? piercingLanes(board, x, y, -range) : null,
           pierceRadius: stat.pierceRadius, pierceHits: stat.pierceHits,
@@ -425,6 +426,7 @@
     const activeWolves = [];
     const dying = [];
     const bullets = [];
+    let projectileId = 0;
     const piercingBullets = [];
     const slowest = Math.min(wolves.xiaohuil.speed, ...order.map((id) => wolves[id].speed)) / 1000;
     const longestRoute = Math.max(...routes.ground.concat(routes.air).map((route) => route?.length ?? 0));
@@ -1038,15 +1040,16 @@
     function fire(tower, wolf, spread = 0) {
       const length = distance(tower.x, tower.y, wolf.x, wolf.y);
       const angle = Math.atan2(wolf.y - tower.y, wolf.x - tower.x) + spread;
-      const offset = tower.cannon ? 0 : .35;
+      // Bullet.sourceSubPos: steep trajectories start at the center.
+      const offset = tower.arc < projectileFallThreshold ? 0 : tower.magic ? .175 : .35;
       const speed = tower.speed * Math.min(1, length / 2) * (1 + (tower.guide?.[1] ?? 0));
       const ticks = Math.max(.001, length / speed);
-      // Bullet.aimAt limits upward speed to -fallAccSpeed * MAX_LIFE_FRAME.
+      // Tower.fire limits upward speed before initBullet offsets the origin.
       const vz = Math.min((wolf.bottom + wolf.height / 2 - tower.height - .5 * tower.arc * ticks * ticks) / ticks,
-        -tower.arc * projectileLifetime);
+        -tower.arc * projectileGuideFrames);
       bullets.push({
         tower, wolf, x: tower.x + Math.cos(angle) * offset, y: tower.y + Math.sin(angle) * offset,
-        z: tower.height, vz, active: true,
+        z: tower.height, vz, active: true, id: traceProjectiles ? ++projectileId : undefined,
         angle, speed, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0,
       });
     }
@@ -1222,14 +1225,54 @@
       }
     }
 
+    function steer(bullet) {
+      const { tower, wolf } = bullet;
+      const [ratio, , acceleration] = tower.guide;
+      // stepMove accelerates even if updateDir returns early.
+      bullet.speed += acceleration / 1000;
+      if (ratio >= 1) {
+        bullet.angle = Math.atan2(wolf.y - bullet.y, wolf.x - bullet.x);
+      } else if (ratio !== 0) {
+        if (wolf.hp <= 0) {
+          // updateDir 205–228: finite range returns with the old heading.
+          // Only the int.MAX_VALUE branch disables direct hits.
+          if (tower.range < unlimitedRange) return;
+          bullet.active = false;
+        }
+        const dx = wolf.x - bullet.x, dy = wolf.y - bullet.y;
+        let turn = Math.atan2(dy, dx) - bullet.angle;
+        while (turn > Math.PI) turn -= 2 * Math.PI;
+        while (turn < -Math.PI) turn += 2 * Math.PI;
+        bullet.angle += ratio * turn;
+        if (bullet.age <= projectileGuideFrames) {
+          const range = Math.max(.001, Math.hypot(dx, dy));
+          bullet.z += (wolf.bottom + wolf.height / 2 - bullet.z) * Math.min(ratio / range, 1);
+          bullet.vz *= ratio;
+        }
+      }
+    }
+
+    function traceBullet(bullet, frame) {
+      onEvent?.({ frame, type: 'projectile-state', tower: bullet.tower.key,
+        projectile: bullet.id, target: bullet.wolf.index, x: bullet.x, y: bullet.y,
+        z: bullet.z, vz: bullet.vz, age: bullet.age, active: bullet.active });
+    }
+
+    function endBullet(bullet, frame, type, hit) {
+      const event = { frame, type, tower: bullet.tower.key, x: bullet.x, y: bullet.y, age: bullet.age };
+      if (hit) event.wolf = hit.index;
+      if (traceProjectiles) event.projectile = bullet.id;
+      onEvent(event);
+    }
+
     function moveBullets(frame) {
       for (let index = bullets.length - 1; index >= 0; index--) {
         const bullet = bullets[index];
-        const { tower, wolf } = bullet;
+        const { tower } = bullet;
         bullet.age++;
         const fromTower = distance(bullet.x, bullet.y, tower.x, tower.y);
         if (tower.range > 0 && fromTower > tower.range) bullet.vz += projectileFallThreshold * 2 * fromTower / tower.range;
-        if (bullet.age > projectileLifetime && !bullet.active) bullet.vz += projectileFallThreshold;
+        if (bullet.age > projectileGuideFrames && !bullet.active) bullet.vz += projectileFallThreshold;
         bullet.vz += tower.arc;
         bullet.z += bullet.vz;
         if (bullet.z > projectileMaxHeight) {
@@ -1238,37 +1281,20 @@
         }
         if (bullet.z <= 0) {
           bullet.z = 0;
-          if (traceProjectiles) onEvent?.({ frame, type: 'projectile-state', tower: tower.key,
-            x: bullet.x, y: bullet.y, z: bullet.z, vz: bullet.vz, age: bullet.age, active: bullet.active });
-          onEvent?.({ frame, type: 'impact', tower: tower.key, x: bullet.x, y: bullet.y, age: bullet.age });
+          if (traceProjectiles) traceBullet(bullet, frame);
+          if (onEvent) endBullet(bullet, frame, 'impact');
           if (tower.cannon) splash(bullet, frame);
           bullets.splice(index, 1);
           continue;
         }
         if (tower.guide) {
-          bullet.speed += tower.guide[2] / 1000;
-          const ratio = tower.guide[0];
-          // updateDir only invalidates the finite-range bullet on its
-          // fractional steering branch; a dead target is not a deletion.
-          if (ratio > 0 && ratio < 1 && wolf.hp <= 0) bullet.active = false;
-          if (ratio !== 0) {
-            let turn = Math.atan2(wolf.y - bullet.y, wolf.x - bullet.x) - bullet.angle;
-            while (turn > Math.PI) turn -= 2 * Math.PI;
-            while (turn < -Math.PI) turn += 2 * Math.PI;
-            bullet.angle += ratio * turn;
-            if (ratio < 1 && bullet.age <= projectileLifetime) {
-              const range = Math.max(.001, distance(bullet.x, bullet.y, wolf.x, wolf.y));
-              bullet.z += (wolf.bottom + wolf.height / 2 - bullet.z) * Math.min(ratio / range, 1);
-              bullet.vz *= ratio;
-            }
-          }
+          steer(bullet);
           bullet.vx = Math.cos(bullet.angle) * bullet.speed;
           bullet.vy = Math.sin(bullet.angle) * bullet.speed;
         }
         bullet.x += bullet.vx;
         bullet.y += bullet.vy;
-        if (traceProjectiles) onEvent?.({ frame, type: 'projectile-state', tower: tower.key,
-          x: bullet.x, y: bullet.y, z: bullet.z, vz: bullet.vz, age: bullet.age, active: bullet.active });
+        if (traceProjectiles) traceBullet(bullet, frame);
         let hit = null;
         let nearest = Infinity;
         if (bullet.active) for (const candidate of activeWolves) {
@@ -1282,13 +1308,13 @@
           }
         }
         if (hit && nearest <= tower.projectileRadius) {
-          onEvent?.({ frame, type: 'impact', tower: tower.key, x: bullet.x, y: bullet.y, age: bullet.age, wolf: hit.index });
+          if (onEvent) endBullet(bullet, frame, 'impact', hit);
           attack(hit, tower.damage, frame, tower);
           if (tower.cannon) splash(bullet, frame, hit);
           bullets.splice(index, 1);
         } else if (tower.cannon && cannonLifetime !== undefined && bullet.age >= cannonLifetime) {
           // Explicit legacy diagnostic override; not a default game rule.
-          onEvent?.({ frame, type: 'projectile-expired', tower: tower.key, x: bullet.x, y: bullet.y, age: bullet.age });
+          if (onEvent) endBullet(bullet, frame, 'projectile-expired');
           bullets.splice(index, 1);
         }
       }

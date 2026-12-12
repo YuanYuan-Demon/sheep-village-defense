@@ -1,51 +1,60 @@
-# 原版 Flash 弹丸生命周期复原记录
+# Flash 正射程弹丸的发射、飞行和碰撞
 
-## 证据范围
+## 范围与输入
 
-基线 PR #48 提交 5b49666a5343ffa0a0ce6439df281f4f35625a0b。重新通过 GitHub 读取 archive/flash-original/MainClass.swf（Git blob 57e450e8a43452a430748296d014f379f2345258），969585 字节，解析 424 SWF 标签及 413 DoABC。隔离 JS 使用正式解析器与解压/二进制适配器，未独立计算 SHA256，未运行原版客户端。原生取证测试继续校验归档身份。下列偏移为方法体内部字节位置。
+在 #48 的本地工作树上整合 #49（604108a）的弹丸部分。核对远端 main（061ed7a）和本次修改的已有文件，Git blob 一致。#50（6622563）是另一套重叠实现，未叠加。两份 PR 对死亡目标的有限射程分支都有相同误读，且基于较早的 #48 提交。合入时须保留主线的空降证据测试与技能时钟测试。
 
-| 方法 | 长度 | 直接字节码证据 |
-| --- | ---: | --- |
-| Bullet.initBullet | 86 | 77–80：aliveStep=0 |
-| Bullet 构造函数 | 53 | 35–37：isAlive=true |
-| Bullet.aimAt | 218 | 139–173：计算初始垂直速度；178–202：取 min(heightSpeed, -fallAccSpeed * MAX_LIFE_FRAME) |
-| Bullet.fall | 376 | 63–189：负射程独立分支；197–232：超射程附加下坠；237–276：aliveStep>50 且 !isAlive 时再减 7 内部单位；281–366：基础加速度和高度 0–5000 限幅、超上界清除垂直速度 |
-| Bullet.updateDir | 519 | 43–104：读取目标位置；108–169：ratio>=1 或 ratio=0 的特殊分支；190–228：有限射程的分数导引在目标死亡时设置 isAlive=false；398–478：age<=50 时根据 guideRatio 和距离修正高度、垂直速度 |
-| Bullet.stepMove | 508 | 22–99：age++、fall、落地 checkAoe/miss/clear；413–441：导引加速及更新方向、水平移动；499–503：checkHit |
-| Bullet.checkHit | 642 | 49–57：!isAlive 直接返回；262–278：直接命中后检查 AOE；后续穿透/弹射分支 |
-| Bullet.checkAoe | 236 | 141–207：按半径和高度取目标列表、以溅射倍率调用 hitMonster |
-| Bullet.hitMonster | 276 | 31–80：排除 m_hitList 已命中目标，再调用 Monster.hit |
-| BaseUnit / Bullet traits | | height、heightSpeed、speed、range 为 int |
+用项目的 AVM2 解析器读取 `archive/flash-original/MainClass.swf`，SHA-256 为 `428f1f356028f053a699fbb135ccb7330f7dd25c84d1d3445cb8f543cc042f44`，424 个标签，413 个 DoABC。以下偏移均为方法体内的字节偏移。对应测试见 [字节码](../../defense-planner/tests/flash-combat-evidence.test.cjs) 和 [轨迹](../../defense-planner/tests/flash-projectile-lifecycle.test.cjs)。
 
-原版 MAX_LIFE_FRAME=50、MAX_HEIGHT=5000、FALL_ACC_SPEED_THRESHOLD=-7。归一化单位为每格 1000 内部单位，故新增阈值 -0.007、上界 5 格。
+## 关键分支
 
-## 本次修改
+| 方法及偏移 | 观察与仿真实现 |
+| --- | --- |
+| Tower.fire 84–89、840–925、992–1120、1126–1139 | 用塔心到目标的距离计算水平速度和初始垂直速度，向上速度上限为负的落体加速度乘 50。把塔射程写给弹丸，随后调用 initBullet。 |
+| Bullet.initBullet 37–63、77–80 | 先在塔心按目标和散射角定向，再取 sourceSubPos，弹龄清零。 |
+| Bullet.sourceSubPos 35–55、70–110、207–252，TowerData.isMagicTower 8–14 | 每格 1000 单位，塔宽 700。落体加速度严格小于 −7 时从塔心出发。其余按方向偏移半塔宽，镶嵌塔 xiangqianta 先将宽度减半。因此三种偏移分别为 0、0.35、0.175 格。 |
+| Bullet.stepMove 22–99、413–441、499–503 | 先增加弹龄，再落体。落地当帧先检查溅射并清理。未落地才执行导引加速、方向更新、水平移动、命中检测。 |
+| Bullet.fall 197–232、237–276、281–366 | 超射程附加下坠。仅失活且弹龄大于 50 时额外下坠 7 单位。高度超过 5000 时设为 5000，垂直速度归零。移除默认 50/100 帧硬删除，显式 cannonLifetime 仅供历史对照。 |
+| Bullet.updateDir 108–169、190–230 | 比例至少为 1 时完全转向，等于 0 时跳过修正。其余情况下，目标死亡时，偏移 215 的 ifnlt 仅在射程不小于 int.MAX_VALUE 时跳至 223。有限射程在 222 返回，保持原方向和碰撞资格。只有最大整数射程才走到 226–228 写入失活标志。 |
+| Bullet.updateDir 377–478、Bullet.checkHit 49–57 | 分数导引在前 50 帧按实际比例修正高度与垂直速度。失活只阻止直接碰撞，仍能触发落地溅射。最大射程使用人工边界用例，未认定常规塔有这种配置。 |
 
-仅修正现有正射程物理弹丸，保留负射程波动塔的独立近似。初始垂直速度限幅；落体后若高度超 5 格则置 5 并清空垂直速度，落地先溅射再删除。移除默认普通弹 50 帧、炮弹 100 帧的硬删除；显式 cannonLifetime 保留为旧模型诊断覆盖，不是正式规则。导引弹目标死亡后在分数导引分支失活，但继续飞行；失活且年龄超过 50 时增加 -0.007 下坠，失活禁用直接碰撞、不禁用落地溅射。导引高度修正和垂直速度乘数使用实际配置 ratio（黑散为 .25，而非此前固定 .3），并不再因目标隐身而跳过整个导引流程。直接命中仍保留原模型的隐身筛选。原数据中普通物理弹 fallAcc<0，零重力的穿透、闪电独立处理；原有战斗总帧安全上限不变。
+目标死亡的回归用例让第二只狼在第 25 帧出现。有限射程弹丸在弹龄 26 时直接命中第二只狼。另测最大整数射程前一个内部单位和最大值本身，防止只检查 isAlive 写入而漏掉提前返回。开启 `traceProjectiles: true` 并提供 `onEvent` 时，用单场内唯一的 `projectile` 关联逐帧状态和碰撞。逐帧事件的 `target` 保留发射目标，命中事件的 `wolf` 是实际命中对象。追踪与普通模式逐例对比完整结果。
 
-仍未完整复原 int 坐标/速度量化、发射初始位置/焦点高度、塔与弹丸的枚举顺序、目标快照/复活引用语义、负射程墙格判定、getNearestMonster/getMonsterList 的资格与几何、AOE/穿透/弹射完整条件。新增 traceProjectiles 仅在显式开启时生成逐帧事件，不影响评分；目前不提供单弹唯一 ID。此次未改变塔伤害、狼属性、求解器或波次规则。
+## 固定样本与单项回退
 
-## 验证
+Windows，Node.js 24.22.3。沿用正式种子、原有采样数和自动精调验收门槛。
 
-隔离 JS 新增 6 项测试全部通过：普通弹超 50 帧飞行并在第 70 帧落地、初始速度及高度上限、失活导引弹第 51 帧额外下坠且第 59 帧落地、显式历史寿命覆盖、失活禁用直接碰撞、失活炮弹落地仍溅射。每项比对开启与关闭逐帧追踪的完整结果。新增原版字节码断言，原生 Node CI 尚未执行。
+| 实验 | 结果 |
+| --- | --- |
+| 卡西村起始阵 21502 银 | 普通、随机 BOSS、关底分别为 503/512、126/128、64/64，未结算 0。 |
+| 卡西村 E6 换 7 级无宝石散弹塔，21982 银 | 511/512、128/128、64/64，普通波漏 1 只、剩余 357 HP，未结算 0。另跑自动预算精调测试，保留原胜场、预算和路径约束。 |
+| 呼噜噜村 64802 银 | 全阵 32/32、63/64、8/8。D4、D6、J4 换墙后 32/32、49/64、8/8。仅 D5 换墙三类胜场均为 0。三组未结算均为 0。 |
+| 烈焰熔炉关底 | 第 7623 帧剩余 5886564 HP，第 25939 帧击杀。单独取消高度封顶和清零后恢复 5885726 HP、第 25901 帧击杀。分别还原旧发射点、旧寿命、旧初速上限处理或旧导引条件均保持 25939 帧。 |
+| 烈焰熔炉随机 BOSS | 仅恢复旧发射点时，样本 0 仍直接漏出，样本 7 转生后漏出。新发射点下，两组分别于第 1203、1712 帧触发死亡，子狼分别在第 1513、1865 帧漏出。保留两个种子核对事件顺序和血量，另用样本 3 覆盖直接漏出。 |
+| 香树镇关底 | 单独恢复旧发射点时武生狼漏出血量为 71064。新轨迹下初始 200000、治疗 300000、扣血 388210、漏出 111790。两次均漏 2 只 BOSS。 |
 
-抽样运行原有技能、伤害和追踪专项 28 项，27 项通过，烈焰熔炉关底固定样本结束时间 25901→25939 帧，仍零漏、无未结算、最终击杀；更新该精确诊断基准，保留原有结果一致性、事件链与击杀断言。分项回退实验由于隔离加载器缺少求解依赖未完成，未确认具体是哪一项弹道修复导致 38 帧差异。
+## 与 #47 的交叉验证
 
-| 卡西村 | 普通/随机 BOSS/关底（固定 512/128/64 波） | 造价 |
-| --- | --- | ---: |
-| 精调起始阵，旧 | 503/126/64 | 21502 |
-| 精调起始阵，新 | 502/127/64 | 21502 |
-| E6 墙换 7 级无宝石散弹塔，新 | 511/128/64 | 21982 |
+将 #47（cd54418）的 5 个文件在隔离目录与新旧两版 battle.js 分别组合，执行 `node defense-planner/scripts/furnace-volcano-diagnostic.cjs --samples 16`。沿用该 PR 的欧氏空降与障碍物实验。新弹道与 #47 的 6 项专项测试全部通过。两版各 80 场，所有组未结算和速降漏狼均为 0。
 
-E6 候选仍只有普通波漏一狼（357 HP），三类未结算均为 0。两套阵的完整固定样本复测均已执行；更新精调起始阵精确值，不改变最终 511/512、128/128、64/64 目标，未写死候选。完整搜索、原生 CI、全地图复测及同硬件性能对照待完成。本轮非原版实战运行级验证。
+| 方案 | 原弹道胜场 / 累计漏狼 | 新弹道胜场 / 累计漏狼 |
+| --- | --- | --- |
+| 基线 | 0 / 16 | 0 / 19 |
+| 仅转生倍率 | 0 / 16 | 0 / 19 |
+| 仅燃烧 | 0 / 17 | 2 / 15 |
+| 燃烧和封塔 | 0 / 18 | 0 / 19 |
+| 燃烧、封塔和转生倍率 | 0 / 18 | 0 / 19 |
 
-## 复现
+以上差异说明诊断对弹道版本敏感。每组只有 16 场，无法验证原版技能组合或难度倍率。本次未将 #47 的实验代码写入正式引擎。
 
-```sh
-node defense-planner/scripts/flash-combat-evidence.cjs --class Bullet --method aimAt
-node defense-planner/scripts/flash-combat-evidence.cjs --class Bullet --method fall
+## 复现与边界
+
+```powershell
 node defense-planner/scripts/flash-combat-evidence.cjs --class Bullet --method updateDir
-node defense-planner/scripts/flash-combat-evidence.cjs --class Bullet --method stepMove
-node defense-planner/scripts/flash-combat-evidence.cjs --class Bullet --method checkHit
-node --test defense-planner/tests/flash-projectile-lifecycle.test.cjs defense-planner/tests/flash-combat-evidence.test.cjs
+node defense-planner/scripts/flash-combat-evidence.cjs --class Bullet --method sourceSubPos
+node defense-planner/scripts/flash-combat-evidence.cjs --class Tower --method fire
+node --test defense-planner/tests/flash*.test.cjs defense-planner/tests/battle-trace.test.cjs
+npm --prefix defense-planner test
 ```
+
+已追到 Wave.getNearestMonster 169–264、390–502 和 Monster.distance 24–69。后者在求长度后、扣除三分之一狼宽后各做一次整数转换。当前 JS 仍用浮点坐标，未同时改动碰撞距离、弹速和高度取整。负射程穿透、完整命中列表与枚举顺序、溅射资格、闪电和转生引用仍需单独对照。没有运行原版客户端实战，文中的数值为 JS 回归样本。
