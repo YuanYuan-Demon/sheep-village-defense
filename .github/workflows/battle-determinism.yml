@@ -1,0 +1,115 @@
+name: Battle determinism diagnostic
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/battle-determinism.yml'
+      - 'defense-planner/scripts/battle-determinism.cjs'
+      - 'defense-planner/tests/battle-determinism.test.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  scan:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['22.23.5', '24.22.3']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: '025e4d9570dc8b85b8de16011eb5089731adf831'
+          path: engine
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: node --test defense-planner/tests/battle-determinism.test.cjs
+      - run: node defense-planner/scripts/battle-determinism.cjs --engine-root engine --output scan.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: scan-${{ matrix.os }}-${{ matrix.node }}
+          path: scan.json
+          if-no-files-found: error
+  compare:
+    needs: scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.23.5'
+          package-manager-cache: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: scan-*
+          path: scans
+      - run: |
+          node defense-planner/scripts/battle-determinism.cjs --compare scans/*/scan.json --output selection.json
+          cat selection.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: determinism-selection
+          path: selection.json
+  trace:
+    needs: compare
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        node: ['22.23.5', '24.22.3']
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: '025e4d9570dc8b85b8de16011eb5089731adf831'
+          path: engine
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - uses: actions/download-artifact@v7
+        with:
+          name: determinism-selection
+      - run: node defense-planner/scripts/battle-determinism.cjs --engine-root engine --selection selection.json --output trace.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: trace-${{ matrix.os }}-${{ matrix.node }}
+          path: trace.json
+          if-no-files-found: error
+  compare-traces:
+    needs: trace
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.23.5'
+          package-manager-cache: false
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: trace-*
+          path: traces
+      - run: |
+          node defense-planner/scripts/battle-determinism.cjs --compare-traces traces/*/trace.json --output divergence.json
+          cat divergence.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: determinism-divergence
+          path: divergence.json
