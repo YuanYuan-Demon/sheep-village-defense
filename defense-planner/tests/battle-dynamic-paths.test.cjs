@@ -312,3 +312,17 @@ test('逆向传送带不改变 A* 路线，不推回狼也不提前退还节点'
   assert.deepEqual(a.result,b.result);
   assert.deepEqual(a.events,b.events);
 });
+
+test('空降 MAP_CHECK 重置共享代价，旧路径仍归还且漂移保留到波末',t=>{
+  const unit=fixture(t,{airborne:[-100,9,9]});
+  const plan=B.prepare(board([[31,10,10,32]]));
+  const {events,paths,result}=run(plan,['dahuil',unit,'dahuil'],{spacing:10});
+  assert.deepEqual(paths.map(p=>p.cost),[300,200,310]);
+  assert.deepEqual(events.filter(e=>e.type==='path-cost-reset'),[
+    {type:'path-cost-reset',frame:10,wolf:1,owners:1}
+  ]);
+  assert.deepEqual(events.find(e=>e.type==='path-cost-residual').costs,{B1:-5,C1:-5,D1:-5});
+  assert.deepEqual([result.leaks,result.pending],[3,0]);
+  const replay=run(plan,['dahuil',unit,'dahuil'],{spacing:10});
+  assert.deepEqual(replay.events,events);
+});

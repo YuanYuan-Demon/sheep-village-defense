@@ -92,3 +92,14 @@ test('原版空降选择顺序及兜底路径取点：非 BFS 距离、连续坐
     [507,'subtract'],[550,'pushdouble',.75],[556,'callproperty','random',0],[566,'callproperty','round',1],
     [597,'callproperty','min',2],[601,'callproperty','max',2]);
 });
+
+test('原版 MAP_CHECK 替换共享 costMap，不清除现存狼路径，归还写入当前表',()=>{
+  const {instructions}=inspect(raw,'GameMap','getPathPos');
+  for(const [offset,op,...args] of [[141,'pushtrue'],[142,'callproperty','createFloorMap',1],
+    [259,'setproperty','checkMap'],[275,'callproperty','createCostMap',0],[279,'setproperty','costMap'],
+    [300,'setproperty','teleportLib'],[477,'getproperty','MAP_CHECK'],[480,'callproperty','findPath',1]])
+    assert.deepEqual(instructions.find(i=>i.offset===offset),{offset,op,args});
+  check('setPath',[59,'getproperty','MAP_CHECK'],[62,'ifeq',191]);
+  check('shiftPathPoint',[43,'getproperty','costMap'],[63,'getproperty','costMap'],[82,'add']);
+  check('clearPath',[92,'getproperty','costMap'],[112,'getproperty','costMap'],[131,'add']);
+});

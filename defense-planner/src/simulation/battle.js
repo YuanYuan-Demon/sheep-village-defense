@@ -466,7 +466,7 @@
     }
 
     // The original samples terrain before checking structures or reachability.
-    function airbornePoint(wolf, random) {
+    function airbornePoint(wolf, random, frame) {
       const [, minimum, maximum] = wolf.data.airborne;
       const graph = wolf.flying ? air : floor;
       const exits = floor.exits.map(position);
@@ -480,12 +480,13 @@
         if (landing && search(graph, cellKey(...landing.grid), ledger.snapshot()))
           return { point: landing.sub, method: 'ring', ring, raw, grid: landing.grid };
       }
-      // getPathPos uses MAP_CHECK, a random entrance and zero costs.
-      // Isolate the check costs from live reservations; the original's
-      // destructive shared costMap replacement is not yet reconstructed.
+      // GameMap.getPathPos replaces the shared costMap before its preview
+      // search. Existing paths remain owned and subsequently refund into it.
       const length = geometry.randomPathLength(minimum, maximum, random);
+      const owners = ledger.resetCosts();
+      onEvent?.({type:'path-cost-reset',frame,wolf:wolf.index,owners});
       const entrance = floor.entrances[Math.floor(random() * floor.entrances.length)];
-      const checked = search(floor, entrance, new Map(), 1);
+      const checked = search(floor, entrance, ledger.snapshot(), 1);
       if (checked) {
         const index = geometry.fallbackIndex(checked.path.length, length, random);
         const key = checked.path[index];
@@ -704,7 +705,9 @@
     }
 
     function finish(frame) {
-      if (ledger.size || ledger.snapshot().size) throw Error('Unreleased paths at frame ' + frame);
+      ledger.assertSettled();
+      const residual = ledger.snapshot();
+      if (residual.size) onEvent?.({type:'path-cost-residual',frame,costs:Object.fromEntries(residual)});
     }
     return { plan, clear, forward, retreat, restart, offset, knockback, displace, finish, airbornePoint };
   }
@@ -885,7 +888,7 @@
         cloneOf: child?.cloneOf, cloneUntil: child?.cloneUntil,
       };
       if (paths) {
-        const landing = descending && !child ? paths.airbornePoint(wolf, nextLandingRandom) : null;
+        const landing = descending && !child ? paths.airbornePoint(wolf, nextLandingRandom, frame) : null;
         if (landing) {
           pointOnMap = landing.point;
           onEvent?.({ frame, type: 'airborne-placement', wolf: wolf.index, ...landing });

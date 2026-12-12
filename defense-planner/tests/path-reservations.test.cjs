@@ -98,3 +98,33 @@ test('preview, failed mutations and externally edited snapshots leave live state
   assert.deepEqual(wave.snapshot(),before);
   assert.deepEqual(wave.remaining(0),['B1']);
 });
+
+test('MAP_CHECK resets costs, not owners; old refunds affect new searches and residual is accounted',()=>{
+  const wave=make();
+  wave.reserve('ground',['B1','C1','C1'],-20);
+  wave.reserve('air',['C1','C2'],10);
+  assert.equal(wave.resetCosts(),2);
+  assert.equal(wave.snapshot().size,0);
+  assert.deepEqual(wave.remaining('ground'),['B1','C1','C1']);
+  assert.throws(()=>wave.assertSettled(),/Unreleased/);
+  wave.shift('ground','B1');
+  assert.equal(wave.snapshot().get('B1'),-20);
+  wave.reserve('new',['B1','C1'],-5);
+  wave.clear('air');
+  wave.clear('new');
+  wave.clear('ground');
+  assert.deepEqual(wave.snapshot(),new Map([['B1',-20],['C1',-30],['C2',10]]));
+  wave.assertSettled();
+});
+test('a second MAP_CHECK reset discards earlier drift but keeps all remaining owners',()=>{
+  const wave=make();
+  wave.reserve(1,['B1','C1'],-5);
+  wave.resetCosts();
+  wave.shift(1,'B1');
+  wave.reserve(2,['C1','C2'],10);
+  wave.resetCosts();
+  wave.clear(1);
+  wave.clear(2);
+  assert.deepEqual(wave.snapshot(),new Map([['C1',5],['C2',10]]));
+  wave.assertSettled();
+});

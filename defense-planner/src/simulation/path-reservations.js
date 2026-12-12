@@ -5,6 +5,9 @@
 // The module owns path reservations, not unit motion, graph selection or RNG.
 class PathReservations {
   #costs = new Map();
+  // MAP_CHECK replaces the live costMap but does not clear monsters' paths.
+  // Subsequent refunds from pre-reset paths are real negative/positive drift.
+  #resetResidual = new Map();
   #paths = new Map();
   #cells;
 
@@ -15,6 +18,28 @@ class PathReservations {
   }
 
   snapshot() { return new Map(this.#costs); }
+
+  resetCosts() {
+    const residual = new Map();
+    for (const { path, charm } of this.#paths.values()) {
+      for (const key of path) {
+        const value = (residual.get(key) ?? 0) + charm;
+        if (value) residual.set(key, value);
+        else residual.delete(key);
+      }
+    }
+    this.#resetResidual = residual;
+    this.#costs = new Map();
+    return this.#paths.size;
+  }
+
+  // At wave end all owners must be released. A nonzero costMap is legal
+  // only if exactly explained by the last original-style reset.
+  assertSettled() {
+    if (this.#paths.size || this.#costs.size !== this.#resetResidual.size ||
+        [...this.#resetResidual].some(([key, value]) => this.#costs.get(key) !== value))
+      throw Error('Unreleased or inconsistent paths');
+  }
   get size() { return this.#paths.size; }
   next(unit) { return this.#paths.get(unit)?.path[0]; }
   remaining(unit) { return this.#paths.get(unit)?.path.slice() ?? []; }
