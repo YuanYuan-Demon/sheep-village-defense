@@ -39,3 +39,13 @@
 各组 pending=0；仅圆环/同时的196次落点尝试均无兜底，同时组普通路径24–38步，普通落点移动37/104，随机BOSS移动36/92。普通路径从19步变35步。隔离 V8 执行128次实测；不声称原版准确率或512/128全量正式通过。脚本及字节码测试由 PR CI 验证；脚本以严格源码标记拒绝不匹配版本，不用于长期正式算法。
 
 下一步补地图实例证据（m0E.swf、原版会话的 barrier 数据或可信录像）、逐项实现障碍物数据层与连续落点/动态寻路、回归完整样本；随机BOSS仍每波漏1只，需另查机制。不依据通过率反推参数。
+
+## 第三阶段：单独可测的几何模块与补充证据
+
+- 新增 scripts/flash-airborne-geometry.cjs：纯几何圆环、独立轴扰动、最近可走格及连续子坐标修正。通过回调接收有效地形、通行及传送阵判定，不含地图硬编码、狼占位或象限配额；同距排序采用 JS 稳定 x-major 枚举，原版完全相等时的排序未确认。诊断继续按格中心模拟，不声称已实现原版连续移动或多出口调度。
+- 重新读取用户上传的 BV1TEad6nErK-p1-frame-000005.webp（1920×1080），SHA-256 f070e8253b98cb992f4d313bd7b57d1da49be244f453e50bf949e27ffc8ae34e 与 portable analysis 第5帧一致；截图能看见一大两小三座火山，与原始地形块和配置尺寸吻合，未验证 barrierLib 注册。未向 GitHub 上传用户截图。
+- 主仓库、固定子模块和归档来源 Jefflier/baowei-yangcun 的指定提交均未找到 m0E.swf；原始资源域名在本次执行环境 DNS 解析失败。地图实例仍需原文件或原版会话数据。
+- PR 原先两处失败：第二次 random 调用偏移为77而非75；Monster.checkShift 存在 return 后不可达 jump 到方法结尾。只允许无入边/异常入口且紧跟终止指令的无条件尾部跳转，其他非法分支仍拒绝，补充反例。
+- 单独扩展复测可运行 `node defense-planner/scripts/furnace-airborne-diagnostic.cjs --variant euclidean+barrier --mode ordinary --samples 512` 和 `--mode randomBoss --samples 128`。均为诊断，不等于正式评估。
+
+本轮隔离 JS 几何单测4项通过，复跑前三个样本共24战，各组漏狼数与原诊断一致。正式引擎未改。Node 原生 CI 状态需单独查看。

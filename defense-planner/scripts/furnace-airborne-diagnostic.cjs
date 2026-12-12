@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { parseArgs } = require('node:util');
+const geometry = require('./flash-airborne-geometry.cjs');
 const root = path.resolve(__dirname, '..');
 const files = [
   'src/data/data.js', 'src/data/terrain-data.js', 'src/simulation/battle.js',
@@ -22,15 +23,17 @@ function replaceOnce(source, from, to) {
   if (source.split(from).length !== 2) throw Error('Diagnostic source marker changed: ' + from);
   return source.replace(from, to);
 }
-function run(samples = 16, emit = () => {}) {
+function run(samples = 16, emit = () => {}, {variant: selected, mode: selectedMode} = {}) {
   if (!Number.isInteger(samples) || samples < 1 || samples > 10000) throw Error('samples must be 1..10000');
+  if (selected && !cases.some(c=>c.name===selected)) throw Error('Unknown variant');
+  if (selectedMode && !['ordinary','randomBoss'].includes(selectedMode)) throw Error('Unknown mode');
   const src = files.map(file => fs.readFileSync(path.join(root, file), 'utf8'));
   const board = JSON.parse(src[4]);
   if (board.scenario.map !== 'm0E' || board.scenario.score !== 1799 || board.width !== 13 || board.height !== 10 ||
       Object.keys(board.cells).length !== 42) throw Error('Unexpected diagnostic board');
   const rows = [];
-  for (const variant of cases) {
-    const g = vm.createContext({ SolverEvaluation: {}, diagnosticBlocked: new Set(variant.barrier ? footprints : []), diagnosticStats: {} });
+  for (const variant of cases.filter(c=>!selected||c.name===selected)) {
+    const g = vm.createContext({ SolverEvaluation: {}, diagnosticBlocked: new Set(variant.barrier ? footprints : []), diagnosticStats: {}, diagnosticGeometry: geometry });
     for (const s of src.slice(0, 2)) vm.runInContext(s, g);
     let code = src[2];
     if (variant.barrier) code = replaceOnce(code,
@@ -44,15 +47,12 @@ function run(samples = 16, emit = () => {}) {
         'const point = choices[Math.floor(landingRandom / 4294967296 * choices.length)];',
         `const pick = choices[Math.floor(landingRandom / 4294967296 * choices.length)];
           const nextLanding = () => { landingRandom = (Math.imul(landingRandom,1664525)+1013904223)>>>0; return landingRandom/4294967296; };
-          const rawX=pick[0]+(nextLanding()*2-1)*.4, rawY=pick[1]+(nextLanding()*2-1)*.4;
-          const candidates=[];
+          const raw=globalThis.diagnosticGeometry.perturb(pick,nextLanding);
           const ll=groundLayer??=routeLayer(board,false,terrainLandmarks(board));
-          for(let x=pick[0]-4;x<=pick[0]+4;x++)for(let y=pick[1]-4;y<=pick[1]+4;y++){
-            if(Math.hypot(x-pick[0],y-pick[1])>4||!ll.isOpen(x,y)||[41,42,43,44,45,46].includes(terrain[y]?.[x]))continue;
-            candidates.push([x,y,Math.hypot(x-rawX,y-rawY)]);
-          }
-          candidates.sort((a,b)=>a[2]-b[2]);
-          let point=candidates[0]?.slice(0,2);
+          const landing=globalThis.diagnosticGeometry.nearestLanding(raw,ll.isOpen,
+            (x,y)=>[41,42,43,44,45,46].includes(terrain[y]?.[x]));
+          let point=landing?.grid;
+          // Preserve grid-center battle motion for historical diagnostic reproducibility.
           globalThis.diagnosticStats.attempts++;
           if(point&&shortestRoute(point,ll)){
             if(point[0]!==pick[0]||point[1]!==pick[1])globalThis.diagnosticStats.shifted++;
@@ -71,15 +71,11 @@ function run(samples = 16, emit = () => {}) {
     const graph=B.groundGraph(board);
     if (graph.exits.length!==1||graph.exits[0]!=='M6'||footprints.some(k=>{const [x,y]=B.position(k);return board.terrain[y][x]!==12||board.cells[k];}))
       throw Error('Diagnostic footprint or exit changed');
-    g.diagnosticRing=(board,mi,ma)=>{
-      const exit=B.position('M6'),a=[];
-      for(let x=0;x<board.width;x++)for(let y=0;y<board.height;y++){
-        const d=Math.hypot(x-exit[0],y-exit[1]);
-        if(d>=mi&&d<=ma&&board.terrain[y][x]!==20)a.push([x,y]);
-      }
-      return a;
-    };
-    for(const mode of ['ordinary','randomBoss']){
+    g.diagnosticRing=(board,mi,ma)=>geometry.ringCandidates({
+      width:board.width,height:board.height,center:B.position('M6'),minimum:mi,maximum:ma,
+      isEffective:(x,y)=>board.terrain[y][x]!==20
+    });
+    for(const mode of ['ordinary','randomBoss'].filter(m=>!selectedMode||m===selectedMode)){
       const {plan,waves}=S.prepareTraceReview(board,mode,samples);
       const sums={wins:0,leaks:0,pending:0,bossLeaks:0,airLeaks:0,airCount:0,leftBottom:0,routeMin:Infinity,routeMax:0,routeSum:0};
       const first=[];
@@ -111,6 +107,6 @@ function run(samples = 16, emit = () => {}) {
 }
 module.exports={run};
 if(require.main===module){
-  const {values}=parseArgs({options:{samples:{type:'string',default:'16'}}});
-  run(Number(values.samples),row=>console.log(JSON.stringify(row)));
+  const {values}=parseArgs({options:{samples:{type:'string',default:'16'},variant:{type:'string'},mode:{type:'string'}}});
+  run(Number(values.samples),row=>console.log(JSON.stringify(row)),{variant:values.variant,mode:values.mode});
 }
