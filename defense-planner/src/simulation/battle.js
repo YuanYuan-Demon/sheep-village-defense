@@ -22,6 +22,8 @@
   const wallCost = 10;
   const framesPerSecond = 25;
   const statusInterval = 5;
+  const eventSkillPhase = 3;
+  const statusTime = .2; // Flash BaseUnit.STATUS_TIME (seconds per decay)
   const projectileLifetime = 50;
   const toFrames = (seconds) => Math.round(seconds * framesPerSecond);
   const statusFrame = (frame, seconds) => Math.ceil((frame + toFrames(seconds)) / statusInterval) * statusInterval;
@@ -527,7 +529,7 @@
         frightenedUntil: 0, nextCast: frame + 125 + castOffset, castAt: -1,
         invisibleUntil: 0, sprintUntil: 0, sprintRate: 1, tauntUntil: 0,
         events: child?.cloneOf ? undefined : data.events?.map((skill) => ({ skill, ready: frame + toFrames(skill.warmup) })),
-        casting: null, skillRandom: (combatSeed ^ Math.imul(activeWolves.length + 1, 0x9e3779b9)) >>> 0,
+        casting: null, castStatusTime: 0, skillRandom: (combatSeed ^ Math.imul(activeWolves.length + 1, 0x9e3779b9)) >>> 0,
         revives: data.revive?.[0] ?? 0,
         cloneOf: child?.cloneOf, cloneUntil: child?.cloneUntil,
       };
@@ -564,6 +566,7 @@
     function interrupt(wolf, frame) {
       if (wolf.casting) onEvent?.({ frame, type: 'interrupt', wolf: wolf.index, skill: wolf.casting.skill.kind });
       wolf.casting = null;
+      wolf.castStatusTime = 0;
       wolf.castAt = -1;
       wolf.stopped = 0;
     }
@@ -640,6 +643,7 @@
           wolf.stunnedUntil = wolf.silencedUntil = wolf.frightenedUntil = 0;
           wolf.castAt = -1;
           wolf.casting = null;
+          wolf.castStatusTime = 0;
           wolf.invisibleUntil = wolf.sprintUntil = wolf.tauntUntil = 0;
           wolf.shields = wolf.soulLink = null;
           onEvent?.({ frame, type: 'revive', wolf: wolf.index, hp: wolf.hp });
@@ -857,14 +861,8 @@
     }
 
     function updateSkills(wolf, frame) {
-      if (!wolf.events || frame % statusInterval !== 0) return;
-      if (wolf.casting) {
-        if (frame >= wolf.casting.end) {
-          useSkill(wolf, wolf.casting.skill, frame);
-          wolf.casting = null;
-        }
-        return;
-      }
+      if (!wolf.events || frame % statusInterval !== eventSkillPhase
+          || wolf.casting || wolf.castStatusTime > 0) return;
       const health = wolf.hp === wolf.maxHP ? 4 : wolf.hp * 3 < wolf.maxHP ? 1 : wolf.hp * 3 <= wolf.maxHP * 2 ? 2 : 3;
       for (const state of wolf.events) {
         const { skill } = state;
@@ -874,46 +872,49 @@
         if (wolf.skillRandom / 4294967296 >= skill.chance) continue;
         state.ready = frame + toFrames(skill.cooldown);
         if (['summon', 'cloud', 'massTreatment', 'shield', 'morph'].includes(skill.kind)) {
-          const end = statusFrame(frame, skill.duration);
+          // Monster.startCast stores duration * .9 in logical frames.
+          // stepMove first checks the remaining count, then decrements it.
+          const end = frame + Math.ceil(skill.duration * .9 * 1000 / 40) + 1;
           wolf.casting = { skill, end };
+          wolf.castStatusTime = skill.duration;
           onEvent?.({ frame, type: 'cast-start', wolf: wolf.index, skill: skill.kind, end });
         } else useSkill(wolf, skill, frame);
         return;
       }
     }
 
-    function settleStatuses(frame) {
-      const poisonTick = hasPoison && frame % framesPerSecond === 0;
-      const thermalTick = hasThermal && frame % framesPerSecond === burnFrame;
-      if (!hasCurse && !poisonTick && !thermalTick) return;
-      for (const wolf of activeWolves) {
-        if (wolf.hp <= 0) continue;
-        if (wolf.curse?.until <= frame) {
-          const { damage } = wolf.curse;
-          wolf.curse = null;
-          attack(wolf, damage, frame, undefined, 1, 'curse');
-          for (const other of activeWolves) {
-            if (other.hp <= 0 || other.invincible || wolf.airborne !== other.airborne
-                || distance(wolf.x, wolf.y, other.x, other.y) > 1) continue;
-            const duration = Math.round(50 * (other.data.silence ?? 1));
-            if (duration <= 0) continue;
-            other.silencedUntil = Math.max(other.silencedUntil, frame + duration);
-            interrupt(other, frame);
-          }
-          if (wolf.hp <= 0) continue;
+    function settleWolfStatuses(wolf, frame, poisonTick, thermalTick) {
+      if (wolf.hp <= 0) return;
+      if (wolf.curse?.until <= frame) {
+        const { damage } = wolf.curse;
+        wolf.curse = null;
+        attack(wolf, damage, frame, undefined, 1, 'curse');
+        for (const other of activeWolves) {
+          if (other.hp <= 0 || other.invincible || wolf.airborne !== other.airborne
+              || distance(wolf.x, wolf.y, other.x, other.y) > 1) continue;
+          const duration = Math.round(50 * (other.data.silence ?? 1));
+          if (duration <= 0) continue;
+          other.silencedUntil = Math.max(other.silencedUntil, frame + duration);
+          interrupt(other, frame);
         }
-        if (poisonTick && wolf.poison.length) {
-          wolf.poison = wolf.poison.filter((effect) => effect.until > frame);
-          if (wolf.poison.length) {
-            const amount = Math.max(...wolf.poison.map((effect) => effect.damage));
-            periodicDamage(wolf, amount, wolf.data.poison, frame, 'poison');
-          }
+        if (wolf.hp <= 0) return;
+      }
+      if (poisonTick && wolf.poison.length) {
+        wolf.poison = wolf.poison.filter((effect) => effect.until > frame);
+        if (wolf.poison.length) {
+          const amount = Math.max(...wolf.poison.map((effect) => effect.damage));
+          periodicDamage(wolf, amount, wolf.data.poison, frame, 'poison');
         }
-        if (wolf.hp <= 0) continue;
-        if (thermalTick && Math.abs(wolf.burn) > 4) {
-          if (wolf.burn > 0) periodicDamage(wolf, Math.sqrt(wolf.burn), wolf.data.fire, frame, 'burn');
-          wolf.burn *= .5;
-        }
+      }
+      if (wolf.hp <= 0) return;
+      if (thermalTick && Math.abs(wolf.burn) > 4) {
+        if (wolf.burn > 0) periodicDamage(wolf, Math.sqrt(wolf.burn), wolf.data.fire, frame, 'burn');
+        wolf.burn *= .5;
+      }
+      // A cast callback may already have fired; STATUS_CAST independently
+      // holds movement until the subsequent 200 ms decay ticks release it.
+      if (frame % statusInterval === 0 && wolf.castStatusTime > 0) {
+        wolf.castStatusTime = Math.max(0, wolf.castStatusTime - statusTime);
       }
     }
 
@@ -921,61 +922,88 @@
       return frame >= wolf.frightenedUntil && frame >= wolf.stunnedUntil && frame >= wolf.silencedUntil;
     }
 
-    function castSkills(frame) {
-      for (const wolf of activeWolves) {
-        if (wolf.hp <= 0 || wolf.cloneOf || (wolf.descent && wolf.descentHeight > 0)) continue;
-        if (wolf.castAt === frame) spawn('xiaohuil', wolf.entrance, wolf.progress + childAhead, frame, true);
-        if (!canCast(wolf, frame)) continue;
-        if (wolf.data.summon && frame >= wolf.nextCast) {
-          wolf.castAt = frame + castTime;
-          wolf.stopped = wolf.castAt + castStopExtra;
-          wolf.nextCast = frame + castInterval;
-        }
-        if (wolf.stopped <= frame) updateSkills(wolf, frame);
+    // The legacy small-wolf summon path is still separately calibrated.
+    // Keep its absolute frame timers until its original skill is reconstructed.
+    function legacySummon(wolf, frame) {
+      if (!wolf.data.summon || wolf.cloneOf || (wolf.descent && wolf.descentHeight > 0)) return;
+      if (wolf.castAt === frame) spawn('xiaohuil', wolf.entrance, wolf.progress + childAhead, frame, true);
+      if (!canCast(wolf, frame)) return;
+      if (frame >= wolf.nextCast) {
+        wolf.castAt = frame + castTime;
+        wolf.stopped = wolf.castAt + castStopExtra;
+        wolf.nextCast = frame + castInterval;
       }
     }
 
-    function moveWolves(frame) {
+    function moveWolf(wolf, frame) {
+      if (wolf.hp <= 0) return;
+      if (wolf.cloneOf && frame >= wolf.cloneUntil) {
+        discardClone(wolf, frame);
+        return;
+      }
+      // Monster.stepMove executes the scheduled cast callback before checking
+      // the movement lock. Clear the callback before dispatch (morph may kill
+      // the current form, and a later interrupt must not cancel it twice).
+      if (wolf.casting && frame >= wolf.casting.end) {
+        const { skill } = wolf.casting;
+        wolf.casting = null;
+        useSkill(wolf, skill, frame);
+        if (wolf.hp <= 0) return;
+      }
+      if (wolf.descentHeight > 0 && wolf.descent > 0) {
+        wolf.descentHeight = Math.max(0, wolf.descentHeight - wolf.descent);
+        wolf.bottom = wolf.descentHeight / 1000;
+        if (!wolf.descentHeight) {
+          wolf.airborne = wolf.flying;
+          onEvent?.({ frame, type: 'land', wolf: wolf.index, x: wolf.x, y: wolf.y });
+        }
+        return;
+      }
+      if (wolf.stopped > frame || wolf.castStatusTime > 0 || frame < wolf.stunnedUntil || frame < wolf.tauntUntil) return;
+      if (frame < wolf.frightenedUntil) {
+        wolf.progress = Math.max(0, wolf.progress - wolf.velocity);
+        locate(wolf);
+        return;
+      }
+      const sprint = frame < wolf.sprintUntil ? wolf.sprintRate : 1;
+      wolf.speed = Math.max(.001, wolf.speed * .9 + wolf.velocity * Math.max(0, 1 - frostSlow(wolf)) * sprint * .1);
+      wolf.progress += wolf.speed;
+      if (wolf.progress >= wolf.finish) {
+        if (wolf.cloneOf) {
+          discardClone(wolf, frame);
+          return;
+        }
+        leaks++;
+        leakHP += wolf.hp;
+        if (wolf.boss) bossLeaks++;
+        onEvent?.({ frame, type: 'leak', wolf: wolf.index, hp: wolf.hp, boss: wolf.boss,
+          reason: 'exit', progress: wolf.progress, finish: wolf.finish, lastX: wolf.x, lastY: wolf.y });
+        clearDependents(wolf, frame);
+        wolf.hp = 0;
+        alive--;
+      } else {
+        locate(wolf);
+      }
+    }
+
+    function stepWolves(frame) {
+      const poisonTick = hasPoison && frame % framesPerSecond === 0;
+      const thermalTick = hasThermal && frame % framesPerSecond === burnFrame;
+      const skillTick = hasCasters && frame % statusInterval === eventSkillPhase;
+      const decayTick = frame % statusInterval === 0;
+      // MapTimer.action processes one wolf's movement and then its status or
+      // event skill, before proceeding to the next aliveList entry. Preserve
+      // the model's insertion-order traversal (including appended children).
       for (const wolf of activeWolves) {
         if (wolf.hp <= 0) continue;
-        if (wolf.cloneOf && frame >= wolf.cloneUntil) {
-          discardClone(wolf, frame);
-          continue;
+        if (hasCasters) legacySummon(wolf, frame);
+        moveWolf(wolf, frame);
+        if (wolf.hp <= 0) continue;
+        if (hasCurse || poisonTick || thermalTick || decayTick && wolf.castStatusTime > 0) {
+          settleWolfStatuses(wolf, frame, poisonTick, thermalTick);
         }
-        if (wolf.descentHeight > 0 && wolf.descent > 0) {
-          wolf.descentHeight = Math.max(0, wolf.descentHeight - wolf.descent);
-          wolf.bottom = wolf.descentHeight / 1000;
-          if (!wolf.descentHeight) {
-            wolf.airborne = wolf.flying;
-            onEvent?.({ frame, type: 'land', wolf: wolf.index, x: wolf.x, y: wolf.y });
-          }
-          continue;
-        }
-        if (wolf.stopped > frame || wolf.casting || frame < wolf.stunnedUntil || frame < wolf.tauntUntil) continue;
-        if (frame < wolf.frightenedUntil) {
-          wolf.progress = Math.max(0, wolf.progress - wolf.velocity);
-          locate(wolf);
-          continue;
-        }
-        const sprint = frame < wolf.sprintUntil ? wolf.sprintRate : 1;
-        wolf.speed = Math.max(.001, wolf.speed * .9 + wolf.velocity * Math.max(0, 1 - frostSlow(wolf)) * sprint * .1);
-        wolf.progress += wolf.speed;
-        if (wolf.progress >= wolf.finish) {
-          if (wolf.cloneOf) {
-            discardClone(wolf, frame);
-            continue;
-          }
-          leaks++;
-          leakHP += wolf.hp;
-          if (wolf.boss) bossLeaks++;
-          onEvent?.({ frame, type: 'leak', wolf: wolf.index, hp: wolf.hp, boss: wolf.boss,
-            reason: 'exit', progress: wolf.progress, finish: wolf.finish, lastX: wolf.x, lastY: wolf.y });
-          clearDependents(wolf, frame);
-          wolf.hp = 0;
-          alive--;
-        } else {
-          locate(wolf);
-        }
+        if (skillTick && wolf.hp > 0 && !wolf.cloneOf && !(wolf.descent && wolf.descentHeight > 0)
+            && wolf.stopped <= frame && canCast(wolf, frame)) updateSkills(wolf, frame);
       }
     }
 
@@ -1280,9 +1308,7 @@
       if (alive === 0 && spawned === order.length) break;
       if (dying.length && frame % statusInterval === 0) settleDeaths(frame);
       if (alive === 0 && spawned === order.length) break;
-      settleStatuses(frame);
-      if (hasCasters) castSkills(frame);
-      moveWolves(frame);
+      stepWolves(frame);
       const selected = interactive ? yield battleView(frame, focus)
         : selectFocus?.(battleView(frame));
       if (selected !== undefined) focus = { index: selected, towers: focusWolf(selected, frame) };
@@ -1296,7 +1322,8 @@
             progress: wolf.progress, finish: wolf.finish, speed: wolf.speed, bottom: wolf.bottom,
             airborne: wolf.airborne, invincible: wolf.invincible, burn: wolf.burn,
             poison: wolf.poison.map(effect => ({ ...effect })), shield: shieldAt(wolf, frame),
-            casting: wolf.casting?.skill.kind, stoppedUntil: wolf.stopped, stunnedUntil: wolf.stunnedUntil,
+            casting: wolf.casting?.skill.kind, castLocked: wolf.castStatusTime > 0,
+            stoppedUntil: wolf.stopped, stunnedUntil: wolf.stunnedUntil,
             silencedUntil: wolf.silencedUntil, frightenedUntil: wolf.frightenedUntil,
             invisibleUntil: wolf.invisibleUntil, sprintUntil: wolf.sprintUntil, tauntUntil: wolf.tauntUntil });
         }
