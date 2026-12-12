@@ -178,3 +178,15 @@ test('失活导引炮弹落地仍先执行溅射', () => {
   assert.ok(events.some(event => event.type === 'damage' && event.tower === 'B2'
     && event.source === 'splash' && event.wolf === 1 && event.frame === impact.frame));
 });
+
+
+test('直接弹丸碰撞按原版整数距离判定，等于半径命中而大一单位不命中', () => {
+  for (const [y, age] of [[1.0005, 1], [1.0008, 1], [1.0012, 2], [1.0015, 2]]) {
+    const { events } = trace({ cannon: false, x: 0, y, arc: -.003, speed: .1,
+      height: .3, projectileRadius: .4 });
+    const hit = events.find(event => event.type === 'impact');
+    assert.deepEqual([hit.frame, hit.age, hit.wolf], [age - 1, age, 0]);
+    assert.ok(events.some(event => event.type === 'damage' && event.wolf === 0
+      && event.frame === hit.frame && event.source === 'direct'));
+  }
+});
