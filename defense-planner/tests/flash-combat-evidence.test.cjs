@@ -214,3 +214,78 @@ test('Monster.eventSkill 阻塞时仍推进技能计数，且继续枚举技能'
   expectInstruction(result, 4035, 'hasnext2', 33, 32);
   expectInstruction(result, 4038, 'iftrue', 545);
 });
+
+test('Tower.fire 先用塔心距离计算初速、限制向上速度并写入射程，再按弹道偏移发射点', () => {
+  assert.equal(constant('Position', 'SUB_GRID_AMOUNT'), 1000);
+  assert.equal(constant('Tower', 'TOWER_WIDTH'), 700);
+  const fire = method('Tower', 'fire');
+  expectInstruction(fire, 85, 'getproperty', 'range');
+  expectInstruction(fire, 89, 'setlocal', 4);
+  expectInstruction(fire, 863, 'getproperty', 'length');
+  expectInstruction(fire, 866, 'convert_i');
+  expectInstruction(fire, 1103, 'getproperty', 'fallAccSpeed');
+  expectInstruction(fire, 1106, 'negate');
+  expectInstruction(fire, 1113, 'getproperty', 'MAX_LIFE_FRAME');
+  expectInstruction(fire, 1117, 'callproperty', 'min', 2);
+  expectInstruction(fire, 1120, 'setproperty', 'heightSpeed');
+  expectInstruction(fire, 1128, 'getlocal', 4);
+  expectInstruction(fire, 1130, 'setproperty', 'range');
+  expectInstruction(fire, 1139, 'callproperty', 'initBullet', 1);
+  const init = method('Bullet', 'initBullet');
+  expectInstruction(init, 52, 'callproperty', 'updateDir', 2);
+  expectInstruction(init, 61, 'getproperty', 'sourceSubPos');
+  const pos = method('Bullet', 'sourceSubPos');
+  expectInstruction(pos, 38, 'getproperty', 'fallAccSpeed');
+  expectInstruction(pos, 44, 'getproperty', 'FALL_ACC_SPEED_THRESHOLD');
+  expectInstruction(pos, 46, 'ifnlt', 56);
+  expectInstruction(pos, 53, 'getproperty', 'subPos');
+  expectInstruction(pos, 55, 'returnvalue');
+  expectInstruction(pos, 74, 'getproperty', 'TOWER_WIDTH');
+  expectInstruction(pos, 97, 'getproperty', 'isMagicTower');
+  expectInstruction(method('TowerData', 'isMagicTower'), 11, 'pushstring', 'xiangqianta');
+  expectInstruction(pos, 99, 'iffalse', 112);
+  expectInstruction(pos, 107, 'pushdouble', .5);
+  expectInstruction(pos, 109, 'multiply');
+  for (const offset of [223, 248]) {
+    expectInstruction(pos, offset, 'pushbyte', 2);
+    expectInstruction(pos, offset + 2, 'divide');
+  }
+});
+
+test('Bullet.updateDir 在分数导引、目标死亡且射程小于 int.MAX_VALUE 时先返回', () => {
+  const aim = method('Bullet', 'aimAt');
+  expectInstruction(aim, 189, 'getproperty', 'fallAccSpeed');
+  expectInstruction(aim, 191, 'negate');
+  expectInstruction(aim, 196, 'getproperty', 'MAX_LIFE_FRAME');
+  expectInstruction(aim, 199, 'callproperty', 'min', 2);
+  const guide = method('Bullet', 'updateDir');
+  expectInstruction(guide, 111, 'ifnge', 163);
+  expectInstruction(guide, 159, 'jump', 480);
+  expectInstruction(guide, 169, 'ifeq', 480);
+  expectInstruction(guide, 193, 'getproperty', 'hp');
+  expectInstruction(guide, 198, 'ifnle', 230);
+  expectInstruction(guide, 206, 'getproperty', 'range');
+  expectInstruction(guide, 210, 'getproperty', 'int');
+  expectInstruction(guide, 212, 'getproperty', 'MAX_VALUE');
+  expectInstruction(guide, 215, 'ifnlt', 223);
+  expectInstruction(guide, 222, 'returnvoid');
+  expectInstruction(guide, 227, 'pushfalse');
+  expectInstruction(guide, 228, 'initproperty', 'isAlive');
+  expectInstruction(guide, 401, 'findpropstrict', 'MAX_LIFE_FRAME');
+  expectInstruction(guide, 405, 'ifnle', 480);
+  expectInstruction(guide, 447, 'getlocal1');
+  expectInstruction(guide, 478, 'initproperty', 'heightSpeed');
+  const hit = method('Bullet', 'checkHit');
+  expectInstruction(hit, 50, 'getproperty', 'isAlive');
+  expectInstruction(hit, 57, 'returnvoid');
+  const move = method('Bullet', 'stepMove');
+  expectInstruction(move, 45, 'callproperty', 'fall', 0);
+  expectInstruction(move, 58, 'callproperty', 'checkAoe', 0);
+  expectInstruction(move, 92, 'callproperty', 'clear', 0);
+  expectInstruction(move, 99, 'returnvoid');
+  expectInstruction(move, 418, 'getproperty', 'bulletAccSpeed');
+  expectInstruction(move, 421, 'initproperty', 'speed');
+  expectInstruction(move, 430, 'callproperty', 'updateDir', 1);
+  expectInstruction(move, 438, 'callproperty', 'move', 0);
+  expectInstruction(move, 500, 'callproperty', 'checkHit', 0);
+});
