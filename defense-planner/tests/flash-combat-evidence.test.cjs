@@ -295,3 +295,39 @@ test('Bullet.updateDir 在分数导引、目标死亡且射程小于 int.MAX_VAL
   expectInstruction(move, 438, 'callproperty', 'move', 0);
   expectInstruction(move, 500, 'callproperty', 'checkHit', 0);
 });
+
+
+test('Monster.distance 两次整数截断，Wave 单目标查询包含最大距离并保留首个等距对象', () => {
+  const distance = method('Monster', 'distance');
+  expectInstruction(distance, 45, 'getproperty', 'length');
+  expectInstruction(distance, 47, 'convert_i');
+  expectInstruction(distance, 56, 'getproperty', 'width');
+  expectInstruction(distance, 59, 'pushbyte', 3);
+  expectInstruction(distance, 61, 'divide');
+  expectInstruction(distance, 62, 'subtract');
+  expectInstruction(distance, 63, 'convert_i');
+  const nearest = method('Wave', 'getNearestMonster');
+  expectInstruction(nearest, 401, 'callproperty', 'distance', 1);
+  expectInstruction(nearest, 415, 'lessthan');
+  expectInstruction(nearest, 428, 'greaterthan');
+  expectInstruction(nearest, 476, 'greaterthan');
+  expectInstruction(nearest, 489, 'lessthan');
+  const hit = method('Bullet', 'checkHit');
+  expectInstruction(hit, 226, 'getproperty', 'radii');
+  expectInstruction(hit, 230, 'getproperty', 'height');
+  expectInstruction(hit, 239, 'getproperty', 'MIN_VALUE');
+  expectInstruction(hit, 244, 'callproperty', 'getNearestMonster', 6);
+});
+
+test('原版列表查询严格排除射程边界，溅射使用独立的 getMonsterList', () => {
+  const list = method('Wave', 'getNearestMonsterList');
+  expectInstruction(list, 370, 'callproperty', 'distance', 1);
+  expectInstruction(list, 383, 'lessthan');
+  expectInstruction(list, 396, 'greaterthan');
+  const aoe = method('Bullet', 'checkAoe');
+  expectInstruction(aoe, 154, 'getproperty', 'radii');
+  expectInstruction(aoe, 158, 'getproperty', 'height');
+  expectInstruction(aoe, 160, 'pushtrue');
+  expectInstruction(aoe, 161, 'callproperty', 'getMonsterList', 4);
+  expectInstruction(aoe, 207, 'callproperty', 'hitMonster', 3);
+});

@@ -1305,13 +1305,17 @@
           if (candidate.hp <= 0 || candidate.invincible || frame < candidate.invisibleUntil
               || !(candidate.airborne ? tower.airRate : tower.groundRate)
               || candidate.bottom > bullet.z || candidate.bottom + candidate.height < bullet.z) continue;
-          const range = distance(bullet.x, bullet.y, candidate.x, candidate.y) - candidate.radius;
+          // Monster.distance: truncate the center distance in sub-grid units,
+          // then subtract width / 3 and truncate again. Equal distances keep
+          // the first eligible wolf, as in Wave.getNearestMonster.
+          const range = Math.trunc(Math.trunc(distance(bullet.x, bullet.y, candidate.x, candidate.y) * 1000) - candidate.data.width / 3);
           if (range < nearest) {
             nearest = range;
             hit = candidate;
           }
         }
-        if (hit && nearest <= tower.projectileRadius) {
+        // BulletData.radii is an integer in the original sub-grid units.
+        if (hit && nearest <= Math.round(tower.projectileRadius * 1000)) {
           if (onEvent) endBullet(bullet, frame, 'impact', hit);
           attack(hit, tower.damage, frame, tower);
           if (tower.cannon) splash(bullet, frame, hit);
