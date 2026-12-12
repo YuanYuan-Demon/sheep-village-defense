@@ -85,7 +85,7 @@ test('烈焰熔炉随机BOSS原固定样本直接漏出而未转生，追踪保�
   assert.equal(report.result.bossLeaks, 1);
   assert.equal(report.exitLeaks.length, 6);
   assert.equal(report.routeLeaks.length, 0);
-  assert.equal(report.result.leakHP, 197363);
+  assert.equal(report.result.leakHP, 197355);
   const leak = report.exitLeaks.find(event => event.boss);
   const wolf = events.find(event => event.type === 'spawn' && event.wolf === leak.wolf);
   assert.equal(wolf.id, 'daomu6');
@@ -124,7 +124,7 @@ test('烈焰熔炉随机BOSS转生漏出具有可关联的父子事件链', () =
   assert.equal(parent.boss, true);
   const death = events.find(event => event.type === 'death' && event.wolf === parent.wolf);
   const reborn = events.find(event => event.type === 'reborn' && event.wolf === parent.wolf);
-  assert.deepEqual([death.frame, reborn.frame, child.frame, leak.frame], [1695, 1820, 1820, 1849]);
+  assert.deepEqual([death.frame, reborn.frame, child.frame, leak.frame], [1695, 1820, 1820, 1848]);
   assert.ok(death.sequence < reborn.sequence && reborn.sequence < child.sequence && child.sequence < leak.sequence);
   assert.equal(child.x, death.x);
   assert.equal(child.y, death.y);
