@@ -42,8 +42,8 @@ test('cooldown zero-reaching tick is unavailable; fractional cooldown truncates 
 });
 
 test('late spawn has its own warmup count, rather than a global deadline', () => {
-  const events = trace([{ ...skill, warmup: .2 }], { order: ['dahuil', 'dahuil'], spacing: 4 });
-  assert.deepEqual([casts(events, 0)[0], casts(events, 1)[0]], [8, 13]);
+  const events = trace([{ ...skill, warmup: 1.5 }], { order: ['dahuil', 'dahuil'], spacing: 4 });
+  assert.deepEqual([casts(events, 0)[0], casts(events, 1)[0]], [43, 48]);
 });
 
 test('instant skills may both fire in one tick, with independent cooldowns', () => {
