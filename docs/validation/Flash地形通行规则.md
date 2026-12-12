@@ -76,3 +76,9 @@ Monster.returnMove(false) 340 读取平滑 speed，804 popReachedPathPoint 将�
 Monster.stepMove 1936 checkTeleport 在 checkMove 前执行；checkTeleport 55 按当前取整格找入口，229 判断首节点距离严格小于速度，246 teleport，255 shiftPathPoint。原版 Monster.teleport 71 只改位置；地图规则为 DEFAULT 时 311 跳过全部路径修改。因此 255 归还的是仍在 path[0] 的入口，出口由下一移动帧 checkMove 归还，而不是当帧归还。此前 #63 对 246/255 的解释有误，本次纠正，固定双狼 99/100 帧分别还入口/出口，第二狼代价回到515（不是510）。
 
 非 DEFAULT 读取 GameMapData.teleportRule（不是 MAP_CHECK 修改后的 A* 单例规则），先 push 原位置到 reachedPath，336 有扣款地插入实际出口以锚定 findPath，345 清旧路重算，再355有扣款插入实际出口，调用方 shift 归还。unshiftPathPoint 65 subtract/79 unshift 与 popReachedPathPoint 无扣款区分。动态按真实前置检查和临时节点顺序执行；普通 checkMove 不人为增加跨点传送判断。原版 startMove 30 push 当前格，不清历史，重寻路只保留历史。returnMove 724 反向传送后 733 popReachedPathPoint，默认反向样本 F1/C1 在151/152回插，不穿越中间黑洞，波末两格各-5。非默认反向也执行同一临时插入逻辑；极端无路异常仍用未结算表示。先前文档关于反向传送近似、默认同帧出口归还的描述以本节为准。
+
+## 落地重寻路、飞转地挤位和击退叠加
+
+Monster.stepMove 852/859/868 落地将 height 归零，jostle 后 startMove，同帧继续 checkShift/正常移动；startReincarnate 341/361/373 飞行父体转生非飞行子体时执行 jostle。jostle 使用 getNearestSubPos（最近合法地面子格、排除入口传送），失败调用 injured(hp)，位移时长为距离子格/1000 秒，MapTimer.secondToFrame 返回 int。addShiftEvent 累加位移、取较长剩余时长；checkShift 当前 canAirborne 时将每帧位移经 int gridToVector 再取合法点，非法格直接位移，结束 startMove；getShiftSubPos 依据实际 isFly（height>0）而非飞行技能。动态地形地图接线，静态保持不变。飞行转生子体不再瞬移到合法格，保留原位置后逐帧挤出；暂用现有 A* 对不可通行起点返回无路，原版 A* 起点例外和全子格 int 精度仍需处理。无证据的初始空降兜底失败仍保留未结算，不假造落点。更新火山诊断严格源标记。
+
+合成飞行父体在 B1 障碍上死亡，转生时子体保留原位置，13 帧挤向 C1 边缘后寻路，完整结算（1漏、0 pending、父体正常死亡）。落地重新预订及击退 int 方向分量回归更新。

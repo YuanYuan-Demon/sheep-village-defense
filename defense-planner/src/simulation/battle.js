@@ -503,7 +503,7 @@
       return { method: 'unresolved', ring };
     }
 
-    function plan(wolf, frame, reason, point, forceBlocked = false) {
+    function plan(wolf, frame, reason, point, forceBlocked = false, preservePoint = false) {
       const graph = wolf.flying ? air : floor;
       const { charm } = wolf.data;
       const entry = reason === 'spawn' && !point;
@@ -520,7 +520,7 @@
         const gap = distance(x, y, ...position(current));
         for (let i = Math.ceil(gap) - 1; i >= 0; i--) prefix.push(outside(board.entry, i));
       }
-      if (point && !graph.edges.has(current)) {
+      if (point && !preservePoint && !graph.edges.has(current)) {
         // Keep children of a flying parent on a valid cell of their own layer.
         let nearest = Infinity;
         for (const key of graph.edges.keys()) {
@@ -723,12 +723,42 @@
       plan(wolf, frame, reason);
     }
 
+    function nearestGround(wolf) {
+      return geometry.nearestLanding([wolf.x,wolf.y],
+        (x,y)=>floor.edges.has(cellKey(x,y)) && x>=0 && y>=0 && x<board.width && y<board.height,
+        (x,y)=>portals.has(cellKey(x,y)));
+    }
+
+    function addShift(wolf, dx, dy, frames, reason) {
+      const shift = wolf.shift ??= {dx:0,dy:0,frames:0,reason};
+      shift.dx += dx;
+      shift.dy += dy;
+      shift.frames = Math.max(shift.frames,frames);
+    }
+
+    function jostle(wolf, frame, restartMovement = false) {
+      const nearest = nearestGround(wolf);
+      if (!nearest) return false;
+      const dx=nearest.sub[0]-wolf.x,dy=nearest.sub[1]-wolf.y;
+      if (restartMovement) {
+        const shift=wolf.shift;
+        restart(wolf,frame,'land');
+        wolf.shift=shift;
+      }
+      const frames=Math.trunc(Math.hypot(dx,dy)*framesPerSecond);
+      if (frames>0) {
+        addShift(wolf,dx,dy,frames,'jostle');
+        onEvent?.({type:'jostle',frame,wolf:wolf.index,from:[wolf.x,wolf.y],target:nearest.sub,frames});
+      }
+      return true;
+    }
+
     function offset(wolf, dx, dy, origin = [wolf.x, wolf.y]) {
       for (let scale = 1; scale >= .25; scale /= 2) {
         const x = Math.max(0, Math.min(board.width - 1, origin[0] + dx * scale));
         const y = Math.max(0, Math.min(board.height - 1, origin[1] + dy * scale));
         const key = grid(x, y);
-        if (!portals.has(key) && !floor.exits.includes(key) && (wolf.flying || floor.edges.has(key))) return [x, y];
+        if (!portals.has(key) && !floor.exits.includes(key) && (wolf.bottom > 0 || floor.edges.has(key))) return [x, y];
       }
       return null;
     }
@@ -736,10 +766,7 @@
     function knockback(wolf, angle, amount) {
       const target = offset(wolf, Math.cos(angle) * amount, Math.sin(angle) * amount);
       if (!target) return false;
-      const shift = wolf.shift ??= { dx: 0, dy: 0 };
-      shift.dx += target[0] - wolf.x;
-      shift.dy += target[1] - wolf.y;
-      shift.frames = toFrames(.2);
+      addShift(wolf, target[0] - wolf.x, target[1] - wolf.y, toFrames(.2), 'knockback');
       return true;
     }
 
@@ -748,11 +775,14 @@
       const dx = shift.dx / shift.frames, dy = shift.dy / shift.frames;
       const key = grid(wolf.x, wolf.y);
       const check = floor.edges.has(key) && !portals.has(key) && !floor.exits.includes(key);
-      const next = check ? offset(wolf, dx, dy) : [wolf.x + dx, wolf.y + dy];
+      // Position.gridToVector takes int coordinates. The direct branch on
+      // blocked cells instead applies the untruncated displacement.
+      const next = check ? offset(wolf, Math.trunc(dx*1000)/1000, Math.trunc(dy*1000)/1000)
+        : [wolf.x + dx, wolf.y + dy];
       if (next) setPosition(wolf, ...next);
       shift.dx -= dx;
       shift.dy -= dy;
-      if (!next || --shift.frames === 0) restart(wolf, frame, 'knockback');
+      if (!next || --shift.frames === 0) restart(wolf, frame, shift.reason);
     }
 
     function finish(frame) {
@@ -760,7 +790,7 @@
       const residual = ledger.snapshot();
       if (residual.size) onEvent?.({type:'path-cost-residual',frame,costs:Object.fromEntries(residual)});
     }
-    return { plan, clear, forward, retreat, restart, offset, knockback, displace, finish, airbornePoint };
+    return { plan, clear, forward, retreat, restart, offset, knockback, displace, finish, airbornePoint, jostle };
   }
 
   function landingCells(board, minimum, maximum) {
@@ -942,9 +972,10 @@
         const landing = descending && !child ? paths.airbornePoint(wolf, nextLandingRandom, frame) : null;
         if (landing) {
           pointOnMap = landing.point;
+          wolf.placementUnresolved = landing.method === 'unresolved';
           onEvent?.({ frame, type: 'airborne-placement', wolf: wolf.index, ...landing });
         }
-        paths.plan(wolf, frame, 'spawn', pointOnMap, landing?.method === 'unresolved');
+        paths.plan(wolf, frame, 'spawn', pointOnMap, landing?.method === 'unresolved', child?.reincarnateJostle);
       } else {
         wolf.progress = Math.min(wolf.progress, wolf.finish - .05);
         locate(wolf);
@@ -956,10 +987,12 @@
       onEvent?.({ frame, type: 'spawn', wolf: wolf.index, id, entrance, hp, maxHP, x: wolf.x, y: wolf.y,
         airborne, bottom, boss, cloneOf: wolf.cloneOf?.index, parent: child?.parent, summoned,
         queueIndex, multiplier, progress: wolf.progress, finish: wolf.finish, route: wolf.route.map(point => [...point]) });
+      if (paths && terrain && child?.reincarnateJostle && !paths.jostle(wolf,frame))
+        takeDamage(wolf,wolf.hp,frame,undefined,'jostle');
       return wolf;
     }
 
-    function spawnNear(wolf, ids, multiplier, frame, summoned, clone) {
+    function spawnNear(wolf, ids, multiplier, frame, summoned, clone, reincarnate = false) {
       const origin = [wolf.x, wolf.y];
       const [dx, dy] = wolf.direction ?? [1, 0];
       let body = -1;
@@ -979,7 +1012,8 @@
             paths.plan(wolf, frame, 'mirror', point);
             continue;
           }
-          child = { point, progress: 0 };
+          child = { point, progress: 0,
+            reincarnateJostle: Boolean(reincarnate && wolf.flying && wolves[id].movement !== '飞行') };
         } else {
           const segment = Math.floor(wolf.progress);
           const [x, y] = wolf.route[segment];
@@ -1067,7 +1101,7 @@
         if (frame === rebornAt) {
           onEvent?.({ frame, type: 'reborn', wolf: wolf.index });
           defeat(wolf, frame);
-          spawnNear(wolf, wolf.data.reborn, wolf.multiplier, frame, false);
+          spawnNear(wolf, wolf.data.reborn, wolf.multiplier, frame, false, undefined, true);
         } else if (frame === reviveAt) {
           wolf.revives--;
           wolf.awaitingRevive = false;
@@ -1447,8 +1481,16 @@
         if (!wolf.descentHeight) {
           wolf.airborne = wolf.flying;
           onEvent?.({ frame, type: 'land', wolf: wolf.index, x: wolf.x, y: wolf.y });
+          if (paths && terrain && !wolf.placementUnresolved) {
+            if (!paths.jostle(wolf, frame, true)) {
+              takeDamage(wolf,wolf.hp,frame,undefined,'jostle');
+              return;
+            }
+          } else return;
+        } else {
+          if (paths && terrain && wolf.shift) paths.displace(wolf,frame);
+          return;
         }
-        return;
       }
       if (paths && wolf.shift) return paths.displace(wolf, frame);
       if (wolf.stopped > frame || wolf.castStatusTime > 0 || frame < wolf.stunnedUntil || frame < wolf.tauntUntil) return;

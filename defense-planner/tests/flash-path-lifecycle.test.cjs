@@ -131,3 +131,17 @@ test('原版传送检查先于 checkMove，DEFAULT 不改路径，非 DEFAULT �
   check('returnMove',[724,'callproperty','teleport',2],[733,'callproperty','popReachedPathPoint',0]);
   check('startMove',[11,'callproperty','stopMove',0],[30,'callproperty','push',1],[38,'callproperty','findPath',0]);
 });
+
+test('原版落地及飞行转生执行 jostle，位移叠加时取较长持续时间',()=>{
+  check('stepMove',[852,'initproperty','height'],[859,'callproperty','jostle',0],[868,'callproperty','startMove',0],
+    [873,'jump',929],[1370,'callproperty','checkShift',0]);
+  check('jostle',[31,'callproperty','getNearestSubPos',1],[55,'callproperty','injured',1],
+    [102,'getproperty','length'],[118,'pushshort',1000],[121,'divide'],[122,'callproperty','addShiftEvent',2]);
+  check('startReincarnate',[341,'getproperty','canFly'],[352,'callproperty','initMonsterSkills',0],
+    [361,'getproperty','canFly'],[373,'callproperty','jostle',0],[402,'callproperty','initMonster',0]);
+  check('getShiftSubPos',[225,'callproperty','getTeleport',2],[254,'getproperty','isFly'],
+    [279,'callproperty','canWalk',2],[322,'callproperty','isExport',2]);
+  check('addShiftEvent',[43,'callproperty','secondToFrame',1],[101,'add'],[109,'add'],[127,'ifngt',140]);
+  check('checkShift',[176,'callproperty','canAirborne',2],[211,'callproperty','gridToVector',2],
+    [228,'callproperty','getShiftSubPos',2],[455,'callproperty','startMove',0]);
+});

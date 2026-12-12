@@ -46,7 +46,8 @@ test('阻挡仅限制地面，空降从落点预订地面路线，飞行可越�
   const drop = fixture(t, { airborne: [-100,4,4] });
   const plan = B.prepare(board([[31,10,32],[10,10,10]], { barrierCells: ['B1'] }));
   const { events, paths } = run(plan, [drop, 'amstl']);
-  assert.deepEqual(paths.map(p => p.path), [['B2','C2','C1'], ['B1','C1']]);
+  assert.deepEqual(paths.map(p => p.path), [['B2','C2','C1'], ['B1','C1'], ['B2','C2','C1']]);
+  assert.deepEqual(paths.map(p=>p.reason),['spawn','spawn','land']);
   const placement = events.find(e => e.type === 'airborne-placement');
   assert.equal(placement.method, 'path-fallback');
   assert.deepEqual(placement.grid, [0,1]);
@@ -101,7 +102,8 @@ test('击退按命中方向移动五帧，结束清掉旧账并从落点重新�
   const plan = flash({ damage: 1, knockbackChance: 1, knockbackDistance: .75, x: 0, y: 0 });
   const { paths, events } = run(plan, ['dahuil'], { phase: 65 }, 1);
   const x = frame => events.find(e => e.type === 'state' && e.frame === frame).x;
-  assert.ok(Math.abs(x(70) - x(65) - .75) < 1e-8);
+  // Five int-vector conversions can lose less than one sub-grid per tick.
+  assert.ok(x(70)-x(65)<=.75000000001 && x(70)-x(65)>=.745);
   assert.deepEqual(paths.map(p => [p.frame,p.start,p.cost]), [[0,'A1',500],[70,'C1',300]]);
   assert.equal(events.find(e => e.type === 'path-clear').frame, 70);
 });
@@ -321,7 +323,8 @@ test('空降 MAP_CHECK 重置共享代价，旧路径仍归还且漂移保留到
   const unit=fixture(t,{airborne:[-100,9,9]});
   const plan=B.prepare(board([[31,10,10,32]]));
   const {events,paths,result}=run(plan,['dahuil',unit,'dahuil'],{spacing:10});
-  assert.deepEqual(paths.map(p=>p.cost),[300,200,310]);
+  assert.deepEqual(paths.filter(p=>p.reason==='spawn').map(p=>p.cost),[300,200,310]);
+  assert.equal(paths.find(p=>p.reason==='land').cost,210);
   assert.deepEqual(events.filter(e=>e.type==='path-cost-reset').map(({frame,wolf,owners})=>[frame,wolf,owners]),[[10,1,1]]);
   assert.deepEqual(events.find(e=>e.type==='path-cost-residual').costs,{B1:-5,C1:-5,D1:-5});
   assert.deepEqual([result.leaks,result.pending],[3,0]);
@@ -349,4 +352,21 @@ test('默认反向传送依 reachedPath 成对跳转，回退节点不扣款',()
   assert.ok(!events.some(e=>e.type==='state'&&e.x>2&&e.x<5));
   assert.deepEqual(events.find(e=>e.type==='path-cost-residual').costs,{C1:-5,F1:-5});
   assert.deepEqual([result.leaks,result.pending],[1,0]);
+});
+
+test('飞行转生地面狼保留原位置，挤位按距离逐帧结束再重寻路',t=>{
+  const unit=fixture(t,{...B.wolves.amstl,reborn:['dahuil']});
+  const plan=B.prepare(board([[31,10,10,10,32],[10,10,10,10,10]],
+    {barrierCells:['B1'],cells:{A2:{type:'shaota',level:1}}}));
+  Object.assign(plan.roster[0],{flash:true,damage:1e8,cooldown:10000,range:100});
+  const {events,paths,result}=run(plan,[unit],{phase:70},1);
+  const death=events.find(e=>e.type==='death'), spawn=events.find(e=>e.type==='spawn'&&e.wolf===1);
+  const shift=events.find(e=>e.type==='jostle'&&e.wolf===1);
+  assert.deepEqual([spawn.x,spawn.y],[death.x,death.y]);
+  assert.equal(paths.find(p=>p.wolf===1&&p.reason==='spawn').path,null);
+  assert.deepEqual(shift.target,[1.6,0]);
+  assert.equal(shift.frames,Math.trunc(Math.hypot(shift.target[0]-shift.from[0],shift.target[1]-shift.from[1])*25));
+  assert.equal(paths.find(p=>p.reason==='jostle').frame,shift.frame+shift.frames-1);
+  assert.equal(paths.find(p=>p.reason==='jostle').start,'C1');
+  assert.deepEqual([result.leaks,result.pending,result.defeated],[1,0,1]);
 });

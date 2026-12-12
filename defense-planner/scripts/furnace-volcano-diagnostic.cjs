@@ -32,8 +32,8 @@ function instrumentBattle(code,g,volcanoes,{burn,cloud,reborn}) {
   code=code.replace(/\r\n/g,'\n');
   g.diagnosticVolcanoes=volcanoes;g.diagnosticEffects={burn,cloud};
   if(reborn) code=replaceOnce(code,
-    'spawnNear(wolf, wolf.data.reborn, wolf.multiplier, frame, false);',
-    'spawnNear(wolf, wolf.data.reborn, waveHP, frame, false);');
+    'spawnNear(wolf, wolf.data.reborn, wolf.multiplier, frame, false, undefined, true);',
+    'spawnNear(wolf, wolf.data.reborn, waveHP, frame, false, undefined, true);');
   if(burn||cloud){
     code=replaceOnce(code,
       'const hasThermal = roster.some((tower) => tower.firePower || tower.frostPower);',
