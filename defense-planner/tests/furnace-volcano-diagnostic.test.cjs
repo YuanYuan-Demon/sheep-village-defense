@@ -1,0 +1,33 @@
+'use strict';
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const test=require('node:test');
+const {deriveVolcanoes,instrumentBattle,run}=require('../scripts/furnace-volcano-diagnostic.cjs');
+test('原配置火山周期、范围与状态参数',()=>{
+  const data=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../data/maps/barriers.json'),'utf8')).barrier.data;
+  const v=deriveVolcanoes(data);
+  assert.deepEqual(v.map(x=>[x.period,x.range,x.ratio,x.cap,x.cloud]),[[250,2500,.04,10000,6],[167,2000,.02,5000,4],[167,2000,.02,5000,4]]);
+  assert.throws(()=>deriveVolcanoes({}),/Invalid volcanic config/);
+});
+test('相同正式首个随机BOSS样本的五组诊断均结算、无速降狼漏出',()=>{
+  const rows=run(1);
+  assert.equal(rows.length,5);
+  assert.deepEqual(rows.map(r=>r.name),['baseline','reborn-rate','burn-only','burn+cloud','burn+cloud+reborn-rate']);
+  assert.ok(rows.every(r=>r.samples===1&&r.pending===0&&r.airLeaks===0&&r.bossLeaks===1&&r.leaks===1));
+  assert.equal(rows[0].pulse.burn,0);assert.equal(rows[0].pulse.cloud,0);
+  assert.ok(rows[2].pulse.burn>0);assert.equal(rows[2].pulse.cloud,0);
+  assert.ok(rows[3].pulse.cloud>0);
+});
+
+test('火山插桩对 LF/CRLF 源码一致且保持严格唯一标记检查',()=>{
+  const source=fs.readFileSync(path.resolve(__dirname,'../src/simulation/battle.js'),'utf8').replace(/\r\n/g,'\n');
+  const marker='      fireTowers(frame);\n      moveBullets(frame);';
+  const effects={burn:true,cloud:true,reborn:true};
+  const instrument=code=>instrumentBattle(code,{},[],effects);
+  const lf=instrument(source);
+  assert.notEqual(lf,source);
+  assert.equal(instrument(source.replace(/\n/g,'\r\n')),lf);
+  assert.throws(()=>instrument(source.replace(marker,'      fireTowers(frame);\n      /* changed marker */\n      moveBullets(frame);')),/Diagnostic source marker changed/);
+  assert.throws(()=>instrument(source+'\n'+marker),/Diagnostic source marker changed/);
+});

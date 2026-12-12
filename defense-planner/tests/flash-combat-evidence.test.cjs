@@ -101,6 +101,70 @@ test('解析器拒绝截断、未知指令和非指令边界跳转，不输出�
   assert.throws(() => disassemble(abc, 0), /Branch does not target/);
 });
 
+test('原版空降使用欧氏圆环、有效格、独立坐标扰动及最近可走点', () => {
+  const ring = inspect(raw, 'Position', 'getRingPosList', 'static');
+  expectInstruction(ring, 135, 'getproperty', 'length');
+  expectInstruction(ring, 138, 'greaterequals');
+  expectInstruction(ring, 149, 'getproperty', 'length');
+  expectInstruction(ring, 152, 'lessequals');
+  const pick = method('GameMap', 'getDisPos');
+  expectInstruction(pick, 83, 'callproperty', 'getRingPosList', 3);
+  expectInstruction(pick, 150, 'callproperty', 'isEffective', 2);
+  expectInstruction(pick, 199, 'callproperty', 'random', 0);
+  expectInstruction(pick, 208, 'callproperty', 'floor', 1);
+  const nearest = method('GameMap', 'getNearestSubPos');
+  assert.deepEqual(nearest.signature.defaults, [4]);
+  expectInstruction(nearest, 99, 'callproperty', 'getCirclePosList', 2);
+  expectInstruction(nearest, 103, 'callproperty', 'sortPosList', 2);
+  expectInstruction(nearest, 161, 'callproperty', 'canWalk', 2);
+  expectInstruction(nearest, 183, 'callproperty', 'getTeleport', 2);
+  expectInstruction(nearest, 204, 'callproperty', 'getNearestSubPosInPos', 2);
+  assert.deepEqual(inspect(raw, 'Position', 'getNearestSubPosInPos', 'static').signature.defaults, [400]);
+  const randomPos = inspect(raw, 'Position', 'getRandomPos', 'static');
+  expectInstruction(randomPos, 53, 'callproperty', 'random', 0);
+  expectInstruction(randomPos, 77, 'callproperty', 'random', 0);
+  const spawn = method('Monster', 'setFlyHeight');
+  expectInstruction(spawn, 427, 'callproperty', 'getDisPos', 3);
+  expectInstruction(spawn, 511, 'callproperty', 'getDisPos', 3);
+  expectInstruction(spawn, 666, 'pushshort', 400);
+  expectInstruction(spawn, 669, 'callproperty', 'getRandomPos', 2);
+  expectInstruction(spawn, 688, 'callproperty', 'getNearestSubPos', 1);
+  expectInstruction(spawn, 719, 'callproperty', 'findPath', 0);
+  expectInstruction(spawn, 780, 'pushdouble', -0.2);
+  expectInstruction(spawn, 782, 'callproperty', 'getPathPos', 3);
+});
+
+test('原版地面通行检查障碍物，普通最近落脚点不检查临时占用', () => {
+  const walk = method('GameMap', 'canWalk');
+  assert.deepEqual(walk.signature.defaults, [false]);
+  expectInstruction(walk, 68, 'callproperty', 'canWalk', 0);
+  expectInstruction(walk, 85, 'callproperty', 'getTower', 2);
+  expectInstruction(walk, 102, 'callproperty', 'getWall', 2);
+  expectInstruction(walk, 119, 'callproperty', 'getBarrier', 2);
+  expectInstruction(walk, 134, 'iffalse', 165);
+  const barrier = method('GameMap', 'addBarrier');
+  assert.deepEqual(barrier.signature.defaults, [true]);
+  expectInstruction(barrier, 54, 'callproperty', 'getPosIdList', 0);
+  expectInstruction(barrier, 73, 'setproperty', '[runtime]');
+  expectInstruction(barrier, 102, 'setproperty', '[runtime]');
+  expectInstruction(method('Barrier', 'updateBarrier'), 81, 'callproperty', 'addBarrier', 1);
+  expectInstruction(method('GameMap', 'createFloorMap'), 147, 'callproperty', 'canWalk', 3);
+  expectInstruction(method('Monster', 'checkShift'), 455, 'callproperty', 'startMove', 0);
+});
+
+test('仅允许不可达的编译器尾部跳转，不接受可达的 EOF 或异常入口', () => {
+  const abc = { bodies: new Map([[0, Buffer.from([0x47, 0x10, 0, 0, 0])]]) };
+  assert.equal(disassemble(abc, 0).byteLength, 5);
+  abc.exceptionTargets = new Map([[0, [1]]]);
+  assert.throws(() => disassemble(abc, 0), /Branch does not target/);
+  abc.exceptionTargets.clear();
+  abc.bodies.set(0, Buffer.from([0x10, 0, 0, 0]));
+  assert.throws(() => disassemble(abc, 0), /Branch does not target/);
+  // Direct incoming branch makes the otherwise dead jump reachable.
+  abc.bodies.set(0, Buffer.from([0x10, 1, 0, 0, 0x47, 0x10, 0, 0, 0]));
+  assert.throws(() => disassemble(abc, 0), /Branch does not target/);
+});
+
 test('MonsterEventSkill 预热和冷却按调用计数，达到边界的调用返回 false', () => {
   const init = method('MonsterEventSkill', 'init');
   expectInstruction(init, 11, 'pushbyte', 0);
@@ -151,35 +215,83 @@ test('Monster.eventSkill 阻塞时仍推进技能计数，且继续枚举技能'
   expectInstruction(result, 4038, 'iftrue', 545);
 });
 
-test('Bullet.stepMove 先落体，再导引、移动与碰撞；失活弹不直接命中', () => {
-  const step = method('Bullet', 'stepMove');
-  assert.equal(step.byteLength, 508);
-  expectInstruction(step, 28, 'increment_i');
-  expectInstruction(step, 45, 'callproperty', 'fall', 0);
-  expectInstruction(step, 50, 'ifnle', 100);
-  expectInstruction(step, 58, 'callproperty', 'checkAoe', 0);
-  expectInstruction(step, 92, 'callproperty', 'clear', 0);
-  expectInstruction(step, 430, 'callproperty', 'updateDir', 1);
-  expectInstruction(step, 438, 'callproperty', 'move', 0);
-  expectInstruction(step, 500, 'callproperty', 'checkHit', 0);
-  const hit = method('Bullet', 'checkHit');
-  expectInstruction(hit, 50, 'getproperty', 'isAlive');
-  expectInstruction(hit, 52, 'not');
-  expectInstruction(hit, 57, 'returnvoid');
-  const dir = method('Bullet', 'updateDir');
-  assert.equal(dir.byteLength, 519);
-  expectInstruction(dir, 193, 'getproperty', 'hp');
-  expectInstruction(dir, 198, 'ifnle', 230);
-  expectInstruction(dir, 227, 'pushfalse');
-  expectInstruction(dir, 228, 'initproperty', 'isAlive');
-  expectInstruction(dir, 405, 'ifnle', 480);
-  expectInstruction(dir, 448, 'findpropstrict', 'Position');
-  expectInstruction(dir, 462, 'callproperty', 'min', 2);
-  expectInstruction(dir, 478, 'initproperty', 'heightSpeed');
+test('Tower.fire 先用塔心距离计算初速、限制向上速度并写入射程，再按弹道偏移发射点', () => {
+  assert.equal(constant('Position', 'SUB_GRID_AMOUNT'), 1000);
+  assert.equal(constant('Tower', 'TOWER_WIDTH'), 700);
   const fire = method('Tower', 'fire');
+  expectInstruction(fire, 85, 'getproperty', 'range');
+  expectInstruction(fire, 89, 'setlocal', 4);
+  expectInstruction(fire, 863, 'getproperty', 'length');
+  expectInstruction(fire, 866, 'convert_i');
   expectInstruction(fire, 1081, 'setproperty', 'heightSpeed');
+  expectInstruction(fire, 1103, 'getproperty', 'fallAccSpeed');
   expectInstruction(fire, 1106, 'negate');
   expectInstruction(fire, 1113, 'getproperty', 'MAX_LIFE_FRAME');
   expectInstruction(fire, 1117, 'callproperty', 'min', 2);
   expectInstruction(fire, 1120, 'setproperty', 'heightSpeed');
+  expectInstruction(fire, 1128, 'getlocal', 4);
+  expectInstruction(fire, 1130, 'setproperty', 'range');
+  expectInstruction(fire, 1139, 'callproperty', 'initBullet', 1);
+  const init = method('Bullet', 'initBullet');
+  expectInstruction(init, 52, 'callproperty', 'updateDir', 2);
+  expectInstruction(init, 61, 'getproperty', 'sourceSubPos');
+  const pos = method('Bullet', 'sourceSubPos');
+  expectInstruction(pos, 38, 'getproperty', 'fallAccSpeed');
+  expectInstruction(pos, 44, 'getproperty', 'FALL_ACC_SPEED_THRESHOLD');
+  expectInstruction(pos, 46, 'ifnlt', 56);
+  expectInstruction(pos, 53, 'getproperty', 'subPos');
+  expectInstruction(pos, 55, 'returnvalue');
+  expectInstruction(pos, 74, 'getproperty', 'TOWER_WIDTH');
+  expectInstruction(pos, 97, 'getproperty', 'isMagicTower');
+  expectInstruction(method('TowerData', 'isMagicTower'), 11, 'pushstring', 'xiangqianta');
+  expectInstruction(pos, 99, 'iffalse', 112);
+  expectInstruction(pos, 107, 'pushdouble', .5);
+  expectInstruction(pos, 109, 'multiply');
+  for (const offset of [223, 248]) {
+    expectInstruction(pos, offset, 'pushbyte', 2);
+    expectInstruction(pos, offset + 2, 'divide');
+  }
+});
+
+test('Bullet.updateDir 在分数导引、目标死亡且射程小于 int.MAX_VALUE 时先返回', () => {
+  const aim = method('Bullet', 'aimAt');
+  expectInstruction(aim, 189, 'getproperty', 'fallAccSpeed');
+  expectInstruction(aim, 191, 'negate');
+  expectInstruction(aim, 196, 'getproperty', 'MAX_LIFE_FRAME');
+  expectInstruction(aim, 199, 'callproperty', 'min', 2);
+  const guide = method('Bullet', 'updateDir');
+  expectInstruction(guide, 111, 'ifnge', 163);
+  expectInstruction(guide, 159, 'jump', 480);
+  expectInstruction(guide, 169, 'ifeq', 480);
+  expectInstruction(guide, 193, 'getproperty', 'hp');
+  expectInstruction(guide, 198, 'ifnle', 230);
+  expectInstruction(guide, 206, 'getproperty', 'range');
+  expectInstruction(guide, 210, 'getproperty', 'int');
+  expectInstruction(guide, 212, 'getproperty', 'MAX_VALUE');
+  expectInstruction(guide, 215, 'ifnlt', 223);
+  expectInstruction(guide, 222, 'returnvoid');
+  expectInstruction(guide, 227, 'pushfalse');
+  expectInstruction(guide, 228, 'initproperty', 'isAlive');
+  expectInstruction(guide, 401, 'findpropstrict', 'MAX_LIFE_FRAME');
+  expectInstruction(guide, 405, 'ifnle', 480);
+  expectInstruction(guide, 447, 'getlocal1');
+  expectInstruction(guide, 448, 'findpropstrict', 'Position');
+  expectInstruction(guide, 462, 'callproperty', 'min', 2);
+  expectInstruction(guide, 478, 'initproperty', 'heightSpeed');
+  const hit = method('Bullet', 'checkHit');
+  expectInstruction(hit, 50, 'getproperty', 'isAlive');
+  expectInstruction(hit, 52, 'not');
+  expectInstruction(hit, 57, 'returnvoid');
+  const move = method('Bullet', 'stepMove');
+  expectInstruction(move, 28, 'increment_i');
+  expectInstruction(move, 45, 'callproperty', 'fall', 0);
+  expectInstruction(move, 50, 'ifnle', 100);
+  expectInstruction(move, 58, 'callproperty', 'checkAoe', 0);
+  expectInstruction(move, 92, 'callproperty', 'clear', 0);
+  expectInstruction(move, 99, 'returnvoid');
+  expectInstruction(move, 418, 'getproperty', 'bulletAccSpeed');
+  expectInstruction(move, 421, 'initproperty', 'speed');
+  expectInstruction(move, 430, 'callproperty', 'updateDir', 1);
+  expectInstruction(move, 438, 'callproperty', 'move', 0);
+  expectInstruction(move, 500, 'callproperty', 'checkHit', 0);
 });

@@ -75,3 +75,7 @@ java -jar $ffdec -format script:pcode -export script "$out/pcode" $swf
 ## 第二阶段
 
 见 [原版 Flash 战斗调度复原记录](Flash战斗调度复原记录.md)，包含可重复执行的字节码检查工具、调度相位、持续伤害及弹道证据。
+
+## 空降与障碍物专题
+
+见 [原版 Flash 空降、障碍物与烈焰熔炉诊断](Flash空降与障碍物复原记录.md)，含字节码参数证据及可复现的隔离差分实验。
