@@ -24,7 +24,9 @@
   const statusInterval = 5;
   const eventSkillPhase = 3;
   const statusTime = .2; // Flash BaseUnit.STATUS_TIME (seconds per decay)
-  const projectileLifetime = 50;
+  const projectileLifeThreshold = 50;
+  const projectileMaxHeight = 5; // Flash MAX_HEIGHT / 1000
+  const projectileFallThreshold = -.007; // FALL_ACC_SPEED_THRESHOLD / 1000
   const toFrames = (seconds) => Math.round(seconds * framesPerSecond);
   const statusFrame = (frame, seconds) => Math.ceil((frame + toFrames(seconds)) / statusInterval) * statusInterval;
 
@@ -404,7 +406,7 @@
       baseLevel = 18, scoreScale = 1.1,
       childAhead = .75, phase = 0, castOffset = 0, castTime = 37,
       castStopExtra = 0, castInterval = 250, burnShift = 0, entranceRule = 1, entranceRolls = [],
-      combatSeed = 0x63da0b17, cannonLifetime = 100, bossWave = false, randomBossIndex, onEvent, selectFocus,
+      combatSeed = 0x63da0b17, cannonLifetime, bossWave = false, randomBossIndex, onEvent, selectFocus,
       terminationPolicy = 'adaptive', traceInterval = 0,
     } = config;
     const entrances = routes.ground.length;
@@ -1041,8 +1043,10 @@
       const ticks = length / speed;
       bullets.push({
         tower, wolf, x: tower.x + Math.cos(angle) * offset, y: tower.y + Math.sin(angle) * offset,
-        z: tower.height, vz: (wolf.bottom + wolf.height / 2 - tower.height - .5 * tower.arc * ticks * ticks) / ticks,
-        angle, speed, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0,
+        z: tower.height, vz: Math.min(
+          (wolf.bottom + wolf.height / 2 - tower.height - .5 * tower.arc * ticks * ticks) / ticks,
+          -tower.arc * projectileLifeThreshold),
+        angle, speed, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0, isAlive: true,
       });
     }
 
@@ -1223,25 +1227,40 @@
         const { tower, wolf } = bullet;
         bullet.age++;
         const fromTower = distance(bullet.x, bullet.y, tower.x, tower.y);
-        if (fromTower > tower.range) bullet.vz -= .014 * fromTower / tower.range;
+        // Bullet.fall (positive range): 50 is an acceleration threshold,
+        // not an expiry. Falling is evaluated before guidance and movement.
+        if (tower.range > 0 && fromTower > tower.range) bullet.vz += projectileFallThreshold * 2 * fromTower / tower.range;
+        if (bullet.age > projectileLifeThreshold && !bullet.isAlive) bullet.vz += projectileFallThreshold;
         bullet.vz += tower.arc;
         bullet.z += bullet.vz;
+        if (bullet.z > projectileMaxHeight) {
+          bullet.z = projectileMaxHeight;
+          bullet.vz = 0;
+        }
         if (bullet.z <= 0) {
+          bullet.z = 0;
           onEvent?.({ frame, type: 'impact', tower: tower.key, x: bullet.x, y: bullet.y, age: bullet.age });
           if (tower.cannon) splash(bullet, frame);
           bullets.splice(index, 1);
           continue;
         }
-        if (tower.guide && wolf.hp > 0 && frame >= wolf.invisibleUntil) {
+        if (tower.guide) {
+          const ratio = tower.guide[0];
           bullet.speed += tower.guide[2] / 1000;
+          // Bullet.updateDir marks a finite-range guided projectile inactive
+          // when its target dies, without removing the flying projectile.
+          if (ratio > 0 && ratio < 1 && wolf.hp <= 0 && bullet.isAlive) {
+            bullet.isAlive = false;
+            onEvent?.({ frame, type: 'projectile-inactive', tower: tower.key, wolf: wolf.index, age: bullet.age });
+          }
           let turn = Math.atan2(wolf.y - bullet.y, wolf.x - bullet.x) - bullet.angle;
           while (turn > Math.PI) turn -= 2 * Math.PI;
           while (turn < -Math.PI) turn += 2 * Math.PI;
-          bullet.angle += tower.guide[0] * turn;
-          if (bullet.age <= projectileLifetime) {
+          bullet.angle += Math.min(1, ratio) * turn;
+          if (ratio > 0 && ratio < 1 && bullet.age > projectileLifeThreshold) {
             const range = Math.max(.001, distance(bullet.x, bullet.y, wolf.x, wolf.y));
-            bullet.z += (wolf.bottom + wolf.height / 2 - bullet.z) * Math.min(.3 / range, 1);
-            bullet.vz *= .3;
+            bullet.z += (wolf.bottom + wolf.height / 2 - bullet.z) * Math.min(ratio / range, 1);
+            bullet.vz *= ratio;
           }
           bullet.vx = Math.cos(bullet.angle) * bullet.speed;
           bullet.vy = Math.sin(bullet.angle) * bullet.speed;
@@ -1250,14 +1269,16 @@
         bullet.y += bullet.vy;
         let hit = null;
         let nearest = Infinity;
-        for (const candidate of activeWolves) {
-          if (candidate.hp <= 0 || candidate.invincible || frame < candidate.invisibleUntil
-              || !(candidate.airborne ? tower.airRate : tower.groundRate)
-              || candidate.bottom > bullet.z || candidate.bottom + candidate.height < bullet.z) continue;
-          const range = distance(bullet.x, bullet.y, candidate.x, candidate.y) - candidate.radius;
-          if (range < nearest) {
-            nearest = range;
-            hit = candidate;
+        if (bullet.isAlive) {
+          for (const candidate of activeWolves) {
+            if (candidate.hp <= 0 || candidate.invincible || frame < candidate.invisibleUntil
+                || !(candidate.airborne ? tower.airRate : tower.groundRate)
+                || candidate.bottom > bullet.z || candidate.bottom + candidate.height < bullet.z) continue;
+            const range = distance(bullet.x, bullet.y, candidate.x, candidate.y) - candidate.radius;
+            if (range < nearest) {
+              nearest = range;
+              hit = candidate;
+            }
           }
         }
         if (hit && nearest <= tower.projectileRadius) {
@@ -1265,7 +1286,8 @@
           attack(hit, tower.damage, frame, tower);
           if (tower.cannon) splash(bullet, frame, hit);
           bullets.splice(index, 1);
-        } else if (bullet.age >= (tower.cannon ? cannonLifetime : projectileLifetime)) {
+        } else if (tower.cannon && Number.isFinite(cannonLifetime) && bullet.age >= cannonLifetime) {
+          // Explicit legacy diagnostic override only; the normal path lands physically.
           onEvent?.({ frame, type: 'projectile-expired', tower: tower.key, x: bullet.x, y: bullet.y, age: bullet.age });
           bullets.splice(index, 1);
         }
