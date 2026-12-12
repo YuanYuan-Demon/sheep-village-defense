@@ -122,7 +122,7 @@ test('原版空降使用欧氏圆环、有效格、独立坐标扰动及最近�
   assert.deepEqual(inspect(raw, 'Position', 'getNearestSubPosInPos', 'static').signature.defaults, [400]);
   const randomPos = inspect(raw, 'Position', 'getRandomPos', 'static');
   expectInstruction(randomPos, 53, 'callproperty', 'random', 0);
-  expectInstruction(randomPos, 75, 'callproperty', 'random', 0);
+  expectInstruction(randomPos, 77, 'callproperty', 'random', 0);
   const spawn = method('Monster', 'setFlyHeight');
   expectInstruction(spawn, 427, 'callproperty', 'getDisPos', 3);
   expectInstruction(spawn, 511, 'callproperty', 'getDisPos', 3);
@@ -150,4 +150,17 @@ test('原版地面通行检查障碍物，普通最近落脚点不检查临时�
   expectInstruction(method('Barrier', 'updateBarrier'), 81, 'callproperty', 'addBarrier', 1);
   expectInstruction(method('GameMap', 'createFloorMap'), 147, 'callproperty', 'canWalk', 3);
   expectInstruction(method('Monster', 'checkShift'), 455, 'callproperty', 'startMove', 0);
+});
+
+test('仅允许不可达的编译器尾部跳转，不接受可达的 EOF 或异常入口', () => {
+  const abc = { bodies: new Map([[0, Buffer.from([0x47, 0x10, 0, 0, 0])]]) };
+  assert.equal(disassemble(abc, 0).byteLength, 5);
+  abc.exceptionTargets = new Map([[0, [1]]]);
+  assert.throws(() => disassemble(abc, 0), /Branch does not target/);
+  abc.exceptionTargets.clear();
+  abc.bodies.set(0, Buffer.from([0x10, 0, 0, 0]));
+  assert.throws(() => disassemble(abc, 0), /Branch does not target/);
+  // Direct incoming branch makes the otherwise dead jump reachable.
+  abc.bodies.set(0, Buffer.from([0x10, 1, 0, 0, 0x47, 0x10, 0, 0, 0]));
+  assert.throws(() => disassemble(abc, 0), /Branch does not target/);
 });

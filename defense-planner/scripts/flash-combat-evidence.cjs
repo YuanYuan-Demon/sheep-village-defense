@@ -162,16 +162,17 @@ function readAbc(bytes) {
   });
   for (const cls of classes) { cls.cinit = u(); cls.static = traits(); }
   r.repeat(u(), () => { u(); traits(); });
-  const bodies = new Map();
+  const bodies = new Map(), exceptionTargets = new Map();
   r.repeat(u(), () => {
     const method = u();
     u(); u(); u(); u();
     bodies.set(method, r.take(u()));
-    r.repeat(u(), () => r.repeat(5, u)); // exception table
+    const exceptions = r.repeat(u(), () => r.repeat(5, u));
+    exceptionTargets.set(method, exceptions.map(row => row[2]));
     traits();
   });
   if (r.pos !== bytes.length) throw Error('Trailing ABC bytes');
-  return { minor, major, classes, bodies, name, strings, ints, uints, doubles, methodSignatures };
+  return { minor, major, classes, bodies, name, strings, ints, uints, doubles, methodSignatures, exceptionTargets };
 }
 
 const zero = {
@@ -234,9 +235,20 @@ function disassemble(abc, method) {
     instructions.push({ offset, op, args });
   }
   const boundaries = new Set(instructions.map(row => row.offset));
-  for (const row of instructions) {
-    if (Object.values(branches).includes(row.op) || row.op === 'lookupswitch') {
-      for (const dest of row.args) if (!boundaries.has(dest)) throw Error('Branch does not target an instruction: ' + dest);
+  const isBranch = row => Object.values(branches).includes(row.op) || row.op === 'lookupswitch';
+  const incoming = new Set(instructions.filter(isBranch).flatMap(row => row.args));
+  for (const target of abc.exceptionTargets?.get(method) ?? []) incoming.add(target);
+  for (let i = 0; i < instructions.length; i++) {
+    const row = instructions[i];
+    if (!isBranch(row)) continue;
+    for (const dest of row.args) {
+      if (boundaries.has(dest)) continue;
+      // Original compiler emits a dead jump to the method end after return.
+      // Accept only an unconditional jump with no possible entry, never a live branch to EOF.
+      if (dest === body.length && row.op === 'jump' && i > 0
+        && ['returnvalue', 'returnvoid', 'throw'].includes(instructions[i-1].op)
+        && !incoming.has(row.offset)) continue;
+      throw Error('Branch does not target an instruction: ' + dest);
     }
   }
   return { byteLength: body.length, instructions };
