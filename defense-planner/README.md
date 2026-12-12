@@ -60,8 +60,11 @@ npm run benchmark -- --case kaxi-22k-large --mode review --repeat 3
 
 沿用正式复测的固定种子、波序、入口、难度和自适应终止策略。默认扫描各波型正式样本前缀，仅详细重放每类前三个失败波；不会修改阵容或参与求解器训练。指定零基样本编号可重放成功或失败的单波。
 
+关底试玩的「寻路」可切换为「动态 A*（实验）」，切换后从第 0 帧重打，隐藏静态路线。命令行使用 `--path-mode dynamic`，或向 `Battle.simulate`、`Battle.playBattle` 传入 `pathMode: 'dynamic'`。默认 `static` 保留 BFS，自动布阵和正式复测沿用默认值。
+
 ```powershell
 cd defense-planner
+npm run --silent battle:trace -- --layout "layouts/烈焰熔炉-玩家-严谨挂机-144w.json" --mode randomBoss --samples 1 --sample 0 --path-mode dynamic > dynamic.jsonl
 npm run --silent battle:trace -- --layout "layouts/烈焰熔炉-玩家-严谨挂机-144w.json" --mode randomBoss --samples 16 > furnace.jsonl
 npm run --silent battle:trace -- --layout "layouts/香树镇-玩家-严谨挂机-914w.json" --mode all --samples 8 > fragrant-tree.jsonl
 npm run --silent battle:trace -- --layout "layouts/香树镇-玩家-严谨挂机-914w.json" --mode randomBoss --samples 128 --sample 0 > replay.jsonl
@@ -71,7 +74,9 @@ JSONL 包含 wave-start（输入）、按 sequence 排序的事件、wave-end（
 
 mode-summary 的 status=complete 表示指定抽样已执行；all 模式中不可用的波型标记 status=unavailable，并给出 reason、requested 和 scanned=0，失败及漏狼数为 null（不是零漏）。单独请求不可用波型会以非零退出码报错。默认样本数沿用正式复测配置。选定单波时 requested 为抽样池大小，scanned 为实际执行数。
 
-实际抵达出口标记 reason=exit，无有效路线标记 reason=no-route；两者暂保留现有仿真 leaks 汇总口径。pending 不计实际出口漏狼；普通击杀及死亡技能最终结算记录 defeat。事件是当前模型内部证据，不代表原版机制已验证；随机 BOSS 难度作用范围、特殊地形和技能仍需原版录像或数据校准。诊断抽样不替代完整验收。建议 JSONL 使用 UTF-8 保存（旧版 Windows PowerShell 重定向可能生成 UTF-16）。
+动态模式中，`path` 记录重新规划后的完整预订，替代该狼上一次预订。`path-shift` 表示走完一个节点，`path-clear` 表示一次退还剩余节点。无路时 `path` 为 null，狼停留在原地且能被攻击，终止时仍存活的狼记为 `pending`，原因为 `no-route`。静态模式沿用无路计入漏狼的历史口径。实际进村标记 `reason=exit`，普通击杀及死亡技能最终结算记录 `defeat`。
+
+追踪用于诊断，不能替代完整验收。特殊地形、随机数与原版逐帧差异见[动态寻路第三阶段](../docs/validation/Flash动态寻路第三阶段.md)。建议 JSONL 使用 UTF-8 保存（旧版 Windows PowerShell 重定向可能生成 UTF-16）。
 
 首轮固定玩家阵重放证据、对照实验及未核实项见 [Battle Trace 初步校准记录](../docs/Battle%20Trace%20初步校准记录.md)。
 

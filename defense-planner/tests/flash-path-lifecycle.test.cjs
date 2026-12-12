@@ -1,0 +1,94 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.cjs');
+const raw = fs.readFileSync(defaultSwf);
+
+function check(method, ...rows) {
+  const { instructions } = inspect(raw, 'Monster', method);
+  for (const [offset, op, ...args] of rows) {
+    assert.deepEqual(instructions.find(i => i.offset === offset), { offset, op, args }, method + '+' + offset);
+  }
+}
+
+test('原版 Monster 先取下个节点，再清路搜索，按未走节点扣还 charm', () => {
+  check('findPath', [191, 'pushbyte', 0], [193, 'getproperty', '[runtime]'],
+    [231, 'callproperty', 'clearPath', 0], [320, 'callproperty', 'find', 5],
+    [455, 'callproperty', 'unshift', 1], [467, 'callproperty', 'setPath', 2]);
+  check('setPath', [59, 'getproperty', 'MAP_CHECK'], [62, 'ifeq', 191],
+    [171, 'getproperty', 'charm'], [174, 'subtract'], [205, 'initproperty', 'pathStep']);
+  check('shiftPathPoint', [24, 'callproperty', 'shift', 0], [79, 'getproperty', 'charm'],
+    [82, 'add'], [96, 'callproperty', 'push', 1]);
+  check('clearPath', [128, 'getproperty', 'charm'], [131, 'add'],
+    [153, 'initproperty', 'path'], [162, 'initproperty', 'lastSpeed']);
+});
+
+test('原版移动先检查进村距离，严格跨点才归还，死亡和进村停止，复活重新寻路', () => {
+  const constant = (cls, key) => inspect(raw, cls).static.find(t => t.name === key).value;
+  assert.equal(constant('Monster', 'RE_FIND_PATH_STEP'), 2500);
+  assert.equal(constant('Position', 'ENTER_DISTANCE'), 200);
+  check('stepMove', [1620, 'getproperty', 'RE_FIND_PATH_STEP'], [1630, 'callproperty', 'findPath', 0],
+    [1690, 'callproperty', 'stopMove', 0], [1898, 'getproperty', 'ENTER_DISTANCE'],
+    [1901, 'ifnlt', 1918], [1909, 'callproperty', 'invasion', 0], [1922, 'getproperty', 'speed'],
+    [1936, 'callproperty', 'checkTeleport', 2], [1958, 'callproperty', 'checkMove', 4]);
+  check('checkMove', [182, 'callproperty', 'shiftPathPoint', 0], [233, 'callproperty', 'invasion', 0],
+    [291, 'iflt', 78], [306, 'callproperty', 'checkStep', 3]);
+  check('dead', [862, 'callproperty', 'stopMove', 0], [929, 'callproperty', 'stopMove', 0]);
+  check('invasion', [62, 'callproperty', 'stopMove', 0]);
+  check('stopMove', [11, 'callproperty', 'clearPath', 0]);
+  check('startRelive', [197, 'callproperty', 'startMove', 0]);
+  assert.equal(constant('BeatBackSkill', 'SHIFT_TIME'), .2);
+  check('checkTeleport', [229, 'ifnlt', 265], [246, 'callproperty', 'teleport', 2],
+    [255, 'callproperty', 'shiftPathPoint', 0]);
+  check('checkShift', [455, 'callproperty', 'startMove', 0]);
+  check('startMove', [11, 'callproperty', 'stopMove', 0], [38, 'callproperty', 'findPath', 0]);
+});
+
+test('原版 A* 懒读取传送缓存，实际传送独立取值且不刷新缓存', () => {
+  const exact = (cls, method, ...rows) => {
+    const { instructions } = inspect(raw, cls, method);
+    for (const [offset, op, ...args] of rows) {
+      assert.deepEqual(instructions.find(i => i.offset === offset), { offset, op, args }, cls + '.' + method + '+' + offset);
+    }
+    return instructions;
+  };
+  exact('OptimizeAStar', 'getArounds', [140,'pushfalse'], [141,'callproperty','getEndPos',1]);
+  exact('Teleport', 'getEndPos', [14,'getproperty','m_endPos'], [16,'pushnull'],
+    [17,'ifne',31], [26,'callproperty','nextEndPos',1], [29,'initproperty','m_endPos']);
+  const next = exact('Teleport', 'nextEndPos', [62,'callproperty','random',0],
+    [109,'getproperty','m_teleportCount'], [112,'divide'], [121,'modulo'],
+    [135,'iffalse',160], [147,'increment_i'], [154,'setproperty','m_teleportCount'],
+    [182,'pushbyte',0]);
+  assert.ok(!next.some(i => i.args[0] === 'm_endPos'));
+  exact('Teleport', 'init', [11,'initproperty','m_teleportCount'], [17,'initproperty','m_endPos']);
+  exact('Teleport', 'next', [17,'setproperty','m_teleportCount'], [27,'initproperty','m_endPos']);
+  exact('Monster', 'checkTeleport', [242,'callproperty','nextEndPos',0],
+    [246,'callproperty','teleport',2], [255,'callproperty','shiftPathPoint',0]);
+  exact('Monster', 'teleport', [311,'ifeq',360], [336,'callproperty','unshiftPathPoint',1],
+    [345,'callproperty','findPath',0], [355,'callproperty','unshiftPathPoint',1]);
+  exact('GameMap', 'showPath', [652,'callproperty','init',0], [689,'callproperty','next',0],
+    [732,'callproperty','init',0]);
+  exact('GameMap', 'checkAllMonsterPath', [541,'callproperty','init',0],
+    [578,'callproperty','next',0], [621,'callproperty','init',0]);
+});
+
+test('原版空降选择顺序及兜底路径取点：非 BFS 距离、连续坐标和随机长度', () => {
+  check('setFlyHeight', [382,'ifne',435], [427,'callproperty','getDisPos',3],
+    [456,'callproperty','random',0], [511,'callproperty','getDisPos',3],
+    [579,'callproperty','getDistance',2], [583,'convert_i'], [596,'ifnlt',615],
+    [666,'pushshort',400], [669,'callproperty','getRandomPos',2], [688,'callproperty','getNearestSubPos',1],
+    [719,'callproperty','findPath',0], [776,'getproperty','pathLength'], [780,'pushdouble',-.2],
+    [782,'callproperty','getPathPos',3], [819,'callproperty','getRandomPos',2]);
+  const exact=(cls,method,scope,...rows)=>{
+    const {instructions}=inspect(raw,cls,method,scope);
+    for(const [offset,op,...args] of rows)assert.deepEqual(instructions.find(i=>i.offset===offset),{offset,op,args});
+  };
+  exact('AirborneSkill','pathLength','instance',[13,'callproperty','pathLengthMin',0],
+    [17,'callproperty','pathLengthMax',0],[20,'callproperty','getRandom',2]);
+  exact('Tools','getRandom','static',[35,'ifne',41],[40,'returnvalue'],[74,'pushbyte',1],[91,'callproperty','random',0],[97,'callproperty','floor',1]);
+  exact('GameMap','getPathPos','instance',[275,'callproperty','createCostMap',0],[279,'setproperty','costMap'],
+    [314,'callproperty','random',0],[477,'getproperty','MAP_CHECK'],[480,'callproperty','findPath',1],
+    [507,'subtract'],[550,'pushdouble',.75],[556,'callproperty','random',0],[566,'callproperty','round',1],
+    [597,'callproperty','min',2],[601,'callproperty','max',2]);
+});

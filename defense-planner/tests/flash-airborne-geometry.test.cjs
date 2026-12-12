@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const test=require('node:test');
-const {ringCandidates,nearestLanding,perturb}=require('../scripts/flash-airborne-geometry.cjs');
+const {ringCandidates,nearestLanding,perturb,chooseRing,randomPathLength,fallbackIndex}=require('../scripts/flash-airborne-geometry.cjs');
 
 test('圆环按欧氏距离枚举，允许建筑格，仅过滤无效地形',()=>{
   const r=ringCandidates({width:5,height:5,center:[2,2],minimum:2,maximum:2,isEffective:(x,y)=>x!==0});
@@ -26,4 +26,22 @@ test('半径四格为欧氏圆，不以更远候选冒充合法落点',()=>{
   assert.equal(nearestLanding([0,0],(x,y)=>x===3&&y===3,()=>false),null);
   assert.deepEqual(nearestLanding([0,0],(x,y)=>x===4&&y===0,()=>false),{grid:[4,0],sub:[3.6,0]});
   assert.equal(nearestLanding([0,0],()=>false,()=>false),null);
+});
+
+test('单出口圆环为空时重选，随机出口落点过于靠近另一出口时拒绝',()=>{
+  let draws=0;
+  assert.equal(chooseRing({width:3,height:1,exits:[[2,0]],minimum:4,maximum:4,isEffective:()=>true,
+    random:()=>{draws++;return 0}}),null);
+  assert.equal(draws,3); // first empty ring, random exit, second empty ring
+  const samples=[0,0];
+  assert.equal(chooseRing({width:5,height:1,exits:[[4,0],[1,0]],minimum:3,maximum:3,isEffective:()=>true,
+    random:()=>samples.shift()}),null);
+  assert.equal(samples.length,0);
+});
+
+test('兜底长度为闭区间整数，固定长度不耗随机数，索引按原版偏移并保留上界',()=>{
+  assert.equal(randomPathLength(7,9,()=>.999),9);
+  assert.equal(randomPathLength(7,7,()=>{throw Error('unnecessary draw')}),7);
+  assert.equal(fallbackIndex(20,8,()=>.5),8);
+  assert.equal(fallbackIndex(4,9,()=>0),0);
 });

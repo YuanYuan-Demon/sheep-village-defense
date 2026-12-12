@@ -7,6 +7,9 @@
   <link rel="stylesheet" href="style.css">
   <script defer src="../src/data/data.js"></script>
   <script defer src="../src/data/terrain-data.js"></script>
+  <script defer src="../src/simulation/flash-astar.js"></script>
+  <script defer src="../src/simulation/path-reservations.js"></script>
+  <script defer src="../src/simulation/flash-airborne-geometry.js"></script>
   <script defer src="../src/simulation/battle.js"></script>
   <script defer src="../src/optimizer/solver-evaluation.js"></script>
   <script defer src="browser-search.js"></script>
@@ -191,6 +194,11 @@
       <button id="boss-run" class="primary" type="button" autofocus>开始</button>
       <button id="boss-step" type="button">单步</button>
       <button id="boss-reset" type="button">重打</button>
+      <label>寻路（切换重打）
+        <select id="boss-path">
+          <option value="static">静态</option><option value="dynamic">动态 A*（实验）</option>
+        </select>
+      </label>
       <label>速度
         <select id="boss-speed">
           <option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option>

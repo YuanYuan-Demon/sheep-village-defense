@@ -22,3 +22,17 @@ test('trace comparator finds first observed frame, including missing frames',()=
   const b=report('linux',[{...row('26-01',1,1),frames:[[2,{count:1,hash:'a'}],[3,{count:1,hash:'c'}]]}]);
   assert.equal(compareTraces([a,b]).pairs[0].waves[0].firstObservedFrame,3);
 });
+
+test('determinism reports preserve dynamic mode and reject cross-mode comparisons even with empty traces',()=>{
+  const a=report('win',[row('26-01',0,0)]);
+  const b=report('linux',[row('26-01',0,1)]);
+  const dynamicA={...a,pathMode:'dynamic'},dynamicB={...b,pathMode:'dynamic'};
+  assert.equal(compareScans([dynamicA,dynamicB]).pathMode,'dynamic');
+  assert.deepEqual(compareScans([dynamicA,dynamicB]).selected,[{id:'26-01',sample:0}]);
+  assert.throws(()=>compareScans([a,dynamicB]),/path modes/);
+  assert.throws(()=>compareScans([a,{...b,pathMode:'unknown'}]),/Invalid report path mode/);
+  assert.deepEqual(compareScans([a,{...b,pathMode:'static'}]),compareScans([a,b]));
+  const emptyA={...a,rows:[]},emptyB={...b,rows:[]};
+  assert.throws(()=>compareTraces([emptyA,{...emptyB,pathMode:'dynamic'}]),/path modes/);
+  assert.equal(compareTraces([{...emptyA,pathMode:'dynamic'},{...emptyB,pathMode:'dynamic'}]).pathMode,'dynamic');
+});

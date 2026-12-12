@@ -1078,8 +1078,10 @@
     const bossIndexes = new Set();
     const bossEscapes = [];
     bossSession.bossEscapes = bossEscapes;
+    const pathMode = $('boss-path').value;
+    bossSession.routes.style.display = pathMode === 'dynamic' ? 'none' : '';
     bossSession.runner = B.playBattle(plan, order, {
-      ...config,
+      ...config, pathMode,
       onEvent(event) {
         if (event.type === 'spawn' && event.boss) bossIndexes.add(event.wolf);
         if (event.type === 'leak' && bossIndexes.has(event.wolf)) bossEscapes.push(event);
@@ -1118,7 +1120,7 @@
       });
       plot.append(grid, routes, layer);
       $('boss-board').replaceChildren(plot);
-      bossSession = { ...setup, bounds, layer, markers: new Map() };
+      bossSession = { ...setup, bounds, layer, routes, markers: new Map() };
       $('boss-title').textContent = B.maps[state.scenario.map].name + ' · 关底 BOSS';
       resetBoss();
       $('boss-dialog').showModal();
@@ -1493,6 +1495,7 @@
   $('boss-run').addEventListener('click', () => setBossRunning(!bossSession.timer));
   $('boss-step').addEventListener('click', advanceBoss);
   $('boss-reset').addEventListener('click', resetBoss);
+  $('boss-path').addEventListener('change', resetBoss);
   $('boss-speed').addEventListener('change', () => {
     if (bossSession.timer) setBossRunning(true);
   });

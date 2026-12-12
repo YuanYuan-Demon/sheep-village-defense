@@ -19,6 +19,7 @@
   ];
   const biqiuScores = [99, 98, 97, 96, 95, 90, 80, 70, 60, 50, 40, 30, 20, 10, 0];
   const difficultyLevels = [1.3, 1.2, 1.1, 1, .9, .8];
+  const pathModes = Object.freeze(['static', 'dynamic']);
   const wallCost = 10;
   const framesPerSecond = 25;
   const statusInterval = 5;
@@ -147,7 +148,10 @@
   }
 
   function groundGraph(board) {
-    const layer = routeLayer(board, false, board.terrain ? terrainLandmarks(board) : undefined);
+    return routeGraph(board, routeLayer(board, false, board.terrain ? terrainLandmarks(board) : undefined));
+  }
+
+  function routeGraph(board, layer) {
     const edges = new Map();
     for (let x = 0; x < board.width; x++) {
       for (let y = 0; y < board.height; y++) {
@@ -395,6 +399,295 @@
     return { route: null, progress: 0 };
   }
 
+  // Each battle owns its graphs, portal counters and shared ground/air costs.
+  function dynamicPaths(board, onEvent, seed) {
+    const node = typeof module !== 'undefined' && module.exports;
+    const { bestExit } = node ? require('./flash-astar.js') : globalThis.FlashAStar;
+    const Ledger = node ? require('./path-reservations.js').PathReservations : globalThis.PathReservations;
+    const geometry = node ? require('./flash-airborne-geometry.js') : globalThis.FlashAirborneGeometry;
+    const landmarks = board.terrain ? terrainLandmarks(board) : undefined;
+    const floor = routeGraph(board, routeLayer(board, false, landmarks));
+    const air = routeGraph(board, routeLayer(board, true, landmarks));
+    const ledger = new Ledger(Array.from({ length: board.width * board.height },
+      (_, i) => cellKey(i % board.width, Math.floor(i / board.width))));
+    const portalRule = maps[board.scenario?.map]?.teleportRule ?? 0;
+    const portals = new Map();
+    const grid = (x, y) => cellKey(Math.round(x), Math.round(y));
+
+    // Flash Teleport.nextEndPos picks an actual destination. getEndPos(false)
+    // is a separate, lazy cached lookup used by OptimizeAStar.getArounds.
+    function nextPortalExit(portal, advance, rule = portalRule) {
+      let index = 0;
+      if (rule < 0) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        index = Math.floor(seed / 4294967296 * portal.ends.length);
+      } else if (rule > 0) {
+        index = Math.floor(portal.count / rule) % portal.ends.length;
+        if (advance) portal.count++;
+      }
+      return portal.ends[index];
+    }
+
+    function searchPortalExit(portal, rule = portalRule) {
+      return portal.cached ??= nextPortalExit(portal, false, rule);
+    }
+
+    function search(graph, start, costMap, rule = portalRule) {
+      return bestExit(graph, start, { costMap, hasTeleport: portals.size > 0,
+        neighbors: portals.size ? key => portals.has(key)
+          ? [searchPortalExit(portals.get(key), rule)] : graph.edges.get(key) : undefined });
+    }
+
+    if (landmarks?.portals.size) {
+      for (const key of floor.edges.keys()) {
+        const tile = terrainAt(board, ...position(key));
+        if (!landmarks.portals.has(tile)) continue;
+        const ends = [...floor.edges.keys()].filter(k => terrainAt(board, ...position(k)) === tile + 1);
+        const portal = { ends, count: 0, cached: null };
+        portals.set(key, portal);
+      }
+    }
+
+    function clear(wolf, frame, reason) {
+      const count = ledger.clear(wolf);
+      wolf.speed = 0;
+      wolf.shift = null;
+      if (count) onEvent?.({ type: 'path-clear', frame, wolf: wolf.index, reason, count });
+    }
+
+    function setPosition(wolf, x, y) {
+      wolf.x = x;
+      wolf.y = y;
+      wolf.invincible = terrainAt(board, Math.round(x), Math.round(y)) === 21;
+    }
+
+    // The original samples terrain before checking structures or reachability.
+    function airbornePoint(wolf, random) {
+      const [, minimum, maximum] = wolf.data.airborne;
+      const graph = wolf.flying ? air : floor;
+      const exits = floor.exits.map(position);
+      const ring = geometry.chooseRing({ width: board.width, height: board.height, exits, minimum, maximum,
+        isEffective: (x,y) => !board.terrain || terrainAt(board,x,y) !== 20, random });
+      if (ring) {
+        const raw = geometry.perturb(ring, random);
+        const landing = geometry.nearestLanding(raw, (x,y) => x >= 0 && y >= 0
+          && x < board.width && y < board.height && floor.edges.has(cellKey(x,y)),
+          (x,y) => portals.has(cellKey(x,y)));
+        if (landing && search(graph, cellKey(...landing.grid), ledger.snapshot()))
+          return { point: landing.sub, method: 'ring', ring, raw, grid: landing.grid };
+      }
+      // getPathPos uses MAP_CHECK, a random entrance and zero costs.
+      // Isolate the check costs from live reservations; the original's
+      // destructive shared costMap replacement is not yet reconstructed.
+      const length = geometry.randomPathLength(minimum, maximum, random);
+      const entrance = floor.entrances[Math.floor(random() * floor.entrances.length)];
+      const checked = search(floor, entrance, new Map(), 1);
+      if (checked) {
+        const index = geometry.fallbackIndex(checked.path.length, length, random);
+        const key = checked.path[index];
+        if (key !== undefined) {
+          const point = geometry.perturb(position(key), random);
+          return { point, method: 'path-fallback', ring, grid: position(key), index };
+        }
+      }
+      // No evidenced valid fallback: keep an explicitly blocked unit, not
+      // a fabricated normal entrance route or a premature leak.
+      return { method: 'unresolved', ring };
+    }
+
+    function plan(wolf, frame, reason, point, forceBlocked = false) {
+      const graph = wolf.flying ? air : floor;
+      const { charm } = wolf.data;
+      const entry = reason === 'spawn' && !point;
+      let [x, y] = point ?? (entry ? position(graph.entrances[wolf.entrance]) : [wolf.x, wolf.y]);
+      let current = grid(x, y);
+      wolf.speed = wolf.pathStep = 0;
+      wolf.returning = false;
+      // Manual boards have extra approach/departure segments outside the grid.
+      const prefix = [];
+      if (!board.terrain && (entry || !graph.edges.has(current) && !point)) {
+        if (!entry && wolf.nextIndex > wolf.exitIndex) return;
+        current = board.entry.cell;
+        if (entry) [x, y] = outside(board.entry);
+        const gap = distance(x, y, ...position(current));
+        for (let i = Math.ceil(gap) - 1; i >= 0; i--) prefix.push(outside(board.entry, i));
+      }
+      if (point && !graph.edges.has(current)) {
+        // Keep children of a flying parent on a valid cell of their own layer.
+        let nearest = Infinity;
+        for (const key of graph.edges.keys()) {
+          const gap = distance(x, y, ...position(key));
+          if (gap < nearest && !portals.has(key)) { current = key; nearest = gap; }
+        }
+        [x, y] = position(current);
+      }
+      setPosition(wolf, x, y);
+      const anchor = ledger.next(wolf) ?? current;
+      const result = ledger.replan(wolf, current, charm, (start, costMap) =>
+        forceBlocked ? null : search(graph, start, costMap));
+      wolf.blocked = !result;
+      wolf.route = [[x, y], ...prefix, ...(result ? result.path.map(position) : [])];
+      wolf.nextIndex = 1;
+      wolf.bookedFrom = 1 + prefix.length;
+      wolf.exitIndex = wolf.route.length - 1;
+      if (result && !board.terrain) {
+        for (let i = 1; i <= board.exit.length; i++) wolf.route.push(outside(board.exit, i));
+      }
+      wolf.progress = 0;
+      wolf.finish = result ? wolf.route.length - 1 - .2 : 1;
+      onEvent?.({ type: 'path', frame, wolf: wolf.index, reason, current, start: anchor,
+        flying: wolf.flying, charm, cost: result?.cost, exit: result?.exit, path: result?.path.slice() ?? null });
+    }
+
+    // Position.checkStep uses the shorter axis first, with y first on ties.
+    function step(wolf, dx, dy, amount) {
+      const horizontal = Math.abs(dx) < Math.abs(dy);
+      const first = Math.min(amount, Math.abs(horizontal ? dx : dy));
+      const sx = Math.sign(dx) * (horizontal ? first : amount - first);
+      const sy = Math.sign(dy) * (horizontal ? amount - first : first);
+      setPosition(wolf, wolf.x + sx, wolf.y + sy);
+      if (sx || sy) wolf.direction = (horizontal ? sy !== 0 : sx === 0) ? [0, Math.sign(sy)] : [Math.sign(sx), 0];
+    }
+
+    function consume(wolf, frame) {
+      const index = wolf.nextIndex++;
+      if (index >= wolf.bookedFrom && index <= wolf.exitIndex) {
+        const key = ledger.shift(wolf, cellKey(...wolf.route[index]));
+        onEvent?.({ type: 'path-shift', frame, wolf: wolf.index, key });
+      }
+      wolf.progress = index;
+    }
+
+    function teleport(wolf, frame, key, portal) {
+      const end = nextPortalExit(portal, true);
+      setPosition(wolf, ...position(end));
+      if (portalRule !== 0) {
+        // nextEndPos itself does not write m_endPos. Preserve the search
+        // cache instead of drawing a fresh destination after every jump.
+        restart(wolf, frame, 'teleport');
+      } else {
+        // Monster.checkTeleport consumes the exit in the same call. Keeping
+        // it booked until the next frame would overcharge the next wolf.
+        consume(wolf, frame);
+      }
+      // Teleport always ends the current movement tick.
+    }
+
+    // A path-local progress index resets during replanning. Count newly
+    // visited forward positions instead, at 10 sub-grid units per bin.
+    // The finite spatial coverage cannot grow merely by retracing old ground.
+    // Quantization affects the stall heuristic only, not movement or collision.
+    function forward(wolf, frame, amount, blink = false) {
+      const x = wolf.x, y = wolf.y;
+      const arrived = advance(wolf, frame, amount, blink);
+      if (!wolf.cloneOf && (wolf.x !== x || wolf.y !== y)) {
+        const seen = wolf.forwardPositions ??= new Set();
+        seen.add(Math.round(x * 100) + ':' + Math.round(y * 100));
+        seen.add(Math.round(wolf.x * 100) + ':' + Math.round(wolf.y * 100));
+      }
+      return arrived;
+    }
+
+    function advance(wolf, frame, amount, blink) {
+      // A restart from a rounded portal cell excludes the entrance from
+      // the new path. Never interpolate through the intervening terrain.
+      if (portals.size && wolf.nextIndex === 1) {
+        const start = grid(...wolf.route[0]);
+        const portal = portals.get(start);
+        if (portal && grid(wolf.x, wolf.y) === start && portal.ends.includes(cellKey(...wolf.route[1]))) {
+          if (!blink) teleport(wolf, frame, start, portal);
+          return false;
+        }
+      }
+      while (wolf.nextIndex < wolf.route.length) {
+        const [x, y] = wolf.route[wolf.nextIndex];
+        const gap = distance(wolf.x, wolf.y, x, y);
+        const key = cellKey(x, y);
+        const portal = portals.get(key);
+        const stopBlink = blink && (portal || wolf.nextIndex === wolf.route.length - 1);
+        if (gap >= amount || stopBlink) {
+          if (gap < amount) amount = Math.min(gap, .001);
+          step(wolf, x - wolf.x, y - wolf.y, amount);
+          wolf.progress = wolf.nextIndex - Math.min(1, distance(wolf.x, wolf.y, x, y));
+          return false;
+        }
+        amount -= gap;
+        setPosition(wolf, x, y);
+        consume(wolf, frame);
+        if (portal) {
+          teleport(wolf, frame, key, portal);
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function retreat(wolf, frame) {
+      wolf.returning = true;
+      let amount = wolf.speed;
+      while (wolf.nextIndex > 0) {
+        const [x, y] = wolf.route[wolf.nextIndex - 1];
+        const gap = distance(wolf.x, wolf.y, x, y);
+        if (gap >= amount) {
+          step(wolf, x - wolf.x, y - wolf.y, amount);
+          wolf.progress = wolf.nextIndex - 1 + distance(wolf.x, wolf.y, x, y);
+          return;
+        }
+        amount -= gap;
+        setPosition(wolf, x, y);
+        wolf.nextIndex--;
+        if (wolf.nextIndex > 0 && portals.has(cellKey(...wolf.route[wolf.nextIndex - 1]))) {
+          setPosition(wolf, ...wolf.route[wolf.nextIndex - 1]);
+          return;
+        }
+      }
+      wolf.frightenedUntil = frame;
+      restart(wolf, frame, 'fear');
+    }
+
+    function restart(wolf, frame, reason) {
+      clear(wolf, frame, reason);
+      plan(wolf, frame, reason);
+    }
+
+    function offset(wolf, dx, dy, origin = [wolf.x, wolf.y]) {
+      for (let scale = 1; scale >= .25; scale /= 2) {
+        const x = Math.max(0, Math.min(board.width - 1, origin[0] + dx * scale));
+        const y = Math.max(0, Math.min(board.height - 1, origin[1] + dy * scale));
+        const key = grid(x, y);
+        if (!portals.has(key) && !floor.exits.includes(key) && (wolf.flying || floor.edges.has(key))) return [x, y];
+      }
+      return null;
+    }
+
+    function knockback(wolf, angle, amount) {
+      const target = offset(wolf, Math.cos(angle) * amount, Math.sin(angle) * amount);
+      if (!target) return false;
+      const shift = wolf.shift ??= { dx: 0, dy: 0 };
+      shift.dx += target[0] - wolf.x;
+      shift.dy += target[1] - wolf.y;
+      shift.frames = toFrames(.2);
+      return true;
+    }
+
+    function displace(wolf, frame) {
+      const shift = wolf.shift;
+      const dx = shift.dx / shift.frames, dy = shift.dy / shift.frames;
+      const key = grid(wolf.x, wolf.y);
+      const check = floor.edges.has(key) && !portals.has(key) && !floor.exits.includes(key);
+      const next = check ? offset(wolf, dx, dy) : [wolf.x + dx, wolf.y + dy];
+      if (next) setPosition(wolf, ...next);
+      shift.dx -= dx;
+      shift.dy -= dy;
+      if (!next || --shift.frames === 0) restart(wolf, frame, 'knockback');
+    }
+
+    function finish(frame) {
+      if (ledger.size || ledger.snapshot().size) throw Error('Unreleased paths at frame ' + frame);
+    }
+    return { plan, clear, forward, retreat, restart, offset, knockback, displace, finish, airbornePoint };
+  }
+
   function landingCells(board, minimum, maximum) {
     const { edges, exits } = groundGraph(board);
     const incoming = new Map([...edges.keys()].map((key) => [key, []]));
@@ -431,8 +724,10 @@
       childAhead = .75, phase = 0, castOffset = 0, castTime = 37,
       castStopExtra = 0, castInterval = 250, burnShift = 0, entranceRule = 1, entranceRolls = [],
       combatSeed = 0x63da0b17, cannonLifetime, bossWave = false, randomBossIndex, onEvent, selectFocus,
-      terminationPolicy = 'adaptive', traceInterval = 0, traceProjectiles = false,
+      terminationPolicy = 'adaptive', traceInterval = 0, traceProjectiles = false, pathMode = 'static',
     } = config;
+    if (!pathModes.includes(pathMode)) throw Error('无效的寻路模式。');
+    const paths = pathMode === 'dynamic' ? dynamicPaths(board, onEvent, combatSeed ^ 0x782f45bf) : null;
     const entrances = routes.ground.length;
     const solo = entranceRule !== 0 && soloEntrance !== undefined;
     if (solo && (!Number.isInteger(soloEntrance) || soloEntrance < 0 || soloEntrance >= entrances)) {
@@ -482,6 +777,10 @@
     let minMargin = Infinity;
     let randomState = combatSeed;
     let landingRandom = (combatSeed ^ 0x367a8eb5) >>> 0;
+    function nextLandingRandom() {
+      landingRandom = (Math.imul(landingRandom, 1664525) + 1013904223) >>> 0;
+      return landingRandom / 4294967296;
+    }
     let groundLayer, airLayer;
     const auraWolves = [];
 
@@ -509,9 +808,10 @@
     function spawn(id, entrance, progress, frame, summoned = false, child, initialBoss = false, queueIndex) {
       const data = wolves[id];
       const flying = data.movement === '飞行';
-      let route = child ? child.route : (flying ? routes.air : routes.ground)[entrance];
+      let pointOnMap = child?.point;
+      let route = paths ? null : child ? child.route : (flying ? routes.air : routes.ground)[entrance];
       const descending = Boolean(data.airborne && !child?.cloneOf);
-      if (descending && !child) {
+      if (descending && !child && !paths) {
         const [, minimum, maximum] = data.airborne;
         const cache = plan.landings ??= new Map();
         const key = minimum + ':' + maximum;
@@ -520,10 +820,13 @@
         if (choices.length) {
           landingRandom = (Math.imul(landingRandom, 1664525) + 1013904223) >>> 0;
           const point = choices[Math.floor(landingRandom / 4294967296 * choices.length)];
-          const layer = groundLayer ??= routeLayer(board, false, terrain ? terrainLandmarks(board) : undefined);
-          route = shortestRoute(point, layer);
-          if (!terrain) {
-            for (let step = 1; step <= board.exit.length; step++) route.push(outside(board.exit, step));
+          if (paths) pointOnMap = point;
+          else {
+            const layer = groundLayer ??= routeLayer(board, false, terrain ? terrainLandmarks(board) : undefined);
+            route = shortestRoute(point, layer);
+            if (!terrain) {
+              for (let step = 1; step <= board.exit.length; step++) route.push(outside(board.exit, step));
+            }
           }
         }
       }
@@ -535,7 +838,7 @@
       const maxHP = child?.maxHP ?? Math.max(1, Math.floor(poly(data.hp_factor, level) * multiplier));
       const hp = child?.hp ?? maxHP;
       if (summoned) summonedCount++;
-      if (!route || route.length < 2) {
+      if (!paths && (!route || route.length < 2)) {
         if (child?.cloneOf) return;
         leaks++;
         leakHP += hp;
@@ -547,7 +850,7 @@
         return;
       }
       const wolf = {
-        id, index: activeWolves.length, data, flying, airborne, descent, route, entrance, finish: route.length - 1 - .2,
+        id, index: activeWolves.length, data, flying, airborne, descent, route, entrance, finish: route ? route.length - 1 - .2 : 0,
         progress, hp, maxHP, boss, multiplier, approach: child?.approach,
         speed: 0, velocity: data.speed / 1000,
         radius: data.width / 3000, height: data.height / 1000, poison: [], burn: 0,
@@ -560,30 +863,58 @@
         revives: data.revive?.[0] ?? 0,
         cloneOf: child?.cloneOf, cloneUntil: child?.cloneUntil,
       };
-      wolf.progress = Math.min(wolf.progress, wolf.finish - .05);
-      locate(wolf);
+      if (paths) {
+        const landing = descending && !child ? paths.airbornePoint(wolf, nextLandingRandom) : null;
+        if (landing) {
+          pointOnMap = landing.point;
+          onEvent?.({ frame, type: 'airborne-placement', wolf: wolf.index, ...landing });
+        }
+        paths.plan(wolf, frame, 'spawn', pointOnMap, landing?.method === 'unresolved');
+      } else {
+        wolf.progress = Math.min(wolf.progress, wolf.finish - .05);
+        locate(wolf);
+      }
       hasCasters ||= data.summon || Boolean(wolf.events?.length);
       activeWolves.push(wolf);
       if (data.slowf) auraWolves.push(wolf);
       alive++;
       onEvent?.({ frame, type: 'spawn', wolf: wolf.index, id, entrance, hp, maxHP, x: wolf.x, y: wolf.y,
         airborne, bottom, boss, cloneOf: wolf.cloneOf?.index, parent: child?.parent, summoned,
-        queueIndex, multiplier, progress: wolf.progress, finish: wolf.finish, route: route.map(point => [...point]) });
+        queueIndex, multiplier, progress: wolf.progress, finish: wolf.finish, route: wolf.route.map(point => [...point]) });
       return wolf;
     }
 
     function spawnNear(wolf, ids, multiplier, frame, summoned, clone) {
-      const segment = Math.floor(wolf.progress);
-      const [x, y] = wolf.route[segment];
-      const [nextX, nextY] = wolf.route[segment + 1];
-      const step = distance(x, y, nextX, nextY) || 1;
-      for (let index = 0; index < ids.length; index++) {
-        const id = ids[index];
-        const offset = .75 * (index - (ids.length - 1) / 2);
-        const layer = wolves[id].movement === '飞行'
-          ? (airLayer ??= routeLayer(board, true, terrain ? terrainLandmarks(board) : undefined))
-          : (groundLayer ??= routeLayer(board, false, terrain ? terrainLandmarks(board) : undefined));
-        const child = pathFromPoint(board, layer, wolf.x - (nextY - y) / step * offset, wolf.y + (nextX - x) / step * offset);
+      const origin = [wolf.x, wolf.y];
+      const [dx, dy] = wolf.direction ?? [1, 0];
+      let body = -1;
+      if (paths && clone) {
+        wolf.skillRandom = (Math.imul(wolf.skillRandom, 1664525) + 1013904223) >>> 0;
+        body = Math.floor(wolf.skillRandom / 4294967296 * (ids.length + 1));
+      }
+      const count = ids.length + Number(body >= 0);
+      for (let index = 0; index < count; index++) {
+        const id = ids[index] ?? wolf.id;
+        const offset = .75 * (paths && summoned ? (1 + Math.floor(index / 2)) * (index % 2 ? -1 : 1)
+          : index - (count - 1) / 2);
+        let child;
+        if (paths) {
+          const point = paths.offset(wolf, dx * offset, dy * offset, origin) ?? origin;
+          if (index === body) {
+            paths.plan(wolf, frame, 'mirror', point);
+            continue;
+          }
+          child = { point, progress: 0 };
+        } else {
+          const segment = Math.floor(wolf.progress);
+          const [x, y] = wolf.route[segment];
+          const [nextX, nextY] = wolf.route[segment + 1];
+          const step = distance(x, y, nextX, nextY) || 1;
+          const layer = wolves[id].movement === '飞行'
+            ? (airLayer ??= routeLayer(board, true, terrain ? terrainLandmarks(board) : undefined))
+            : (groundLayer ??= routeLayer(board, false, terrain ? terrainLandmarks(board) : undefined));
+          child = pathFromPoint(board, layer, wolf.x - (nextY - y) / step * offset, wolf.y + (nextX - x) / step * offset);
+        }
         const spawned = spawn(id, wolf.entrance, child.progress, frame, summoned,
           { ...child, ...clone, multiplier, parent: wolf.index, boss: !clone && !summoned && wolf.boss && index === 0 });
         if (clone && spawned) (wolf.clones ??= []).push(spawned);
@@ -606,6 +937,7 @@
     }
 
     function discardClone(wolf, frame) {
+      paths?.clear(wolf, frame, 'clone-end');
       wolf.hp = 0;
       alive--;
       onEvent?.({ frame, type: 'clone-end', wolf: wolf.index });
@@ -621,6 +953,7 @@
         discardClone(wolf, frame);
         return;
       }
+      paths?.clear(wolf, frame, 'death');
       clearDependents(wolf, frame);
       const { burst, reborn, revive } = wolf.data;
       if (!burst && !reborn && !wolf.revives) {
@@ -675,6 +1008,7 @@
           wolf.castStatusTime = 0;
           wolf.invisibleUntil = wolf.sprintUntil = wolf.tauntUntil = 0;
           wolf.shields = wolf.soulLink = null;
+          paths?.plan(wolf, frame, 'revive');
           onEvent?.({ frame, type: 'revive', wolf: wolf.index, hp: wolf.hp });
         } else {
           index++;
@@ -715,7 +1049,7 @@
       if (hit >= 1 && wolf.hp > 0 && !wolf.invincible) takeDamage(wolf, hit, frame, undefined, source);
     }
 
-    function attack(wolf, damage, frame, tower, multiplier = 1, source = 'direct') {
+    function attack(wolf, damage, frame, tower, multiplier = 1, source = 'direct', angle) {
       if (wolf.hp <= 0 || wolf.invincible || damage <= 0) return;
       if (tower?.lightning && wolf.data.isolation) return;
       multiplier *= tower ? (wolf.airborne ? tower.airRate : tower.groundRate) : 1;
@@ -765,11 +1099,16 @@
       if (tower?.knockbackChance) {
         const susceptibility = wolf.data.beat ?? 1;
         if (roll(tower.knockbackChance * susceptibility * multiplier)) {
-          wolf.progress = Math.max(0, wolf.progress - tower.knockbackDistance * susceptibility * multiplier);
-          wolf.stunnedUntil = Math.max(wolf.stunnedUntil, frame + 5);
-          wolf.speed = 0;
-          interrupt(wolf, frame);
-          locate(wolf);
+          const amount = tower.knockbackDistance * susceptibility * multiplier;
+          if (!paths || !paths.knockback(wolf, angle ?? Math.atan2(wolf.y - tower.y, wolf.x - tower.x), amount)) {
+            wolf.stunnedUntil = Math.max(wolf.stunnedUntil, frame + 5);
+            interrupt(wolf, frame);
+            if (!paths) {
+              wolf.progress = Math.max(0, wolf.progress - amount);
+              wolf.speed = 0;
+              locate(wolf);
+            }
+          }
         }
       }
       if (tower) {
@@ -796,7 +1135,13 @@
     }
 
     function blink(wolf, amount, frame) {
+      if (wolf.blocked || wolf.returning) return;
       const start = wolf.progress;
+      if (paths) {
+        paths.forward(wolf, frame, amount, true);
+        onEvent?.({ frame, type: 'blink', wolf: wolf.index, distance: wolf.progress - start, x: wolf.x, y: wolf.y });
+        return;
+      }
       let end = Math.min(start + amount, wolf.finish - .001);
       for (let index = Math.floor(start) + 1; terrain && index <= end; index++) {
         const [x, y] = wolf.route[index];
@@ -843,6 +1188,7 @@
           break;
         }
         case 'morph':
+          paths?.clear(wolf, frame, 'morph');
           clearDependents(wolf, frame);
           wolf.hp = 0;
           alive--;
@@ -990,7 +1336,13 @@
     // Keep its absolute frame timers until its original skill is reconstructed.
     function legacySummon(wolf, frame) {
       if (!wolf.data.summon || wolf.cloneOf || (wolf.descent && wolf.descentHeight > 0)) return;
-      if (wolf.castAt === frame) spawn('xiaohuil', wolf.entrance, wolf.progress + childAhead, frame, true);
+      if (wolf.castAt === frame) {
+        if (paths) {
+          const [dx, dy] = wolf.direction ?? [1, 0];
+          const point = paths.offset(wolf, dx * childAhead, dy * childAhead) ?? [wolf.x, wolf.y];
+          spawn('xiaohuil', wolf.entrance, 0, frame, true, { point, parent: wolf.index, boss: false });
+        } else spawn('xiaohuil', wolf.entrance, wolf.progress + childAhead, frame, true);
+      }
       if (!canCast(wolf, frame)) return;
       if (frame >= wolf.nextCast) {
         wolf.castAt = frame + castTime;
@@ -1023,20 +1375,41 @@
         }
         return;
       }
+      if (paths && wolf.shift) return paths.displace(wolf, frame);
       if (wolf.stopped > frame || wolf.castStatusTime > 0 || frame < wolf.stunnedUntil || frame < wolf.tauntUntil) return;
-      if (frame < wolf.frightenedUntil) {
+      const frightened = frame < wolf.frightenedUntil;
+      if (!paths && frightened) {
         wolf.progress = Math.max(0, wolf.progress - wolf.velocity);
         locate(wolf);
         return;
       }
-      const sprint = frame < wolf.sprintUntil ? wolf.sprintRate : 1;
-      wolf.speed = Math.max(.001, wolf.speed * .9 + wolf.velocity * Math.max(0, 1 - frostSlow(wolf)) * sprint * .1);
-      wolf.progress += wolf.speed;
-      if (wolf.progress >= wolf.finish) {
+      let arrived = false;
+      if (paths) {
+        if (wolf.returning && !frightened) paths.restart(wolf, frame, 'fear');
+        if (wolf.blocked) return;
+        if (!frightened && ++wolf.pathStep >= 2500) {
+          paths.plan(wolf, frame, 'refind');
+          if (wolf.blocked) return;
+        }
+        arrived = !frightened && distance(wolf.x, wolf.y, ...wolf.route.at(-1)) < .2;
+      }
+      if (!arrived) {
+        const sprint = frame < wolf.sprintUntil ? wolf.sprintRate : 1;
+        wolf.speed = Math.max(.001, wolf.speed * .9 + wolf.velocity * Math.max(0, 1 - frostSlow(wolf)) * sprint * .1);
+        if (frightened) return paths.retreat(wolf, frame);
+        if (paths) arrived = paths.forward(wolf, frame, wolf.speed);
+        else {
+          wolf.progress += wolf.speed;
+          arrived = wolf.progress >= wolf.finish;
+          if (!arrived) locate(wolf);
+        }
+      }
+      if (arrived) {
         if (wolf.cloneOf) {
           discardClone(wolf, frame);
           return;
         }
+        paths?.clear(wolf, frame, 'exit');
         leaks++;
         leakHP += wolf.hp;
         if (wolf.boss) bossLeaks++;
@@ -1045,8 +1418,6 @@
         clearDependents(wolf, frame);
         wolf.hp = 0;
         alive--;
-      } else {
-        locate(wolf);
       }
     }
 
@@ -1266,7 +1637,7 @@
         const range = Math.trunc(Math.trunc(distance(x, y, wolf.x, wolf.y) * 1000) - wolf.data.width / 3);
         return range < radius;
       });
-      for (const wolf of targets) attack(wolf, tower.damage, frame, tower, tower.splashMultiplier, 'splash');
+      for (const wolf of targets) attack(wolf, tower.damage, frame, tower, tower.splashMultiplier, 'splash', bullet.angle);
     }
 
     function steer(bullet) {
@@ -1357,7 +1728,7 @@
         // BulletData.radii is an integer in the original sub-grid units.
         if (hit && nearest <= Math.round(tower.projectileRadius * 1000)) {
           if (onEvent) endBullet(bullet, frame, 'impact', hit);
-          attack(hit, tower.damage, frame, tower);
+          attack(hit, tower.damage, frame, tower, 1, 'direct', bullet.angle);
           if (tower.cannon) splash(bullet, frame, hit);
           bullets.splice(index, 1);
         } else if (tower.cannon && cannonLifetime !== undefined && bullet.age >= cannonLifetime) {
@@ -1382,7 +1753,7 @@
           const offset = x * dy - y * dx;
           if (Math.hypot(Math.max(0, travel - forward, forward - next), offset) > wolf.radius + tower.pierceRadius) continue;
           hit.add(wolf);
-          attack(wolf, tower.damage, frame, tower);
+          attack(wolf, tower.damage, frame, tower, 1, 'direct', paths ? Math.atan2(dy, dx) : undefined);
           if (hit.size >= tower.pierceHits) break;
         }
         bullet.travel = next;
@@ -1395,12 +1766,16 @@
     let focus;
     const simultaneous = entranceRule === 0 ? entrances : 1;
     // Only inspect live, leak-capable wolves close to the estimated limit.
-    // HP decreases and forward displacement are net changes over a window,
-    // not damage event counts (healing and temporary clones can mask progress).
+    // HP and static progress are net changes over a window. Dynamic progress
+    // is the count of newly visited forward positions, retained across replans.
+    // Replanning, retreating, and revisiting the same covered positions alone
+    // do not reset the idle-window counter.
     function progressSnapshot() {
       const live = new Map();
       for (const wolf of activeWolves) if (wolf.hp > 0 && !wolf.cloneOf) {
-        live.set(wolf.index, { hp: wolf.hp, progress: wolf.progress, descent: wolf.descentHeight });
+        live.set(wolf.index, { hp: wolf.hp,
+          progress: paths ? (wolf.forwardPositions?.size ?? 0) : wolf.progress,
+          descent: wolf.descentHeight });
       }
       return { live, spawned, defeated, leaks };
     }
@@ -1483,7 +1858,8 @@
       if (onEvent) {
         for (const wolf of activeWolves) {
           if (wolf.hp > 0 && !wolf.cloneOf) onEvent({ frame, type: 'pending', wolf: wolf.index,
-            id: wolf.id, boss: wolf.boss, reason: 'alive', hp: wolf.hp, progress: wolf.progress, finish: wolf.finish });
+            id: wolf.id, boss: wolf.boss, reason: wolf.blocked ? 'no-route' : 'alive',
+            hp: wolf.hp, progress: wolf.progress, finish: wolf.finish });
         }
         for (const { wolf, burstAt, rebornAt, reviveAt } of dying) onEvent({ frame, type: 'pending',
           wolf: wolf.index, id: wolf.id, boss: wolf.boss, reason: 'death-settlement',
@@ -1511,6 +1887,10 @@
         const multiplier = waveHP * (bossWave ? (boss ? 1 : .8) : difficulty);
         account(Math.max(1, Math.floor(poly(data.hp_factor, level) * multiplier)), boss);
       }
+    }
+    if (paths) {
+      if (pending) for (const wolf of activeWolves) paths.clear(wolf, frame, 'pending');
+      paths.finish(frame);
     }
     return {
       leaks, leakHP, pending, pendingUnits, pendingBosses, pendingHP, pendingProgress,
@@ -1587,6 +1967,6 @@
     towers, supports, wolves, maps, towerTypes, directions, timing, biqiuScores, difficultyLevels,
     cellKey, position, faces, outside, canBuild, canWalk, findRoute, findRoutes, groundGraph, walkSegments, piercingLanes,
     towerCost, wallCost, inAura, gemEffects, availableGems,
-    budget, prepare, simulate, playBattle, enumerateWaves, preset,
+    budget, prepare, simulate, playBattle, enumerateWaves, preset, pathModes,
   };
 })();
