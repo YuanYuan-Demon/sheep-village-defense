@@ -147,7 +147,7 @@ const { types: terrainTypes } = require('../../data/maps/terrain-types.json');
 const data = {
   towers: Object.fromEntries(towers), supports: Object.fromEntries(supports), wolves: Object.fromEntries(wolves),
   maps: Object.fromEntries(maps), gems, gemColors, gemSkills, projectiles: Object.fromEntries(projectiles),
-  terrainTypes,
+  terrainTypes, conveyerSpeed: originalConfig.system_simple.conveyer_speed,
 };
 fs.writeFileSync(path.join(__dirname, '../src/data/data.js'), `globalThis.BattleData = ${JSON.stringify(data)};\n`);
 

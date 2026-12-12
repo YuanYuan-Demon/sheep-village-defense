@@ -278,3 +278,37 @@ test('空降圆环与检查路径均失败时保留未结算，不伪造入口�
   assert.equal(events.find(e=>e.type==='pending').reason,'no-route');
   assert.deepEqual([result.leaks,result.pendingUnits,result.termination],[0,1,'no-progress']);
 });
+
+test('传送带四方向仅在同向近节点时归还路径并移动固定12子格，飞行不触发', () => {
+  assert.equal(globalThis.BattleData.conveyerSpeed,12);
+  for(const [tile,terrain,key,axis,sign] of [
+    [71,[[31,71,10,32]],'B1',0,1],
+    [72,[[32,10,72,31]],'C1',0,-1],
+    [73,[[32],[10],[73],[31]],'A3',1,-1],
+    [74,[[31],[74],[10],[32]],'A2',1,1],
+  ]) {
+    const {events,result}=run(B.prepare(board(terrain)),['dahuil','amstl'],{},1);
+    const moves=events.filter(e=>e.type==='conveyer');
+    assert.equal(moves.length,1);
+    const [move]=moves;
+    assert.deepEqual([move.tile,move.key,move.wolf,move.frame],[tile,key,0,53]);
+    const center=B.position(key)[axis], gap=(center-move.from[axis])*sign;
+    assert.ok(gap>0&&gap<.012);
+    assert.equal(move.to[axis],move.from[axis]+sign*.012);
+    assert.equal(move.to[1-axis],move.from[1-axis]);
+    const refunds=events.filter(e=>e.type==='path-shift'&&e.wolf===0&&e.key===key);
+    assert.equal(refunds.length,1);
+    assert.equal(refunds[0].frame,move.frame);
+    assert.ok(events.indexOf(refunds[0])<events.indexOf(move));
+    assert.equal(result.leaks,2);
+    assert.equal(result.pending,0);
+  }
+});
+test('逆向传送带不改变 A* 路线，不推回狼也不提前退还节点',()=>{
+  const a=run(B.prepare(board([[31,72,10,32]])),['dahuil'],{},1);
+  const b=run(B.prepare(board([[31,10,10,32]])),['dahuil'],{},1);
+  assert.equal(a.events.some(e=>e.type==='conveyer'),false);
+  assert.deepEqual(a.paths,b.paths);
+  assert.deepEqual(a.result,b.result);
+  assert.deepEqual(a.events,b.events);
+});

@@ -7,7 +7,9 @@
   const directions = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] };
   const terrainDirections = Object.values(directions);
   const manualDirections = ['east', 'south', 'west', 'north'].map((direction) => directions[direction]);
-  const { terrainTypes } = globalThis.BattleData;
+  const { terrainTypes, conveyerSpeed } = globalThis.BattleData;
+  const conveyerDirections = {71:[1,0],72:[-1,0],73:[0,-1],74:[0,1]};
+  const conveyerStep = (conveyerSpeed > 0 ? conveyerSpeed : 10) / 1000;
   const timing = [
     { childAhead: .75 },
     { childAhead: 0, castStopExtra: 3 },
@@ -560,6 +562,22 @@
       wolf.progress = index;
     }
 
+    // Flash startConveyer is not continuous acceleration. Only a positive
+    // signed gap strictly below the configured sub-grid step consumes a node.
+    function convey(wolf, frame) {
+      if (wolf.flying || wolf.nextIndex >= wolf.route.length) return;
+      const tile = terrainAt(board, Math.round(wolf.x), Math.round(wolf.y));
+      const direction = conveyerDirections[tile];
+      if (!direction) return;
+      const [dx,dy] = direction, [nx,ny] = wolf.route[wolf.nextIndex];
+      const gap = dx ? (nx - wolf.x) * dx : (ny - wolf.y) * dy;
+      if (!(gap > 0 && gap < conveyerStep)) return;
+      const x = wolf.x, y = wolf.y, key = cellKey(nx,ny);
+      consume(wolf, frame);
+      setPosition(wolf, x + dx * conveyerStep, y + dy * conveyerStep);
+      onEvent?.({type:'conveyer',frame,wolf:wolf.index,tile,key,from:[x,y],to:[wolf.x,wolf.y]});
+    }
+
     function teleport(wolf, frame, key, portal) {
       const end = nextPortalExit(portal, true);
       setPosition(wolf, ...position(end));
@@ -611,6 +629,7 @@
           if (gap < amount) amount = Math.min(gap, .001);
           step(wolf, x - wolf.x, y - wolf.y, amount);
           wolf.progress = wolf.nextIndex - Math.min(1, distance(wolf.x, wolf.y, x, y));
+          if (!blink) convey(wolf, frame);
           return false;
         }
         amount -= gap;

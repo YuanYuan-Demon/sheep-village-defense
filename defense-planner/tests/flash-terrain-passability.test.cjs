@@ -43,3 +43,16 @@ test('原版 A* 无传送带单向约束，运行时 stepMove 独立触发，波
   exact('GameMap','getDirRadiiList',[101,'callproperty','canWalk',2],[177,'callproperty','canWalk',2],
     [253,'callproperty','canWalk',2],[329,'callproperty','canWalk',2]);
 });
+
+test('原版传送带读取系统速度，四方向严格近点判定后先归还再移动',()=>{
+  exact('InitLoad','re_selectSysInfo',[181,'getproperty','system_simple'],[184,'getproperty','conveyer_speed'],
+    [187,'setproperty','$_conveyer_speed']);
+  exact('Monster','startConveyer',[45,'pushbyte',10],[56,'getproperty','$_conveyer_speed'],
+    [61,'ifngt',77],[72,'getproperty','$_conveyer_speed'],[104,'callproperty','gridToSubGrid',1],
+    [154,'greaterthan'],[168,'lessthan'],[178,'callproperty','shiftPathPoint',0],[192,'setproperty','subPosX'],
+    [211,'lessthan'],[233,'lessthan'],[243,'callproperty','shiftPathPoint',0],[257,'setproperty','subPosX'],
+    [276,'lessthan'],[298,'lessthan'],[308,'callproperty','shiftPathPoint',0],[322,'setproperty','subPosY'],
+    [341,'greaterthan'],[355,'lessthan'],[365,'callproperty','shiftPathPoint',0],[379,'setproperty','subPosY']);
+  exact('Monster','stepMove',[1936,'callproperty','checkTeleport',2],[1947,'returnvoid'],
+    [1958,'callproperty','checkMove',4],[2027,'callproperty','startConveyer',1]);
+});
