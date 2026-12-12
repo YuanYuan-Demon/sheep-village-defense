@@ -101,7 +101,7 @@ test('击退按命中方向移动五帧，结束清掉旧账并从落点重新�
   assert.equal(events.find(e => e.type === 'path-clear').frame, 70);
 });
 
-test('闪烁不穿传送入口，移动传送不插值，下一帧归还默认出口', t => {
+test('闪烁不穿传送入口，移动传送不插值，同帧归还默认出口', t => {
   const blink = fixture(t, { events: [{ kind: 'blink', params: [5000], health: [4], chance: 1,
     warmup: 0, cooldown: 100, duration: 1 }] });
   const plan = B.prepare(board([[31,10,41,20,20,42,10,32]]));
@@ -111,7 +111,7 @@ test('闪烁不穿传送入口，移动传送不插值，下一帧归还默认�
   assert.ok(!events.some(e => e.type === 'state' && e.x > 2 && e.x < 5));
   const shifts = events.filter(e => e.type === 'path-shift');
   assert.deepEqual(shifts.map(e => e.key), ['B1','C1','F1','G1']);
-  assert.equal(shifts[2].frame, shifts[1].frame + 1);
+  assert.equal(shifts[2].frame, shifts[1].frame);
 });
 
 test('2500 个移动帧后从下个点重算，不折返、不叠加自身代价', t => {
@@ -180,4 +180,43 @@ test('胆怯退回已归还的格子，恢复时先清剩余代价，不重复�
   assert.ok(x(65) > 1 && x(85) < 1);
   assert.deepEqual(paths.map(p => [p.reason,p.cost]), [['spawn',500],['fear',400]]);
   assert.equal(events.find(e => e.type === 'path-clear').count, 4);
+});
+
+test('默认传送出口在到达帧退还，下一帧出场的狼不为已到达的出口付费', () => {
+  const plan = B.prepare(board([[31,10,41,20,20,42,10,32]]));
+  const { paths, events, result } = run(plan, ['dahuil','dahuil'], { spacing: 100 }, 1);
+  const shifted = events.filter(e => e.type === 'path-shift' && e.wolf === 0);
+  const entry = shifted.find(e => e.key === 'C1'), exit = shifted.find(e => e.key === 'F1');
+  assert.deepEqual([entry.frame, exit.frame], [99,99]);
+  assert.equal(paths[1].frame, 100);
+  assert.deepEqual(paths[1].path, paths[0].path);
+  // Only the two remaining nodes (G1/H1) are still booked.
+  assert.equal(paths[1].cost, paths[0].cost - 2 * B.wolves.dahuil.charm);
+  assert.equal(result.pending, 0);
+});
+
+test('反复重寻路不抹去有效前进，超过静态估算帧数仍自然结算', t => {
+  // A controlled zero-clone mirror skill replans every five frames. Choose
+  // speed so each 1000-frame probe spans exactly three grid units.
+  const unit = fixture(t, { speed: 3000 / 262.882, events: [
+    { kind: 'divide', params: [0,.5], health: [4], chance: 1, warmup: 0, cooldown: 0, duration: 0 },
+  ] });
+  const plan = B.prepare(board([[31,...Array(18).fill(10),32]]));
+  const { result, paths, events } = run(plan, [unit], {}, 100);
+  assert.ok(paths.filter(p => p.reason === 'mirror').length > 1000);
+  assert.ok(result.frames > result.initialFrameLimit + 2000);
+  assert.deepEqual([result.leaks, result.pending, result.termination], [1,0,'complete']);
+  assert.ok(events.find(e => e.type === 'leak').lastX > 18.8);
+});
+
+test('仅反复重寻路但无实际移动，仍触发无进展终止', t => {
+  const unit = fixture(t, { events: [
+    { kind: 'divide', params: [0,.5], health: [4], chance: 1, warmup: 0, cooldown: 0, duration: 0 },
+  ] });
+  const { result, paths, events } = run(B.prepare(board([[31,20,32]])), [unit], {}, 500);
+  assert.ok(paths.filter(p => p.reason === 'mirror').length > 100);
+  assert.ok(paths.every(p => p.path === null));
+  assert.ok(events.filter(e => e.type === 'state').every(e => e.x === 0 && e.y === 0));
+  assert.deepEqual([result.leaks, result.pendingUnits, result.termination], [0,1,'no-progress']);
+  assert.equal(result.frames, result.initialFrameLimit + 2000);
 });

@@ -19,6 +19,7 @@
   ];
   const biqiuScores = [99, 98, 97, 96, 95, 90, 80, 70, 60, 50, 40, 30, 20, 10, 0];
   const difficultyLevels = [1.3, 1.2, 1.1, 1, .9, .8];
+  const pathModes = Object.freeze(['static', 'dynamic']);
   const wallCost = 10;
   const framesPerSecond = 25;
   const statusInterval = 5;
@@ -519,12 +520,30 @@
       if (portalRule !== 0) {
         floor.edges.get(key)[0] = portalExit(portal, false);
         restart(wolf, frame, 'teleport');
+      } else {
+        // Monster.checkTeleport consumes the exit in the same call. Keeping
+        // it booked until the next frame would overcharge the next wolf.
+        consume(wolf, frame);
       }
-      // DEFAULT keeps the old route. Its zero-distance exit is shifted
-      // on the next movement tick. Teleport always ends the current tick.
+      // Teleport always ends the current movement tick.
     }
 
+    // A path-local progress index resets during replanning. Count newly
+    // visited forward positions instead, at 10 sub-grid units per bin.
+    // The finite spatial coverage cannot grow merely by retracing old ground.
+    // Quantization affects the stall heuristic only, not movement or collision.
     function forward(wolf, frame, amount, blink = false) {
+      const x = wolf.x, y = wolf.y;
+      const arrived = advance(wolf, frame, amount, blink);
+      if (!wolf.cloneOf && (wolf.x !== x || wolf.y !== y)) {
+        const seen = wolf.forwardPositions ??= new Set();
+        seen.add(Math.round(x * 100) + ':' + Math.round(y * 100));
+        seen.add(Math.round(wolf.x * 100) + ':' + Math.round(wolf.y * 100));
+      }
+      return arrived;
+    }
+
+    function advance(wolf, frame, amount, blink) {
       // A restart from a rounded portal cell excludes the entrance from
       // the new path. Never interpolate through the intervening terrain.
       if (portals.size && wolf.nextIndex === 1) {
@@ -662,7 +681,7 @@
       combatSeed = 0x63da0b17, cannonLifetime, bossWave = false, randomBossIndex, onEvent, selectFocus,
       terminationPolicy = 'adaptive', traceInterval = 0, traceProjectiles = false, pathMode = 'static',
     } = config;
-    if (!['static', 'dynamic'].includes(pathMode)) throw Error('无效的寻路模式。');
+    if (!pathModes.includes(pathMode)) throw Error('无效的寻路模式。');
     const paths = pathMode === 'dynamic' ? dynamicPaths(board, onEvent, combatSeed ^ 0x782f45bf) : null;
     const entrances = routes.ground.length;
     const solo = entranceRule !== 0 && soloEntrance !== undefined;
@@ -1692,12 +1711,16 @@
     let focus;
     const simultaneous = entranceRule === 0 ? entrances : 1;
     // Only inspect live, leak-capable wolves close to the estimated limit.
-    // HP decreases and forward displacement are net changes over a window,
-    // not damage event counts (healing and temporary clones can mask progress).
+    // HP and static progress are net changes over a window. Dynamic progress
+    // is the count of newly visited forward positions, retained across replans.
+    // Replanning, retreating, and revisiting the same covered positions alone
+    // do not reset the idle-window counter.
     function progressSnapshot() {
       const live = new Map();
       for (const wolf of activeWolves) if (wolf.hp > 0 && !wolf.cloneOf) {
-        live.set(wolf.index, { hp: wolf.hp, progress: wolf.progress, descent: wolf.descentHeight });
+        live.set(wolf.index, { hp: wolf.hp,
+          progress: paths ? (wolf.forwardPositions?.size ?? 0) : wolf.progress,
+          descent: wolf.descentHeight });
       }
       return { live, spawned, defeated, leaks };
     }
@@ -1889,6 +1912,6 @@
     towers, supports, wolves, maps, towerTypes, directions, timing, biqiuScores, difficultyLevels,
     cellKey, position, faces, outside, canBuild, canWalk, findRoute, findRoutes, groundGraph, walkSegments, piercingLanes,
     towerCost, wallCost, inAura, gemEffects, availableGems,
-    budget, prepare, simulate, playBattle, enumerateWaves, preset,
+    budget, prepare, simulate, playBattle, enumerateWaves, preset, pathModes,
   };
 })();
