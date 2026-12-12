@@ -674,6 +674,14 @@
       if (wolf.hp <= 0) die(wolf, frame);
     }
 
+    // Flash BaseUnit.statusDecay applies resistance before converting to int.
+    // Sub-unit ticks do not call Monster.injured. Keep the current terrain
+    // immunity policy until status/terrain interactions are reconstructed.
+    function periodicDamage(wolf, amount, susceptibility, frame, source) {
+      const hit = Math.floor(amount * susceptibility);
+      if (hit >= 1 && wolf.hp > 0 && !wolf.invincible) takeDamage(wolf, hit, frame, undefined, source);
+    }
+
     function attack(wolf, damage, frame, tower, multiplier = 1, source = 'direct') {
       if (wolf.hp <= 0 || wolf.invincible || damage <= 0) return;
       if (tower?.lightning && wolf.data.isolation) return;
@@ -898,12 +906,12 @@
           wolf.poison = wolf.poison.filter((effect) => effect.until > frame);
           if (wolf.poison.length) {
             const amount = Math.max(...wolf.poison.map((effect) => effect.damage));
-            attack(wolf, amount * wolf.data.poison, frame, undefined, 1, 'poison');
+            periodicDamage(wolf, amount, wolf.data.poison, frame, 'poison');
           }
         }
         if (wolf.hp <= 0) continue;
         if (thermalTick && Math.abs(wolf.burn) > 4) {
-          if (wolf.burn > 0) attack(wolf, Math.floor(Math.sqrt(wolf.burn)) * wolf.data.fire, frame, undefined, 1, 'burn');
+          if (wolf.burn > 0) periodicDamage(wolf, Math.sqrt(wolf.burn), wolf.data.fire, frame, 'burn');
           wolf.burn *= .5;
         }
       }
