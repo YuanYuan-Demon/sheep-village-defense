@@ -1,7 +1,8 @@
 import { defineConfig } from 'vite'
 import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
-import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { verifyArt } from './tools/art-manifest.mjs'
 
 export default defineConfig({
   base: './',
@@ -12,8 +13,7 @@ export default defineConfig({
     {
       name: 'require-local-art',
       buildStart() {
-        if (!existsSync('public/art/icon-192.png'))
-          this.error('请先设置 FFDEC_JAR 并运行 npm run assets')
+        try { verifyArt('public/art') } catch (error) { this.error(String(error)) }
       },
     },
     {
@@ -33,8 +33,8 @@ export default defineConfig({
         const cache = 'baro-' + hash.digest('hex').slice(0, 16)
         writeFileSync(
           'dist/sw.js',
-          'const version = ' +
-            JSON.stringify(cache) +
+          'const prefix = "baro-" + encodeURIComponent(self.registration.scope) + "-", version = prefix + ' +
+            JSON.stringify(cache.slice(5)) +
             ', files = ' +
             JSON.stringify(files) +
             ';\n' +

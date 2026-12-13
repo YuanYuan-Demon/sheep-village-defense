@@ -1,12 +1,13 @@
 // Local conversion only. The repository and its releases must not include the output.
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, renameSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
+import { writeArtManifest, verifyArt } from './art-manifest.mjs'
 
 const archive = fileURLToPath(new URL('../../archive/flash-original/', import.meta.url))
 const manifest = JSON.parse(readFileSync(join(archive, 'manifest.json'), 'utf8'))
@@ -17,7 +18,10 @@ assert.equal(
   '3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3',
   'FFDec 26.6.0 JAR',
 )
-const out = fileURLToPath(new URL('../public/art/', import.meta.url))
+const destination = fileURLToPath(new URL('../public/art', import.meta.url))
+mkdirSync(resolve(destination, '..'), { recursive: true })
+// Stage outside public so an interrupted conversion cannot be packaged by Vite.
+const out = mkdtempSync(fileURLToPath(new URL('../.art-stage-', import.meta.url)))
 const scratch = mkdtempSync(join(tmpdir(), 'baro-'))
 const sounds = ['build', 'buildUp', 'smallFire', 'wolfComing', 'fail', 'win']
 const sources = {
@@ -124,6 +128,21 @@ try {
     join(out, 'local-only.txt'),
     'Local development only. Check distribution rights before publishing.\n',
   )
+  writeArtManifest(out)
+  verifyArt(out)
+  const backup = mkdtempSync(fileURLToPath(new URL('../.art-backup-', import.meta.url)))
+  const old = join(backup, 'art')
+  try {
+    if (existsSync(destination)) renameSync(destination, old)
+    try { renameSync(out, destination) } catch (error) {
+      if (existsSync(old)) renameSync(old, destination)
+      throw error
+    }
+  } finally {
+    // Preserve the backup if rollback itself failed.
+    if (existsSync(destination) || !existsSync(old)) rmSync(backup, { recursive: true, force: true })
+  }
 } finally {
+  rmSync(out, { recursive: true, force: true })
   rmSync(scratch, { recursive: true, force: true })
 }

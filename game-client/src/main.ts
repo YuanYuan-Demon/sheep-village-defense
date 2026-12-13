@@ -16,7 +16,7 @@ import {
   won,
 } from './rules'
 import type { Cells, Job, Kind, Replay, Save } from './rules'
-import { restore, persist } from './storage'
+import { restore, persist, SaveConflict } from './storage'
 
 const el = (id: string) => document.getElementById(id)!
 const button = (id: string) => el(id) as HTMLButtonElement
@@ -26,7 +26,9 @@ let s: Save = fresh()
 let selected = ''
 let placing: Kind | undefined
 let mode: 'loading' | 'build' | 'busy' | 'fight' = 'loading'
-const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+let worker: Worker | undefined
+let saveSequence = 0
+let saveConflict = false
 const hint = (text: string) => (el('hint').textContent = text)
 const idle = '点选防御塔建造 · 点击已建塔升级'
 
@@ -49,13 +51,21 @@ function dialog(title: string, text: string, actions: [string, () => void][]) {
 }
 
 function save() {
+  if (saveConflict) return
+  const sequence = ++saveSequence
   el('saved').textContent = '保存中'
   persist(s).then(
-    () => (el('saved').textContent = '已保存'),
-    () => (el('saved').textContent = '仅本次有效'),
+    () => { if (sequence === saveSequence) el('saved').textContent = '已保存' },
+    (error) => {
+      if (error instanceof SaveConflict) {
+        saveConflict = true
+        el('saved').textContent = '存档冲突，请刷新'
+      } else if (sequence === saveSequence && !saveConflict) el('saved').textContent = '仅本次有效'
+    },
   )
 }
 function reset() {
+  if (saveConflict) { build('存档冲突，请刷新后继续'); return }
   s = fresh()
   save()
   build()
@@ -94,6 +104,7 @@ function render(message: string) {
 }
 
 function commit(cells: Cells, message: string, sound = 'build') {
+  if (saveConflict) { hint('存档冲突，请刷新后继续'); return }
   const next = { ...s, cells }
   if (!validate(next)) {
     hint(money(next) < 0 ? '银币不足' : '请为狼群保留通路')
@@ -158,6 +169,7 @@ button('sell').onclick = () => {
 
 function request(job: Job['mode']) {
   if (mode !== 'build') return
+  if (saveConflict) { hint('存档冲突，请刷新后继续'); return }
   if (s.cleared) {
     reset()
     return
@@ -166,14 +178,28 @@ function request(job: Job['mode']) {
   selected = ''
   placing = undefined
   render(job === 'play' ? '狼群来袭…' : '正在试算布阵…')
-  worker.postMessage({ mode: job, state: s })
+  try {
+    if (!worker) worker = createWorker()
+    worker.postMessage({ mode: job, state: s })
+  } catch {
+    worker?.terminate()
+    worker = undefined
+    build('战斗线程启动失败，请重试')
+  }
 }
-worker.onerror = (e) => {
-  e.preventDefault()
-  if (mode === 'busy') build('战斗线程启动失败，请重新加载')
-  else hint('战斗线程不可用，请重新加载')
-}
-worker.onmessage = ({ data }: MessageEvent<Replay | Cells | { error: string }>) => {
+function createWorker() {
+  const instance = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+  const failed = () => {
+    if (worker !== instance) return
+    instance.terminate()
+    worker = undefined
+    if (mode === 'busy') build('战斗线程异常，请重试')
+    else hint('战斗线程异常，请重试')
+  }
+  instance.onerror = (e) => { e.preventDefault(); failed() }
+  instance.onmessageerror = failed
+  instance.onmessage = ({ data }: MessageEvent<Replay | Cells | { error: string }>) => {
+  if (worker !== instance || mode !== 'busy') return
   if ('error' in data) return build(String(data.error))
   if (!('frames' in data)) {
     build()
@@ -193,6 +219,9 @@ worker.onmessage = ({ data }: MessageEvent<Replay | Cells | { error: string }>) 
   el('count').textContent = '狼群来袭'
   render('守住村口，一只也不能漏！')
   scene.startReplay(data as Replay, s.cells)
+  if (document.hidden && !scene.paused) pause()
+  }
+  return instance
 }
 button('start').onclick = () => request('play')
 button('suggest').onclick = () => request('suggest')

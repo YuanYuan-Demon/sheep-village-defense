@@ -68,22 +68,24 @@ export const route = (cells: Cells) => B.findRoutes(board(cells)).ground[0]
 export const price = (kind: Kind, level = 5) => B.towerCost(kind, 0, level)
 export const money = (s: Save) =>
   3600 + s.wave * waveBonus - Object.values(s.cells).reduce((n, t) => n + price(t.type, t.level), 0)
-export function validate(s: Save) {
-  if (!Number.isInteger(s.wave) || scores[s.wave] === undefined || typeof s.cleared !== 'boolean')
-    return false
-  return (
-    Object.entries(s.cells).every(
-      ([key, t]) =>
-        /^[A-J][1-5]$/.test(key) &&
-        B.canBuild(board(s.cells), ...B.position(key)) &&
-        kinds.includes(t.type) &&
-        t.level >= 5 &&
-        t.level <= maxLevel &&
-        t.level % 5 === 0,
-    ) &&
-    money(s) >= 0 &&
-    !!route(s.cells)
-  )
+const record = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value) &&
+  (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
+
+export function validate(value: unknown): value is Save {
+  if (!record(value) || !record(value.cells) ||
+      typeof value.wave !== 'number' || !Number.isInteger(value.wave) ||
+      scores[value.wave] === undefined || typeof value.cleared !== 'boolean' ||
+      (value.cleared && value.wave !== scores.length - 1)) return false
+  for (const [key, t] of Object.entries(value.cells)) {
+    if (!record(t) || !/^[A-J][1-5]$/.test(key) ||
+        typeof t.type !== 'string' || !kinds.includes(t.type as Kind) ||
+        typeof t.level !== 'number' || !Number.isInteger(t.level) ||
+        t.level < 5 || t.level > maxLevel || t.level % 5 !== 0) return false
+  }
+  const s = value as Save
+  return Object.keys(s.cells).every(key => B.canBuild(board(s.cells), ...B.position(key))) &&
+    money(s) >= 0 && !!route(s.cells)
 }
 export function won(result: Result) {
   return (

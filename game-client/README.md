@@ -21,11 +21,11 @@ npm run assets
 npm run dev
 ```
 
-转换脚本校验 JAR 和实际用到的归档文件。用 FFDec 生成指定 MovieClip 的帧，再用 Sharp 生成 WebP 背景、塔和三方向狼群图集。FFmpeg 生成六个本地音效。临时文件完成后清理。完整归档审计和 AS3/P-code 导出另见 [PR #79](https://github.com/YuanYuan-Demon/sheep-village-defense/pull/79)，本工程不依赖其分支。
+转换脚本校验 JAR 和实际用到的归档文件，先在临时目录生成，再校验完整清单及摘要后替换资源目录；构建也校验清单。用 FFDec 生成指定 MovieClip 的帧，再用 Sharp 生成 WebP 背景、塔和三方向狼群图集。FFmpeg 生成六个本地音效。临时文件完成后清理。完整归档审计和 AS3/P-code 导出另见 [PR #79](https://github.com/YuanYuan-Demon/sheep-village-defense/pull/79)，本工程不依赖其分支。
 
 ## 构建与验证
 
-在 game-client 目录执行。浏览器测试会自行启动本机预览服务，默认使用 /usr/bin/chromium，可以通过 CHROMIUM 指向其他 Chromium 可执行文件。
+在 game-client 目录执行。浏览器测试会自行启动本机预览服务，默认使用 Playwright 安装的 Chromium（先执行 `npx playwright-core install chromium`），可以通过 CHROMIUM 指向其他 Chromium 可执行文件。
 
 ```bash
 npm run build
@@ -39,5 +39,7 @@ npm run preview
 
 - 选择下方塔卡，再点绿色空格。点已有塔可查看参考射程、升 5 级或拆除。不能封死入口至村口的通路。
 - 点击推荐布阵可试算候选，确认后才会替换布局。出战后可暂停、切换速度、撤回。零漏狼时进入下一波。
-- 进度自动存到浏览器 IndexedDB。战斗中刷新会回到出战前的布阵。问号菜单可以重置本局。
+- 进度自动存到浏览器 IndexedDB；采用版本检查，跨标签页冲突时须刷新，禁止静默覆盖。战斗中刷新会回到出战前的布阵。问号菜单可以重置本局。
 - 规则证据和当前限制见[阶段验证记录](VALIDATION.md)。
+
+CI 使用 `node tools/test-art.mjs` 生成合成测试素材（拒绝覆盖现有素材），不发布构建产物。`node --test src/rules.test.mts` 测试存档结构和资源清单。存档兼容版本变化时须显式迁移。长回放分批传输及原生存储后端留待后续独立阶段。
