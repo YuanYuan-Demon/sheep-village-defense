@@ -9,7 +9,8 @@ test('every registered file is covered exactly once in a full plan',()=>{
   const p=plan([], 'enforce', true);
   const expected=Object.values(suites).filter(s=>s.kind==='regression').flatMap(s=>s.tests).sort();
   assert.deepEqual(p.matrix.include.flatMap(b=>b.files).sort(),expected);
-  assert.deepEqual(p.selected,p.shadowSelected);\n  assert.equal(p.selected.length,Object.keys(suites).length);
+  assert.deepEqual(p.selected,p.shadowSelected);
+  assert.equal(p.selected.length,Object.keys(suites).length);
   assert.equal(p.matrix.include.length,4);
   assert.equal(p.matrix.include.filter(b=>b.ffmpeg).length,1);
 });
