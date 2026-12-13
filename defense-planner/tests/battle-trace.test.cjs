@@ -145,22 +145,25 @@ for (const [index, seed, leaks, leakHP, childHP, damageTaken, frames] of [
   assert.equal(report.pending.length, 0);
 });
 
-test('香树镇关底样本中实际漏出的武生狼及复活盗墓狼血量收支可核对', () => {
+test('香树镇关底样本中实际漏出的四只 BOSS 血量收支及同身份复活可核对', () => {
   const { plan, waves: [wave] } = review(tree, 'boss', 1);
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, B.simulate(plan, wave.order, wave.config));
-  assert.equal(report.result.bossLeaks, 3);
-  assert.equal(report.result.leaks, 3);
-  assert.equal(report.exitLeaks.length, 3);
-  assert.equal(report.result.leakHP, 269257);
+  assert.equal(report.result.bossLeaks, 4);
+  assert.equal(report.result.leaks, 4);
+  assert.equal(report.exitLeaks.length, 4);
+  assert.equal(report.routeLeaks.length, 0);
+  assert.equal(report.result.leakHP, 596043);
   assert.equal(report.pending.length, 0);
-  // All three actual exit events: the weapon wolf no longer revives in
-  // this fixed battle, but both grave-robbers exercise same-identity revival.
+  // Fixed simulator snapshot after bytecode-backed wave projectile calibration.
+  // Identical input on the old engine gives 3 leaks / 269257 HP. These are not
+  // verified Flash-client outcomes. Two distinct bosses still exercise revival.
   const expected = [
-    { id:'daomu2_Z', initial:200000, hp:99892, frame:2061, heal:244465, damage:466509, death:[1545], revive:[[1745,120000]], overkill:1936 },
-    { id:'wushengl_Z', initial:200000, hp:163360, frame:2129, heal:240000, damage:276640, death:[], revive:[], overkill:0 },
-    { id:'daomu2_Z', initial:200000, hp:6005, frame:2166, heal:240000, damage:554659, death:[1370], revive:[[1570,120000]], overkill:664 },
+    { id:'wushengl_Z', initial:200000, hp:75318, frame:1771, heal:240000, damage:364682, death:[], revive:[], overkill:0 },
+    { id:'daomu2_Z', initial:200000, hp:51498, frame:2287, heal:360576, damage:633241, death:[958], revive:[[1160,120000]], overkill:4163 },
+    { id:'ybklr_AX', initial:896107, hp:330298, frame:2518, heal:200978, damage:766787, death:[], revive:[], overkill:0 },
+    { id:'yemanl_Z', initial:250000, hp:138929, frame:2901, heal:411156, damage:673756, death:[2325], revive:[[2525,150000]], overkill:1529 },
   ];
   for (const [index, leak] of report.exitLeaks.entries()) {
     const e = expected[index];
