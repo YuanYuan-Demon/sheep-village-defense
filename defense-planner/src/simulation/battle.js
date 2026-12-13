@@ -1150,6 +1150,8 @@
 
     function sealTower(tower, wolf, frame, duration) {
       tower.cloudUntil = Math.max(tower.cloudUntil, frame + toFrames(duration));
+      // BaseUnit.addStatus(CLOUD) calls Tower.rest, which clears castEvent.
+      tower.combo = null;
       onEvent?.({ frame, type: 'cloud', wolf: wolf.index, tower: tower.key, until: tower.cloudUntil });
     }
 
@@ -1692,6 +1694,30 @@
       tower.ready = frame + (tower.extraShots ? 1 : tower.cooldown);
     }
 
+    // ComboAttackSkill.DEFAULT_RATE=.08 s: secondToFrame -> int 2,
+    // Tower.startCast rounds half to 1; checkFire decrements once, then calls.
+    const comboInterval = 2;
+
+    function afterOrdinaryShot(tower, target, frame) {
+      tower.ready = frame + tower.cooldown;
+      if (!tower.flash && !tower.extraTargets && tower.comboChance && roll(tower.comboChance) && tower.comboShots > 0)
+        tower.combo = { target, remaining: tower.comboShots, due: frame + comboInterval };
+    }
+
+    function fireCombo(tower, frame) {
+      const combo = tower.combo;
+      if (!combo || frame < combo.due) return;
+      // The callback retains the original Monster reference and does not
+      // recheck normal target eligibility, roll combo again or scatter.
+      onEvent?.({ frame, type: 'fire', tower: tower.key, wolf: combo.target.index, combo: true });
+      fire(tower, combo.target);
+      if (--combo.remaining > 0) combo.due = frame + comboInterval;
+      else tower.combo = null;
+      // Tower.fire resets the cooldown, then checkFire decrements it on
+      // this same callback frame. Keep the existing frame-budget model.
+      tower.ready = frame + Math.max(0, tower.cooldown - 1) + (tower.cooldownSlow || 0);
+    }
+
     function targetRange(tower, wolf, frame) {
       if (wolf.hp <= 0 || wolf.invincible || !(wolf.airborne ? tower.airRate : tower.groundRate)
           || (!tower.flash && frame < wolf.invisibleUntil)
@@ -1778,8 +1804,15 @@
             }
           }
         }
+        if (frame < tower.cloudUntil) {
+          // Original rest disables checkFire before its cooldown subtraction.
+          // Preserve the negative-range combo approximation independently.
+          if (!tower.lanes && frame > 0 && frame - 1 < tower.ready) tower.ready++;
+          continue;
+        }
         if (tower.cooldownSlow && frame > 0 && frame - 1 < tower.ready) tower.ready += tower.cooldownSlow;
-        if (frame < tower.ready || frame < tower.cloudUntil) continue;
+        if (!tower.lanes) fireCombo(tower, frame);
+        if (frame < tower.ready) continue;
         if (tower.lanes) {
           firePiercing(tower, frame);
           continue;
@@ -1790,6 +1823,7 @@
           if (Number.isFinite(range)) targets.push({ wolf, range });
         }
         if (!targets.length) continue;
+        let comboTarget;
         if (tower.flash) {
           onEvent?.({ frame, type: 'fire', tower: tower.key });
           for (const { wolf } of targets) attack(wolf, tower.damage, frame, tower);
@@ -1800,6 +1834,7 @@
             tower.taunt = null;
           }
           const primary = tower.taunt ?? tower.focus ?? tower.target;
+          comboTarget = primary;
           onEvent?.({ frame, type: 'fire', tower: tower.key, wolf: primary.index });
           if (tower.lightning) {
             strike(tower, primary, frame);
@@ -1819,7 +1854,7 @@
             }
           }
         }
-        afterShot(tower, frame);
+        afterOrdinaryShot(tower, comboTarget, frame);
       }
     }
 
