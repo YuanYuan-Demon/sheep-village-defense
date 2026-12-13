@@ -34,7 +34,7 @@ git submodule update --init --recursive
 
 ## 持续集成（GitHub Actions）
 
-统一的 [Defense planner CI](https://github.com/YuanYuan-Demon/sheep-village-defense/actions) 采用 Windows 优先：非 main 分支 push 运行快速检查，目标为 main 的 PR 或手动运行执行 Windows 全量回归、数据完整性验证、同版本战斗确定性及站点构建；main push 只构建并上传正式站点产物。主要开发与验收采用 Windows + Node.js 24.x，常规 CI 固定 Node.js 24.22.3，无需 npm 依赖；跨 Node 版本和跨平台诊断仅按需手动执行，不作为常规门禁；固定子模块、FFmpeg 原生测试及原样本数均保留。Windows 本机是主要开发及验收环境，远端 CI 仍为自动质量门禁；若 CI 不可用，须记录固定合并基线的本机证据并由维护者明确授权例外。性能基准及玩家布局校准独立手动运行。
+统一的 [Defense planner CI](https://github.com/YuanYuan-Demon/sheep-village-defense/actions) 仅在目标为 main 的 PR、main push 或手动触发时运行；非 main push 不重复启动检查。PR 按合并预览实际变更范围选择相关测试，未知或共享路径保守执行所有现有套件；纯 Flash 审计或 HTML5 客户端变更只执行相关检查，统一由 `PR quality gate` 汇总。main push 仅构建并归档正式规划器站点；手动 CI 执行全部现有套件。所有自动及手动 Workflow 使用 Windows + Node.js 24.22.3，取消跨平台和跨 Node 版本矩阵；固定子模块、FFmpeg 原生测试及原样本数均保留。规划器无需安装 npm 依赖，HTML5 客户端使用自身锁定依赖。性能基准及玩家布局校准独立手动运行。
 
 完整触发矩阵、PR 聚合门禁及产物说明见[自动化验证说明](docs/ci.md)。默认不自动合并 PR，共享 Runner 耗时不作为正式性能基准。
 
