@@ -12,6 +12,7 @@ test('默认控制台只显示摘要，可选原始 JSONL', () => {
   assert.equal(consoleLine(record), 'andiya-10w 完成 | 60.0 秒 | 已复测未达标 | 实际造价 105062');
   assert.equal(consoleLine({ ...record, layoutStatus: 'none', cost: null }), 'andiya-10w 完成 | 60.0 秒 | 无合法阵容');
   assert.equal(consoleLine({ ...record, layoutStatus: 'unverified' }), 'andiya-10w 完成 | 60.0 秒 | 未完成复测 | 实际造价 105062');
+  assert.equal(consoleLine({ type: 'run', case: 'impact-canary', elapsedMs: 1000, layoutStatus: 'none', cost: null }), 'impact-canary 完成 | 1.0 秒 | 无合法阵容');
 });
 
 test('CLI 参数边界、自动并发和模式约束', () => {
