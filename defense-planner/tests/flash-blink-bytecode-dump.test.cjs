@@ -21,8 +21,18 @@ test('dump original SWF bytecode for Blink and invincibility analysis', () => {
     }));
   }
   const event = inspect(raw, 'Monster', 'eventSkill');
-  const relevant = event.instructions.filter((row, i, all) =>
-    row.args.some(x => typeof x === 'string' && /blink|teleport|isTeleporting|STATUS_HIDE|invisible/i.test(x)) ||
-    (row.op.startsWith('call') && row.args.some(x => /blink|teleport/i.test(String(x)))));
-  console.log('EVENT_SKILL_RELEVANT', JSON.stringify(relevant));
+  console.log('EVENT_SKILL_BLINK_CONTEXT', JSON.stringify(
+    event.instructions.filter(row => row.offset >= 2220 && row.offset <= 2480)));
+  const blinkSkill = inspect(raw, 'BlinkSkill');
+  console.log('BLINK_SKILL_META', JSON.stringify({
+    instance: blinkSkill.instance, static: blinkSkill.static
+  }));
+  const writes = [];
+  for (const trait of meta.instance.filter(row => row.method !== undefined)) {
+    const method = inspect(raw, 'Monster', trait.name);
+    const refs = method.instructions.filter(row =>
+      ['setproperty', 'initproperty'].includes(row.op) && row.args[0] === 'isTeleporting');
+    if (refs.length) writes.push({ method: trait.name, refs });
+  }
+  console.log('IS_TELEPORTING_WRITES', JSON.stringify(writes));
 });
