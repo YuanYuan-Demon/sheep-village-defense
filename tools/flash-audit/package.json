@@ -1,0 +1,8 @@
+{
+  "dependencies": {
+    "@ruffle-rs/ruffle": "0.8.0",
+    "playwright-core": "1.66.0"
+  },
+  "name": "flash-audit",
+  "private": true
+}

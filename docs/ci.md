@@ -2,24 +2,31 @@
 
 ## 验收策略
 
-Windows 原生环境是主要开发及验收环境，性能对照优先保持硬件、Node 版本、种子、样本、预算和并发一致。主要开发与正式验收使用 Windows + Node.js 24.x；常规 CI 固定 Node.js 24.22.3（已通过 #73 本机验收），无需 npm install。升级具体版本须记录 Node/V8 并重新验证，不自动追逐最新补丁。Node 20+ 仍为现有运行最低声明，不代表所有版本均已验收。跨 Node 版本、Linux 等平台兼容性只在相关缺陷或明确需求出现时专项验证，不作为常规合并门禁。不减少测试用例、样本数或断言，不将 V8 模拟执行视为原生验收。
+Windows 原生环境是主要开发及验收环境，性能对照优先保持硬件、Node 版本、种子、样本、预算和并发一致。主要开发与正式验收使用 Windows + Node.js 24.x；常规 CI 固定 Node.js 24.22.3（已通过 #73 本机验收），规划器无需 npm install；HTML5 客户端使用其锁定依赖。升级具体版本须记录 Node/V8 并重新验证，不自动追逐最新补丁。Node 20+ 仍为现有运行最低声明，不代表所有版本均已验收。不配置跨 Node 版本或 Linux 兼容性 CI。不减少测试用例、样本数或断言，不将 V8 模拟执行视为原生验收。
 
-取消全仓库 LF 规范化专项，不批量转换历史文件、不修改现有 .gitattributes。已有生成数据（data 下的 JSON/JSONL 和规划器 data.js、terrain-data.js）继续执行 LF 与原始字节校验；原版 Flash 归档保留原始字节，禁止为统一换行符而重写原始资源。
+取消全仓库 LF 规范化专项，不批量转换历史文件、不批量修改现有 .gitattributes 规则。仅对 archive/flash-original/** 增加 -text，禁止 Windows checkout 将原始 XML 的 LF 转换为 CRLF，保持归档 Git blob 的原始字节与 manifest 哈希一致。已有生成数据（data 下的 JSON/JSONL 和规划器 data.js、terrain-data.js）继续执行 LF 与原始字节校验；原版 Flash 归档保留原始字节，禁止为统一换行符而重写原始资源。
 
-| 事件 | JS 语法 | 轻量回归 | Windows 完整回归 | 数据完整性 | 同版本确定性 | 构建站点 | 上传正式产物 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 非 main 分支 push | 是 | 是 | 否 | 否 | 否 | 否 | 否 |
-| 目标为 main 的 PR 创建或更新 | 是 | 否（包含于完整回归） | 是 | 是 | 是 | 是 | 否 |
-| main push | 否 | 否 | 否 | 否 | 否 | 是 | 是 |
-| 手动运行 CI | 是 | 否（包含于完整回归） | 是 | 是 | 是 | 是 | 否 |
+| 事件 | 自动执行内容 |
+| --- | --- |
+| 非 main 分支 push | 不启动独立 Workflow；有 PR 时由 PR synchronize 触发 |
+| 目标为 main 的 PR 创建或更新 | 始终执行范围判定与聚合门禁；按变更选择相关套件 |
+| main push | 构建站点并上传正式产物，不重复 PR 回归 |
+| 手动运行 CI | 所有已存在的功能套件及聚合门禁 |
+
+范围判定使用 PR 合并预览与确切 base SHA 的 Git diff，关闭重命名检测，考虑新增、删除和改名。判定失败阻断门禁，不默认跳过测试。
+
+- `tools/flash-audit/` 和 `docs/validation/flash-client/`：Flash 归档完整性及现有审计测试。
+- `game-client/`：锁定依赖安装、FFmpeg、Playwright Chromium、规则、合成资源、构建、浏览器测试。
+- 根 README 单独变更：范围判定与门禁。
+- 其他路径（含规划器、原始归档、数据、子模块、CI、自身测试及未知文件）：规划器全量以及所有存在的相关组件套件。混合变更按并集执行，删除整个组件后不调用已不存在的套件。独立组件自动测试统一纳入同一 workflow，不再各自配置 push/PR 工作流。
 
 ## 回归与数据验证
 
-- 快速检查使用 Windows 上的 Git Bash 检查已跟踪规划器 JavaScript 语法，非 main 分支 push 运行既有轻量回归；PR 和手动运行覆盖 Windows 全部测试文件，四个独立 Node 原生 shard，每个 shard 最多并发两个测试文件。
-- 快速回归及完整回归要求 FFmpeg/ffprobe 可用，缺失时尝试 Chocolatey 安装；安装或原生解码测试失败即失败，不将跳过视为通过。测试使用本地合成视频，不联网下载玩家录像。
+- 快速检查使用 Windows 上的 Git Bash 检查已跟踪规划器 JavaScript 语法；规划器相关 PR 与手动运行覆盖 Windows 全部测试文件，四个独立 Node 原生 shard，每个 shard 最多并发两个测试文件。
+- 完整回归要求 FFmpeg/ffprobe 可用，缺失时尝试 Chocolatey 安装；安装或原生解码测试失败即失败，不将跳过视为通过。测试使用本地合成视频，不联网下载玩家录像。
 - 数据完整性递归检出固定子模块，检查状态和四份原始配置非空；运行现有 data/tests 全部测试（包括原始 SWF 完整性）。重新执行两个数据提取脚本和规划器数据生成脚本，生成前后要求受约束文件无 CR 且未经过 Git 过滤的 blob 哈希与 HEAD 一致，并确认 data/ 与 defense-planner/src/data/ 无修改或未跟踪输出。
 - 同版本确定性针对当前检出提交（不是历史固定引擎），静态、动态模式各由独立 Node 进程重复 640 个固定样本（随机 BOSS 128、普通 512），共 2560 场；逐波核对输入、完整结果哈希、结算及环境身份。`--require-identical` 出现差异、覆盖缺失或证据错误时失败，保留扫描及差异报告 14 天。报告中的非有限数保留为规范化 `{nonfinite: ...}` 标记，避免 JSON 把 Infinity 静默写成 null 而无法复核结果哈希；旧报告仍可使用非门禁的普通比较。确定性不等于原版准确性或零漏达标。
-- 每次完整 CI 仅运行一次正式站点构建；main push 上传正式产物，不重复全量回归。相同 ref 的旧 CI 自动取消。
+- 每次规划器相关完整 CI 仅运行一次正式站点构建；main push 上传正式产物，不重复全量回归。相同 ref 的旧 CI 自动取消。
 
 ## 本机主要验收
 
@@ -65,17 +72,17 @@ Write-Host "Determinism evidence: $out"
 
 ## 合并门禁
 
-聚合检查 `PR quality gate` 仅在快速检查、数据完整性、Windows 全部四个分片、同版本确定性及站点构建成功时通过。建议配置 main 分支保护：必须通过 PR、要求该聚合状态、严格同步最新 main、限制绕过和直接推送。未配置或不能确认规则时，必须人工核对已验证合并预览与最新 main，不直接推送。提交 workflow 不自动修改分支保护。
+聚合检查 `PR quality gate` 始终在 PR 及手动 CI 中运行。范围判定必须成功；每个被选择的 Job 必须成功，未选择的 Job 必须明确为 skipped；失败、取消、缺失判定或意外跳过均阻断。仓库设置应要求 main 必须通过 PR、该聚合状态检查及严格同步最新 main；不允许直接推送或绕过。Workflow 提交本身不能修改仓库规则集，需在 GitHub Settings → Rules → Rulesets 中确认 PR CI 规则集为 Active、目标为 main、required status check 为 `PR quality gate`。
 
 若 Actions 额度或服务不可用，不得宣称远端 CI 已通过。只有维护者明确接受本机替代证据、确认风险并授权后，才可按既定流程 Squash Merge。保留完整测试覆盖率，不以替代环境为由省略相关测试或减少样本。
 
 ## 站点产物
 
-main 推送、目标为 main 的 PR 及手动 CI 运行 `npm run build:site`；仅 main push 成功上传 `defense-planner-site`（保留 14 天）。不自动部署 GitHub Pages 或发布 Release。带 [skip ci] 的提交不会自动触发相应 push/PR CI；如需要正式产物，须另行安排构建。
+main 推送、规划器相关 PR 及手动 CI 运行 `npm run build:site`；仅 main push 成功上传 `defense-planner-site`（保留 14 天）。不自动部署 GitHub Pages 或发布 Release。带 [skip ci] 的提交不会自动触发相应 push/PR CI；如需要正式产物，须另行安排构建。
 
 ## 专项实验
 
-- Battle determinism diagnostic 仅 `workflow_dispatch` 手动触发，用于明确需要跨版本诊断时在 Windows 上对比 Node 22.23.5 / 24.22.3，保留历史固定引擎、640 波输入与逐帧差异诊断。勾选 `include_linux` 才加入 Linux，复现原四组跨环境对照。此诊断不再随 PR 自动运行，也不是常规合并门禁。
+- Battle determinism diagnostic 仅手动触发，固定 Windows + Node 24.22.3，使用两个独立 runner 重复历史固定引擎的 640 波扫描，保留样本和逐帧差异诊断。不再运行 Linux 或跨 Node 版本矩阵；常规同环境门禁保持不变。
 - Player layout calibration 仍为手动工作流，Windows 上保留九个分片及代表性校准套件，原采样数量和报告附件不变。
 - Defense planner benchmark 仍为手动 Windows 工作流；默认 core、timed、60 秒、3 次重复、种子 12345、并发 1。样本数不变，JSONL 与可导入布局保留 30 天。共享 runner 性能仅供参考，正式对照以受控 Windows 本机为主。超时或脚本错误不得视为已验证达标。
 
