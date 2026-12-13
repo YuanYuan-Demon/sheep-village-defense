@@ -19,16 +19,18 @@ Windows 原生环境是主要开发及验收环境，性能对照优先保持硬
 
 - `tools/flash-audit/` 和 `docs/validation/flash-client/`：Flash 归档完整性及现有审计测试。
 - `game-client/`：锁定依赖安装、FFmpeg、Playwright Chromium、规则、合成资源、构建、浏览器测试。
-- 根 README 单独变更：范围判定与门禁。
-- 其他路径（含规划器、原始归档、数据、子模块、CI、自身测试及未知文件）：规划器全量以及所有存在的相关组件套件。混合变更按并集执行，删除整个组件后不调用已不存在的套件。独立组件自动测试统一纳入同一 workflow，不再各自配置 push/PR 工作流。
+- 根 README 与普通 Markdown 文档、规划器 Web CSS、单独修改的 benchmark 测试文件属于第一批低风险 staged 范围；具体执行策略见下文。
+- 其他路径（含规划器业务源码、核心战斗测试、原始归档、数据、子模块、CI、自身测试及未知文件）：继续使用旧策略与候选计划的并集。混合变更只要包含一个非白名单路径，就回退到该保守策略。删除整个组件后不调用已不存在的套件。独立组件自动测试统一纳入同一 workflow，不再各自配置 push/PR 工作流。
 
-## 精细影响分析（第一阶段：影子验证）
+## 精细影响分析（第二阶段：低风险 staged rollout）
 
-- `.github/config/modules.json` 列出已知输入路径；`test-suites.json` 注册每个现有测试文件及套件输入，允许多重依赖。当前按测试文件分组，不改变原断言或样本。未知路径与 CI 基础设施仍触发全量。新增或删除测试必须更新注册表；缺失、重复或未知测试阻断门禁。
-- `impact.cjs` 使用实际合并预览生成 candidate（精细选择）和 selected（实际执行）两份计划；在 scope 日志及 Job Summary 中展示两者。当前工作流固定 `CI_IMPACT_MODE: shadow`，实际执行为旧策略与 candidate 的并集，尚未启用跳过旧策略所需的检查。后续以不同类型 PR 的真实日志验证候选范围，再以独立 PR 切换 enforce。手动全量不受模式影响。
-- 现有回归文件根据选中套件生成最多四个矩阵任务，其中仅 native-media 批次安装并强制使用 FFmpeg。每个文件在同一次计划中恰好执行一次。数据、审计、客户端、确定性、构建拥有独立门禁标志。
-- 确定性按 static/dynamic 两个矩阵任务并行；每种模式仍在同一 Windows runner 的两个独立 Node 进程重复全部 640 样本，并保存该模式的扫描及比较附件。
-- 当前依赖声明是保守的文件级初始基线，特别保留 stability 与 optimizer 对确定性输入的影响，布局暂按整体目录选择；视频采集回执是媒体处理链的输入，采集变更保守执行下游媒体测试；普通文档不新增链接检查，独立布阵工具等未识别路径继续全量，不声明已有专项覆盖。严禁在实际验证前把 candidate 当作通过结果。
+- `.github/config/modules.json` 列出已知输入路径；`test-suites.json` 注册每个现有测试文件及套件输入，允许多重依赖。新增、遗漏或重复注册测试会阻断门禁。
+- `impact.cjs` 同时计算三份计划：candidate（依赖图候选）、shadowSelected（旧策略与候选的并集，作为原覆盖基线）和 selected（实际执行）。CI 的 `CI_IMPACT_MODE` 当前为 `staged`；Scope 日志及 Job Summary 会显示策略、三份套件清单及回归文件数量。仍支持显式 `shadow` 模式进行纯影子对照，`enforce` 仅供后续评估，不作为当前默认。
+- 第一批 staged 白名单严格限定为：根 README、`defense-planner/README.md`、`docs/validation/` 之外的普通 Markdown；`defense-planner/web/**/*.css`（执行站点构建及独立的嵌入式宝石/建筑图标资源回归）；以及仅修改 `benchmark` 注册测试文件的 PR（执行完整 benchmark 测试套件）。文档变更不启动业务测试；CSS 变更执行站点构建及独立图标资源回归；benchmark 测试变更执行该套件全部测试。
+- 只要 PR 同时修改白名单外文件、核心战斗/寻路测试、求解器/评价、游戏数据、原始归档、校准/取证、客户端、CI 配置或未知路径，就整体回退到 `shadowSelected`。未知路径及 CI 配置仍触发全量；混合 PR 不会只执行白名单部分。
+- 核心战斗仿真源码及其测试不在白名单。战斗、寻路、技能、伤害、路径、地图规则等变更继续执行完整回归、数据/审计/客户端相关检查及静态/动态确定性；确定性仍保持两种模式各自两次独立进程、每次 640 样本，共 2560 场，不减少任何样本或断言。
+- 当前真实 PR #88 曾在旧 Shadow 模式下验证 benchmark 测试文件变更：candidate 为 benchmark，旧策略仍执行全部套件。它是 staged 首批白名单的历史对照，但不是 staged 模式的原生实测。切换 staged 后，必须再用一个仅改 benchmark 测试文件的真实 PR 检查实际 Job 是否只运行 benchmark，并核对 Job Summary 的 shadow 对照；在该 canary 通过前，不扩大白名单。
+- `shadow` 模式可作为回滚/对照手段；若 staged 选择或注册校验异常，Scope Job 失败并阻断门禁。手动 CI 仍强制全量，不受 staged 白名单影响。
 
 ## 回归与数据验证
 

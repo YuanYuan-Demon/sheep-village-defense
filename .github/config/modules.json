@@ -70,5 +70,10 @@
   ],
   "client": [
     "game-client/"
+  ],
+  "webAssets": [
+    "defense-planner/web/app.js",
+    "defense-planner/web/index.html",
+    "defense-planner/web/style.css"
   ]
 }

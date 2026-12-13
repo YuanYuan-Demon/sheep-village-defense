@@ -9,16 +9,23 @@ test('every registered file is covered exactly once in a full plan',()=>{
   const p=plan([], 'enforce', true);
   const expected=Object.values(suites).filter(s=>s.kind==='regression').flatMap(s=>s.tests).sort();
   assert.deepEqual(p.matrix.include.flatMap(b=>b.files).sort(),expected);
+  assert.deepEqual(p.selected,p.shadowSelected);
   assert.equal(p.selected.length,Object.keys(suites).length);
   assert.equal(p.matrix.include.length,4);
   assert.equal(p.matrix.include.filter(b=>b.ffmpeg).length,1);
 });
 test('CSS, standalone video and client changes exclude unrelated suites',()=>{
-  assert.deepEqual(plan(['defense-planner/web/style.css']).selected,['app','build']);
+  assert.deepEqual(plan(['defense-planner/web/style.css']).selected,['assets','build']);
   assert.deepEqual(plan(['defense-planner/scripts/video-collector.cjs']).selected,['frames','video']);
   assert.deepEqual(plan(['game-client/src/style.css']).selected,['client']);
   assert.equal(plan(['game-client/src/style.css']).regression,false);
   assert.deepEqual(plan(['docs/寻路规则_完整版.md']).selected,[]);
+});
+test('web app entry and document changes select embedded artwork checks',()=>{
+  const p=plan(['defense-planner/web/app.js']);
+  for(const id of ['app','assets','build']) assert.ok(p.selected.includes(id),id);
+  const html=plan(['defense-planner/web/index.html']);
+  assert.deepEqual(html.selected,['app','assets','build']);
 });
 test('shared battle engine and runtime data select downstream consumers',()=>{
   const p=plan(['defense-planner/src/simulation/battle.js']);
@@ -44,8 +51,9 @@ test('unknown, CI, deleted shared path and rename old path fail safe',()=>{
 });
 test('shadow preserves every legacy check and logs candidate separately',()=>{
   const p=plan(['defense-planner/web/style.css'],'shadow');
-  assert.deepEqual(p.candidate,['app','build']);
+  assert.deepEqual(p.candidate,['assets','build']);
   assert.equal(p.selected.length,Object.keys(suites).length);
+  assert.deepEqual(p.selected,p.shadowSelected);
   assert.deepEqual(plan(['game-client/src/style.css'],'shadow').selected,['client']);
 });
 test('unregistered and removed tests block planning',()=>{
@@ -58,4 +66,39 @@ test('scope checkout fetches full history so stale PR base SHAs remain available
   const scopeJob=workflow.split('\n  quick:\n',1)[0];
   assert.match(scopeJob,/fetch-depth:\s*0/);
   assert.doesNotMatch(scopeJob,/fetch-depth:\s*2/);
+});
+
+test('staged mode enforces only allowlisted low-risk changes and keeps shadow reference',()=>{
+  const css=plan(['defense-planner/web/style.css'],'staged');
+  assert.equal(css.stagedApplied,true);
+  assert.equal(css.strategy,'staged-low-risk');
+  assert.deepEqual(css.candidate,['assets','build']);
+  assert.deepEqual(css.selected,['assets','build']);
+  assert.equal(css.shadowSelected.length,Object.keys(suites).length);
+
+  const docs=plan(['docs/solver-overview.md'],'staged');
+  assert.equal(docs.stagedApplied,true);
+  assert.deepEqual(docs.candidate,[]);
+  assert.deepEqual(docs.selected,[]);
+  assert.equal(docs.shadowSelected.length,Object.keys(suites).length);
+
+  const benchmark=plan(['defense-planner/tests/benchmark-console.test.cjs'],'staged');
+  assert.equal(benchmark.stagedApplied,true);
+  assert.deepEqual(benchmark.candidate,['benchmark']);
+  assert.deepEqual(benchmark.selected,['benchmark']);
+  assert.equal(benchmark.shadowSelected.length,Object.keys(suites).length);
+});
+
+test('staged mode falls back to shadow for core, unknown and mixed changes',()=>{
+  for(const files of [
+    ['defense-planner/src/simulation/battle.js'],
+    ['defense-planner/tests/flash-astar.test.cjs'],
+    ['new-component/source.js'],
+    ['defense-planner/web/style.css','defense-planner/src/simulation/battle.js']
+  ]) {
+    const p=plan(files,'staged');
+    assert.equal(p.stagedApplied,false,files.join(','));
+    assert.equal(p.strategy,'shadow-fallback',files.join(','));
+    assert.deepEqual(p.selected,p.shadowSelected,files.join(','));
+  }
 });
