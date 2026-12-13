@@ -40,7 +40,8 @@
       "defense-planner/tests/map-barrier-layer.test.cjs",
       "defense-planner/tests/path-reservations.test.cjs",
       "defense-planner/tests/simulation-termination.test.cjs",
-      "defense-planner/tests/terrain-passability.test.cjs"
+      "defense-planner/tests/terrain-passability.test.cjs",
+      "defense-planner/tests/flash-blink-invincibility.test.cjs"
     ]
   },
   "evidence": {
@@ -69,7 +70,6 @@
     ],
     "ffmpeg": false,
     "tests": [
-      "defense-planner/tests/gem-budget.test.cjs",
       "defense-planner/tests/residual-evaluation.test.cjs",
       "defense-planner/tests/search-biqiu.test.cjs",
       "defense-planner/tests/search-hululu.test.cjs",
@@ -102,6 +102,7 @@
     "ffmpeg": false,
     "tests": [
       "defense-planner/tests/build.test.cjs",
+      "defense-planner/tests/gem-budget.test.cjs",
       "defense-planner/tests/layout-editor.test.cjs"
     ]
   },
