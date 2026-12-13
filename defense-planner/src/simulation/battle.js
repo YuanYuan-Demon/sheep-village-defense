@@ -1692,12 +1692,18 @@
       tower.ready = frame + (tower.extraShots ? 1 : tower.cooldown);
     }
 
-    function targetRange(tower, wolf, frame) {
+    function targetRange(tower, wolf, frame, retained = false) {
       if (wolf.hp <= 0 || wolf.invincible || !(wolf.airborne ? tower.airRate : tower.groundRate)
           || (!tower.flash && frame < wolf.invisibleUntil)
           || (tower.lightning && wolf.data.isolation)) return Infinity;
-      const range = distance(wolf.x, wolf.y, tower.x, tower.y) - wolf.radius;
-      return (tower.flash || range > tower.minRange) && range <= tower.range ? range : Infinity;
+      // Monster.distance: integer sub-grid body-edge distance. New single
+      // targets include the maximum; list queries and retained targets do not.
+      const range = Math.trunc(Math.trunc(distance(wolf.x, wolf.y, tower.x, tower.y) * 1000) - wolf.data.width / 3);
+      const maximum = Math.round(tower.range * 1000), minimum = Math.round(tower.minRange * 1000);
+      const strictMax = retained || tower.flash || tower.extraTargets;
+      if (strictMax ? range >= maximum : range > maximum) return Infinity;
+      if (!tower.flash && (retained ? minimum !== 0 && range < minimum : range <= minimum)) return Infinity;
+      return range;
     }
 
     function piercingLane(tower, wolf) {
@@ -1789,17 +1795,18 @@
           const range = targetRange(tower, wolf, frame);
           if (Number.isFinite(range)) targets.push({ wolf, range });
         }
-        if (!targets.length) continue;
         if (tower.flash) {
+          if (!targets.length) continue;
           onEvent?.({ frame, type: 'fire', tower: tower.key });
           for (const { wolf } of targets) attack(wolf, tower.damage, frame, tower);
         } else {
           targets.sort((a, b) => a.range - b.range);
-          if (!targets.some(({ wolf }) => wolf === tower.target)) tower.target = targets[0].wolf;
+          if (!tower.target || !Number.isFinite(targetRange(tower, tower.target, frame, true))) tower.target = targets[0]?.wolf ?? null;
           if (tower.taunt && (tower.taunt.tauntUntil <= frame || !targets.some(({ wolf }) => wolf === tower.taunt))) {
             tower.taunt = null;
           }
           const primary = tower.taunt ?? tower.focus ?? tower.target;
+          if (!primary) continue;
           onEvent?.({ frame, type: 'fire', tower: tower.key, wolf: primary.index });
           if (tower.lightning) {
             strike(tower, primary, frame);
