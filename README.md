@@ -9,6 +9,7 @@
 - [当前算法架构](docs/当前算法架构.md)
 - [游戏数据与字段说明](data/README.md)
 - [原始 Flash 文件归档](archive/flash-original/说明.txt)
+- [离线客户端研究与验证](docs/validation/flash-client/README.md) · [复现工具](tools/flash-audit/README.md)
 
 攻略配图保存在各自 Markdown 旁边的 `.assets` 目录中。
 
