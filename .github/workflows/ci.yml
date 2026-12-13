@@ -51,7 +51,7 @@ jobs:
       - id: scope
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          CI_IMPACT_MODE: shadow
+          CI_IMPACT_MODE: staged
         run: node .github/scripts/impact.cjs
 
   quick:
