@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#19372e">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./art/icon.png">
+  <link rel="apple-touch-icon" href="./art/icon-192.png">
+  <title>保卫羊村 · 巴罗村</title>
+</head>
+<body>
+  <main id="game">
+    <div id="field" aria-label="巴罗村布阵地图"></div>
+    <header>
+      <div class="wood village"><img src="./art/sheep.webp" alt=""><div>巴罗村<small id="saved">本地存档</small></div></div>
+      <div class="meter"><img src="./art/silver.webp" alt="银币"><strong id="money"></strong></div>
+      <div class="wave wood">第 <b id="wave"></b> / 3 波</div>
+      <button class="wood round" id="sound" aria-label="音效"></button>
+      <button class="wood round" id="help" aria-label="玩法与设置">?</button>
+    </header>
+    <div id="hint" role="status">正在进入巴罗村…</div>
+    <footer>
+      <div id="build" class="bar wood">
+        <div id="shop"></div>
+        <div id="edit" hidden>
+          <strong id="tower"></strong>
+          <button id="upgrade" class="green"></button>
+          <button id="sell" class="card"></button>
+          <button id="close" class="round wood" aria-label="取消选中">×</button>
+        </div>
+        <button id="suggest" class="green">推荐布阵</button>
+        <button id="start" class="orange">▶ 出战</button>
+      </div>
+      <div id="fight" class="bar wood" hidden>
+        <strong id="count"></strong>
+        <button class="card" id="speed">×2</button>
+        <button class="green" id="pause">暂停</button>
+        <button class="orange" id="back">撤回</button>
+      </div>
+    </footer>
+    <dialog id="panel"><h2></h2><p></p><div class="actions"></div></dialog>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+public/art/
+android/
+ios/
+*.local
+
+.art-stage-*/
+.art-backup-*/
