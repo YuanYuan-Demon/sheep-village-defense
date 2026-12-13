@@ -9,7 +9,7 @@ require('../src/evaluation/stability.js');
 const B = globalThis.Battle;
 const S = globalThis.Stability;
 
-test('剩余预算精调可组合墙转塔与升级，三类复测不退步', async (t) => {
+function fixture() {
   const board = S.loadBoard('m2A');
   const caps = { silver: 22000, gems: { hong2: 2, lv2: 2, lan2: 2 },
     samples: 512, randomBossSamples: 128, bossSamples: 64 };
@@ -19,12 +19,49 @@ test('剩余预算精调可组合墙转塔与升级，三类复测不退步', as
     ['F2', 'sandanta', 14, 'hong2'], ['F3', 'sandanta', 41, 'lv2'], ['G5', 'sandanta', 5, 'lan2'],
     ['H2', 'shaota', 35, 'lan2'], ['I3', 'shaota', 73, 'lv2'],
   ]) cells[key] = { type, level, gem };
+  return { board, caps, cells };
+}
+
+test('原精调起点在校准引擎中已全样本零漏，组合算子仍可生成合法墙转塔与升级', async () => {
+  const { board, caps, cells } = fixture();
+  const original = structuredClone(cells);
+  const candidate = { ...board, cells, limits: caps };
+  const report = await S.evaluateLayout(candidate);
+  assert.deepEqual([report.stats.wins, report.randomBoss.stats.wins, report.boss.stats.wins], [512, 128, 64]);
+  assert.deepEqual([report.stats.waves, report.randomBoss.stats.waves, report.boss.stats.waves], [512, 128, 64]);
+  assert.equal(B.budget(cells).total, 21502);
+  const variants = globalThis.SolverNeighborhoods.budgetVariants;
+  const split = { ...caps, silver: 21502 + Math.floor((caps.silver - 21502) / 2) };
+  const routes = S.canEvaluate(candidate);
+  let joint;
+  for (const first of variants({ board: candidate, cost: 21502 }, split)) {
+    const wall = Object.keys(cells).find(key => cells[key].type === 'wall' && first.cells[key].type !== 'wall');
+    if (!wall) continue;
+    for (const second of variants({ board: first, cost: B.budget(first.cells).total }, caps, true)) {
+      const upgrade = Object.keys(cells).find(key => cells[key].type !== 'wall' && second.cells[key].level > cells[key].level);
+      if (!upgrade || !S.withinBudget(B.budget(second.cells), caps)) continue;
+      assert.deepEqual(S.canEvaluate(second), routes);
+      joint = second;
+      break;
+    }
+    if (joint) break;
+  }
+  assert.ok(joint, 'must generate a legal wall-to-tower plus existing-tower upgrade');
+  assert.deepEqual(cells, original);
+});
+
+test('剩余预算精调修复未达标的随机BOSS样本，三类完整复测不退步', async (t) => {
+  const { board, caps, cells } = fixture();
+  // The unchanged former fixture now passes all 704 samples and would skip
+  // polishBudget. Lower only one tower level in the test fixture; restoring
+  // that level is known to be feasible without changing the budget or goals.
+  cells.F3.level = 40;
   const before = structuredClone(cells);
   const candidate = { ...board, cells, limits: caps };
   const original = await S.evaluateLayout(candidate);
-  // Flash integer collision changes the diagnostic starting layout, not the acceptance target.
-  assert.deepEqual([original.stats.wins, original.randomBoss.stats.wins, original.boss.stats.wins], [504, 127, 64]);
-  assert.equal(B.budget(cells).total, 21502);
+  assert.deepEqual([original.stats.wins, original.randomBoss.stats.wins, original.boss.stats.wins], [511, 127, 64]);
+  assert.deepEqual([original.stats.waves, original.randomBoss.stats.waves, original.boss.stats.waves], [512, 128, 64]);
+  assert.equal(B.budget(cells).total, 21275);
   t.mock.method(globalThis.LayoutSolver, 'search', async () => ({ board: candidate, tested: 1 }));
   const result = await S.search({ ...board, limits: caps }, caps, .99);
   assert.ok(result.review.stats.wins >= 511, JSON.stringify(result.review));
