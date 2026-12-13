@@ -19,17 +19,17 @@ Windows 原生环境是主要开发及验收环境，性能对照优先保持硬
 
 - `tools/flash-audit/` 和 `docs/validation/flash-client/`：Flash 归档完整性及现有审计测试。
 - `game-client/`：锁定依赖安装、FFmpeg、Playwright Chromium、规则、合成资源、构建、浏览器测试。
-- 根 README 与普通 Markdown 文档、规划器 Web CSS、单独修改的 benchmark 测试文件属于第一批低风险 staged 范围；具体执行策略见下文。
+- 根 README 与普通 Markdown 文档、规划器 Web CSS、单独修改的 benchmark 与 web-assets 隔离套件测试文件属于第一批低风险 staged 范围；具体执行策略见下文。
 - 其他路径（含规划器业务源码、核心战斗测试、原始归档、数据、子模块、CI、自身测试及未知文件）：继续使用旧策略与候选计划的并集。混合变更只要包含一个非白名单路径，就回退到该保守策略。删除整个组件后不调用已不存在的套件。独立组件自动测试统一纳入同一 workflow，不再各自配置 push/PR 工作流。
 
 ## 精细影响分析（第二阶段：低风险 staged rollout）
 
 - `.github/config/modules.json` 列出已知输入路径；`test-suites.json` 注册每个现有测试文件及套件输入，允许多重依赖。新增、遗漏或重复注册测试会阻断门禁。
 - `impact.cjs` 同时计算三份计划：candidate（依赖图候选）、shadowSelected（旧策略与候选的并集，作为原覆盖基线）和 selected（实际执行）。CI 的 `CI_IMPACT_MODE` 当前为 `staged`；Scope 日志及 Job Summary 会显示策略、三份套件清单及回归文件数量。仍支持显式 `shadow` 模式进行纯影子对照，`enforce` 仅供后续评估，不作为当前默认。
-- 第一批 staged 白名单严格限定为：根 README、`defense-planner/README.md`、`docs/validation/` 之外的普通 Markdown；`defense-planner/web/**/*.css`（执行站点构建及独立的嵌入式宝石/建筑图标资源回归）；以及仅修改 `benchmark` 注册测试文件的 PR（执行完整 benchmark 测试套件）。文档变更不启动业务测试；CSS 变更执行站点构建及独立图标资源回归；benchmark 测试变更执行该套件全部测试。
+- 第一批 staged 白名单严格限定为：根 README、`defense-planner/README.md`、`docs/validation/` 之外的普通 Markdown；`defense-planner/web/**/*.css`（执行站点构建及独立的嵌入式宝石/建筑图标资源回归）；以及仅修改 `benchmark` 或 `assets` 注册测试文件的 PR（分别执行完整 benchmark 套件或独立 SVG 资源回归）。文档变更不启动业务测试；CSS 变更执行站点构建及独立图标资源回归；benchmark 测试变更执行该套件全部测试；web-assets 测试变更执行完整 SVG 资源回归。
 - 只要 PR 同时修改白名单外文件、核心战斗/寻路测试、求解器/评价、游戏数据、原始归档、校准/取证、客户端、CI 配置或未知路径，就整体回退到 `shadowSelected`。未知路径及 CI 配置仍触发全量；混合 PR 不会只执行白名单部分。
 - 核心战斗仿真源码及其测试不在白名单。战斗、寻路、技能、伤害、路径、地图规则等变更继续执行完整回归、数据/审计/客户端相关检查及静态/动态确定性；确定性仍保持两种模式各自两次独立进程、每次 640 样本，共 2560 场，不减少任何样本或断言。
-- 当前真实 PR #88 曾在旧 Shadow 模式下验证 benchmark 测试文件变更：candidate 为 benchmark，旧策略仍执行全部套件。它是 staged 首批白名单的历史对照，但不是 staged 模式的原生实测。切换 staged 后，必须再用一个仅改 benchmark 测试文件的真实 PR 检查实际 Job 是否只运行 benchmark，并核对 Job Summary 的 shadow 对照；在该 canary 通过前，不扩大白名单。
+- 真实 staged canary 已验证：PR #91 仅修改 `benchmark-console.test.cjs`，candidate/selected 仅为 benchmark，6 个回归文件、18 项测试通过，Shadow 保留 14 个套件；PR #92 仅修改 `web/style.css`，candidate/selected 为 assets + build，SVG 资源测试 3/3 及站点构建通过，Shadow 同样保留 14 个套件。两次 canary 的其他无关检查均明确 skipped，PR quality gate 成功。PR #94 将 `web-assets.test.cjs` 纳入隔离测试白名单；合并后须再以仅修改该文件的真实 PR 验证 selected 仅为 assets，并核对 Shadow 对照，在该 canary 通过前不继续扩大其他套件范围。
 - `shadow` 模式可作为回滚/对照手段；若 staged 选择或注册校验异常，Scope Job 失败并阻断门禁。手动 CI 仍强制全量，不受 staged 白名单影响。
 
 ## 回归与数据验证

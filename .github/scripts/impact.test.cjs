@@ -87,6 +87,13 @@ test('staged mode enforces only allowlisted low-risk changes and keeps shadow re
   assert.deepEqual(benchmark.candidate,['benchmark']);
   assert.deepEqual(benchmark.selected,['benchmark']);
   assert.equal(benchmark.shadowSelected.length,Object.keys(suites).length);
+
+  const assets=plan(['defense-planner/tests/web-assets.test.cjs'],'staged');
+  assert.equal(assets.stagedApplied,true);
+  assert.equal(assets.strategy,'staged-low-risk');
+  assert.deepEqual(assets.candidate,['assets']);
+  assert.deepEqual(assets.selected,['assets']);
+  assert.equal(assets.shadowSelected.length,Object.keys(suites).length);
 });
 
 test('staged mode falls back to shadow for core, unknown and mixed changes',()=>{
