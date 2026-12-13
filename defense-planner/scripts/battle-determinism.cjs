@@ -16,6 +16,9 @@ function canonical(value) {
   return JSON.stringify(value) ?? 'null';
 }
 function hash(value) { return crypto.createHash('sha256').update(canonical(value)).digest('hex'); }
+// Keep the same canonical representation on disk: JSON.stringify would
+// silently turn Infinity (e.g. minMargin when no wolf is defeated) into null.
+function snapshotResult(result) { return JSON.parse(canonical(result)); }
 function outcome(result) {
   return { leaks: result.leaks, bossLeaks: result.bossLeaks ?? 0, pending: result.pending,
     pendingBosses: result.pendingBosses ?? 0, termination: result.termination ?? null };
@@ -57,6 +60,24 @@ function compareScans(reports) {
     pairs.push({ a: a.environment, b: b.environment, changes });
   }
   return { schema: 1, commit: first.commit, ...modeMetadata(reportPathMode(first)), pairs, selected: [...selected.values()] };
+}
+function requireIdenticalScans(reports, comparison) {
+  if (reports.length !== 2) throw Error('Same-runtime gate requires exactly two scans');
+  const first = reports[0];
+  const expected = cases.flatMap(c => Array.from({length:c.count}, (_,sample)=>[c.id,c.mode,sample]));
+  for (const report of reports) {
+    if (canonical(report.environment) !== canonical(first.environment) ||
+        !['platform','arch','node','v8'].every(key => typeof report.environment?.[key] === 'string' && report.environment[key]))
+      throw Error('Same-runtime gate requires matching platform, architecture, Node and V8');
+    if (canonical(report.rows.map(row=>[row.id,row.mode,row.sample])) !== canonical(expected))
+      throw Error('Same-runtime gate requires all 640 fixed samples in order');
+    for (const row of report.rows) {
+      if (!row.result || row.resultHash !== hash(row.result) || canonical(row.outcome) !== canonical(outcome(row.result)))
+        throw Error('Invalid scan result evidence for '+row.id+':'+row.sample);
+    }
+  }
+  if (comparison.pairs.some(pair=>Object.values(pair.changes).some(change=>change.resultDifferences || change.outcomeDifferences)))
+    throw Error('Same-runtime battle determinism failed');
 }
 function compareTraces(reports) {
   if (reports.length < 2) throw Error('Need at least two traces');
@@ -105,7 +126,7 @@ function run(root, selection, trace = false, emitEvent, pathMode = 'static') {
       const config = pathMode === 'dynamic' ? {...original,pathMode} : original;
       const input = hash({board,order,config});
       const result = B.simulate(plan,order,config);
-      const row = { id:c.id, mode:c.mode, sample, input, outcome:outcome(result), resultHash:hash(result), result };
+      const row = { id:c.id, mode:c.mode, sample, input, outcome:outcome(result), resultHash:hash(result), result:snapshotResult(result) };
       if(trace) {
         const frames = new Map();
         const observed = B.simulate(plan,order,{...config,traceInterval:1,traceProjectiles:true,onEvent(event) {
@@ -126,14 +147,17 @@ function run(root, selection, trace = false, emitEvent, pathMode = 'static') {
 function main() {
   const {values,positionals}=parseArgs({allowPositionals:true,options:{
     'engine-root':{type:'string',default:path.resolve(__dirname,'../..')},output:{type:'string'},
-    compare:{type:'boolean'},'compare-traces':{type:'boolean'},selection:{type:'string'},
+    compare:{type:'boolean'},'compare-traces':{type:'boolean'},'require-identical':{type:'boolean'},selection:{type:'string'},
     case:{type:'string'},sample:{type:'string'},events:{type:'string'},'path-mode':{type:'string'}
   }});
   const read=p=>JSON.parse(fs.readFileSync(p,'utf8').replace(/^\uFEFF/,''));
-  let result;
+  let result, reports;
+  if(values['require-identical'] && (!values.compare || values['compare-traces']))
+    throw Error('--require-identical requires --compare');
   if(values.compare||values['compare-traces']) {
     if (values['path-mode'] !== undefined) throw Error('Comparison reads path mode from reports');
-    result=(values.compare?compareScans:compareTraces)(positionals.map(read));
+    reports=positionals.map(read);
+    result=(values.compare?compareScans:compareTraces)(reports);
   } else {
     const selectedReport=values.selection?read(values.selection):null;
     const selection=selectedReport?selectedReport.selected:values.case!==undefined?
@@ -148,6 +172,7 @@ function main() {
   }
   const json=JSON.stringify(result,null,2)+'\n';
   if(values.output)fs.writeFileSync(values.output,json);else process.stdout.write(json);
+  if(values['require-identical'])requireIdenticalScans(reports,result);
 }
-module.exports={canonical,hash,outcome,compareScans,compareTraces};
+module.exports={canonical,hash,snapshotResult,outcome,compareScans,compareTraces,requireIdenticalScans};
 if(require.main===module){try{main()}catch(e){console.error(e.stack);process.exitCode=1;}}

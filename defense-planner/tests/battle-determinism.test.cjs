@@ -1,12 +1,16 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const {hash,compareScans,compareTraces}=require('../scripts/battle-determinism.cjs');
+const {hash,snapshotResult,outcome,compareScans,compareTraces,requireIdenticalScans}=require('../scripts/battle-determinism.cjs');
 const report=(platform,rows)=>({schema:1,commit:'fixed',dirty:false,environment:{platform,node:'same'},rows});
 const row=(id,sample,n)=>({id,sample,input:'fixed-input',resultHash:hash(n),outcome:{leaks:n}});
 test('canonical fingerprints ignore object key order but retain numeric differences',()=>{
   assert.equal(hash({a:1,b:2}),hash({b:2,a:1}));
   assert.notEqual(hash(1),hash(1.0000000000000002));
   assert.notEqual(hash(Infinity),hash(null));
+  const raw={minMargin:Infinity, nested:[-Infinity, NaN, 0]};
+  const persisted=JSON.parse(JSON.stringify(snapshotResult(raw)));
+  assert.equal(hash(persisted),hash(raw));
+  assert.deepEqual(persisted.minMargin,{nonfinite:'Infinity'});
 });
 test('scan identifies earliest outcome difference without accepting different wave inputs',()=>{
   const a=report('win',[row('26-01',0,0),row('26-01',1,0)]);
@@ -35,4 +39,57 @@ test('determinism reports preserve dynamic mode and reject cross-mode comparison
   const emptyA={...a,rows:[]},emptyB={...b,rows:[]};
   assert.throws(()=>compareTraces([emptyA,{...emptyB,pathMode:'dynamic'}]),/path modes/);
   assert.equal(compareTraces([{...emptyA,pathMode:'dynamic'},{...emptyB,pathMode:'dynamic'}]).pathMode,'dynamic');
+});
+
+test('same-runtime gate requires full sample coverage, identical environment and exact results',()=>{
+  const environment={platform:'win32',arch:'x64',node:'v24.22.3',v8:'fixed'};
+  const rows=[['26-01','randomBoss',128],['26-02','ordinary',512]].flatMap(([id,mode,count])=>
+    Array.from({length:count},(_,sample)=>{
+      const result=snapshotResult({leaks:0,pending:0,frames:100,minMargin:Infinity});
+      return {id,mode,sample,input:'input-'+id+'-'+sample,result,resultHash:hash(result),outcome:outcome(result)};
+    }));
+  const a={...report('win',rows),environment};
+  const check=(x,y)=>requireIdenticalScans([x,y],compareScans([x,y]));
+  assert.doesNotThrow(()=>check(a,structuredClone(a)));
+  assert.throws(()=>check(a,{...a,environment:{...environment,node:'v22.23.5'}}),/matching platform/);
+  const short={...a,rows:rows.slice(0,-1)};
+  assert.throws(()=>check(short,short),/all 640/);
+  const different=structuredClone(a);
+  different.rows[0].result.frames++;
+  different.rows[0].resultHash=hash(different.rows[0].result);
+  assert.throws(()=>check(a,different),/determinism failed/);
+  const corrupt=structuredClone(a);
+  corrupt.rows[0].result.frames++;
+  assert.throws(()=>check(a,corrupt),/Invalid scan result evidence/);
+});
+
+test('strict comparison CLI fails on differences but preserves the diagnostic report',()=>{
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+  const {spawnSync}=require('node:child_process');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'sheep-determinism-'));
+  try {
+    const environment={platform:'win32',arch:'x64',node:'v24.22.3',v8:'fixed'};
+    const rows=[['26-01','randomBoss',128],['26-02','ordinary',512]].flatMap(([id,mode,count])=>
+      Array.from({length:count},(_,sample)=>{
+        const result=snapshotResult({leaks:0,pending:0,frames:100,minMargin:Infinity});
+        return {id,mode,sample,input:'input-'+id+'-'+sample,result,resultHash:hash(result),outcome:outcome(result)};
+      }));
+    const first={...report('win',rows),environment};
+    const second=structuredClone(first);
+    const a=path.join(dir,'a.json'),b=path.join(dir,'b.json'),out=path.join(dir,'comparison.json');
+    const script=path.resolve(__dirname,'../scripts/battle-determinism.cjs');
+    const write=(file,value)=>fs.writeFileSync(file,JSON.stringify(value));
+    const run=(...args)=>spawnSync(process.execPath,[script,'--compare',a,b,'--output',out,...args],{encoding:'utf8'});
+    write(a,first);write(b,second);
+    const same=run('--require-identical');
+    assert.equal(same.status,0,same.stderr);
+    second.rows[0].result.frames++;
+    second.rows[0].resultHash=hash(second.rows[0].result);
+    write(b,second);
+    const different=run('--require-identical');
+    assert.notEqual(different.status,0);
+    assert.match(different.stderr,/Same-runtime battle determinism failed/);
+    assert.deepEqual(JSON.parse(fs.readFileSync(out,'utf8')).selected,[{id:'26-01',sample:0}]);
+    assert.equal(run().status,0,'cross-environment diagnostic comparison remains non-gating');
+  } finally {fs.rmSync(dir,{recursive:true,force:true});}
 });
