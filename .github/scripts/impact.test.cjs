@@ -94,12 +94,27 @@ test('staged mode enforces only allowlisted low-risk changes and keeps shadow re
   assert.deepEqual(assets.candidate,['assets']);
   assert.deepEqual(assets.selected,['assets']);
   assert.equal(assets.shadowSelected.length,Object.keys(suites).length);
+
+  const video=plan(['defense-planner/tests/video-collector.test.cjs'],'staged');
+  assert.equal(video.stagedApplied,true);
+  assert.equal(video.strategy,'staged-low-risk');
+  assert.deepEqual(video.candidate,['video']);
+  assert.deepEqual(video.selected,['video']);
+  assert.equal(video.shadowSelected.length,Object.keys(suites).length);
+  assert.equal(video.selectedRegressionCount,1);
+  assert.deepEqual(video.matrix.include,[{
+    id:'node-1',
+    ffmpeg:false,
+    files:['defense-planner/tests/video-collector.test.cjs']
+  }]);
 });
 
 test('staged mode falls back to shadow for core, unknown and mixed changes',()=>{
   for(const files of [
     ['defense-planner/src/simulation/battle.js'],
     ['defense-planner/tests/flash-astar.test.cjs'],
+    ['defense-planner/scripts/video-collector.cjs'],
+    ['docs/validation/video-index.jsonl'],
     ['new-component/source.js'],
     ['defense-planner/web/style.css','defense-planner/src/simulation/battle.js']
   ]) {

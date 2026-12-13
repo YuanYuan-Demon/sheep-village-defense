@@ -44,12 +44,9 @@ function isLowRiskPath(path) {
   if (path === 'README.md' || path === 'defense-planner/README.md') return true;
   if (/^docs\/(?!validation\/).*\.md$/i.test(path)) return true;
   if (/^defense-planner\/web\/.+\.css$/i.test(path)) return true;
-  // First test-only rollout is deliberately limited to the isolated
-  // benchmark suite. Core simulation, data, evidence and calibration tests
-  // continue to use the conservative shadow policy.
-  // Permit only test-file changes for isolated suites whose complete
-  // registered suite can be run without entering the battle regression path.
-  return ['benchmark','assets'].some(id => suites[id].tests.includes(path));
+  // Only explicitly registered, self-contained test suites are allowlisted.
+  // Production changes and all other tests retain the conservative shadow path.
+  return ['benchmark','assets','video'].some(id => suites[id].tests.includes(path));
 }
 
 function selectPlan(changed, tracked, { full=false, mode='shadow' }={}) {
