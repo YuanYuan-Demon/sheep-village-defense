@@ -1,0 +1,74 @@
+{
+  "ci": [
+    ".github/",
+    ".gitattributes",
+    ".gitmodules",
+    ".gitignore",
+    "defense-planner/.gitignore"
+  ],
+  "archive": [
+    "archive/flash-original/"
+  ],
+  "data": [
+    "data/",
+    "tdsheepvillage-view",
+    "defense-planner/scripts/build-data.cjs"
+  ],
+  "runtimeData": [
+    "defense-planner/src/data/"
+  ],
+  "simulation": [
+    "defense-planner/src/simulation/"
+  ],
+  "evaluation": [
+    "defense-planner/src/evaluation/"
+  ],
+  "optimizer": [
+    "defense-planner/src/optimizer/"
+  ],
+  "app": [
+    "defense-planner/web/",
+    "defense-planner/server/",
+    "defense-planner/scripts/stage-site.cjs"
+  ],
+  "plannerConfig": [
+    "defense-planner/package.json"
+  ],
+  "layouts": [
+    "defense-planner/layouts/"
+  ],
+  "evidence": [
+    "defense-planner/scripts/flash-combat-evidence.cjs",
+    "defense-planner/scripts/flash-airborne-geometry.cjs"
+  ],
+  "calibration": [
+    "defense-planner/scripts/battle-determinism.cjs",
+    "defense-planner/scripts/battle-trace.cjs",
+    "defense-planner/scripts/furnace-airborne-diagnostic.cjs",
+    "defense-planner/scripts/furnace-volcano-diagnostic.cjs",
+    "defense-planner/scripts/paired-calibration.cjs",
+    "defense-planner/scripts/player-calibration.cjs"
+  ],
+  "benchmark": [
+    "defense-planner/scripts/benchmark.cjs",
+    "defense-planner/scripts/benchmark-output.cjs",
+    "defense-planner/scripts/benchmark-parallel.cjs",
+    "defense-planner/scripts/benchmark-worker.cjs"
+  ],
+  "video": [
+    "defense-planner/scripts/video-collector.cjs",
+    "docs/validation/video-index.jsonl"
+  ],
+  "frames": [
+    "defense-planner/scripts/frame-extractor.cjs",
+    "defense-planner/scripts/frame-analyzer.cjs",
+    "defense-planner/scripts/vision/"
+  ],
+  "audit": [
+    "tools/flash-audit/",
+    "docs/validation/flash-client/"
+  ],
+  "client": [
+    "game-client/"
+  ]
+}

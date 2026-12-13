@@ -1,0 +1,53 @@
+'use strict';
+const test=require('node:test'), assert=require('node:assert/strict');
+const {selectPlan,validateRegistry}=require('./impact.cjs');
+const suites=require('../config/test-suites.json');
+const tracked=Object.values(suites).flatMap(s=>s.tests).concat(['game-client/package.json','tools/flash-audit/export.cjs']);
+const plan=(files,mode='enforce',full=false)=>selectPlan(files,tracked,{mode,full});
+test('every registered file is covered exactly once in a full plan',()=>{
+  const p=plan([], 'enforce', true);
+  const expected=Object.values(suites).filter(s=>s.kind==='regression').flatMap(s=>s.tests).sort();
+  assert.deepEqual(p.matrix.include.flatMap(b=>b.files).sort(),expected);
+  assert.equal(p.selected.length,Object.keys(suites).length);
+  assert.equal(p.matrix.include.length,4);
+  assert.equal(p.matrix.include.filter(b=>b.ffmpeg).length,1);
+});
+test('CSS, standalone video and client changes exclude unrelated suites',()=>{
+  assert.deepEqual(plan(['defense-planner/web/style.css']).selected,['app','build']);
+  assert.deepEqual(plan(['defense-planner/scripts/video-collector.cjs']).selected,['frames','video']);
+  assert.deepEqual(plan(['game-client/src/style.css']).selected,['client']);
+  assert.equal(plan(['game-client/src/style.css']).regression,false);
+  assert.deepEqual(plan(['docs/寻路规则_完整版.md']).selected,[]);
+});
+test('shared battle engine and runtime data select downstream consumers',()=>{
+  const p=plan(['defense-planner/src/simulation/battle.js']);
+  for(const id of ['simulation','optimizer','app','calibration','benchmark','client','determinism','build']) assert.ok(p.selected.includes(id),id);
+  for(const id of ['data','audit','evidence','video','frames']) assert.ok(!p.selected.includes(id),id);
+  assert.ok(plan(['defense-planner/src/data/data.js']).selected.includes('frames'));
+});
+test('optimizer remains a conservative determinism dependency until decoupled',()=>{
+  const p=plan(['defense-planner/src/optimizer/solver-alns.js']);
+  assert.ok(p.determinism); assert.ok(p.selected.includes('optimizer')); assert.ok(!p.client);
+});
+test('mixed changes union, test-only changes, media setup and index routing',()=>{
+  assert.deepEqual(plan(['game-client/src/main.ts','defense-planner/scripts/video-collector.cjs']).selected,['client','frames','video']);
+  const p=plan(['defense-planner/tests/frame-extractor.test.cjs']);
+  assert.deepEqual(p.selected,['frames']);
+  assert.equal(p.matrix.include[0].ffmpeg,true);
+  assert.deepEqual(plan(['docs/validation/video-index.jsonl']).selected,['frames','video']);
+});
+test('unknown, CI, deleted shared path and rename old path fail safe',()=>{
+  for(const file of ['new-component/a.js','.github/workflows/ci.yml','.gitattributes'])
+    assert.equal(plan([file]).selected.length,Object.keys(suites).length);
+  assert.ok(plan(['defense-planner/src/simulation/deleted.js','game-client/new.ts']).determinism);
+});
+test('shadow preserves every legacy check and logs candidate separately',()=>{
+  const p=plan(['defense-planner/web/style.css'],'shadow');
+  assert.deepEqual(p.candidate,['app','build']);
+  assert.equal(p.selected.length,Object.keys(suites).length);
+  assert.deepEqual(plan(['game-client/src/style.css'],'shadow').selected,['client']);
+});
+test('unregistered and removed tests block planning',()=>{
+  assert.throws(()=>validateRegistry([...tracked,'defense-planner/tests/new.test.cjs']),/Unregistered/);
+  assert.throws(()=>validateRegistry(tracked.slice(1)),/missing test/);
+});
