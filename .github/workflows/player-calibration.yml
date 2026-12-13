@@ -13,7 +13,7 @@ concurrency:
 jobs:
   players:
     name: Player layouts (${{ matrix.shard }}/9)
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 180
     strategy:
       fail-fast: false
@@ -37,7 +37,8 @@ jobs:
           SHARD: ${{ matrix.shard }}
         run: |
           set -o pipefail
-          node defense-planner/scripts/player-calibration.cjs --shard "$SHARD/9" | tee "$RUNNER_TEMP/player-calibration-$SHARD.jsonl"
+          temp_dir=$(cygpath -u "$RUNNER_TEMP")
+          node defense-planner/scripts/player-calibration.cjs --shard "$SHARD/9" | tee "$temp_dir/player-calibration-$SHARD.jsonl"
       - name: Archive layout results
         if: always()
         uses: actions/upload-artifact@v7
@@ -49,7 +50,7 @@ jobs:
 
   representative:
     name: Existing representative calibration suite
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
