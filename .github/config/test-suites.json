@@ -163,7 +163,8 @@
       "frames",
       "runtimeData",
       "data",
-      "plannerConfig"
+      "plannerConfig",
+      "video"
     ],
     "ffmpeg": true,
     "tests": [

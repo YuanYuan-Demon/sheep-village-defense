@@ -14,7 +14,7 @@ test('every registered file is covered exactly once in a full plan',()=>{
 });
 test('CSS, standalone video and client changes exclude unrelated suites',()=>{
   assert.deepEqual(plan(['defense-planner/web/style.css']).selected,['app','build']);
-  assert.deepEqual(plan(['defense-planner/scripts/video-collector.cjs']).selected,['video']);
+  assert.deepEqual(plan(['defense-planner/scripts/video-collector.cjs']).selected,['frames','video']);
   assert.deepEqual(plan(['game-client/src/style.css']).selected,['client']);
   assert.equal(plan(['game-client/src/style.css']).regression,false);
   assert.deepEqual(plan(['docs/寻路规则_完整版.md']).selected,[]);
@@ -30,11 +30,11 @@ test('optimizer remains a conservative determinism dependency until decoupled',(
   assert.ok(p.determinism); assert.ok(p.selected.includes('optimizer')); assert.ok(!p.client);
 });
 test('mixed changes union, test-only changes, media setup and index routing',()=>{
-  assert.deepEqual(plan(['game-client/src/main.ts','defense-planner/scripts/video-collector.cjs']).selected,['client','video']);
+  assert.deepEqual(plan(['game-client/src/main.ts','defense-planner/scripts/video-collector.cjs']).selected,['client','frames','video']);
   const p=plan(['defense-planner/tests/frame-extractor.test.cjs']);
   assert.deepEqual(p.selected,['frames']);
   assert.equal(p.matrix.include[0].ffmpeg,true);
-  assert.deepEqual(plan(['docs/validation/video-index.jsonl']).selected,['video']);
+  assert.deepEqual(plan(['docs/validation/video-index.jsonl']).selected,['frames','video']);
 });
 test('unknown, CI, deleted shared path and rename old path fail safe',()=>{
   for(const file of ['new-component/a.js','.github/workflows/ci.yml','.gitattributes'])

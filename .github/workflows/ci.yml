@@ -105,7 +105,7 @@ jobs:
             test -s "tdsheepvillage-view/src/assets/${name}.json"
           done
       - name: Run data regression tests
-        run: node --test data/tests/*.test.cjs
+        run: node .github/scripts/run-suite.cjs data
       - name: Verify reproducible data extraction and LF bytes
         run: |
           verify_generated_bytes() {
@@ -227,7 +227,7 @@ jobs:
           node-version: '24.22.3'
           package-manager-cache: false
       - run: node tools/flash-audit/export.cjs
-      - run: node --test tools/flash-audit/*.test.cjs
+      - run: node .github/scripts/run-suite.cjs audit
 
   client:
     name: HTML5 client checks
