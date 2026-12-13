@@ -19,4 +19,4 @@ jobs:
           node-version: '24.22.3'
       - run: |
           node tools/flash-audit/export.cjs
-          node --test tools/flash-audit/services.test.cjs
+          node --test tools/flash-audit/*.test.cjs

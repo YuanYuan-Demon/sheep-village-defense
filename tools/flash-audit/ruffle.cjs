@@ -39,7 +39,7 @@ async function main() {
     const denied = [];
     let gateway = false;
     let configCall = false;
-    const required = ['TDSheepMain.swf','gameUI/loading_cn.swf','xmlFile/initXML.xml','MainClass.swf','gameUI/landform.swf','xmlFile/string_cn.xml','xmlFile/guide.xml','xmlFile/dream.xml','gameUI/material.swf','gameUI/wolf.swf','gameUI/tower.swf','gameUI/sheep.swf','gameUI/bullet.swf','gameUI/effect.swf','gameUI/item.swf','gameUI/skill.swf','gameUI/dynamic/TheWorld.swf','gameUI/dynamic/TheStronghold.swf','gameUI/dynamic/TheStronghold_tame.swf','gameUI/dynamic/TheStronghold_arena.swf','gameUI/Font_num_HYHHJ.swf'];
+    const required = ['TDSheepMain.swf','gameImg/loadingAD_001.swf','gameUI/loading_cn.swf','xmlFile/initXML.xml','MainClass.swf','gameUI/landform.swf','xmlFile/string_cn.xml','xmlFile/guide.xml','xmlFile/dream.xml','gameUI/material.swf','gameUI/wolf.swf','gameUI/tower.swf','gameUI/sheep.swf','gameUI/bullet.swf','gameUI/effect.swf','gameUI/item.swf','gameUI/skill.swf','gameUI/dynamic/TheWorld.swf','gameUI/qqvip.swf','gameUI/dynamic/TheStronghold.swf','gameUI/dynamic/TheStronghold_tame.swf','gameUI/dynamic/TheStronghold_arena.swf','gameUI/Font_num_HYHHJ.swf'];
     const ready = () => required.every(name => served.has('/images/swf/' + name));
     await context.route('**/*', async route => {
       const request = route.request();
