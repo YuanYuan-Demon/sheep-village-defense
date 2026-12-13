@@ -1210,6 +1210,16 @@
       wolf.shields.push({ rate, until });
     }
 
+    // Wave.getMonsterList(..., int.MIN_VALUE, true): no height filter,
+    // hidden wolves remain eligible, invincible wolves do not; strict
+    // Monster.isInternally range using the target's integer body-edge distance.
+    function inFriendlySkillRange(caster, target, range) {
+      if (target.hp <= 0 || target.invincible) return false;
+      const edge = Math.trunc(Math.trunc(distance(caster.x, caster.y, target.x, target.y) * 1000)
+        - target.data.width / 3);
+      return edge < range;
+    }
+
     function liveLink(wolf, frame) {
       const link = wolf.soulLink;
       if (link && frame < link.until && link.caster.linkGeneration === link.generation) return link;
@@ -1336,16 +1346,6 @@
       wolf.progress = Math.max(start, end);
       locate(wolf);
       onEvent?.({ frame, type: 'blink', wolf: wolf.index, distance: wolf.progress - start, x: wolf.x, y: wolf.y });
-    }
-
-    // Wave.getMonsterList(..., int.MIN_VALUE, true): no height filter,
-    // hidden wolves remain eligible, invincible wolves do not; strict
-    // Monster.isInternally range using the target's integer body-edge distance.
-    function inFriendlySkillRange(caster, target, range) {
-      if (target.hp <= 0 || target.invincible) return false;
-      const edge = Math.trunc(Math.trunc(distance(caster.x, caster.y, target.x, target.y) * 1000)
-        - target.data.width / 3);
-      return edge < range;
     }
 
     function useSkill(wolf, skill, frame) {
