@@ -128,5 +128,6 @@ test('cell gem picker: game icons, select, clear, keyboard and non-tower guard',
   pickerRegression(fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8'), globalThis.BattleData.gems);
 });
 
-
-
+test('CI impact canary: app gem catalog remains complete', () => {
+  assert.equal(Object.keys(globalThis.BattleData.gems).length, 30);
+});
