@@ -157,7 +157,7 @@ async function main(argv = process.argv.slice(2)) {
   const { values: v } = parseArgs({ args: argv, options: {
     'engine-root': { type: 'string', default: defaultRoot }, out: { type: 'string' },
     jobs: { type: 'string', default: String(Math.max(1, Math.floor(os.availableParallelism() * .75))) },
-    case: { type: 'string' }, worker: { type: 'string' },
+    case: { type: 'string' }, worker: { type: 'string' }, 'max-chunks': { type: 'string' },
   } });
   const root = fs.realpathSync(path.resolve(v['engine-root']));
   const engine = loadEngine(root);
@@ -165,12 +165,18 @@ async function main(argv = process.argv.slice(2)) {
     const [id, mode, a, b, commit] = v.worker.split(':');
     const entry = engine.entries.find(e => e.id === id);
     if (!entry || !Object.hasOwn(modes, mode) || engine.commit !== commit) throw Error('Invalid worker request');
-    console.log(JSON.stringify(evaluateChunk(engine, entry, mode, Number(a), Number(b))));
+    const rows = evaluateChunk(engine, entry, mode, Number(a), Number(b));
+    if (engine.git(['rev-parse', 'HEAD']) !== engine.commit || engine.git(['status', '--porcelain', '--untracked-files=all']))
+      throw Error('Engine changed during interval');
+    console.log(JSON.stringify(rows));
     return;
   }
   const jobs = Number(v.jobs);
   if (!Number.isSafeInteger(jobs) || jobs < 1 || jobs > 256 || !v.out)
     throw Error('Use --out <external-directory> [--jobs N] [--case ID,ID] [--engine-root path]');
+  const maxChunks = v['max-chunks'] === undefined ? Infinity : Number(v['max-chunks']);
+  if (maxChunks !== Infinity && (!Number.isSafeInteger(maxChunks) || maxChunks < 1) || v['max-chunks'] !== undefined && maxChunks === Infinity)
+    throw Error('Invalid --max-chunks');
   const selected = new Set(selectEntries(engine.entries, v.case).map(e => e.id));
   const out = path.resolve(v.out);
   if (!outside(root, out)) throw Error('Output must be outside engine worktree');
@@ -181,7 +187,8 @@ async function main(argv = process.argv.slice(2)) {
   fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, host: os.hostname() }));
   fs.closeSync(fd);
   try {
-    const manifest = { schema: 1, commit: engine.commit, toolHash: hash(fs.readFileSync(__filename, 'utf8')),
+    const manifest = { schema: 1, commit: engine.commit, toolHash: hash([__filename, path.join(__dirname, 'player-calibration.cjs'), path.join(__dirname, 'battle-determinism.cjs')]
+      .map(f => fs.readFileSync(f, 'utf8'))),
       environment: { node: process.version, v8: process.versions.v8, platform: process.platform, arch: process.arch },
       counts, chunkSize, terminationPolicy: 'adaptive',
       layouts: engine.entries.map(e => ({ ...e, families: Object.fromEntries(Object.keys(modes)
@@ -199,7 +206,9 @@ async function main(argv = process.argv.slice(2)) {
         tasks.push(task);
         if (fs.existsSync(task.file)) cache.set(key, validateChunk(task, read(task.file)));
       }
-    const queue = tasks.filter(t => selected.has(t.id) && !cache.has(t.key));
+    const pendingTasks = tasks.filter(t => selected.has(t.id) && !cache.has(t.key));
+    // Optional run budget only; never changes the manifest or formal sample counts.
+    const queue = pendingTasks.slice(0, maxChunks);
     const total = queue.reduce((s, t) => s + t.end - t.start, 0);
     let next = 0, done = 0, failure, stopped = false;
     const started = Date.now();
