@@ -145,32 +145,23 @@ for (const [index, seed, leaks, leakHP, childHP, damageTaken, frames] of [
   assert.equal(report.pending.length, 0);
 });
 
-test('香树镇关底样本中实际漏出的武生狼及复活盗墓狼血量收支可核对', () => {
+test('香树镇关底样本中实际漏出的武生狼及野蛮狼血量收支可核对', () => {
   const { plan, waves: [wave] } = review(tree, 'boss', 1);
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, B.simulate(plan, wave.order, wave.config));
-  console.log('INTEGRATED_BOSS_TRACE', JSON.stringify({
-    result: report.result, exitLeaks: report.exitLeaks, routeLeaks: report.routeLeaks, pending: report.pending,
-    histories: report.exitLeaks.map(leak => ({
-      leak,
-      history: events.filter(event => event.wolf === leak.wolf
-        && ['spawn','damage','heal','death','revive','reborn','leak'].includes(event.type))
-        .map(({type,frame,wolf,id,parent,boss,hp,damage,recovery}) => ({type,frame,wolf,id,parent,boss,hp,damage,recovery}))
-    }))
-  }, null, 2));
-  assert.equal(report.result.bossLeaks, 3);
-  assert.equal(report.result.leaks, 3);
-  assert.equal(report.exitLeaks.length, 3);
-  assert.equal(report.result.leakHP, 364273);
+  assert.equal(report.result.bossLeaks, 2);
+  assert.equal(report.result.leaks, 2);
+  assert.equal(report.exitLeaks.length, 2);
+  assert.equal(report.routeLeaks.length, 0);
+  assert.equal(report.result.leakHP, 248386);
+  assert.equal(report.result.frames, 8124);
   assert.equal(report.pending.length, 0);
-  // Joint #75/#76/#77 snapshot, same fixed input: one weapon wolf and two
-  // same-identity grave-robber revivals. Values describe the simulator,
-  // not verified Flash client outcomes.
+  // Combined #75/#76/#77/#84 snapshot for the same fixed input.
+  // These values describe the integrated simulator, not verified Flash outcomes.
   const expected = [
-    { id:'wushengl_Z', initial:200000, hp:104501, frame:1885, heal:180000, damage:275499, death:[], revive:[], overkill:0 },
-    { id:'daomu2_Z', initial:200000, hp:131823, frame:2125, heal:300000, damage:489803, death:[1329], revive:[[1530,120000]], overkill:1626 },
-    { id:'daomu2_Z', initial:200000, hp:127949, frame:2184, heal:244465, damage:438887, death:[1628], revive:[[1830,120000]], overkill:2371 },
+    { id:'wushengl_Z', initial:200000, hp:124836, frame:2095, heal:360000, damage:435164, death:[], revive:[], overkill:0 },
+    { id:'yemanl_Z', initial:250000, hp:123550, frame:2194, heal:486156, damage:612606, death:[], revive:[], overkill:0 },
   ];
   for (const [index, leak] of report.exitLeaks.entries()) {
     const e = expected[index];
