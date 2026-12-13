@@ -46,6 +46,7 @@ test('shadow preserves every legacy check and logs candidate separately',()=>{
   const p=plan(['defense-planner/web/style.css'],'shadow');
   assert.deepEqual(p.candidate,['build']);
   assert.equal(p.selected.length,Object.keys(suites).length);
+  assert.deepEqual(p.selected,p.shadowSelected);
   assert.deepEqual(plan(['game-client/src/style.css'],'shadow').selected,['client']);
 });
 test('unregistered and removed tests block planning',()=>{
