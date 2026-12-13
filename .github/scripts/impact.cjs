@@ -47,8 +47,9 @@ function isLowRiskPath(path) {
   // First test-only rollout is deliberately limited to the isolated
   // benchmark suite. Core simulation, data, evidence and calibration tests
   // continue to use the conservative shadow policy.
-  return path.startsWith('defense-planner/tests/') &&
-    suites.benchmark.tests.includes(path);
+  // Permit only test-file changes for isolated suites whose complete
+  // registered suite can be run without entering the battle regression path.
+  return ['benchmark','assets'].some(id => suites[id].tests.includes(path));
 }
 
 function selectPlan(changed, tracked, { full=false, mode='shadow' }={}) {
