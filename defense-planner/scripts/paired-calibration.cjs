@@ -1,0 +1,251 @@
+'use strict';
+// Local, native Node paired review. Never alters fixtures, wave counts or engine.
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { execFile, execFileSync } = require('node:child_process');
+const { promisify, parseArgs } = require('node:util');
+const { parseIndex, counts } = require('./player-calibration.cjs');
+const { hash, canonical, outcome } = require('./battle-determinism.cjs');
+const runChild = promisify(execFile);
+const modes = { ordinary: counts.samples, randomBoss: counts.randomBossSamples, boss: counts.bossSamples };
+const chunkSize = 16;
+const defaultRoot = path.resolve(__dirname, '../..');
+
+function chunks(n) {
+  return Array.from({ length: Math.ceil(n / chunkSize) }, (_, i) => ({
+    start: i * chunkSize, end: Math.min(n, (i + 1) * chunkSize),
+  }));
+}
+function selectEntries(entries, cases) {
+  if (!cases) return entries;
+  const ids = cases.split(',');
+  if (new Set(ids).size !== ids.length || ids.some(id => !entries.some(e => e.id === id)))
+    throw Error('Unknown or duplicate --case ID');
+  return ids.map(id => entries.find(e => e.id === id));
+}
+function loadEngine(root) {
+  const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  const commit = git(['rev-parse', 'HEAD']);
+  if (git(['status', '--porcelain', '--untracked-files=all'])) throw Error('Engine worktree must be clean');
+  const planner = path.join(root, 'defense-planner');
+  for (const f of ['data/data.js', 'data/terrain-data.js', 'simulation/battle.js', 'evaluation/stability.js'])
+    require(path.join(planner, 'src', f));
+  const B = globalThis.Battle, S = globalThis.Stability;
+  if (!B.pathModes?.includes('dynamic') || !S.prepareTraceReview) throw Error('Unsupported engine');
+  const entries = parseIndex(fs.readFileSync(path.join(planner, 'layouts', '玩家布局总索引.md'), 'utf8'));
+  return { root, planner, commit, B, S, entries, git };
+}
+function prepare(engine, entry, mode) {
+  const { B, S, planner } = engine;
+  const fixture = JSON.parse(fs.readFileSync(path.join(planner, 'layouts', entry.file), 'utf8'));
+  if (fixture.schema !== 2 || !fixture.scenario || !fixture.limits) throw Error('Invalid layout: ' + entry.id);
+  const board = { ...fixture, limits: { ...fixture.limits, ...counts } };
+  const routes = S.canEvaluate(board);
+  if (!S.validateCandidate(board, board.limits, () => true, () => routes))
+    throw Error('Layout fails hard constraints: ' + entry.id);
+  const budget = B.budget(board.cells);
+  const review = S.prepareTraceReview(board, mode, modes[mode], { terminationPolicy: 'adaptive' });
+  if (review.waves.length !== modes[mode] && !(review.waves.length === 0 && review.unavailableReason))
+    throw Error('Unexpected sample count: ' + entry.id + '/' + mode);
+  if (!review.waves.length && mode === 'ordinary') throw Error('Missing ordinary waves');
+  const inputs = review.waves.map(({ order, config }) => hash({ board, order, config }));
+  return { board, ...review, inputs, metadata: {
+    map: board.scenario.map, score: board.scenario.score, cost: budget.total, panelCost: budget.panelCost,
+    fixtureHash: hash(fixture), seed: review.seed, unavailable: review.unavailableReason, inputs,
+  } };
+}
+function evaluateChunk(engine, entry, mode, start, end) {
+  const review = prepare(engine, entry, mode);
+  if (!chunks(review.waves.length).some(c => c.start === start && c.end === end))
+    throw Error('Invalid sample interval');
+  return review.waves.slice(start, end).map(({ order, config }, i) => {
+    const row = { sample: start + i, input: review.inputs[start + i] };
+    for (const pathMode of ['static', 'dynamic']) {
+      const result = engine.B.simulate(review.plan, order, { ...config, pathMode });
+      row[pathMode] = { resultHash: hash(result), outcome: outcome(result),
+        pendingUnits: result.pendingUnits ?? result.pending ?? 0, leakHP: result.leakHP ?? 0 };
+    }
+    return row;
+  });
+}
+function validateChunk(task, checkpoint) {
+  const { id, mode, start, end, inputs, manifestHash } = task;
+  if (!checkpoint || checkpoint.manifestHash !== manifestHash ||
+      checkpoint.id !== id || checkpoint.mode !== mode || checkpoint.start !== start ||
+      checkpoint.end !== end || !Array.isArray(checkpoint.rows) || checkpoint.rows.length !== end - start ||
+      checkpoint.checksum !== hash(checkpoint.rows)) throw Error('Invalid checkpoint: ' + id + '/' + mode + '/' + start);
+  for (const [i, row] of checkpoint.rows.entries()) {
+    if (row.sample !== start + i || row.input !== inputs[start + i]) throw Error('Checkpoint input mismatch');
+    for (const side of ['static', 'dynamic']) {
+      const r = row[side], o = r?.outcome;
+      if (!r || !/^[a-f0-9]{64}$/.test(r.resultHash) || !o ||
+          ![o.leaks, o.bossLeaks, o.pending, o.pendingBosses, r.pendingUnits, r.leakHP]
+            .every(n => typeof n === 'number' && Number.isFinite(n) && n >= 0) ||
+          !['complete', 'frame-limit', 'no-progress'].includes(o.termination) ||
+          (o.termination === 'complete') !== !o.pending)
+        throw Error('Invalid battle outcome in checkpoint');
+    }
+  }
+  return checkpoint.rows;
+}
+function summarize(rows, side) {
+  const result = { waves: rows.length, wins: 0, leaks: 0, bossLeaks: 0, leakHP: 0,
+    pendingWaves: 0, pendingUnits: 0, pendingBosses: 0, frameLimitWaves: 0, noProgressWaves: 0 };
+  for (const row of rows) {
+    const r = row[side], o = r.outcome;
+    result.wins += Number(!o.leaks && !o.pending);
+    result.leaks += o.leaks; result.bossLeaks += o.bossLeaks; result.leakHP += r.leakHP;
+    result.pendingWaves += Number(Boolean(o.pending));
+    result.pendingUnits += r.pendingUnits; result.pendingBosses += o.pendingBosses;
+    result.frameLimitWaves += Number(o.termination === 'frame-limit');
+    result.noProgressWaves += Number(o.termination === 'no-progress');
+  }
+  return result;
+}
+function target(families, side) {
+  if (Object.keys(modes).some(mode => !families[mode].complete || families[mode].unavailable)) return null;
+  const [o, r, b] = Object.keys(modes).map(mode => families[mode][side]);
+  return o.wins / o.waves >= .99 && r.wins === r.waves && b.wins === b.waves &&
+    !o.pendingWaves && !r.pendingWaves && !b.pendingWaves;
+}
+function atomicWrite(file, value) {
+  const tmp = file + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n');
+  fs.renameSync(tmp, file);
+}
+const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+function outside(root, dir) {
+  const rel = path.relative(root, dir);
+  return rel && (rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel));
+}
+function reportFor(manifest, tasks, cache) {
+  const layouts = manifest.layouts.map(layout => {
+    const families = {};
+    for (const mode of Object.keys(modes)) {
+      const m = layout.families[mode], rows = tasks.filter(t => t.id === layout.id && t.mode === mode)
+        .flatMap(t => cache.get(t.key) ?? []);
+      families[mode] = { requested: modes[mode], available: m.inputs.length, unavailable: m.unavailable,
+        seed: m.seed, completed: rows.length, complete: rows.length === m.inputs.length,
+        static: summarize(rows, 'static'), dynamic: summarize(rows, 'dynamic') };
+    }
+    return { id: layout.id, title: layout.title, file: layout.file, scope: layout.scope,
+      map: layout.families.ordinary.map, score: layout.families.ordinary.score,
+      cost: layout.families.ordinary.cost, panelCost: layout.families.ordinary.panelCost,
+      complete: Object.values(families).every(f => f.complete), families,
+      metTarget: { static: target(families, 'static'), dynamic: target(families, 'dynamic') } };
+  });
+  const total = tasks.reduce((sum, t) => sum + t.end - t.start, 0);
+  const completed = [...cache.values()].reduce((sum, rows) => sum + rows.length, 0);
+  return { schema: 1, commit: manifest.commit, environment: manifest.environment,
+    manifestHash: hash(manifest), total, completed, remaining: total - completed,
+    completeLayouts: layouts.filter(l => l.complete).length, layouts };
+}
+function markdown(report) {
+  const cell = f => f.unavailable ? '不可用 (' + f.unavailable + ')' :
+    f.static.wins + '→' + f.dynamic.wins + '/' + f.completed + (f.complete ? '' : ' (未完成)');
+  return ['# 固定玩家布局配对验收', '', 'Engine: ' + report.commit,
+    '配对样本: ' + report.completed + '/' + report.total + '；完整布局: ' +
+      report.completeLayouts + '/' + report.layouts.length, '',
+    '| ID | 布局 | 普通零漏 | 随机BOSS零漏 | 关底零漏 |',
+    '|---|---|---:|---:|---:|',
+    ...report.layouts.map(l => '| ' + l.id + ' | ' + l.title.replace(/\|/g, '\\|') + ' | ' +
+      Object.keys(modes).map(m => cell(l.families[m])).join(' | ') + ' |'), '',
+    '未完成及不可用波型不计为达标；详细漏狼、BOSS、未结算及终止原因见 report.json。', ''].join('\n');
+}
+async function main(argv = process.argv.slice(2)) {
+  const { values: v } = parseArgs({ args: argv, options: {
+    'engine-root': { type: 'string', default: defaultRoot }, out: { type: 'string' },
+    jobs: { type: 'string', default: String(Math.max(1, Math.floor(os.availableParallelism() * .75))) },
+    case: { type: 'string' }, worker: { type: 'string' },
+  } });
+  const root = fs.realpathSync(path.resolve(v['engine-root']));
+  const engine = loadEngine(root);
+  if (v.worker) {
+    const [id, mode, a, b, commit] = v.worker.split(':');
+    const entry = engine.entries.find(e => e.id === id);
+    if (!entry || !Object.hasOwn(modes, mode) || engine.commit !== commit) throw Error('Invalid worker request');
+    console.log(JSON.stringify(evaluateChunk(engine, entry, mode, Number(a), Number(b))));
+    return;
+  }
+  const jobs = Number(v.jobs);
+  if (!Number.isSafeInteger(jobs) || jobs < 1 || jobs > 256 || !v.out)
+    throw Error('Use --out <external-directory> [--jobs N] [--case ID,ID] [--engine-root path]');
+  const selected = new Set(selectEntries(engine.entries, v.case).map(e => e.id));
+  const out = path.resolve(v.out);
+  if (!outside(root, out)) throw Error('Output must be outside engine worktree');
+  fs.mkdirSync(out, { recursive: true });
+  if (!outside(root, fs.realpathSync(out))) throw Error('Output resolves inside engine worktree');
+  const lock = path.join(out, '.lock');
+  const fd = fs.openSync(lock, 'wx');
+  fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, host: os.hostname() }));
+  fs.closeSync(fd);
+  try {
+    const manifest = { schema: 1, commit: engine.commit, toolHash: hash(fs.readFileSync(__filename, 'utf8')),
+      environment: { node: process.version, v8: process.versions.v8, platform: process.platform, arch: process.arch },
+      counts, chunkSize, terminationPolicy: 'adaptive',
+      layouts: engine.entries.map(e => ({ ...e, families: Object.fromEntries(Object.keys(modes)
+        .map(mode => [mode, prepare(engine, e, mode).metadata])) })) };
+    const manifestFile = path.join(out, 'manifest.json');
+    if (fs.existsSync(manifestFile)) {
+      if (canonical(read(manifestFile)) !== canonical(manifest)) throw Error('Manifest mismatch; use another output directory');
+    } else atomicWrite(manifestFile, manifest);
+    const manifestHash = hash(manifest), tasks = [], cache = new Map();
+    for (const l of manifest.layouts) for (const mode of Object.keys(modes))
+      for (const range of chunks(l.families[mode].inputs.length)) {
+        const key = l.id + '-' + mode + '-' + range.start;
+        const task = { ...range, key, id: l.id, mode, inputs: l.families[mode].inputs,
+          manifestHash, file: path.join(out, key + '.json') };
+        tasks.push(task);
+        if (fs.existsSync(task.file)) cache.set(key, validateChunk(task, read(task.file)));
+      }
+    const queue = tasks.filter(t => selected.has(t.id) && !cache.has(t.key));
+    const total = queue.reduce((s, t) => s + t.end - t.start, 0);
+    let next = 0, done = 0, failure, stopped = false;
+    const started = Date.now();
+    const stop = () => { stopped = true; console.error('Stopping after active intervals; checkpoints retained'); };
+    process.on('SIGINT', stop);
+    process.on('SIGTERM', stop);
+    const publish = () => {
+      const report = reportFor(manifest, tasks, cache);
+      atomicWrite(path.join(out, 'report.json'), report);
+      fs.writeFileSync(path.join(out, 'report.md'), markdown(report));
+      return report;
+    };
+    async function lane() {
+      while (!stopped && !failure && next < queue.length) {
+        const t = queue[next++];
+        try {
+          const { stdout } = await runChild(process.execPath, [__filename, '--engine-root', root,
+            '--worker', [t.id, t.mode, t.start, t.end, engine.commit].join(':')], { maxBuffer: 4 * 1024 * 1024 });
+          const rows = JSON.parse(stdout);
+          const cp = { manifestHash, id: t.id, mode: t.mode, start: t.start, end: t.end,
+            rows, checksum: hash(rows) };
+          validateChunk(t, cp);
+          atomicWrite(t.file, cp);
+          cache.set(t.key, rows);
+          done += rows.length;
+          const rate = done / Math.max(.001, (Date.now() - started) / 1000);
+          console.error(t.key + ': ' + done + '/' + total + ' new pairs; ' + rate.toFixed(2) +
+            ' pairs/s; remaining ~' + Math.ceil((total - done) / rate) + 's');
+        } catch (e) { failure ??= e; }
+      }
+    }
+    try {
+      publish();
+      await Promise.all(Array.from({ length: Math.min(jobs, queue.length) }, lane));
+      if (engine.git(['rev-parse', 'HEAD']) !== engine.commit || engine.git(['status', '--porcelain', '--untracked-files=all']))
+        throw Error('Engine worktree changed during run; do not use these results');
+      const report = publish();
+      console.log(JSON.stringify({ commit: report.commit, completed: report.completed, remaining: report.remaining,
+        completeLayouts: report.completeLayouts, output: out }));
+      if (failure) throw failure;
+      if (stopped) process.exitCode = 130;
+    } finally {
+      process.off('SIGINT', stop);
+      process.off('SIGTERM', stop);
+    }
+  } finally { fs.unlinkSync(lock); }
+}
+module.exports = { chunks, selectEntries, prepare, evaluateChunk, validateChunk, summarize, target, reportFor, markdown };
+if (require.main === module) main().catch(e => { console.error(e.stack); process.exitCode = 1; });
