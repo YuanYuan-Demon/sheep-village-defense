@@ -145,52 +145,61 @@ for (const [index, seed, leaks, leakHP, childHP, damageTaken, frames] of [
   assert.equal(report.pending.length, 0);
 });
 
-test('香树镇关底样本中实际漏出的武生狼血量收支可核对', () => {
+test('香树镇关底样本中实际漏出的武生狼及复活盗墓狼血量收支可核对', () => {
   const { plan, waves: [wave] } = review(tree, 'boss', 1);
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, B.simulate(plan, wave.order, wave.config));
-  assert.equal(report.result.bossLeaks, 5);
-  assert.equal(report.result.leaks, 5);
-  assert.equal(report.exitLeaks.length, 5);
-  assert.equal(report.result.leakHP, 792597);
+  assert.equal(report.result.bossLeaks, 3);
+  assert.equal(report.result.leaks, 3);
+  assert.equal(report.exitLeaks.length, 3);
+  assert.equal(report.result.leakHP, 269257);
   assert.equal(report.pending.length, 0);
-  const wolf = events.find(event => event.type === 'spawn' && event.id === 'wushengl_Z' && report.exitLeaks.some(leak => leak.wolf === event.wolf));
-  assert.ok(wolf);
-  const history = events.filter(event => event.wolf === wolf.wolf);
-  const heal = history.filter(event => event.type === 'heal').reduce((total, event) => total + event.recovery, 0);
-  const damage = history.filter(event => event.type === 'damage').reduce((total, event) => total + event.damage, 0);
-  assert.equal(heal, 291220);
-  assert.equal(damage, 474784);
-  assert.equal(history.find(event => event.type === 'leak').hp, 137658);
-  // The recalibrated battle includes one same-identity revival. Damage events
-  // record nominal hits, including overkill, so audit each life and the refill.
-  const revivals = history.filter(event => event.type === 'revive');
-  assert.deepEqual(revivals.map(event => [event.frame, event.hp]), [[1640, 120000]]);
-  const deaths = history.filter(event => event.type === 'death');
-  assert.deepEqual(deaths.map(event => event.frame), [1439]);
-  assert.ok(deaths[0].sequence < revivals[0].sequence);
-  let hp = wolf.hp, overkill = 0, restored = 0;
-  for (const event of history) {
-    if (event.type === 'damage') {
-      overkill += Math.max(0, event.damage - hp);
-      hp = Math.max(0, hp - event.damage);
-      assert.equal(event.hp, hp);
-    } else if (event.type === 'heal') {
-      hp += event.recovery;
-      assert.equal(event.hp, hp);
-    } else if (event.type === 'death') {
-      assert.equal(hp, 0);
-    } else if (event.type === 'revive') {
-      assert.equal(hp, 0);
-      hp = event.hp;
-      restored += hp;
-    } else if (event.type === 'leak') {
-      assert.equal(event.hp, hp);
+  // All three actual exit events: the weapon wolf no longer revives in
+  // this fixed battle, but both grave-robbers exercise same-identity revival.
+  const expected = [
+    { id:'daomu2_Z', initial:200000, hp:99892, frame:2061, heal:244465, damage:466509, death:[1545], revive:[[1745,120000]], overkill:1936 },
+    { id:'wushengl_Z', initial:200000, hp:163360, frame:2129, heal:240000, damage:276640, death:[], revive:[], overkill:0 },
+    { id:'daomu2_Z', initial:200000, hp:6005, frame:2166, heal:240000, damage:554659, death:[1370], revive:[[1570,120000]], overkill:664 },
+  ];
+  for (const [index, leak] of report.exitLeaks.entries()) {
+    const e = expected[index];
+    const wolf = events.find(event => event.type === 'spawn' && event.wolf === leak.wolf);
+    assert.ok(wolf);
+    assert.deepEqual([wolf.id,wolf.hp,leak.hp,leak.frame], [e.id,e.initial,e.hp,e.frame]);
+    const history = events.filter(event => event.wolf === wolf.wolf);
+    const heal = history.filter(event => event.type === 'heal').reduce((total, event) => total + event.recovery, 0);
+    const damage = history.filter(event => event.type === 'damage').reduce((total, event) => total + event.damage, 0);
+    assert.equal(heal, e.heal);
+    assert.equal(damage, e.damage);
+    const revivals = history.filter(event => event.type === 'revive');
+    const deaths = history.filter(event => event.type === 'death');
+    assert.deepEqual(revivals.map(event => [event.frame,event.hp]), e.revive);
+    assert.deepEqual(deaths.map(event => event.frame), e.death);
+    assert.equal(deaths.length, revivals.length);
+    for (let i=0;i<deaths.length;i++) assert.ok(deaths[i].sequence < revivals[i].sequence);
+    let hp = wolf.hp, overkill = 0, restored = 0;
+    for (const event of history) {
+      if (event.type === 'damage') {
+        overkill += Math.max(0, event.damage - hp);
+        hp = Math.max(0, hp - event.damage);
+        assert.equal(event.hp, hp);
+      } else if (event.type === 'heal') {
+        hp += event.recovery;
+        assert.equal(event.hp, hp);
+      } else if (event.type === 'death') {
+        assert.equal(hp, 0);
+      } else if (event.type === 'revive') {
+        assert.equal(hp, 0);
+        hp = event.hp;
+        restored += hp;
+      } else if (event.type === 'leak') {
+        assert.equal(event.hp, hp);
+      }
     }
+    assert.equal(overkill, e.overkill);
+    assert.equal(wolf.hp + heal - damage + restored + overkill, e.hp);
   }
-  assert.equal(overkill, 1222);
-  assert.equal(wolf.hp + heal - damage + restored + overkill, 137658);
 });
 
 test('不可用波型不是零漏；CLI all 明确跳过，单独请求则失败', () => {
