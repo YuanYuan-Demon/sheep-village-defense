@@ -125,7 +125,8 @@
       "defense-planner/tests/battle-trace.test.cjs",
       "defense-planner/tests/furnace-volcano-diagnostic.test.cjs",
       "defense-planner/tests/paired-calibration.test.cjs",
-      "defense-planner/tests/player-calibration.test.cjs"
+      "defense-planner/tests/player-calibration.test.cjs",
+      "defense-planner/tests/klemon-video-evidence.test.cjs"
     ]
   },
   "benchmark": {
