@@ -110,6 +110,8 @@ test('空降下降中的狼仍是地面目标，波动弹不能用 airborne 排�
   assert.equal(spawn.bottom, 2);
   const impact = events.find(e => e.type === 'impact' && e.wolf === 0);
   assert.ok(impact, 'descending ground wolf should be hit by the wave projectile');
+  assert.ok(events.some(e => e.type === 'damage' && e.wolf === 0 && e.frame === impact.frame),
+    'a descending ground wolf must receive ground-rate damage');
   const state = events.find(e => e.type === 'state' && e.wolf === 0 && e.frame === impact.frame);
   assert.equal(state.airborne, true, 'the wolf must still be descending when hit');
 });

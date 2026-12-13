@@ -1290,10 +1290,10 @@
       if (hit >= 1 && wolf.hp > 0 && !wolf.invincible) takeDamage(wolf, hit, frame, undefined, source);
     }
 
-    function attack(wolf, damage, frame, tower, multiplier = 1, source = 'direct', angle) {
+    function attack(wolf, damage, frame, tower, multiplier = 1, source = 'direct', angle, groundAttack = false) {
       if (wolf.hp <= 0 || wolf.invincible || damage <= 0) return;
       if (tower?.lightning && wolf.data.isolation) return;
-      multiplier *= tower ? (wolf.airborne ? tower.airRate : tower.groundRate) : 1;
+      multiplier *= tower ? (groundAttack ? tower.groundRate : (wolf.airborne ? tower.airRate : tower.groundRate)) : 1;
       if (tower?.flash) multiplier *= wolf.data.light ?? 1;
       if (multiplier <= 0) return;
       const critical = tower?.critChance && roll(tower.critChance * (wolf.data.crit ?? 1));
@@ -1901,8 +1901,8 @@
       if (!aim) return false;
       onEvent?.({ frame, type: 'fire', tower: tower.key, wolf: target.index,
         ...(combo ? { combo: true } : {}), direction: [aim.dx, aim.dy] });
-      // Projectile travel/collision remains the previous approximation;
-      // do not conflate projectile radius with grid target eligibility.
+      // Negative-range Tower.fire bypasses initBullet/sourceSubPos; this projectile
+      // follows the separately calibrated center-origin wave lifecycle.
       piercingBullets.push({ tower, wolf: target, dx: aim.dx, dy: aim.dy,
         x: tower.x, y: tower.y, z: tower.height, vz: 0, travelSub: 0,
         age: 0, active: true, id: traceProjectiles ? ++projectileId : undefined, hit: new Set() });
@@ -2144,7 +2144,7 @@
         }
         if (!target || nearest > Math.round(tower.projectileRadius * 1000)) continue;
         if (onEvent) endBullet(bullet, frame, 'impact', target);
-        attack(target, tower.damage, frame, tower, 1, 'direct', paths ? Math.atan2(dy, dx) : undefined);
+        attack(target, tower.damage, frame, tower, 1, 'direct', paths ? Math.atan2(dy, dx) : undefined, true);
         hit.add(target);
         if (hit.size >= tower.pierceHits) piercingBullets.splice(index, 1);
       }
