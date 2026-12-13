@@ -297,7 +297,7 @@
       flash: Boolean(skill?.ALLAP),
       rangeRate: 1 + (skill?.ChangeRange?.[1] ?? 0) * skillLevel,
       minRange: skill?.ALLAP ? 0 : Math.max(.35, (skill?.ChangeRange?.[3] ?? 0) / 1000),
-      rateMultiplier: skill?.ChangeRate ? 1 + skill.ChangeRate[0] + skill.ChangeRate[1] * skillLevel : 1,
+      rateMultiplier: skill?.ChangeRate ? skill.ChangeRate[0] + skill.ChangeRate[1] * skillLevel + 1 : 1,
       splashRadius: (splash?.[0] ?? 0) / 1000,
       splashMultiplier: Math.min(1, splash?.[1] ?? 0),
       projectileRadius: (projectile?.radii ?? 0) / 1000,
@@ -362,7 +362,13 @@
           ? Math.round((change[2] + change[3] * level + change[4] * level ** 2) * (1 + change[1] * shift.level)
             + change[0] * shift.level)
           : Math.round(baseDamage);
-        const rate = Math.ceil(stat.rate * 10 * aura.rate * effect.rateMultiplier);
+        // BuildingData rounds the configured rate*10. Tower.rate applies
+        // ChangeRate (optionally replacing base), rounds, then ceils wall aura.
+        const baseRate = Math.round(stat.rate * 10);
+        const changeRate = shift?.ChangeRate;
+        const gemRate = changeRate
+          ? Math.round((changeRate[2] || baseRate) * effect.rateMultiplier) : baseRate;
+        const rate = Math.ceil(gemRate * aura.rate);
         return {
           key, x, y, cannon, guided, magic: type === 'xiangqianta', range: range / 1000,
           ability: towerAbility(cell),
@@ -371,7 +377,7 @@
           damage: Math.ceil(damage * aura.damage),
           height: stat.bHeight * heightScale / 1000,
           ...effect,
-          cooldown: Math.ceil(2500 / rate), speed: stat.bSpeed / 1000,
+          cooldownRate: rate, cooldown: Math.ceil(2500 / rate), speed: stat.bSpeed / 1000,
         };
       });
     return { routes, roster, inactiveTowers, terrain: board.terrain, board };
@@ -914,7 +920,15 @@
     const spawnInterval = density === 1 ? spacing : Math.max(1, Math.round(intervalMs / (40 * density)));
     const waveHP = density ** -.25 * (solo ? entrances ** -.25 : 1);
     const level = Math.sqrt(baseLevel + score * scoreScale);
-    const activeTowers = roster.map((tower) => ({ ...tower, ready: phase, target: null, extraShots: 0, cloudUntil: 0 }));
+    const activeTowers = roster.map((tower) => {
+      const rate = tower.cooldownRate ?? 1;
+      // Preserve the explicit frame override used by controlled diagnostic
+      // fixtures, not by prepared production towers.
+      const cooldownBudget = tower.cooldownRate !== undefined && tower.cooldown === Math.ceil(2500 / rate)
+        ? 2500 : Math.max(0, Math.round(tower.cooldown * rate));
+      return { ...tower, cooldownRate: rate, cooldownBudget, cooldownLeft: 0,
+        ready: phase, target: null, extraShots: 0, cloudUntil: 0, slowf: null };
+    });
     const cloudTargets = inactiveTowers?.length
       ? activeTowers.concat(inactiveTowers.map((tower) => ({ ...tower, cloudUntil: 0 }))) : activeTowers;
     const minimumAbility = cloudTargets.reduce((total, tower) => total + tower.ability, 0) / (2 * Math.max(1, cloudTargets.length));
@@ -1066,13 +1080,22 @@
 
     function spawnNear(wolf, ids, multiplier, frame, summoned, clone, reincarnate = false) {
       const origin = [wolf.x, wolf.y];
-      const [dx, dy] = wolf.direction ?? [1, 0];
+      const segment = clone && !paths ? Math.floor(wolf.progress) : 0;
+      const [x,y] = clone && !paths ? wolf.route[segment] : [0,0];
+      const [nx,ny] = clone && !paths ? wolf.route[segment+1] : [0,0];
+      const [dx, dy] = wolf.direction ?? (paths || !clone ? [1,0] : [Math.sign(nx-x),Math.sign(ny-y)]);
       let body = -1;
-      if (paths && clone) {
+      if (clone) {
         wolf.skillRandom = (Math.imul(wolf.skillRandom, 1664525) + 1013904223) >>> 0;
         body = Math.floor(wolf.skillRandom / 4294967296 * (ids.length + 1));
       }
       const count = ids.length + Number(body >= 0);
+      // MirrorSkill.DEFAULT_DISTANCE = 750 sub-grid units. Both the real
+      // body and copies occupy slots along the current movement direction.
+      const mirrorLayer = clone && !paths ? (wolf.flying
+        ? (airLayer ??= routeLayer(board, true, terrain ? terrainLandmarks(board) : undefined))
+        : (groundLayer ??= routeLayer(board, false, terrain ? terrainLandmarks(board) : undefined))) : null;
+      if (clone) onEvent?.({type:'mirror',frame,wolf:wolf.index,body,count,origin:[...origin],direction:[dx,dy]});
       for (let index = 0; index < count; index++) {
         const id = ids[index] ?? wolf.id;
         const offset = .75 * (paths && summoned ? (1 + Math.floor(index / 2)) * (index % 2 ? -1 : 1)
@@ -1086,6 +1109,28 @@
           }
           child = { point, progress: 0,
             reincarnateJostle: Boolean(reincarnate && wolf.flying && wolves[id].movement !== '飞行') };
+        } else if (clone) {
+          // Static mode uses its own route representation. Retry shorter
+          // offsets at blocked cells/teleports/exits, then the saved origin.
+          let point = origin;
+          for (let scale=1;scale>=.25;scale/=2) {
+            const px=Math.max(0,Math.min(board.width-1,origin[0]+dx*offset*scale));
+            const py=Math.max(0,Math.min(board.height-1,origin[1]+dy*offset*scale));
+            const gx=Math.round(px),gy=Math.round(py),tile=terrainAt(board,gx,gy);
+            if (!mirrorLayer.exits.has(cellKey(gx,gy)) && ![41,42,43,44,45,46].includes(tile)
+                && mirrorLayer.isOpen(gx,gy)) { point=[px,py]; break; }
+          }
+          child = pathFromPoint(board,mirrorLayer,...point);
+          if (index === body) {
+            if (child.route?.length >= 2) {
+              wolf.route=child.route;
+              wolf.finish=child.route.length-1-.2;
+              wolf.progress=Math.min(child.progress,wolf.finish-.05);
+              wolf.approach=child.approach;
+              locate(wolf);
+            }
+            continue;
+          }
         } else {
           const segment = Math.floor(wolf.progress);
           const [x, y] = wolf.route[segment];
@@ -1098,7 +1143,10 @@
         }
         const spawned = spawn(id, wolf.entrance, child.progress, frame, summoned,
           { ...child, ...clone, multiplier, parent: wolf.index, boss: !clone && !summoned && wolf.boss && index === 0 });
-        if (clone && spawned) (wolf.clones ??= []).push(spawned);
+        if (clone && spawned) {
+          spawned.awayAim = true;
+          (wolf.clones ??= []).push(spawned);
+        }
       }
     }
 
@@ -1374,12 +1422,18 @@
           wolf.shields = wolf.soulLink = null;
           wolf.invisibleUntil = wolf.sprintUntil = wolf.tauntUntil = 0;
           wolf.speed = wolf.speedSub = 0;
+          // Original clearAllMirror precedes construction even if the prior
+          // generation is alive. Do not clear soul-link generation here.
+          for (const copy of wolf.clones ?? []) if (copy.hp > 0) discardClone(copy, frame);
+          wolf.clones = [];
+          wolf.awayAim = true;
           spawnNear(wolf, Array(first).fill(wolf.id), wolf.multiplier, frame, false, {
-            cloneOf: wolf, cloneUntil: frame + toFrames(skill.duration),
+            cloneOf: wolf, cloneUntil: frame + Math.trunc(skill.duration * 1000 / 40),
             maxHP: Math.max(1, Math.floor(wolf.maxHP * second)),
             hp: Math.max(1, Math.floor(wolf.hp * second)),
           });
-          for (const tower of activeTowers) tower.target = null;
+          // Only aim at the split body is invalidated; unrelated targets stay locked.
+          for (const tower of activeTowers) if (tower.focus === wolf) tower.focus = null;
           break;
         }
         case 'morph':
@@ -1486,8 +1540,7 @@
         // Monster.hpType compares Number ratios against BloodSlot thresholds.
         const ratio = wolf.hp / wolf.maxHP;
         const health = ratio === 1 ? 4 : ratio > 2 / 3 ? 3 : ratio > 1 / 3 ? 2 : 1;
-        if (!skill.health.includes(health)
-            || (skill.kind === 'divide' && wolf.clones?.some((clone) => clone.hp > 0))) continue;
+        if (!skill.health.includes(health)) continue;
         wolf.skillRandom = (Math.imul(wolf.skillRandom, 1664525) + 1013904223) >>> 0;
         if (wolf.skillRandom / 4294967296 > skill.chance) continue;
         state.cooldownTicks = Math.trunc(skill.cooldown * 5);
@@ -1561,6 +1614,29 @@
       }
     }
 
+    // Monster.startSlowf runs before ordinary movement and does not replace
+    // an already applied tower status. Acquisition uses Monster.distance;
+    // expiry uses Tower.distance and occurs after checkFire on status frames.
+    function startSlowf(wolf, frame) {
+      const [resist, range] = wolf.data.slowf;
+      for (const tower of activeTowers) {
+        if (tower.slowf !== null) continue;
+        const edge = Math.trunc(Math.trunc(distance(wolf.x, wolf.y, tower.x, tower.y) * 1000) - wolf.data.width / 3);
+        if (edge > range) continue;
+        tower.slowf = 1 - resist;
+        onEvent?.({ type: 'slowf-start', frame, tower: tower.key, wolf: wolf.index, factor: tower.slowf });
+      }
+    }
+
+    function decaySlowf(tower, frame) {
+      if (tower.slowf === null || frame % statusInterval !== 0) return;
+      const retained = auraWolves.some(wolf => (wolf.hp > 0 || dying.some(state => state.wolf === wolf))
+        && Math.trunc(Math.trunc(distance(wolf.x, wolf.y, tower.x, tower.y) * 1000) - 350) <= wolf.data.slowf[1]);
+      if (retained) return;
+      tower.slowf = null;
+      onEvent?.({ type: 'slowf-end', frame, tower: tower.key });
+    }
+
     function moveWolf(wolf, frame) {
       if (wolf.hp <= 0) return;
       if (wolf.cloneOf && frame >= wolf.cloneUntil) {
@@ -1593,6 +1669,7 @@
           return;
         }
       }
+      if (wolf.data.slowf) startSlowf(wolf, frame);
       if (paths && wolf.shift) return paths.displace(wolf, frame);
       if (wolf.stopped > frame || wolf.castStatusTime > 0 || frame < wolf.stunnedUntil || frame < wolf.tauntUntil) return;
       const frightened = frame < wolf.frightenedUntil;
@@ -1718,7 +1795,7 @@
     const comboInterval = 2;
 
     function afterOrdinaryShot(tower, target, frame) {
-      tower.ready = frame + tower.cooldown;
+      tower.cooldownLeft = tower.cooldownBudget;
       if (!tower.flash && !tower.extraTargets && tower.comboChance && roll(tower.comboChance) && tower.comboShots > 0)
         tower.combo = { target, remaining: tower.comboShots, due: frame + comboInterval };
     }
@@ -1726,24 +1803,23 @@
     function fireCombo(tower, frame) {
       const combo = tower.combo;
       if (!combo || frame < combo.due) return;
-      // The callback retains the original Monster reference and does not
-      // recheck normal target eligibility, roll combo again or scatter.
-      onEvent?.({ frame, type: 'fire', tower: tower.key, wolf: combo.target.index, combo: true });
-      fire(tower, combo.target);
+      // Positive range uses the saved Monster. Negative range Tower.fire
+      // calls getDir on the current tower.target, not on its argument.
+      let fired = true;
+      if (tower.lanes) fired = firePiercingShot(tower, tower.target, frame, true);
+      else {
+        onEvent?.({ frame, type: 'fire', tower: tower.key, wolf: combo.target.index, combo: true });
+        fire(tower, combo.target);
+      }
       if (--combo.remaining > 0) combo.due = frame + comboInterval;
       else tower.combo = null;
-      // Tower.fire resets the cooldown, then checkFire decrements it on
-      // this same callback frame. Keep the existing frame-budget model.
-      tower.ready = frame + Math.max(0, tower.cooldown - 1) + (tower.cooldownSlow || 0);
-    }
-
-    function afterShot(tower, frame) {
-      if (tower.extraShots) tower.extraShots--;
-      else if (tower.comboChance && roll(tower.comboChance)) tower.extraShots = tower.comboShots;
-      tower.ready = frame + (tower.extraShots ? 1 : tower.cooldown);
+      // Only a successful shot resets the counter; checkTowerFire subtracts
+      // the integer rate (with slowf) on this same callback frame.
+      if (fired) tower.cooldownLeft = tower.cooldownBudget;
     }
 
     function targetRange(tower, wolf, frame, retained = false) {
+      if (retained && wolf.awayAim) return Infinity;
       if (wolf.hp <= 0 || wolf.invincible || !(wolf.airborne ? tower.airRate : tower.groundRate)
           || (!tower.flash && frame < wolf.invisibleUntil)
           || (tower.lightning && wolf.data.isolation)) return Infinity;
@@ -1757,28 +1833,47 @@
       return range;
     }
 
-    function piercingLane(tower, wolf) {
-      const x = wolf.x - tower.x;
-      const y = wolf.y - tower.y;
-      return tower.lanes.find((lane) => {
-        const forward = x * lane.dx + y * lane.dy;
-        const offset = x * lane.dy - y * lane.dx;
-        return forward > .35 + wolf.radius && forward <= lane.length
-          && Math.abs(offset) <= tower.pierceRadius + wolf.radius;
-      });
+    // Wave.getNearestGridMonster compares rounded grid positions, not the
+    // projectile radius. Directional radii stop at the first blocked cell.
+    function piercingDirection(tower, wolf) {
+      if (!wolf) return null;
+      const x = Math.round(wolf.x) - Math.round(tower.x);
+      const y = Math.round(wolf.y) - Math.round(tower.y);
+      if ((!x && !y) || (x && y)) return null;
+      return tower.lanes.find(lane => lane.dx === Math.sign(x) && lane.dy === Math.sign(y)) ?? null;
+    }
+
+    function piercingGridDistance(tower, wolf, frame, retained = false) {
+      // Acquisition passes allowHide=true; the retained-target closure
+      // passes false. Floor attack filters isFly, not descent height.
+      if (!wolf || wolf.hp <= 0 || wolf.invincible || wolf.flying
+          || !tower.groundRate || (retained && (frame < wolf.invisibleUntil || wolf.awayAim))) return Infinity;
+      const x = Math.round(wolf.x) - Math.round(tower.x);
+      const y = Math.round(wolf.y) - Math.round(tower.y);
+      const gap = Math.abs(x) + Math.abs(y);
+      if (!gap) return 0;
+      const lane = piercingDirection(tower, wolf);
+      // prepare stores all ranges /1000, including the original negative
+      // grid-count range (bodongta -6 -> -.006).
+      if (!lane || gap >= Math.round(Math.abs(tower.range) * 1000)) return Infinity;
+      // Existing projectile lanes end half a grid before the first blocked
+      // cell or range boundary. Acquisition excludes that cell; retained
+      // isInternally/checkThrough checks only intervening cells.
+      const limit = Math.floor(lane.length + .5);
+      if (retained ? gap > limit : gap >= limit) return Infinity;
+      return gap;
     }
 
     function canFocus(tower, wolf, frame) {
-      if (tower.lanes) {
-        return wolf.hp > 0 && !wolf.invincible && !wolf.airborne && frame >= wolf.invisibleUntil
-          && distance(wolf.x, wolf.y, tower.x, tower.y) - wolf.radius > .35 && Boolean(piercingLane(tower, wolf));
-      }
+      if (tower.lanes) return Number.isFinite(piercingGridDistance(tower, wolf, frame, true));
       return !tower.flash && Number.isFinite(targetRange(tower, wolf, frame));
     }
 
     function focusWolf(index, frame) {
       const wolf = activeWolves[index];
       if (!wolf || wolf.hp <= 0) return 0;
+      // Monster.mouseClick explicitly clears isAwayAim before allTowerAiming.
+      wolf.awayAim = false;
       const focused = [];
       for (const tower of activeTowers) {
         if (!canFocus(tower, wolf, frame)) continue;
@@ -1799,53 +1894,57 @@
       return { frame, targets, focus, spawned, defeated, leaks, bossLeaks };
     }
 
-    function firePiercing(tower, frame) {
-      let nearest = Infinity;
-      let aim = null;
-      let target;
-      const taunt = tower.taunt?.tauntUntil > frame && canFocus(tower, tower.taunt, frame) ? tower.taunt : null;
-      const forced = taunt ?? tower.focus;
-      for (const wolf of activeWolves) {
-        if (wolf.hp <= 0 || wolf.invincible || wolf.airborne || frame < wolf.invisibleUntil) continue;
-        const range = Math.hypot(wolf.x - tower.x, wolf.y - tower.y) - wolf.radius;
-        if ((wolf !== forced && range >= nearest) || range <= .35) continue;
-        const lane = piercingLane(tower, wolf);
-        if (!lane) continue;
-        aim = lane;
-        nearest = range;
-        target = wolf;
-        if (wolf === forced) break;
-      }
-      if (!taunt) tower.taunt = null;
-      if (!aim) return;
-      onEvent?.({ frame, type: 'fire', tower: tower.key, wolf: target.index });
+    function firePiercingShot(tower, target, frame, combo = false) {
+      const aim = piercingDirection(tower, target);
+      // Tower.getDir returns -1 for the same grid or diagonal grids.
+      // Tower.fire exits before resetting the cooldown.
+      if (!aim) return false;
+      onEvent?.({ frame, type: 'fire', tower: tower.key, wolf: target.index,
+        ...(combo ? { combo: true } : {}), direction: [aim.dx, aim.dy] });
+      // Projectile travel/collision remains the previous approximation;
+      // do not conflate projectile radius with grid target eligibility.
       piercingBullets.push({ tower, ...aim, travel: .35, hit: new Set() });
-      afterShot(tower, frame);
+      return true;
     }
 
-    function fireTowers(frame) {
-      for (const tower of activeTowers) {
-        if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;
-        if (auraWolves.length && frame % statusInterval === 0) {
-          tower.cooldownSlow = 0;
-          for (const wolf of auraWolves) {
-            const [rate, radius] = wolf.data.slowf;
-            if (wolf.hp > 0 && distance(wolf.x, wolf.y, tower.x, tower.y) <= radius / 1000) {
-              tower.cooldownSlow = Math.max(tower.cooldownSlow, rate);
-            }
+    function firePiercing(tower, frame) {
+      if (!Number.isFinite(piercingGridDistance(tower, tower.target, frame, true))) {
+        let nearest = Infinity;
+        tower.target = null;
+        for (const wolf of activeWolves) {
+          const gap = piercingGridDistance(tower, wolf, frame);
+          if (gap < nearest) {
+            nearest = gap;
+            tower.target = wolf;
           }
         }
-        if (!tower.lanes && frame < tower.cloudUntil) {
-          // Original rest disables checkFire before its cooldown subtraction.
+      }
+      if (tower.taunt && (tower.taunt.tauntUntil <= frame || !canFocus(tower, tower.taunt, frame))) tower.taunt = null;
+      tower.target = tower.taunt ?? tower.focus ?? tower.target;
+      if (!tower.target) return;
+      const fired = firePiercingShot(tower, tower.target, frame);
+      // checkFire rolls the combo after calling fire even if getDir returned
+      // -1. Only a successful fire resets the ordinary cooldown.
+      const cooldownLeft = tower.cooldownLeft;
+      afterOrdinaryShot(tower, tower.target, frame);
+      if (!fired) tower.cooldownLeft = cooldownLeft;
+    }
+
+    function checkTowerFire(tower, frame) {
+        if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;
+        if (frame < tower.cloudUntil) {
+          // Tower.rest disables checkFire, including callback and subtraction.
           if (frame > 0 && frame - 1 < tower.ready) tower.ready++;
-          continue;
+          return;
         }
-        if (tower.cooldownSlow && frame > 0 && frame - 1 < tower.ready) tower.ready += tower.cooldownSlow;
-        if (!tower.lanes) fireCombo(tower, frame);
-        if (frame < tower.ready || frame < tower.cloudUntil) continue;
+        fireCombo(tower, frame);
+        // AS3 int assignment truncates the remaining counter after subtraction,
+        // not the rate first. An exhausted counter stays at zero while idle.
+        tower.cooldownLeft = Math.max(0, Math.trunc(tower.cooldownLeft - tower.cooldownRate * (tower.slowf ?? 1)));
+        if (frame < tower.ready || tower.cooldownLeft > 0) return;
         if (tower.lanes) {
           firePiercing(tower, frame);
-          continue;
+          return;
         }
         let comboTarget;
         const targets = [];
@@ -1854,7 +1953,7 @@
           if (Number.isFinite(range)) targets.push({ wolf, range });
         }
         if (tower.flash) {
-          if (!targets.length) continue;
+          if (!targets.length) return;
           onEvent?.({ frame, type: 'fire', tower: tower.key });
           for (const { wolf } of targets) attack(wolf, tower.damage, frame, tower);
         } else {
@@ -1864,7 +1963,7 @@
             tower.taunt = null;
           }
           const primary = tower.taunt ?? tower.focus ?? tower.target;
-          if (!primary) continue;
+          if (!primary) return;
           onEvent?.({ frame, type: 'fire', tower: tower.key, wolf: primary.index });
           comboTarget = primary;
           if (tower.lightning) {
@@ -1886,6 +1985,12 @@
           }
         }
         afterOrdinaryShot(tower, comboTarget, frame);
+    }
+
+    function fireTowers(frame) {
+      for (const tower of activeTowers) {
+        checkTowerFire(tower, frame);
+        decaySlowf(tower, frame);
       }
     }
 

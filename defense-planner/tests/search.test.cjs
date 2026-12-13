@@ -498,7 +498,7 @@ test('速降狼从距出口 7 至 9 格的位置空降，100 帧落地后进入�
   assert.ok(events.every((event) => event.type !== 'damage' || event.frame >= land.frame));
 });
 
-test('减速光环使冷却延长，两只同强度雪狼的光环取最强且离开后解除', () => {
+test('减速光环使冷却延长，两只同强度雪狼不叠加且离开后解除', () => {
   const shots = (order) => traceBattle({ A2: { type: 'shaota', level: 1 } }, order, { spacing: 1 },
     ([tower]) => Object.assign(tower, { flash: true, damage: 1, range: 15, cooldown: 20 }))
     .events.filter((event) => event.type === 'fire').map(({ frame }) => frame);
