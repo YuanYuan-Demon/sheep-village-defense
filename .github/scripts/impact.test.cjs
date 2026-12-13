@@ -24,6 +24,8 @@ test('CSS, standalone video and client changes exclude unrelated suites',()=>{
 test('web app entry and document changes select embedded artwork checks',()=>{
   const p=plan(['defense-planner/web/app.js']);
   for(const id of ['app','assets','build']) assert.ok(p.selected.includes(id),id);
+  assert.ok(suites.app.tests.includes('defense-planner/tests/gem-budget.test.cjs'));
+  assert.ok(!suites.optimizer.tests.includes('defense-planner/tests/gem-budget.test.cjs'));
   const html=plan(['defense-planner/web/index.html']);
   assert.deepEqual(html.selected,['app','assets','build']);
 });
@@ -158,7 +160,7 @@ test('staged mode enforces only allowlisted low-risk changes and keeps shadow re
     assert.equal(app.stagedApplied,true,file);
     assert.deepEqual(app.candidate,['app'],file);
     assert.deepEqual(app.selected,['app'],file);
-    assert.equal(app.selectedRegressionCount,2,file);
+    assert.equal(app.selectedRegressionCount,suites.app.tests.length,file);
     assert.equal(app.regression,true,file);
     assert.equal(app.quick,true,file);
     assert.deepEqual(app.matrix.include,[{
