@@ -247,6 +247,7 @@ jobs:
           ffprobe -version
       - run: npx playwright-core install chromium
       - run: node --test tools/rules.test.mts
+      - run: node --test tools/replay-stream.test.mts
       - run: node tools/test-art.mjs
       - run: npm run build
       - run: npm test

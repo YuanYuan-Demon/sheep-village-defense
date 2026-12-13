@@ -1,5 +1,6 @@
 import { B, board, map, order, scores, validate, won, money } from './rules'
-import type { Job, Save, Cells, Kind, Replay, Frame, Shot } from './rules'
+import type { WorkerRequest, WorkerResponse, Save, Cells, Kind, Shot } from './rules'
+import { ReplayProducer } from './replay-stream'
 
 const config = (s: Save) => ({
   score: scores[s.wave],
@@ -10,20 +11,15 @@ const config = (s: Save) => ({
   scoreScale: map.scoreScale,
   entranceRule: map.entranceRule,
 })
-function play(s: Save): Replay {
+function play(s: Save) {
   const shots: Shot[] = []
-  const frames: Frame[] = []
   const iterator = B.playBattle(B.prepare(board(s.cells)), order, {
     ...config(s),
     onEvent(e: Shot) {
       if (e.type === 'fire') shots.push(e)
     },
   })
-  for (;;) {
-    const step = iterator.next()
-    if (step.done) return { frames, shots, result: step.value }
-    frames.push(step.value)
-  }
+  return new ReplayProducer(iterator, shots)
 }
 
 // Small bounded search for this one level. Every candidate uses the planner's simulator.
@@ -48,11 +44,29 @@ function suggest(s: Save): Cells {
   throw new Error('当前预算没有找到可通关布局')
 }
 
-self.onmessage = ({ data }: MessageEvent<Job>) => {
+let producer: ReplayProducer | undefined
+const send = (message: WorkerResponse) => self.postMessage(message)
+self.onmessage = ({ data }: MessageEvent<WorkerRequest>) => {
   try {
+    if (data.mode === 'pull') {
+      if (!producer) throw Error('No active replay')
+      const batch = producer.pull()
+      if (batch.result) producer = undefined
+      send(batch)
+      return
+    }
+    if (producer) throw Error('Replay already active')
     if (!validate(data.state)) throw new Error('当前布阵无效')
-    self.postMessage(data.mode === 'play' ? play(data.state) : suggest(data.state))
+    if (data.mode === 'suggest') {
+      send({ type: 'suggestion', cells: suggest(data.state) })
+    } else {
+      producer = play(data.state)
+      const batch = producer.pull()
+      if (batch.result) producer = undefined
+      send(batch)
+    }
   } catch (e) {
-    self.postMessage({ error: String(e) })
+    producer = undefined
+    send({ type: 'error', error: String(e) })
   }
 }

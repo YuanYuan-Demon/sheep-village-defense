@@ -15,7 +15,7 @@ import {
   waveBonus,
   won,
 } from './rules'
-import type { Cells, Job, Kind, Replay, Save } from './rules'
+import type { Cells, Job, Kind, Save, WorkerResponse } from './rules'
 import { restore, persist, SaveConflict } from './storage'
 
 const el = (id: string) => document.getElementById(id)!
@@ -179,49 +179,73 @@ function request(job: Job['mode']) {
   placing = undefined
   render(job === 'play' ? '狼群来袭…' : '正在试算布阵…')
   try {
-    if (!worker) worker = createWorker()
+    stopWorker()
+    worker = createWorker()
     worker.postMessage({ mode: job, state: s })
   } catch {
-    worker?.terminate()
-    worker = undefined
+    stopWorker()
     build('战斗线程启动失败，请重试')
   }
+}
+function stopWorker() {
+  worker?.terminate()
+  worker = undefined
+}
+function workerFailed(message: string) {
+  stopWorker()
+  scene.stopReplay()
+  build(message)
 }
 function createWorker() {
   const instance = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
   const failed = () => {
-    if (worker !== instance) return
-    instance.terminate()
-    worker = undefined
-    if (mode === 'busy') build('战斗线程异常，请重试')
-    else hint('战斗线程异常，请重试')
+    if (worker === instance) workerFailed('战斗线程异常，请重试')
   }
   instance.onerror = (e) => { e.preventDefault(); failed() }
   instance.onmessageerror = failed
-  instance.onmessage = ({ data }: MessageEvent<Replay | Cells | { error: string }>) => {
-    if (worker !== instance || mode !== 'busy') return
-    if ('error' in data) return build(String(data.error))
-    if (!('frames' in data)) {
-      build()
-      const cells = data as Cells
-      dialog(
-        '推荐布阵',
-        '模拟结果为零漏狼。应用后将替换当前布局，剩余 ' + money({ ...s, cells }) + ' 银币。',
-        [
-          ['取消', () => {}],
-          ['应用布阵', () => commit(cells, '已应用推荐布阵')],
-        ],
-      )
-      return
+  instance.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
+    if (worker !== instance || (mode !== 'busy' && mode !== 'fight')) return
+    try {
+      if (data.type === 'error') return workerFailed(data.error)
+      if (data.type === 'suggestion') {
+        if (mode !== 'busy') throw Error('Unexpected suggestion')
+        stopWorker()
+        const cells = data.cells
+        build()
+        dialog(
+          '推荐布阵',
+          '模拟结果为零漏狼。应用后将替换当前布局，剩余 ' + money({ ...s, cells }) + ' 银币。',
+          [
+            ['取消', () => {}],
+            ['应用布阵', () => commit(cells, '已应用推荐布阵')],
+          ],
+        )
+        return
+      }
+      if (data.type !== 'batch') throw Error('Unexpected worker response')
+      if (mode === 'fight') {
+        scene.appendReplay(data)
+        return
+      }
+      mode = 'fight'
+      el('pause').textContent = '暂停'
+      el('count').textContent = '狼群来袭'
+      render('守住村口，一只也不能漏！')
+      scene.startReplay(data, s.cells)
+      if (document.hidden && !scene.paused) pause()
+    } catch {
+      failed()
     }
-    mode = 'fight'
-    el('pause').textContent = '暂停'
-    el('count').textContent = '狼群来袭'
-    render('守住村口，一只也不能漏！')
-    scene.startReplay(data as Replay, s.cells)
-    if (document.hidden && !scene.paused) pause()
   }
   return instance
+}
+scene.onNeedBatch = () => {
+  try {
+    if (!worker) throw Error('No worker')
+    worker.postMessage({ mode: 'pull' })
+  } catch {
+    workerFailed('战斗线程异常，请重试')
+  }
 }
 button('start').onclick = () => request('play')
 button('suggest').onclick = () => request('suggest')
@@ -229,6 +253,7 @@ scene.onFrame = (frame) => {
   el('count').textContent = '击败 ' + frame.defeated + ' / ' + order.length + '　漏过 ' + frame.leaks
 }
 scene.onEnd = (result) => {
+  stopWorker()
   const pass = won(result)
   const final = s.wave === scores.length - 1
   scene.playSound(pass ? 'win' : 'fail')
@@ -263,6 +288,7 @@ button('speed').onclick = () => {
   el('speed').textContent = '×' + scene.speed
 }
 button('back').onclick = () => {
+  stopWorker()
   scene.stopReplay()
   build('已撤回，本波进度不变')
 }
@@ -297,6 +323,7 @@ button('help').onclick = () => {
             [
               '确定重置',
               () => {
+                stopWorker()
                 scene.stopReplay()
                 reset()
               },
