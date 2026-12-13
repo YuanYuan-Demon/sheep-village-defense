@@ -56,6 +56,6 @@ test('unregistered and removed tests block planning',()=>{
 test('scope checkout fetches full history so stale PR base SHAs remain available',()=>{
   const workflow=fs.readFileSync(path.join(__dirname,'../workflows/ci.yml'),'utf8');
   const scopeJob=workflow.split('\n  quick:\n',1)[0];
-  assert.match(scopeJob,/fetch-depth:\\s*0/);
-  assert.doesNotMatch(scopeJob,/fetch-depth:\\s*2/);
+  assert.match(scopeJob,/fetch-depth:\s*0/);
+  assert.doesNotMatch(scopeJob,/fetch-depth:\s*2/);
 });
