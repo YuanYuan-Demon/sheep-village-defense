@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const {hash,compareScans,compareTraces}=require('../scripts/battle-determinism.cjs');
+const {hash,outcome,compareScans,compareTraces,requireIdenticalScans}=require('../scripts/battle-determinism.cjs');
 const report=(platform,rows)=>({schema:1,commit:'fixed',dirty:false,environment:{platform,node:'same'},rows});
 const row=(id,sample,n)=>({id,sample,input:'fixed-input',resultHash:hash(n),outcome:{leaks:n}});
 test('canonical fingerprints ignore object key order but retain numeric differences',()=>{
@@ -35,4 +35,26 @@ test('determinism reports preserve dynamic mode and reject cross-mode comparison
   const emptyA={...a,rows:[]},emptyB={...b,rows:[]};
   assert.throws(()=>compareTraces([emptyA,{...emptyB,pathMode:'dynamic'}]),/path modes/);
   assert.equal(compareTraces([{...emptyA,pathMode:'dynamic'},{...emptyB,pathMode:'dynamic'}]).pathMode,'dynamic');
+});
+
+test('same-runtime gate requires full sample coverage, identical environment and exact results',()=>{
+  const environment={platform:'win32',arch:'x64',node:'v24.22.3',v8:'fixed'};
+  const rows=[['26-01','randomBoss',128],['26-02','ordinary',512]].flatMap(([id,mode,count])=>
+    Array.from({length:count},(_,sample)=>{
+      const result={leaks:0,pending:0,frames:100};
+      return {id,mode,sample,input:'input-'+id+'-'+sample,result,resultHash:hash(result),outcome:outcome(result)};
+    }));
+  const a={...report('win',rows),environment};
+  const check=(x,y)=>requireIdenticalScans([x,y],compareScans([x,y]));
+  assert.doesNotThrow(()=>check(a,structuredClone(a)));
+  assert.throws(()=>check(a,{...a,environment:{...environment,node:'v22.23.5'}}),/matching platform/);
+  const short={...a,rows:rows.slice(0,-1)};
+  assert.throws(()=>check(short,short),/all 640/);
+  const different=structuredClone(a);
+  different.rows[0].result.frames++;
+  different.rows[0].resultHash=hash(different.rows[0].result);
+  assert.throws(()=>check(a,different),/determinism failed/);
+  const corrupt=structuredClone(a);
+  corrupt.rows[0].result.frames++;
+  assert.throws(()=>check(a,corrupt),/Invalid scan result evidence/);
 });

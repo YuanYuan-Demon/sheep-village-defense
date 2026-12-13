@@ -33,13 +33,13 @@ git submodule update --init --recursive
 
 ## 持续集成（GitHub Actions）
 
-统一的 [Defense planner CI](https://github.com/YuanYuan-Demon/sheep-village-defense/actions) 采用 Windows 优先：非 main 分支 push 运行快速检查，目标为 main 的 PR 或手动运行执行 Windows 全量回归、数据完整性验证及站点构建；main push 只构建并上传正式站点产物。默认不重复执行 Linux 全量回归；跨平台兼容性问题按需补测，战斗确定性诊断可手动启用 Linux。常规 CI 使用 Node.js 22，无需 npm 依赖；固定子模块、FFmpeg 原生测试及原样本数均保留。Windows 本机是主要开发及验收环境，远端 CI 仍为自动质量门禁；若 CI 不可用，须记录固定合并基线的本机证据并由维护者明确授权例外。性能基准及玩家布局校准独立手动运行。
+统一的 [Defense planner CI](https://github.com/YuanYuan-Demon/sheep-village-defense/actions) 采用 Windows 优先：非 main 分支 push 运行快速检查，目标为 main 的 PR 或手动运行执行 Windows 全量回归、数据完整性验证、同版本战斗确定性及站点构建；main push 只构建并上传正式站点产物。主要开发与验收采用 Windows + Node.js 24.x，常规 CI 固定 Node.js 24.22.3，无需 npm 依赖；跨 Node 版本和跨平台诊断仅按需手动执行，不作为常规门禁；固定子模块、FFmpeg 原生测试及原样本数均保留。Windows 本机是主要开发及验收环境，远端 CI 仍为自动质量门禁；若 CI 不可用，须记录固定合并基线的本机证据并由维护者明确授权例外。性能基准及玩家布局校准独立手动运行。
 
 完整触发矩阵、PR 聚合门禁及产物说明见[自动化验证说明](docs/ci.md)。默认不自动合并 PR，共享 Runner 耗时不作为正式性能基准。
 
 ## 运行阵容规划器
 
-阵容规划器运行、回归测试和站点构建只需要 Node.js 20+，无需安装 npm 依赖或 Python。在项目根目录执行：
+阵容规划器声明最低运行版本 Node.js 20+；主要开发和验收请使用 Windows + Node.js 24.x（CI 固定 24.22.3），其他版本不属于常规验收范围。无需安装 npm 依赖或 Python。在项目根目录执行：
 
 ```powershell
 npm --prefix defense-planner start

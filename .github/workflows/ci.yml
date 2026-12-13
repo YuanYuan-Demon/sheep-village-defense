@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24.22.3'
           package-manager-cache: false
       - name: Check JavaScript syntax
         run: git ls-files -z -- '*.js' '*.cjs' '*.mjs' | xargs -0 -r -n 1 node --check
@@ -73,7 +73,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24.22.3'
           package-manager-cache: false
       - name: Verify source configuration is present
         shell: bash
@@ -134,7 +134,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24.22.3'
           package-manager-cache: false
       - name: Ensure FFmpeg for frame extraction tests
         run: |
@@ -150,10 +150,46 @@ jobs:
           FRAME_EXTRACTOR_REQUIRE_FFMPEG: '1'
         run: node --test --test-concurrency=2 --test-shard="$SHARD/4"
 
+  determinism:
+    name: Same-runtime battle determinism
+    if: github.event_name != 'push'
+    needs: quick
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: .
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - name: Repeat fixed battle inputs in independent Node processes
+        run: |
+          out="$(cygpath -u "$RUNNER_TEMP")/battle-determinism"
+          mkdir -p "$out"
+          for mode in static dynamic; do
+            node defense-planner/scripts/battle-determinism.cjs --path-mode "$mode" --output "$out/$mode-scan-1.json"
+            node defense-planner/scripts/battle-determinism.cjs --path-mode "$mode" --output "$out/$mode-scan-2.json"
+            node defense-planner/scripts/battle-determinism.cjs --compare "$out/$mode-scan-1.json" "$out/$mode-scan-2.json" --require-identical --output "$out/$mode-comparison.json"
+          done
+      - name: Archive determinism evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: battle-determinism
+          path: ${{ runner.temp }}/battle-determinism/
+          if-no-files-found: warn
+          retention-days: 14
+
   gate:
     name: PR quality gate
     if: ${{ always() && github.event_name != 'push' }}
-    needs: [quick, data, regression, build]
+    needs: [quick, data, regression, determinism, build]
     runs-on: windows-latest
     timeout-minutes: 5
     steps:
@@ -163,10 +199,11 @@ jobs:
           QUICK: ${{ needs.quick.result }}
           DATA: ${{ needs.data.result }}
           REGRESSION: ${{ needs.regression.result }}
+          DETERMINISM: ${{ needs.determinism.result }}
           BUILD: ${{ needs.build.result }}
         run: |
-          printf 'Quick checks: %s\nData integrity: %s\nWindows regression: %s\nBuild site: %s\n' "$QUICK" "$DATA" "$REGRESSION" "$BUILD"
-          test "$QUICK" = success && test "$DATA" = success && test "$REGRESSION" = success && test "$BUILD" = success
+          printf 'Quick checks: %s\nData integrity: %s\nWindows regression: %s\nSame-runtime determinism: %s\nBuild site: %s\n' "$QUICK" "$DATA" "$REGRESSION" "$DETERMINISM" "$BUILD"
+          test "$QUICK" = success && test "$DATA" = success && test "$REGRESSION" = success && test "$DETERMINISM" = success && test "$BUILD" = success
 
   build:
     name: Build site
@@ -180,7 +217,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '22'
+          node-version: '24.22.3'
           package-manager-cache: false
       - run: npm run build:site
       - uses: actions/upload-artifact@v7
