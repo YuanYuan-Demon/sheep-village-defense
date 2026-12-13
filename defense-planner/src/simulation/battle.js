@@ -1066,13 +1066,22 @@
 
     function spawnNear(wolf, ids, multiplier, frame, summoned, clone, reincarnate = false) {
       const origin = [wolf.x, wolf.y];
-      const [dx, dy] = wolf.direction ?? [1, 0];
+      const segment = clone && !paths ? Math.floor(wolf.progress) : 0;
+      const [x,y] = clone && !paths ? wolf.route[segment] : [0,0];
+      const [nx,ny] = clone && !paths ? wolf.route[segment+1] : [0,0];
+      const [dx, dy] = wolf.direction ?? (paths || !clone ? [1,0] : [Math.sign(nx-x),Math.sign(ny-y)]);
       let body = -1;
-      if (paths && clone) {
+      if (clone) {
         wolf.skillRandom = (Math.imul(wolf.skillRandom, 1664525) + 1013904223) >>> 0;
         body = Math.floor(wolf.skillRandom / 4294967296 * (ids.length + 1));
       }
       const count = ids.length + Number(body >= 0);
+      // MirrorSkill.DEFAULT_DISTANCE = 750 sub-grid units. Both the real
+      // body and copies occupy slots along the current movement direction.
+      const mirrorLayer = clone && !paths ? (wolf.flying
+        ? (airLayer ??= routeLayer(board, true, terrain ? terrainLandmarks(board) : undefined))
+        : (groundLayer ??= routeLayer(board, false, terrain ? terrainLandmarks(board) : undefined))) : null;
+      if (clone) onEvent?.({type:'mirror',frame,wolf:wolf.index,body,count,origin:[...origin],direction:[dx,dy]});
       for (let index = 0; index < count; index++) {
         const id = ids[index] ?? wolf.id;
         const offset = .75 * (paths && summoned ? (1 + Math.floor(index / 2)) * (index % 2 ? -1 : 1)
@@ -1086,6 +1095,28 @@
           }
           child = { point, progress: 0,
             reincarnateJostle: Boolean(reincarnate && wolf.flying && wolves[id].movement !== '飞行') };
+        } else if (clone) {
+          // Static mode uses its own route representation. Retry shorter
+          // offsets at blocked cells/teleports/exits, then the saved origin.
+          let point = origin;
+          for (let scale=1;scale>=.25;scale/=2) {
+            const px=Math.max(0,Math.min(board.width-1,origin[0]+dx*offset*scale));
+            const py=Math.max(0,Math.min(board.height-1,origin[1]+dy*offset*scale));
+            const gx=Math.round(px),gy=Math.round(py),tile=terrainAt(board,gx,gy);
+            if (!mirrorLayer.exits.has(cellKey(gx,gy)) && ![41,42,43,44,45,46].includes(tile)
+                && mirrorLayer.isOpen(gx,gy)) { point=[px,py]; break; }
+          }
+          child = pathFromPoint(board,mirrorLayer,...point);
+          if (index === body) {
+            if (child.route?.length >= 2) {
+              wolf.route=child.route;
+              wolf.finish=child.route.length-1-.2;
+              wolf.progress=Math.min(child.progress,wolf.finish-.05);
+              wolf.approach=child.approach;
+              locate(wolf);
+            }
+            continue;
+          }
         } else {
           const segment = Math.floor(wolf.progress);
           const [x, y] = wolf.route[segment];
@@ -1098,7 +1129,10 @@
         }
         const spawned = spawn(id, wolf.entrance, child.progress, frame, summoned,
           { ...child, ...clone, multiplier, parent: wolf.index, boss: !clone && !summoned && wolf.boss && index === 0 });
-        if (clone && spawned) (wolf.clones ??= []).push(spawned);
+        if (clone && spawned) {
+          spawned.awayAim = true;
+          (wolf.clones ??= []).push(spawned);
+        }
       }
     }
 
@@ -1374,12 +1408,18 @@
           wolf.shields = wolf.soulLink = null;
           wolf.invisibleUntil = wolf.sprintUntil = wolf.tauntUntil = 0;
           wolf.speed = wolf.speedSub = 0;
+          // Original clearAllMirror precedes construction even if the prior
+          // generation is alive. Do not clear soul-link generation here.
+          for (const copy of wolf.clones ?? []) if (copy.hp > 0) discardClone(copy, frame);
+          wolf.clones = [];
+          wolf.awayAim = true;
           spawnNear(wolf, Array(first).fill(wolf.id), wolf.multiplier, frame, false, {
-            cloneOf: wolf, cloneUntil: frame + toFrames(skill.duration),
+            cloneOf: wolf, cloneUntil: frame + Math.trunc(skill.duration * 1000 / 40),
             maxHP: Math.max(1, Math.floor(wolf.maxHP * second)),
             hp: Math.max(1, Math.floor(wolf.hp * second)),
           });
-          for (const tower of activeTowers) tower.target = null;
+          // Only aim at the split body is invalidated; unrelated targets stay locked.
+          for (const tower of activeTowers) if (tower.focus === wolf) tower.focus = null;
           break;
         }
         case 'morph':
@@ -1486,8 +1526,7 @@
         // Monster.hpType compares Number ratios against BloodSlot thresholds.
         const ratio = wolf.hp / wolf.maxHP;
         const health = ratio === 1 ? 4 : ratio > 2 / 3 ? 3 : ratio > 1 / 3 ? 2 : 1;
-        if (!skill.health.includes(health)
-            || (skill.kind === 'divide' && wolf.clones?.some((clone) => clone.hp > 0))) continue;
+        if (!skill.health.includes(health)) continue;
         wolf.skillRandom = (Math.imul(wolf.skillRandom, 1664525) + 1013904223) >>> 0;
         if (wolf.skillRandom / 4294967296 > skill.chance) continue;
         state.cooldownTicks = Math.trunc(skill.cooldown * 5);
@@ -1744,6 +1783,7 @@
     }
 
     function targetRange(tower, wolf, frame, retained = false) {
+      if (retained && wolf.awayAim) return Infinity;
       if (wolf.hp <= 0 || wolf.invincible || !(wolf.airborne ? tower.airRate : tower.groundRate)
           || (!tower.flash && frame < wolf.invisibleUntil)
           || (tower.lightning && wolf.data.isolation)) return Infinity;
@@ -1779,6 +1819,8 @@
     function focusWolf(index, frame) {
       const wolf = activeWolves[index];
       if (!wolf || wolf.hp <= 0) return 0;
+      // Monster.mouseClick explicitly clears isAwayAim before allTowerAiming.
+      wolf.awayAim = false;
       const focused = [];
       for (const tower of activeTowers) {
         if (!canFocus(tower, wolf, frame)) continue;
