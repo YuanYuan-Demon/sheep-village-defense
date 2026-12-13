@@ -9,7 +9,13 @@ export class ReplayProducer {
   private current?: IteratorResult<Frame, Result>
   private ended = false
 
-  constructor(private iterator: Generator<Frame, Result>, private events: Shot[]) {}
+  private iterator: Generator<Frame, Result>
+  private events: Shot[]
+
+  constructor(iterator: Generator<Frame, Result>, events: Shot[]) {
+    this.iterator = iterator
+    this.events = events
+  }
 
   pull(): ReplayBatch {
     if (this.ended) throw Error('Replay already completed')
