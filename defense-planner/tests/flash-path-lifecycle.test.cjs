@@ -92,3 +92,70 @@ test('原版空降选择顺序及兜底路径取点：非 BFS 距离、连续坐
     [507,'subtract'],[550,'pushdouble',.75],[556,'callproperty','random',0],[566,'callproperty','round',1],
     [597,'callproperty','min',2],[601,'callproperty','max',2]);
 });
+
+test('原版 MAP_CHECK 替换共享 costMap，不清除现存狼路径，归还写入当前表',()=>{
+  const {instructions}=inspect(raw,'GameMap','getPathPos');
+  for(const [offset,op,...args] of [[141,'pushtrue'],[142,'callproperty','createFloorMap',1],
+    [259,'setproperty','checkMap'],[275,'callproperty','createCostMap',0],[279,'setproperty','costMap'],
+    [300,'setproperty','teleportLib'],[477,'getproperty','MAP_CHECK'],[480,'callproperty','findPath',1]])
+    assert.deepEqual(instructions.find(i=>i.offset===offset),{offset,op,args});
+  check('setPath',[59,'getproperty','MAP_CHECK'],[62,'ifeq',191]);
+  check('shiftPathPoint',[43,'getproperty','costMap'],[63,'getproperty','costMap'],[82,'add']);
+  check('clearPath',[92,'getproperty','costMap'],[112,'getproperty','costMap'],[131,'add']);
+});
+
+test('原版胆怯按 reachedPath 返回，popReachedPathPoint 不扣代价；MAP_CHECK 保持轮转规则',()=>{
+  check('returnMove',[225,'callproperty','gridToSubGrid',1],[340,'getproperty','speed'],
+    [804,'callproperty','popReachedPathPoint',0],[830,'ifne',848],[839,'callproperty','giveWay',1],
+    [847,'returnvoid'],[918,'iflt',782],[934,'callproperty','checkStep',3],[958,'initproperty','subPos']);
+  check('popReachedPathPoint',[24,'callproperty','pop',0],[54,'callproperty','unshift',1]);
+  assert.ok(!inspect(raw,'Monster','popReachedPathPoint').instructions.some(i=>i.args[0]==='costMap'));
+  check('giveWay',[129,'getproperty','STATUS_INTIMIDATE'],[132,'callproperty','removeStatus',1],[141,'callproperty','startMove',0]);
+  const exact=(cls,method,...rows)=>{
+    const {instructions}=inspect(raw,cls,method);
+    for(const [offset,op,...args] of rows)assert.deepEqual(instructions.find(i=>i.offset===offset),{offset,op,args});
+  };
+  exact('GameMap','startFight',[909,'getproperty','teleportRule'],[912,'setproperty','teleportRule']);
+  exact('OptimizeAStar','setMap',[154,'setproperty','m_map'],[162,'getproperty','TELEPORT_RULE_FOLLOWED'],[164,'initproperty','teleportRule']);
+  exact('Teleport','nextEndPos',[34,'getproperty','teleportRule']);
+});
+
+test('原版传送检查先于 checkMove，DEFAULT 不改路径，非 DEFAULT 两次有扣款的插入',()=>{
+  check('stepMove',[1936,'callproperty','checkTeleport',2],[1947,'returnvoid'],[1958,'callproperty','checkMove',4]);
+  check('checkTeleport',[55,'callproperty','getTeleport',2],[225,'getlocal1'],[226,'getproperty','length'],
+    [229,'ifnlt',265],[242,'callproperty','nextEndPos',0],[246,'callproperty','teleport',2],[255,'callproperty','shiftPathPoint',0]);
+  check('teleport',[71,'setproperty','pos'],[299,'getproperty','teleportRule'],[311,'ifeq',360],
+    [327,'callproperty','push',1],[336,'callproperty','unshiftPathPoint',1],
+    [345,'callproperty','findPath',0],[355,'callproperty','unshiftPathPoint',1]);
+  check('unshiftPathPoint',[26,'getproperty','costMap'],[62,'getproperty','charm'],[65,'subtract'],[79,'callproperty','unshift',1]);
+  check('returnMove',[724,'callproperty','teleport',2],[733,'callproperty','popReachedPathPoint',0]);
+  check('startMove',[11,'callproperty','stopMove',0],[30,'callproperty','push',1],[38,'callproperty','findPath',0]);
+});
+
+test('原版落地及飞行转生执行 jostle，位移叠加时取较长持续时间',()=>{
+  check('stepMove',[852,'initproperty','height'],[859,'callproperty','jostle',0],[868,'callproperty','startMove',0],
+    [873,'jump',929],[1370,'callproperty','checkShift',0]);
+  check('jostle',[31,'callproperty','getNearestSubPos',1],[55,'callproperty','injured',1],
+    [102,'getproperty','length'],[118,'pushshort',1000],[121,'divide'],[122,'callproperty','addShiftEvent',2]);
+  check('startReincarnate',[341,'getproperty','canFly'],[352,'callproperty','initMonsterSkills',0],
+    [361,'getproperty','canFly'],[373,'callproperty','jostle',0],[402,'callproperty','initMonster',0]);
+  check('getShiftSubPos',[225,'callproperty','getTeleport',2],[254,'getproperty','isFly'],
+    [279,'callproperty','canWalk',2],[322,'callproperty','isExport',2]);
+  check('addShiftEvent',[43,'callproperty','secondToFrame',1],[101,'add'],[109,'add'],[127,'ifngt',140]);
+  check('checkShift',[176,'callproperty','canAirborne',2],[211,'callproperty','gridToVector',2],
+    [228,'callproperty','getShiftSubPos',2],[455,'callproperty','startMove',0]);
+});
+
+
+test('原版整数子格坐标、短轴移动与 A* 起点直接入开放表',()=>{
+  const {instance}=inspect(raw,'BaseUnit');
+  for(const field of ['subPosX','subPosY'])
+    assert.equal(instance.find(x=>x.name===field).type,'int');
+  const step=inspect(raw,'Position','checkStep','static').instructions;
+  for(const [offset,op,...args] of [[87,'ifnlt',299],[105,'ifnge',189],[313,'ifnge',397]])
+    assert.deepEqual(step.find(i=>i.offset===offset),{offset,op,args});
+  const find=inspect(raw,'OptimizeAStar','find').instructions;
+  for(const [offset,op,...args] of [[226,'returnvalue'],[230,'getlocal0'],[231,'getlocal1'],
+    [232,'getlocal2'],[233,'pushbyte',0],[235,'pushbyte',0],[237,'pushbyte',0],[239,'callproperty','openNote',5]])
+    assert.deepEqual(find.find(i=>i.offset===offset),{offset,op,args});
+});

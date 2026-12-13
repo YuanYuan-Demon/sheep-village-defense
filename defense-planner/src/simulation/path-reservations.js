@@ -5,6 +5,9 @@
 // The module owns path reservations, not unit motion, graph selection or RNG.
 class PathReservations {
   #costs = new Map();
+  // MAP_CHECK replaces the live costMap but does not clear monsters' paths.
+  // Subsequent refunds from pre-reset paths are real negative/positive drift.
+  #residual = new Map();
   #paths = new Map();
   #cells;
 
@@ -15,6 +18,28 @@ class PathReservations {
   }
 
   snapshot() { return new Map(this.#costs); }
+
+  resetCosts() {
+    const residual = new Map();
+    for (const { path, charm } of this.#paths.values()) {
+      for (const key of path) {
+        const value = (residual.get(key) ?? 0) + charm;
+        if (value) residual.set(key, value);
+        else residual.delete(key);
+      }
+    }
+    this.#residual = residual;
+    this.#costs = new Map();
+    return this.#paths.size;
+  }
+
+  // At wave end all owners must be released. A nonzero costMap is legal
+  // only if explained by original-style resets or uncharged rewinds.
+  assertSettled() {
+    if (this.#paths.size || this.#costs.size !== this.#residual.size ||
+        [...this.#residual].some(([key, value]) => this.#costs.get(key) !== value))
+      throw Error('Unreleased or inconsistent paths');
+  }
   get size() { return this.#paths.size; }
   next(unit) { return this.#paths.get(unit)?.path[0]; }
   remaining(unit) { return this.#paths.get(unit)?.path.slice() ?? []; }
@@ -46,6 +71,27 @@ class PathReservations {
     const owned = path.slice();
     this.#apply(owned, -charm);
     this.#paths.set(unit, { path: owned, charm });
+  }
+
+  prependCharged(unit,key,charm) {
+    const entry = this.#paths.get(unit);
+    if (entry && entry.charm !== charm) throw Error('Unexpected charm');
+    if (!entry) return this.reserve(unit,[key],charm);
+    this.#apply([key],-charm);
+    entry.path.unshift(key);
+  }
+
+  // Monster.popReachedPathPoint unshifts without debiting costMap.
+  prependReached(unit, key, charm) {
+    if (!this.#cells.has(key) || !Number.isInteger(charm) || charm < -2147483648 || charm > 2147483647)
+      throw Error('Invalid reached path point');
+    const entry = this.#paths.get(unit);
+    if (entry && entry.charm !== charm) throw Error('Unexpected charm');
+    if (entry) entry.path.unshift(key);
+    else this.#paths.set(unit, { path: [key], charm });
+    const value = (this.#residual.get(key) ?? 0) + charm;
+    if (value) this.#residual.set(key, value);
+    else this.#residual.delete(key);
   }
 
   shift(unit, expected) {
