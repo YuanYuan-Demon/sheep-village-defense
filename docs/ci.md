@@ -1,38 +1,63 @@
 # GitHub Actions 自动化验证
 
-`.github/workflows/ci.yml` 是统一的常驻 CI（Defense planner CI），覆盖正式阵容规划器和已整理游戏数据。项目测试及构建使用 Node.js 22，无需 npm install；仅数据完整性任务递归检出固定子模块。独立性能基准仍使用 `benchmark.yml`。
+## 验收策略
 
-| 事件 | JS 语法 | 轻量回归 | Linux 完整回归 | Windows 完整回归 | 数据完整性 | 构建站点 | 上传正式产物 |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| 非 main 分支 push | 是 | 是 | 否 | 否 | 否 | 否 | 否 |
-| 目标为 main 的 PR 创建或更新 | 是 | 否（包含于完整回归） | 是 | 是 | 是 | 是 | 否 |
-| main push | 否 | 否 | 否 | 否 | 否 | 是 | 是 |
-| 手动运行 CI | 是 | 否（包含于完整回归） | 是 | 是 | 是 | 是 | 否 |
+Windows 原生环境是主要开发及验收环境，性能对照优先保持硬件、Node 版本、种子、样本、预算和并发一致。常规 CI 使用 Windows runner、Node.js 22，无需 npm install。Linux 不再作为默认全量回归项；涉及平台路径、进程、浮点确定性或其他跨平台兼容性问题时，按实际影响补充 Linux 验证。不减少测试用例、样本数或断言，不将 V8 模拟执行视为原生验收。
+
+取消全仓库 LF 规范化专项，不批量转换历史文件、不修改现有 .gitattributes。已有生成数据（data 下的 JSON/JSONL 和规划器 data.js、terrain-data.js）继续执行 LF 与原始字节校验；原版 Flash 归档保留原始字节，禁止为统一换行符而重写原始资源。
+
+| 事件 | JS 语法 | 轻量回归 | Windows 完整回归 | 数据完整性 | 构建站点 | 上传正式产物 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 非 main 分支 push | 是 | 是 | 否 | 否 | 否 | 否 |
+| 目标为 main 的 PR 创建或更新 | 是 | 否（包含于完整回归） | 是 | 是 | 是 | 否 |
+| main push | 否 | 否 | 否 | 否 | 是 | 是 |
+| 手动运行 CI | 是 | 否（包含于完整回归） | 是 | 是 | 是 | 否 |
 
 ## 回归与数据验证
 
-- 快速检查在 Ubuntu 上检查已跟踪的规划器 JavaScript 语法，仅非 main 分支 push 单独运行轻量回归；完整 CI 的 Linux 全量测试已覆盖这些用例，不重复运行轻量回归。
-- Linux 完整回归使用原有 `npm test`；Windows 完整回归使用 Node 原生测试发现和四个独立 shard，每个 shard 最多并发两个测试文件。两平台均完整覆盖现行测试，不减少样本数、不降低断言标准。新增符合 Node 测试发现规则的文件自动纳入全量测试。
-- 数据完整性在 Ubuntu 上检出固定子模块，检查递归子模块状态和四份原始配置非空，运行 `node --test data/tests/*.test.cjs`，重新执行两个数据提取脚本并要求 `data/` 无已跟踪差异或未跟踪输出。子模块缺失时直接失败，不允许静默跳过原始数据等值检查。
-- 每次完整 CI 只运行一次站点构建；正式产物仅在 main push 时上传。构建相关测试中的临时站点仍属于测试覆盖，不移除。
-- 普通 push 与 PR 的快速语法检查可能分别执行；PR 检验与 main 的合并预览，而 push 检验开发分支本身。Linux、Windows 全量及数据验证集中在 PR 和手动 CI；main push 仅构建并上传正式产物，不再重复回归。该策略依赖下述严格分支保护；未配置前不得依赖 main push 保证测试覆盖。相同 ref 的旧 CI 自动取消，不引入依赖 PR 查询的跳过逻辑。
+- 快速检查使用 Windows 上的 Git Bash 检查已跟踪规划器 JavaScript 语法，非 main 分支 push 运行既有轻量回归；PR 和手动运行覆盖 Windows 全部测试文件，四个独立 Node 原生 shard，每个 shard 最多并发两个测试文件。
+- 快速回归及完整回归要求 FFmpeg/ffprobe 可用，缺失时尝试 Chocolatey 安装；安装或原生解码测试失败即失败，不将跳过视为通过。测试使用本地合成视频，不联网下载玩家录像。
+- 数据完整性递归检出固定子模块，检查状态和四份原始配置非空；运行现有 data/tests 全部测试（包括原始 SWF 完整性）。重新执行两个数据提取脚本和规划器数据生成脚本，生成前后要求受约束文件无 CR 且未经过 Git 过滤的 blob 哈希与 HEAD 一致，并确认 data/ 与 defense-planner/src/data/ 无修改或未跟踪输出。
+- 每次完整 CI 仅运行一次正式站点构建；main push 上传正式产物，不重复全量回归。相同 ref 的旧 CI 自动取消。
+
+## 本机主要验收
+
+在独立、干净的 Windows 工作树中针对待合并的固定提交或合并预览执行。新引入功能和缺陷修复必须补充相应回归；普通功能 PR 默认完整功能回归，纯文档/配置变更按影响范围选择验证，说明未执行事项。大规模战斗采样按实际引擎影响决定，不无条件重复已经验证的相同输入/引擎。
+
+```powershell
+git submodule update --init --recursive
+node --version
+ffmpeg -version
+ffprobe -version
+$env:FRAME_EXTRACTOR_REQUIRE_FFMPEG = "1"
+node --test data/tests/*.test.cjs
+node data/scripts/extract-wolf-growth.cjs
+node data/scripts/extract-extra-config.cjs
+node defense-planner/scripts/build-data.cjs
+git diff --exit-code -- data/ defense-planner/src/data/
+git status --short
+npm --prefix defense-planner test
+npm --prefix defense-planner run build:site
+```
+
+每一步必须检查退出码，不得将失败或跳过算作通过。数据验证还需按 CI 的未过滤 blob 校验确认实际 LF 字节，不能仅依赖 git diff（Git 可能自动规范化换行符）。保存实际提交与环境、测试完整日志、结算统计和未验证事项；合并前核对最新 main 和 PR head，合并后确认 tree 与已验证合并预览一致。
 
 ## 合并门禁
 
-**采用仅在合并前执行完整回归的策略前，必须配置 main 分支保护。** 在 GitHub 仓库 Settings → Rules → Rulesets（或 Branches → Branch protection rules）针对 main 启用必须通过 PR 合并、要求通过 `PR quality gate` 状态检查、要求分支与最新 main 保持同步（strict），并限制绕过规则及直接推送（包括管理员）；仅在合并预览通过后合并。若无法设置或确认这些规则，应保留 main 上的完整验证或在实际合并前人工核对最新 main 与已验证合并预览，且禁止直接推送。聚合检查只有快速检查、数据完整性、Linux 完整回归、Windows 全部分片及站点构建均成功才通过。旧 Regression CI 已并入统一 CI；如仓库规则仍要求旧工作流的状态检查，请核对并迁移至聚合检查，避免等待已移除的工作流。仅提交 workflow 不会自动开启或修改分支保护。
+聚合检查 `PR quality gate` 仅在快速检查、数据完整性、Windows 全部四个分片及站点构建成功时通过。建议配置 main 分支保护：必须通过 PR、要求该聚合状态、严格同步最新 main、限制绕过和直接推送。未配置或不能确认规则时，必须人工核对已验证合并预览与最新 main，不直接推送。提交 workflow 不自动修改分支保护。
+
+若 Actions 额度或服务不可用，不得宣称远端 CI 已通过。只有维护者明确接受本机替代证据、确认风险并授权后，才可按既定流程 Squash Merge。保留完整测试覆盖率，不以替代环境为由省略相关测试或减少样本。
 
 ## 站点产物
 
-main 推送、目标为 main 的 PR 及手动 CI 均自动运行 `npm run build:site`；只有 main push 成功才上传 `defense-planner-site` 正式产物（保留 14 天），PR 与手动 CI 只验证构建。当前不自动部署 GitHub Pages 或发布 Release。
+main 推送、目标为 main 的 PR 及手动 CI 运行 `npm run build:site`；仅 main push 成功上传 `defense-planner-site`（保留 14 天）。不自动部署 GitHub Pages 或发布 Release。带 [skip ci] 的提交不会自动触发相应 push/PR CI；如需要正式产物，须另行安排构建。
 
-## 性能实验
+## 专项实验
 
-合并 workflow 后，在 Actions → Defense planner benchmark → Run workflow 选择目标分支与参数。默认 core 套件、timed 模式、60 秒、3 次重复、种子 12345、并发 1。保留各用例原有普通波、随机 BOSS 和关底 BOSS 样本数。输出 JSONL 和可导入布局作为附件保留 30 天；失败时也尝试保留已产生的结果。
-
-基准不自动定时启动，不作为 PR 必需检查，不以单次墙钟耗时决定通过/失败。GitHub 托管 runner 的硬件和负载可能变化，跨运行的吞吐量仅供参考；正式性能对照仍需控制硬件、Node 版本、种子、样本、预算和并发。超时或脚本错误应按失败处理，不能视为已验证达标。
+- Battle determinism diagnostic 默认在 Windows 上对比 Node 22.23.5 / 24.22.3，保留历史固定引擎、640 波输入与逐帧差异诊断。手动运行勾选 include_linux 才加入 Linux，复现原四组跨环境对照。此诊断不是常规完整回归。
+- Player layout calibration 仍为手动工作流，Windows 上保留九个分片及代表性校准套件，原采样数量和报告附件不变。
+- Defense planner benchmark 仍为手动 Windows 工作流；默认 core、timed、60 秒、3 次重复、种子 12345、并发 1。样本数不变，JSONL 与可导入布局保留 30 天。共享 runner 性能仅供参考，正式对照以受控 Windows 本机为主。超时或脚本错误不得视为已验证达标。
 
 ## Actions 依赖维护
 
-使用 checkout、setup-node、upload-artifact 的 v7 主版本（Action 自身运行时为 Node.js 24），项目测试与构建仍使用 Node.js 22。项目无需安装 npm 依赖，因此显式关闭 setup-node 的包管理器缓存。Dependabot 每周检查 GitHub Actions 依赖，将可更新项分组提交 PR，最多同时打开 3 个版本更新 PR。配置合并到默认分支后生效；不自动合并依赖更新，仍需通过 CI 和人工审查。
-
-Frame Extractor 的专项回归加入轻量测试列表。Linux 快速/全量测试要求 Runner PATH 中的 FFmpeg 和 ffprobe 可用，并通过本地生成的 VFR 视频完成真实解码集成测试；若 Runner 缺失工具，从 Ubuntu 软件源安装 ffmpeg（含 ffprobe）；安装或集成测试失败即明确失败，不把跳过当作通过。Windows 全量测试也包含该文件，缺少 FFmpeg 时只跳过明确标记的原生解码集成测试。测试不联网、不下载玩家录像。
+保留 checkout、setup-node、upload-artifact v7（Action 自身 Node.js 24），常规项目 CI Node.js 22，禁用无需使用的包管理器缓存。Dependabot 每周分组检查 Actions 依赖，最多同时打开 3 个更新 PR，不自动合并。

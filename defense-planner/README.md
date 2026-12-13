@@ -90,7 +90,7 @@ npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK-p1 --extract 
 npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK-p1 --extract --start 30 --end 40 --every-frame
 ```
 
-专项测试：`node --test tests/frame-extractor.test.cjs`（在 defense-planner 目录）。无 FFmpeg 时可执行离线逻辑测试，真实解码测试明确跳过；CI Linux 要求真实解码测试执行。
+专项测试：`node --test tests/frame-extractor.test.cjs`（在 defense-planner 目录）。无 FFmpeg 时可执行离线逻辑测试，真实解码测试明确跳过；常规 Windows CI 要求真实解码测试执行，缺失工具时尝试安装。
 
 ## Frame Analyzer v1.0（证据校验与候选识别）
 

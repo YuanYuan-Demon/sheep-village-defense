@@ -23,7 +23,7 @@ jobs:
   quick:
     name: Quick checks
     if: github.event_name != 'push' || github.ref != 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
@@ -39,8 +39,7 @@ jobs:
         if: github.event_name == 'push' && github.ref != 'refs/heads/main'
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends ffmpeg
+            choco install ffmpeg -y --no-progress
           fi
           ffmpeg -version
           ffprobe -version
@@ -59,7 +58,7 @@ jobs:
     name: Data integrity
     if: github.event_name != 'push'
     needs: quick
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 15
     defaults:
       run:
@@ -89,40 +88,34 @@ jobs:
           done
       - name: Run data regression tests
         run: node --test data/tests/*.test.cjs
-      - name: Verify reproducible data extraction
+      - name: Verify reproducible data extraction and LF bytes
         run: |
+          verify_generated_bytes() {
+            while IFS= read -r -d '' file; do
+              case "$file" in
+                data/*.json|data/*.jsonl|defense-planner/src/data/data.js|defense-planner/src/data/terrain-data.js)
+                  expected=$(git rev-parse "HEAD:$file")
+                  actual=$(git hash-object --no-filters -- "$file")
+                  if [ "$actual" != "$expected" ]; then
+                    echo "::error::Generated file bytes differ from HEAD: $file"
+                    return 1
+                  fi
+                  if LC_ALL=C grep -q $'\r' "$file"; then
+                    echo "::error::Generated file contains CR: $file"
+                    return 1
+                  fi
+                  ;;
+              esac
+            done < <(git ls-files -z -- data/ defense-planner/src/data/data.js defense-planner/src/data/terrain-data.js)
+          }
+          verify_generated_bytes
           node data/scripts/extract-wolf-growth.cjs
           node data/scripts/extract-extra-config.cjs
-          git diff --exit-code -- data/
-          test -z "$(git status --porcelain --untracked-files=all -- data/)"
+          node defense-planner/scripts/build-data.cjs
+          verify_generated_bytes
+          git diff --exit-code -- data/ defense-planner/src/data/
+          test -z "$(git status --porcelain --untracked-files=all -- data/ defense-planner/src/data/)"
 
-
-  linux:
-    name: Defense planner regression
-    if: github.event_name != 'push'
-    needs: quick
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v7
-        with:
-          node-version: '22'
-          package-manager-cache: false
-      - name: Ensure FFmpeg for frame extraction tests
-        run: |
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends ffmpeg
-          fi
-          ffmpeg -version
-          ffprobe -version
-      - name: Run all planner tests
-        env:
-          FRAME_EXTRACTOR_REQUIRE_FFMPEG: '1'
-        run: npm test
 
   regression:
     name: Full regression (${{ matrix.shard }}/4)
@@ -143,17 +136,25 @@ jobs:
         with:
           node-version: '22'
           package-manager-cache: false
+      - name: Ensure FFmpeg for frame extraction tests
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            choco install ffmpeg -y --no-progress
+          fi
+          ffmpeg -version
+          ffprobe -version
       - name: Run native Node.js regression shard
         working-directory: defense-planner/tests
         env:
           SHARD: ${{ matrix.shard }}
+          FRAME_EXTRACTOR_REQUIRE_FFMPEG: '1'
         run: node --test --test-concurrency=2 --test-shard="$SHARD/4"
 
   gate:
     name: PR quality gate
     if: ${{ always() && github.event_name != 'push' }}
-    needs: [quick, data, linux, regression, build]
-    runs-on: ubuntu-latest
+    needs: [quick, data, regression, build]
+    runs-on: windows-latest
     timeout-minutes: 5
     steps:
       - name: Require all checks to pass
@@ -161,18 +162,17 @@ jobs:
         env:
           QUICK: ${{ needs.quick.result }}
           DATA: ${{ needs.data.result }}
-          LINUX: ${{ needs.linux.result }}
           REGRESSION: ${{ needs.regression.result }}
           BUILD: ${{ needs.build.result }}
         run: |
-          printf 'Quick checks: %s\nData integrity: %s\nLinux regression: %s\nWindows regression: %s\nBuild site: %s\n' "$QUICK" "$DATA" "$LINUX" "$REGRESSION" "$BUILD"
-          test "$QUICK" = success && test "$DATA" = success && test "$LINUX" = success && test "$REGRESSION" = success && test "$BUILD" = success
+          printf 'Quick checks: %s\nData integrity: %s\nWindows regression: %s\nBuild site: %s\n' "$QUICK" "$DATA" "$REGRESSION" "$BUILD"
+          test "$QUICK" = success && test "$DATA" = success && test "$REGRESSION" = success && test "$BUILD" = success
 
   build:
     name: Build site
     if: ${{ always() && !cancelled() && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.quick.result == 'skipped') || (github.event_name != 'push' && needs.quick.result == 'success')) }}
     needs: quick
-    runs-on: ubuntu-latest
+    runs-on: windows-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
