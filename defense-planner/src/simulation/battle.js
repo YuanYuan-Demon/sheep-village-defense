@@ -1338,7 +1338,7 @@
       onEvent?.({ frame, type: 'blink', wolf: wolf.index, distance: wolf.progress - start, x: wolf.x, y: wolf.y });
     }
 
-    function useSkill(wolf, skill, frame) {
+    function useSkill(wolf, skill, frame, cloudTarget) {
       const [first, second, third] = skill.params;
       onEvent?.({ frame, type: 'cast', wolf: wolf.index, skill: skill.kind });
       switch (skill.kind) {
@@ -1409,19 +1409,9 @@
             onEvent?.({ frame, type: 'heal', wolf: target.index, caster: wolf.index, recovery, hp: target.hp });
           }
           break;
-        case 'cloud': {
-          let closest = first / 1000;
-          let selected;
-          for (const tower of cloudTargets) {
-            if (frame < tower.cloudUntil || tower.ability < minimumAbility) continue;
-            const range = distance(wolf.x, wolf.y, tower.x, tower.y);
-            if (range > closest || (selected && range === closest)) continue;
-            closest = range;
-            selected = tower;
-          }
-          if (selected) sealTower(selected, wolf, frame, second);
+        case 'cloud':
+          if (cloudTarget) sealTower(cloudTarget, wolf, frame, second);
           break;
-        }
         case 'shield': {
           let selected;
           for (const target of activeWolves) {
@@ -1433,6 +1423,22 @@
           break;
         }
       }
+    }
+
+    // Monster.eventSkill selects a cloud target before checkEvent. Tower.distance
+    // truncates center distance in sub-grid units, then subtracts half its width (350).
+    // Preserve the model's tower enumeration and ability calculation for now.
+    function selectCloudTarget(wolf, skill, frame) {
+      let closest = skill.params[0];
+      let selected;
+      for (const tower of cloudTargets) {
+        if (frame < tower.cloudUntil || tower.ability < minimumAbility) continue;
+        const range = Math.trunc(Math.trunc(distance(wolf.x, wolf.y, tower.x, tower.y) * 1000) - 350);
+        if (range > closest || (selected && range === closest)) continue;
+        closest = range;
+        selected = tower;
+      }
+      return selected;
     }
 
     // MonsterEventSkill.warmupAndCooldown: increment/decrement and return
@@ -1459,6 +1465,8 @@
         const { skill } = state;
         const ready = advanceSkillClock(state);
         if (!ready || blocked || wolf.hp <= 0 || wolf.casting || wolf.castStatusTime > 0) continue;
+        const cloudTarget = skill.kind === 'cloud' ? selectCloudTarget(wolf, skill, frame) : undefined;
+        if (skill.kind === 'cloud' && !cloudTarget) continue;
         const health = wolf.hp === wolf.maxHP ? 4 : wolf.hp * 3 < wolf.maxHP ? 1 : wolf.hp * 3 <= wolf.maxHP * 2 ? 2 : 3;
         if (!skill.health.includes(health)
             || (skill.kind === 'divide' && wolf.clones?.some((clone) => clone.hp > 0))) continue;
@@ -1469,9 +1477,10 @@
           // Monster.startCast stores duration * .9 in logical frames.
           // stepMove first checks the remaining count, then decrements it.
           const end = frame + Math.ceil(skill.duration * .9 * 1000 / 40) + 1;
-          wolf.casting = { skill, end };
+          wolf.casting = { skill, end, cloudTarget };
           wolf.castStatusTime = skill.duration;
-          onEvent?.({ frame, type: 'cast-start', wolf: wolf.index, skill: skill.kind, end });
+          onEvent?.({ frame, type: 'cast-start', wolf: wolf.index, skill: skill.kind, end,
+            ...(cloudTarget ? { tower: cloudTarget.key } : {}) });
         } else useSkill(wolf, skill, frame);
       }
     }
@@ -1544,9 +1553,9 @@
       // the movement lock. Clear the callback before dispatch (morph may kill
       // the current form, and a later interrupt must not cancel it twice).
       if (wolf.casting && frame >= wolf.casting.end) {
-        const { skill } = wolf.casting;
+        const { skill, cloudTarget } = wolf.casting;
         wolf.casting = null;
-        useSkill(wolf, skill, frame);
+        useSkill(wolf, skill, frame, cloudTarget);
         if (wolf.hp <= 0) return;
       }
       if (wolf.descentHeight > 0 && wolf.descent > 0) {
