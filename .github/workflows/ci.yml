@@ -2,7 +2,7 @@ name: Defense planner CI
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -20,9 +20,38 @@ defaults:
     shell: bash
 
 jobs:
+  scope:
+    name: Select affected checks
+    if: github.event_name != 'push'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: .
+        shell: bash
+    outputs:
+      planner: ${{ steps.scope.outputs.planner }}
+      audit: ${{ steps.scope.outputs.audit }}
+      client: ${{ steps.scope.outputs.client }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - run: node --test .github/scripts/scope.test.cjs
+      - id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node .github/scripts/scope.cjs
+
   quick:
     name: Quick checks
-    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
+    needs: scope
+    if: needs.scope.outputs.planner == 'true'
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -35,29 +64,12 @@ jobs:
           package-manager-cache: false
       - name: Check JavaScript syntax
         run: git ls-files -z -- '*.js' '*.cjs' '*.mjs' | xargs -0 -r -n 1 node --check
-      - name: Ensure FFmpeg for frame extraction tests
-        if: github.event_name == 'push' && github.ref != 'refs/heads/main'
-        run: |
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            choco install ffmpeg -y --no-progress
-          fi
-          ffmpeg -version
-          ffprobe -version
-      - name: Lightweight regression tests
-        if: github.event_name == 'push' && github.ref != 'refs/heads/main'
-        working-directory: defense-planner/tests
-        env:
-          FRAME_EXTRACTOR_REQUIRE_FFMPEG: '1'
-        run: |
-          node --test --test-concurrency=2 \
-            benchmark-output.test.cjs benchmark-parallel.test.cjs benchmark-suite.test.cjs \
-            build.test.cjs gem-budget.test.cjs layout-editor.test.cjs \
-            solver-alns-policy.test.cjs solver-topology.test.cjs video-collector.test.cjs frame-extractor.test.cjs frame-analyzer.test.cjs
+
 
   data:
     name: Data integrity
-    if: github.event_name != 'push'
-    needs: quick
+    if: needs.scope.outputs.planner == 'true'
+    needs: [scope, quick]
     runs-on: windows-latest
     timeout-minutes: 15
     defaults:
@@ -119,8 +131,8 @@ jobs:
 
   regression:
     name: Full regression (${{ matrix.shard }}/4)
-    if: github.event_name != 'push'
-    needs: quick
+    if: needs.scope.outputs.planner == 'true'
+    needs: [scope, quick]
     runs-on: windows-latest
     timeout-minutes: 45
     strategy:
@@ -152,8 +164,8 @@ jobs:
 
   determinism:
     name: Same-runtime battle determinism
-    if: github.event_name != 'push'
-    needs: quick
+    if: needs.scope.outputs.planner == 'true'
+    needs: [scope, quick]
     runs-on: windows-latest
     timeout-minutes: 45
     defaults:
@@ -186,29 +198,102 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  audit:
+    name: Flash audit checks
+    needs: scope
+    if: needs.scope.outputs.audit == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: .
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - run: node tools/flash-audit/export.cjs
+      - run: node --test tools/flash-audit/*.test.cjs
+
+  client:
+    name: HTML5 client checks
+    needs: scope
+    if: needs.scope.outputs.client == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: game-client
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - run: npm ci
+      - name: Ensure FFmpeg for synthetic art
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            choco install ffmpeg -y --no-progress
+          fi
+          ffmpeg -version
+          ffprobe -version
+      - run: npx playwright-core install chromium
+      - run: node --test tools/rules.test.mts
+      - run: node tools/test-art.mjs
+      - run: npm run build
+      - run: npm test
+
   gate:
     name: PR quality gate
     if: ${{ always() && github.event_name != 'push' }}
-    needs: [quick, data, regression, determinism, build]
+    needs: [scope, quick, data, regression, determinism, build, audit, client]
     runs-on: windows-latest
     timeout-minutes: 5
     steps:
-      - name: Require all checks to pass
+      - name: Require every selected check to pass
         working-directory: .
         env:
+          SCOPE: ${{ needs.scope.result }}
+          PLANNER_REQUIRED: ${{ needs.scope.outputs.planner }}
+          AUDIT_REQUIRED: ${{ needs.scope.outputs.audit }}
+          CLIENT_REQUIRED: ${{ needs.scope.outputs.client }}
           QUICK: ${{ needs.quick.result }}
           DATA: ${{ needs.data.result }}
           REGRESSION: ${{ needs.regression.result }}
           DETERMINISM: ${{ needs.determinism.result }}
           BUILD: ${{ needs.build.result }}
+          AUDIT: ${{ needs.audit.result }}
+          CLIENT: ${{ needs.client.result }}
         run: |
-          printf 'Quick checks: %s\nData integrity: %s\nWindows regression: %s\nSame-runtime determinism: %s\nBuild site: %s\n' "$QUICK" "$DATA" "$REGRESSION" "$DETERMINISM" "$BUILD"
-          test "$QUICK" = success && test "$DATA" = success && test "$REGRESSION" = success && test "$DETERMINISM" = success && test "$BUILD" = success
+          test "$SCOPE" = success
+          verify() {
+            local required="$1" result="$2" label="$3"
+            printf '%s: selected=%s result=%s\n' "$label" "$required" "$result"
+            case "$required:$result" in
+              true:success|false:skipped) ;;
+              *) return 1 ;;
+            esac
+          }
+          verify "$PLANNER_REQUIRED" "$QUICK" "Quick checks"
+          verify "$PLANNER_REQUIRED" "$DATA" "Data integrity"
+          verify "$PLANNER_REQUIRED" "$REGRESSION" "Windows regression"
+          verify "$PLANNER_REQUIRED" "$DETERMINISM" "Same-runtime determinism"
+          verify "$PLANNER_REQUIRED" "$BUILD" "Build site"
+          verify "$AUDIT_REQUIRED" "$AUDIT" "Flash audit checks"
+          verify "$CLIENT_REQUIRED" "$CLIENT" "HTML5 client checks"
 
   build:
     name: Build site
-    if: ${{ always() && !cancelled() && ((github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.quick.result == 'skipped') || (github.event_name != 'push' && needs.quick.result == 'success')) }}
-    needs: quick
+    if: ${{ always() && !cancelled() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (needs.scope.outputs.planner == 'true' && needs.scope.result == 'success' && needs.quick.result == 'success')) }}
+    needs: [scope, quick]
     runs-on: windows-latest
     timeout-minutes: 15
     steps:

@@ -1,0 +1,23 @@
+{
+  "name": "sheep-village-client",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "assets": "node tools/convert.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "node tools/browser-test.mjs"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.7.1",
+    "phaser": "3.90.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.7.1",
+    "playwright-core": "1.66.0",
+    "sharp": "0.34.5",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}
