@@ -27,7 +27,7 @@ function classify(path) {
 
   // Stylesheets affect embedded game artwork as well as the production
   // bundle. Keep the focused artwork regression suite alongside the build.
-  if (/^defense-planner\\/web\\/.+\\.css$/i.test(path))
+  if (/^defense-planner\/web\/.+\.css$/i.test(path))
     return { tests: [], modules: ['webAssets'], suites: ['build'] };
 
   const hits = Object.entries(modules).filter(([,rules])=>rules.some(rule=>match(path,rule))).map(([id])=>id);
