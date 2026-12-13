@@ -6,3 +6,6 @@ data/**/*.jsonl text eol=lf
 # Generated planner data
 defense-planner/src/data/data.js text eol=lf
 defense-planner/src/data/terrain-data.js text eol=lf
+
+# Original Flash resources are hash-verified binary evidence; preserve indexed bytes.
+archive/flash-original/** -text
