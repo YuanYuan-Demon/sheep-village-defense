@@ -42,4 +42,4 @@ npm run preview
 - 进度自动存到浏览器 IndexedDB；采用版本检查，跨标签页冲突时须刷新，禁止静默覆盖。战斗中刷新会回到出战前的布阵。问号菜单可以重置本局。
 - 规则证据和当前限制见[阶段验证记录](VALIDATION.md)。
 
-CI 使用 `node tools/test-art.mjs` 生成合成测试素材（拒绝覆盖现有素材），不发布构建产物。`node --test src/rules.test.mts` 测试存档结构和资源清单。存档兼容版本变化时须显式迁移。长回放分批传输及原生存储后端留待后续独立阶段。
+CI 使用 `node tools/test-art.mjs` 生成合成测试素材（拒绝覆盖现有素材），不发布构建产物。`node --test tools/rules.test.mts` 测试存档结构和资源清单。存档兼容版本变化时须显式迁移。长回放分批传输及原生存储后端留待后续独立阶段。

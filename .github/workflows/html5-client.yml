@@ -24,7 +24,7 @@ jobs:
       - run: npm ci
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: npx playwright-core install --with-deps chromium
-      - run: node --test src/rules.test.mts
+      - run: node --test tools/rules.test.mts
       - run: node tools/test-art.mjs
       - run: npm run build
       - run: npm test

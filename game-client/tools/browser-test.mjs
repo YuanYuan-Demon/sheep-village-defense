@@ -68,7 +68,7 @@ try {
   await stale.close()
   await page.reload()
   await ready()
-  assert.match(await text('money'), /./)
+  assert.equal(await text('money'), '1,280')
   await page.setViewportSize({ width: 390, height: 844 })
   await page.waitForTimeout(400)
   await tile('C1', true)

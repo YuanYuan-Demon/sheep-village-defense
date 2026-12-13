@@ -199,27 +199,27 @@ function createWorker() {
   instance.onerror = (e) => { e.preventDefault(); failed() }
   instance.onmessageerror = failed
   instance.onmessage = ({ data }: MessageEvent<Replay | Cells | { error: string }>) => {
-  if (worker !== instance || mode !== 'busy') return
-  if ('error' in data) return build(String(data.error))
-  if (!('frames' in data)) {
-    build()
-    const cells = data as Cells
-    dialog(
-      '推荐布阵',
-      '模拟结果为零漏狼。应用后将替换当前布局，剩余 ' + money({ ...s, cells }) + ' 银币。',
-      [
-        ['取消', () => {}],
-        ['应用布阵', () => commit(cells, '已应用推荐布阵')],
-      ],
-    )
-    return
-  }
-  mode = 'fight'
-  el('pause').textContent = '暂停'
-  el('count').textContent = '狼群来袭'
-  render('守住村口，一只也不能漏！')
-  scene.startReplay(data as Replay, s.cells)
-  if (document.hidden && !scene.paused) pause()
+    if (worker !== instance || mode !== 'busy') return
+    if ('error' in data) return build(String(data.error))
+    if (!('frames' in data)) {
+      build()
+      const cells = data as Cells
+      dialog(
+        '推荐布阵',
+        '模拟结果为零漏狼。应用后将替换当前布局，剩余 ' + money({ ...s, cells }) + ' 银币。',
+        [
+          ['取消', () => {}],
+          ['应用布阵', () => commit(cells, '已应用推荐布阵')],
+        ],
+      )
+      return
+    }
+    mode = 'fight'
+    el('pause').textContent = '暂停'
+    el('count').textContent = '狼群来袭'
+    render('守住村口，一只也不能漏！')
+    scene.startReplay(data as Replay, s.cells)
+    if (document.hidden && !scene.paused) pause()
   }
   return instance
 }

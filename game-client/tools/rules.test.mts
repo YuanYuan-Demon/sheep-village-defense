@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import { mkdtempSync, rmSync, writeFileSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { validate, fresh, scores } from './rules.ts'
-import { names, writeArtManifest, verifyArt } from '../tools/art-manifest.mjs'
+import { validate, fresh, scores } from '../src/rules.ts'
+import { names, writeArtManifest, verifyArt } from './art-manifest.mjs'
 
 test('save schema rejects corrupt states and preserves valid progression', () => {
   const s = fresh()
