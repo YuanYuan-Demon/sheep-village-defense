@@ -208,8 +208,9 @@
       "archive"
     ],
     "tests": [
-      "game-client/tools/rules.test.mts",
-      "game-client/tools/local-state.test.mjs"
+      "game-client/tools/local-state.test.mjs",
+      "game-client/tools/replay-stream.test.mts",
+      "game-client/tools/rules.test.mts"
     ]
   },
   "determinism": {

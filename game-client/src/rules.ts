@@ -9,10 +9,13 @@ export type Save = { cells: Cells; wave: number; cleared: boolean }
 export type Point = [number, number]
 export type Wolf = { index: number; id: string; x: number; y: number; hp: number; maxHP: number }
 export type Frame = { frame: number; targets: Wolf[]; spawned: number; defeated: number; leaks: number }
-export type Shot = { type: 'fire'; tower: string; wolf: number; frame: number }
+export type Shot = { type: 'fire'; tower: string; wolf?: number; frame: number }
 export type Result = { termination: string; leaks: number; defeated: number; pending: number }
-export type Replay = { frames: Frame[]; shots: Shot[]; result: Result }
+export type ReplayFrame = { frame: Frame; shots: Shot[] }
+export type ReplayBatch = { type: 'batch'; frames: ReplayFrame[]; result?: Result }
 export type Job = { mode: 'play' | 'suggest'; state: Save }
+export type WorkerRequest = Job | { mode: 'pull' }
+export type WorkerResponse = ReplayBatch | { type: 'suggestion'; cells: Cells } | { type: 'error'; error: string }
 
 const globals = globalThis as unknown as {
   TerrainData: { m1: number[][] }

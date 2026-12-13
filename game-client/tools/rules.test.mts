@@ -32,3 +32,6 @@ test('asset manifest rejects missing, extra and modified assets', () => {
     assert.throws(()=>verifyArt(dir))
   } finally { rmSync(dir,{recursive:true,force:true}) }
 })
+
+// Keep replay checks in the existing client CI entry point.
+import './replay-stream.test.mts'

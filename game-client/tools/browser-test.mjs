@@ -89,6 +89,13 @@ try {
   await click('speed')
   await click('back')
   assert.equal(await text('wave'), '1')
+  // Start a new Worker immediately after cancellation; the withdrawn replay must not settle it.
+  await click('start')
+  await click('pause')
+  await click('back')
+  await page.waitForTimeout(300)
+  assert.equal(await text('wave'), '1')
+  assert.equal(await page.locator('dialog[open]').count(), 0)
   for (const key of ['E2', 'F3', 'D4']) {
     await tile(key)
     await click('sell')
