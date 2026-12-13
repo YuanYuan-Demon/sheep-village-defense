@@ -1688,12 +1688,6 @@
       }
     }
 
-    function afterShot(tower, frame) {
-      if (tower.extraShots) tower.extraShots--;
-      else if (tower.comboChance && roll(tower.comboChance)) tower.extraShots = tower.comboShots;
-      tower.ready = frame + (tower.extraShots ? 1 : tower.cooldown);
-    }
-
     // ComboAttackSkill.DEFAULT_RATE=.08 s: secondToFrame -> int 2,
     // Tower.startCast rounds half to 1; checkFire decrements once, then calls.
     const comboInterval = 2;
@@ -1716,6 +1710,12 @@
       // Tower.fire resets the cooldown, then checkFire decrements it on
       // this same callback frame. Keep the existing frame-budget model.
       tower.ready = frame + Math.max(0, tower.cooldown - 1) + (tower.cooldownSlow || 0);
+    }
+
+    function afterShot(tower, frame) {
+      if (tower.extraShots) tower.extraShots--;
+      else if (tower.comboChance && roll(tower.comboChance)) tower.extraShots = tower.comboShots;
+      tower.ready = frame + (tower.extraShots ? 1 : tower.cooldown);
     }
 
     function targetRange(tower, wolf, frame) {
@@ -1804,26 +1804,25 @@
             }
           }
         }
-        if (frame < tower.cloudUntil) {
+        if (!tower.lanes && frame < tower.cloudUntil) {
           // Original rest disables checkFire before its cooldown subtraction.
-          // Preserve the negative-range combo approximation independently.
-          if (!tower.lanes && frame > 0 && frame - 1 < tower.ready) tower.ready++;
+          if (frame > 0 && frame - 1 < tower.ready) tower.ready++;
           continue;
         }
         if (tower.cooldownSlow && frame > 0 && frame - 1 < tower.ready) tower.ready += tower.cooldownSlow;
         if (!tower.lanes) fireCombo(tower, frame);
-        if (frame < tower.ready) continue;
+        if (frame < tower.ready || frame < tower.cloudUntil) continue;
         if (tower.lanes) {
           firePiercing(tower, frame);
           continue;
         }
+        let comboTarget;
         const targets = [];
         for (const wolf of activeWolves) {
           const range = targetRange(tower, wolf, frame);
           if (Number.isFinite(range)) targets.push({ wolf, range });
         }
         if (!targets.length) continue;
-        let comboTarget;
         if (tower.flash) {
           onEvent?.({ frame, type: 'fire', tower: tower.key });
           for (const { wolf } of targets) attack(wolf, tower.damage, frame, tower);
@@ -1834,8 +1833,8 @@
             tower.taunt = null;
           }
           const primary = tower.taunt ?? tower.focus ?? tower.target;
-          comboTarget = primary;
           onEvent?.({ frame, type: 'fire', tower: tower.key, wolf: primary.index });
+          comboTarget = primary;
           if (tower.lightning) {
             strike(tower, primary, frame);
             if (tower.extraTargets) {
