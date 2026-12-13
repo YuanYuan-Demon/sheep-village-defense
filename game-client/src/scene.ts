@@ -1,6 +1,7 @@
 import Phaser from 'phaser'
 import { B, board, kinds, route, terrain } from './rules'
-import type { Cells, Frame, Replay, Result } from './rules'
+import type { Cells, Frame, ReplayBatch, Result, Shot } from './rules'
+import { ReplayBuffer } from './replay-stream'
 
 const scale = 1.5
 const xPos = (x: number) => (30 + x * 60) * scale
@@ -17,10 +18,8 @@ export class Village extends Phaser.Scene {
   private wolves = new Map<number, Sprite>()
   private bars!: Phaser.GameObjects.Graphics
   private waiting!: Sprite
-  private tape?: Replay
+  private tape?: ReplayBuffer
   private elapsed = 0
-  private cursor = 0
-  private shotIndex = 0
   private effects = new Set<Sprite>()
   speed = 2
   paused = false
@@ -29,6 +28,7 @@ export class Village extends Phaser.Scene {
   onTile = (_key: string) => {}
   onFrame = (_frame: Frame) => {}
   onEnd = (_result: Result) => {}
+  onNeedBatch = () => {}
 
   preload() {
     for (const name of ['map', 'sheep', ...kinds.flatMap((t) => [2, 3, 4].map((n) => t + n))])
@@ -150,12 +150,18 @@ export class Village extends Phaser.Scene {
     }
   }
 
-  startReplay(tape: Replay, cells: Cells) {
-    this.elapsed = this.cursor = this.shotIndex = 0
+  startReplay(batch: ReplayBatch, cells: Cells) {
+    this.elapsed = 0
     this.paused = false
-    this.tape = tape
+    this.tape = new ReplayBuffer()
+    this.tape.receive(batch)
     this.layout(cells, '', false)
     this.playSound('wolfComing')
+  }
+
+  appendReplay(batch: ReplayBatch) {
+    if (!this.tape) throw Error('No active replay')
+    this.tape.receive(batch)
   }
 
   stopReplay() {
@@ -168,7 +174,7 @@ export class Village extends Phaser.Scene {
     this.bars.clear()
   }
 
-  private display(frame: Frame) {
+  private display(frame: Frame, shots: Shot[]) {
     this.onFrame(frame)
     const present = new Set(frame.targets.map((w) => w.index))
     for (const [i, w] of this.wolves) {
@@ -198,9 +204,8 @@ export class Village extends Phaser.Scene {
       this.bars.fillStyle(0x311a0d).fillRoundedRect(x - 28, y - 79, 56, 9, 4)
       this.bars.fillStyle(0x83e739).fillRect(x - 26, y - 77, (52 * wolf.hp) / wolf.maxHP, 5)
     }
-    const shots = this.tape!.shots
-    while (shots[this.shotIndex]?.frame <= frame.frame) {
-      const shot = shots[this.shotIndex++]
+    for (const shot of shots) {
+      if (shot.wolf === undefined) continue
       const target = this.wolves.get(shot.wolf)
       if (!target) continue
       const [x, y] = fieldPoint(shot.tower)
@@ -228,13 +233,20 @@ export class Village extends Phaser.Scene {
     if (this.paused) return
     this.elapsed += Math.min(100, delta) * this.speed
     while (this.elapsed >= 40 && this.tape) {
+      if (this.tape.requestMore()) this.onNeedBatch()
+      // The request callback may synchronously cancel the battle on failure.
+      if (!this.tape) break
+      const step = this.tape.read()
+      if (step.type === 'wait') {
+        // Do not accumulate wall-clock debt during buffer starvation.
+        this.elapsed = 0
+        break
+      }
       this.elapsed -= 40
-      const frame = this.tape.frames[this.cursor++]
-      if (frame) this.display(frame)
+      if (step.type === 'frame') this.display(step.value.frame, step.value.shots)
       else {
-        const result = this.tape.result
         this.stopReplay()
-        this.onEnd(result)
+        this.onEnd(step.result)
       }
     }
   }
