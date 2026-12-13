@@ -13,3 +13,13 @@ test('默认控制台只显示摘要，可选原始 JSONL', () => {
   assert.equal(consoleLine({ ...record, layoutStatus: 'none', cost: null }), 'andiya-10w 完成 | 60.0 秒 | 无合法阵容');
   assert.equal(consoleLine({ ...record, layoutStatus: 'unverified' }), 'andiya-10w 完成 | 60.0 秒 | 未完成复测 | 实际造价 105062');
 });
+
+test('CLI 参数边界、自动并发和模式约束', () => {
+  assert.equal(parse(['--jobs', 'auto']).jobs, 'auto');
+  assert.equal(parse(['--seed', '4294967295']).seed, 0xffffffff);
+  assert.equal(parse(['--mode', 'review', '--termination', 'legacy']).termination, 'legacy');
+  assert.throws(() => parse(['--seed', '4294967296']), /Invalid --seed/);
+  assert.throws(() => parse(['--jobs', '0']), /Invalid --jobs/);
+  assert.throws(() => parse(['--jobs', '257']), /Invalid --jobs/);
+  assert.throws(() => parse(['--mode', 'timed', '--termination', 'legacy']), /require --mode review/);
+});
