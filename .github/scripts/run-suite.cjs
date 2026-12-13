@@ -1,0 +1,15 @@
+'use strict';
+const {spawnSync}=require('node:child_process');
+const path=require('node:path');
+const suites=require('../config/test-suites.json');
+const root=path.resolve(__dirname,'../..');
+const client=process.argv[2]==='client-unit';
+const allowed=client?suites.client.tests:Object.values(suites).filter(s=>s.kind==='regression').flatMap(s=>s.tests);
+const files=client?allowed:JSON.parse(process.env.CI_TEST_FILES||'null');
+if(!Array.isArray(files)||!files.length||new Set(files).size!==files.length||files.some(f=>!allowed.includes(f))) throw Error('Invalid test batch');
+const cwd=path.join(root,client?'game-client':'defense-planner/tests');
+const args=['--test','--test-concurrency=2',...files.map(f=>path.join(root,f))];
+console.log('Running',JSON.stringify(files));
+const result=spawnSync(process.execPath,args,{cwd,stdio:'inherit',env:process.env});
+if(result.error)throw result.error;
+process.exitCode=result.status===0?0:1;

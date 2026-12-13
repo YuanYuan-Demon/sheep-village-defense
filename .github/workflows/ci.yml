@@ -30,9 +30,14 @@ jobs:
         working-directory: .
         shell: bash
     outputs:
-      planner: ${{ steps.scope.outputs.planner }}
+      quick: ${{ steps.scope.outputs.quick }}
+      data: ${{ steps.scope.outputs.data }}
       audit: ${{ steps.scope.outputs.audit }}
       client: ${{ steps.scope.outputs.client }}
+      determinism: ${{ steps.scope.outputs.determinism }}
+      build: ${{ steps.scope.outputs.build }}
+      regression: ${{ steps.scope.outputs.regression }}
+      matrix: ${{ steps.scope.outputs.matrix }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -42,16 +47,17 @@ jobs:
         with:
           node-version: '24.22.3'
           package-manager-cache: false
-      - run: node --test .github/scripts/scope.test.cjs
+      - run: node --test .github/scripts/scope.test.cjs .github/scripts/impact.test.cjs
       - id: scope
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: node .github/scripts/scope.cjs
+          CI_IMPACT_MODE: shadow
+        run: node .github/scripts/impact.cjs
 
   quick:
     name: Quick checks
     needs: scope
-    if: needs.scope.outputs.planner == 'true'
+    if: needs.scope.outputs.quick == 'true'
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
@@ -68,7 +74,7 @@ jobs:
 
   data:
     name: Data integrity
-    if: needs.scope.outputs.planner == 'true'
+    if: needs.scope.outputs.data == 'true'
     needs: [scope, quick]
     runs-on: windows-latest
     timeout-minutes: 15
@@ -130,8 +136,8 @@ jobs:
 
 
   regression:
-    name: Full regression (${{ matrix.shard }}/4)
-    if: needs.scope.outputs.planner == 'true'
+    name: Regression (${{ matrix.id }})
+    if: needs.scope.outputs.regression == 'true'
     needs: [scope, quick]
     runs-on: windows-latest
     timeout-minutes: 45
@@ -139,7 +145,7 @@ jobs:
       fail-fast: false
       max-parallel: 4
       matrix:
-        shard: [1, 2, 3, 4]
+        include: ${{ fromJSON(needs.scope.outputs.matrix).include }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -149,25 +155,30 @@ jobs:
           node-version: '24.22.3'
           package-manager-cache: false
       - name: Ensure FFmpeg for frame extraction tests
+        if: matrix.ffmpeg
         run: |
           if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
             choco install ffmpeg -y --no-progress
           fi
           ffmpeg -version
           ffprobe -version
-      - name: Run native Node.js regression shard
-        working-directory: defense-planner/tests
+      - name: Run selected native Node.js regression files
+        working-directory: .
         env:
-          SHARD: ${{ matrix.shard }}
+          CI_TEST_FILES: ${{ toJSON(matrix.files) }}
           FRAME_EXTRACTOR_REQUIRE_FFMPEG: '1'
-        run: node --test --test-concurrency=2 --test-shard="$SHARD/4"
+        run: node .github/scripts/run-suite.cjs
 
   determinism:
-    name: Same-runtime battle determinism
-    if: needs.scope.outputs.planner == 'true'
+    name: Same-runtime battle determinism (${{ matrix.mode }})
+    if: needs.scope.outputs.determinism == 'true'
     needs: [scope, quick]
     runs-on: windows-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [static, dynamic]
     defaults:
       run:
         working-directory: .
@@ -184,16 +195,15 @@ jobs:
         run: |
           out="$(cygpath -u "$RUNNER_TEMP")/battle-determinism"
           mkdir -p "$out"
-          for mode in static dynamic; do
-            node defense-planner/scripts/battle-determinism.cjs --path-mode "$mode" --output "$out/$mode-scan-1.json"
-            node defense-planner/scripts/battle-determinism.cjs --path-mode "$mode" --output "$out/$mode-scan-2.json"
-            node defense-planner/scripts/battle-determinism.cjs --compare "$out/$mode-scan-1.json" "$out/$mode-scan-2.json" --require-identical --output "$out/$mode-comparison.json"
-          done
+          mode="${{ matrix.mode }}"
+          node defense-planner/scripts/battle-determinism.cjs --path-mode "$mode" --output "$out/$mode-scan-1.json"
+          node defense-planner/scripts/battle-determinism.cjs --path-mode "$mode" --output "$out/$mode-scan-2.json"
+          node defense-planner/scripts/battle-determinism.cjs --compare "$out/$mode-scan-1.json" "$out/$mode-scan-2.json" --require-identical --output "$out/$mode-comparison.json"
       - name: Archive determinism evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: battle-determinism
+          name: battle-determinism-${{ matrix.mode }}
           path: ${{ runner.temp }}/battle-determinism/
           if-no-files-found: warn
           retention-days: 14
@@ -246,7 +256,7 @@ jobs:
           ffmpeg -version
           ffprobe -version
       - run: npx playwright-core install chromium
-      - run: npm run test:unit
+      - run: node ../.github/scripts/run-suite.cjs client-unit
       - run: node tools/test-art.mjs
       - run: npm run build
       - run: npm test
@@ -262,7 +272,11 @@ jobs:
         working-directory: .
         env:
           SCOPE: ${{ needs.scope.result }}
-          PLANNER_REQUIRED: ${{ needs.scope.outputs.planner }}
+          QUICK_REQUIRED: ${{ needs.scope.outputs.quick }}
+          DATA_REQUIRED: ${{ needs.scope.outputs.data }}
+          REGRESSION_REQUIRED: ${{ needs.scope.outputs.regression }}
+          DETERMINISM_REQUIRED: ${{ needs.scope.outputs.determinism }}
+          BUILD_REQUIRED: ${{ needs.scope.outputs.build }}
           AUDIT_REQUIRED: ${{ needs.scope.outputs.audit }}
           CLIENT_REQUIRED: ${{ needs.scope.outputs.client }}
           QUICK: ${{ needs.quick.result }}
@@ -282,17 +296,17 @@ jobs:
               *) return 1 ;;
             esac
           }
-          verify "$PLANNER_REQUIRED" "$QUICK" "Quick checks"
-          verify "$PLANNER_REQUIRED" "$DATA" "Data integrity"
-          verify "$PLANNER_REQUIRED" "$REGRESSION" "Windows regression"
-          verify "$PLANNER_REQUIRED" "$DETERMINISM" "Same-runtime determinism"
-          verify "$PLANNER_REQUIRED" "$BUILD" "Build site"
+          verify "$QUICK_REQUIRED" "$QUICK" "Quick checks"
+          verify "$DATA_REQUIRED" "$DATA" "Data integrity"
+          verify "$REGRESSION_REQUIRED" "$REGRESSION" "Windows regression"
+          verify "$DETERMINISM_REQUIRED" "$DETERMINISM" "Same-runtime determinism"
+          verify "$BUILD_REQUIRED" "$BUILD" "Build site"
           verify "$AUDIT_REQUIRED" "$AUDIT" "Flash audit checks"
           verify "$CLIENT_REQUIRED" "$CLIENT" "HTML5 client checks"
 
   build:
     name: Build site
-    if: ${{ always() && !cancelled() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (needs.scope.outputs.planner == 'true' && needs.scope.result == 'success' && needs.quick.result == 'success')) }}
+    if: ${{ always() && !cancelled() && ((github.event_name == 'push' && github.ref == 'refs/heads/main') || (needs.scope.outputs.build == 'true' && needs.scope.result == 'success' && needs.quick.result == 'success')) }}
     needs: [scope, quick]
     runs-on: windows-latest
     timeout-minutes: 15

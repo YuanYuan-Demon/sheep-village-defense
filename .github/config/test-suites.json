@@ -1,0 +1,242 @@
+{
+  "simulation": {
+    "kind": "regression",
+    "inputs": [
+      "runtimeData",
+      "simulation",
+      "evaluation",
+      "optimizer",
+      "layouts",
+      "plannerConfig",
+      "archive",
+      "evidence",
+      "calibration",
+      "data"
+    ],
+    "ffmpeg": false,
+    "tests": [
+      "defense-planner/tests/battle-dynamic-paths.test.cjs",
+      "defense-planner/tests/flash-airborne-geometry.test.cjs",
+      "defense-planner/tests/flash-astar.test.cjs",
+      "defense-planner/tests/flash-critical-damage.test.cjs",
+      "defense-planner/tests/flash-friendly-skills.test.cjs",
+      "defense-planner/tests/flash-path-lifecycle.test.cjs",
+      "defense-planner/tests/flash-periodic-damage.test.cjs",
+      "defense-planner/tests/flash-projectile-lifecycle.test.cjs",
+      "defense-planner/tests/flash-skill-counters.test.cjs",
+      "defense-planner/tests/flash-skill-eligibility.test.cjs",
+      "defense-planner/tests/flash-soul-links.test.cjs",
+      "defense-planner/tests/flash-splash-targets.test.cjs",
+      "defense-planner/tests/flash-strsmooth.test.cjs",
+      "defense-planner/tests/flash-terrain-passability.test.cjs",
+      "defense-planner/tests/flash-tower-combo.test.cjs",
+      "defense-planner/tests/flash-tower-cooldown-slowf.test.cjs",
+      "defense-planner/tests/flash-tower-targeting.test.cjs",
+      "defense-planner/tests/flash-wolf-scheduling.test.cjs",
+      "defense-planner/tests/map-barrier-layer.test.cjs",
+      "defense-planner/tests/path-reservations.test.cjs",
+      "defense-planner/tests/simulation-termination.test.cjs",
+      "defense-planner/tests/terrain-passability.test.cjs"
+    ]
+  },
+  "evidence": {
+    "kind": "regression",
+    "inputs": [
+      "archive",
+      "evidence",
+      "plannerConfig"
+    ],
+    "ffmpeg": false,
+    "tests": [
+      "defense-planner/tests/flash-combat-evidence.test.cjs",
+      "defense-planner/tests/flash-volcano-evidence.test.cjs"
+    ]
+  },
+  "optimizer": {
+    "kind": "regression",
+    "inputs": [
+      "runtimeData",
+      "simulation",
+      "evaluation",
+      "optimizer",
+      "layouts",
+      "plannerConfig",
+      "data"
+    ],
+    "ffmpeg": false,
+    "tests": [
+      "defense-planner/tests/gem-budget.test.cjs",
+      "defense-planner/tests/residual-evaluation.test.cjs",
+      "defense-planner/tests/search-biqiu.test.cjs",
+      "defense-planner/tests/search-hululu.test.cjs",
+      "defense-planner/tests/search-kaxi-budget-polish.test.cjs",
+      "defense-planner/tests/search-kaxi-budget.test.cjs",
+      "defense-planner/tests/search-kaxi-dual-entrance.test.cjs",
+      "defense-planner/tests/search-kaxi-gem-polish.test.cjs",
+      "defense-planner/tests/search-kaxi-reference.test.cjs",
+      "defense-planner/tests/search-kaxi-refine.test.cjs",
+      "defense-planner/tests/search.test.cjs",
+      "defense-planner/tests/solver-alns-pairs.test.cjs",
+      "defense-planner/tests/solver-alns-policy.test.cjs",
+      "defense-planner/tests/solver-alns.test.cjs",
+      "defense-planner/tests/solver-topology.test.cjs",
+      "defense-planner/tests/solver-training-evaluation.test.cjs"
+    ]
+  },
+  "app": {
+    "kind": "regression",
+    "inputs": [
+      "runtimeData",
+      "simulation",
+      "evaluation",
+      "optimizer",
+      "layouts",
+      "plannerConfig",
+      "app",
+      "data"
+    ],
+    "ffmpeg": false,
+    "tests": [
+      "defense-planner/tests/build.test.cjs",
+      "defense-planner/tests/layout-editor.test.cjs"
+    ]
+  },
+  "calibration": {
+    "kind": "regression",
+    "inputs": [
+      "runtimeData",
+      "simulation",
+      "evaluation",
+      "optimizer",
+      "layouts",
+      "plannerConfig",
+      "calibration",
+      "data",
+      "evidence",
+      "archive"
+    ],
+    "ffmpeg": false,
+    "tests": [
+      "defense-planner/tests/battle-determinism.test.cjs",
+      "defense-planner/tests/battle-trace.test.cjs",
+      "defense-planner/tests/furnace-volcano-diagnostic.test.cjs",
+      "defense-planner/tests/paired-calibration.test.cjs",
+      "defense-planner/tests/player-calibration.test.cjs"
+    ]
+  },
+  "benchmark": {
+    "kind": "regression",
+    "inputs": [
+      "runtimeData",
+      "simulation",
+      "evaluation",
+      "optimizer",
+      "layouts",
+      "plannerConfig",
+      "benchmark",
+      "data"
+    ],
+    "ffmpeg": false,
+    "tests": [
+      "defense-planner/tests/benchmark-console.test.cjs",
+      "defense-planner/tests/benchmark-export.test.cjs",
+      "defense-planner/tests/benchmark-output.test.cjs",
+      "defense-planner/tests/benchmark-parallel.test.cjs",
+      "defense-planner/tests/benchmark-suite.test.cjs",
+      "defense-planner/tests/performance.test.cjs"
+    ]
+  },
+  "video": {
+    "kind": "regression",
+    "inputs": [
+      "video",
+      "plannerConfig"
+    ],
+    "ffmpeg": false,
+    "tests": [
+      "defense-planner/tests/video-collector.test.cjs"
+    ]
+  },
+  "frames": {
+    "kind": "regression",
+    "inputs": [
+      "frames",
+      "runtimeData",
+      "data",
+      "plannerConfig"
+    ],
+    "ffmpeg": true,
+    "tests": [
+      "defense-planner/tests/frame-analyzer.test.cjs",
+      "defense-planner/tests/frame-extractor.test.cjs"
+    ]
+  },
+  "data": {
+    "kind": "data",
+    "inputs": [
+      "archive",
+      "data",
+      "runtimeData",
+      "plannerConfig"
+    ],
+    "tests": [
+      "data/tests/config-coverage.test.cjs",
+      "data/tests/flash-archive.test.cjs",
+      "data/tests/wolf-growth.test.cjs"
+    ]
+  },
+  "audit": {
+    "kind": "audit",
+    "inputs": [
+      "archive",
+      "audit",
+      "evidence"
+    ],
+    "tests": [
+      "tools/flash-audit/bytecode.test.cjs",
+      "tools/flash-audit/services.test.cjs"
+    ]
+  },
+  "client": {
+    "kind": "client",
+    "inputs": [
+      "client",
+      "runtimeData",
+      "simulation",
+      "data",
+      "archive"
+    ],
+    "tests": [
+      "game-client/tools/rules.test.mts",
+      "game-client/tools/local-state.test.mjs"
+    ]
+  },
+  "determinism": {
+    "kind": "determinism",
+    "inputs": [
+      "runtimeData",
+      "simulation",
+      "evaluation",
+      "optimizer",
+      "layouts",
+      "plannerConfig",
+      "data",
+      "calibration"
+    ],
+    "tests": []
+  },
+  "build": {
+    "kind": "build",
+    "inputs": [
+      "runtimeData",
+      "simulation",
+      "evaluation",
+      "optimizer",
+      "layouts",
+      "plannerConfig",
+      "data",
+      "app"
+    ],
+    "tests": []
+  }
+}
