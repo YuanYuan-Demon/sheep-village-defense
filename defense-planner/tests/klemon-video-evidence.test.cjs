@@ -59,7 +59,7 @@ test('克勒蒙村魔术师加林录像：技能提示、BOSS 数据及实际 sp
     baseLevel: map.baseLevel,
     scoreScale: map.scoreScale,
     entranceRule: map.entranceRule,
-    randomBossIndex: 0,
+    bossWave: true,
     combatSeed: 0x4d53534a,
     terminationPolicy: 'adaptive',
     onEvent(event) {
@@ -68,5 +68,7 @@ test('克勒蒙村魔术师加林录像：技能提示、BOSS 数据及实际 sp
   });
 
   assert.equal(spawns.length, 1);
+  assert.equal(spawns[0].boss, true);
+  assert.equal(spawns[0].multiplier, 1);
   assert.equal(spawns[0].hp, video.reportedBossHP);
 });

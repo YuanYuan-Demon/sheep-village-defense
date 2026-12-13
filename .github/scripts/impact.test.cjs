@@ -24,6 +24,8 @@ test('CSS, standalone video and client changes exclude unrelated suites',()=>{
 test('web app entry and document changes select embedded artwork checks',()=>{
   const p=plan(['defense-planner/web/app.js']);
   for(const id of ['app','assets','build']) assert.ok(p.selected.includes(id),id);
+  assert.ok(suites.app.tests.includes('defense-planner/tests/gem-budget.test.cjs'));
+  assert.ok(!suites.optimizer.tests.includes('defense-planner/tests/gem-budget.test.cjs'));
   const html=plan(['defense-planner/web/index.html']);
   assert.deepEqual(html.selected,['app','assets','build']);
 });
@@ -107,6 +109,67 @@ test('staged mode enforces only allowlisted low-risk changes and keeps shadow re
     ffmpeg:false,
     files:['defense-planner/tests/video-collector.test.cjs']
   }]);
+
+  for(const file of suites.data.tests) {
+    const data=plan([file],'staged');
+    assert.equal(data.stagedApplied,true,file);
+    assert.deepEqual(data.candidate,['data'],file);
+    assert.deepEqual(data.selected,['data'],file);
+    assert.equal(data.data,true,file);
+    assert.equal(data.regression,false,file);
+    assert.equal(data.quick,true,file);
+    assert.equal(data.selectedRegressionCount,0,file);
+    assert.deepEqual(data.matrix.include,[{id:'none',ffmpeg:false,files:[]}],file);
+    assert.equal(data.shadowSelected.length,Object.keys(suites).length,file);
+  }
+
+  for(const file of suites.frames.tests) {
+    const frames=plan([file],'staged');
+    assert.equal(frames.stagedApplied,true,file);
+    assert.deepEqual(frames.candidate,['frames'],file);
+    assert.deepEqual(frames.selected,['frames'],file);
+    assert.equal(frames.selectedRegressionCount,2,file);
+    assert.equal(frames.regression,true,file);
+    assert.equal(frames.quick,true,file);
+    assert.deepEqual(frames.matrix.include,[{
+      id:'native-media',
+      ffmpeg:true,
+      files:[...suites.frames.tests].sort()
+    }],file);
+    assert.equal(frames.shadowSelected.length,Object.keys(suites).length,file);
+  }
+
+  for(const file of suites.evidence.tests) {
+    const evidence=plan([file],'staged');
+    assert.equal(evidence.stagedApplied,true,file);
+    assert.deepEqual(evidence.candidate,['evidence'],file);
+    assert.deepEqual(evidence.selected,['evidence'],file);
+    assert.equal(evidence.selectedRegressionCount,2,file);
+    assert.equal(evidence.regression,true,file);
+    assert.equal(evidence.quick,true,file);
+    assert.deepEqual(evidence.matrix.include,[{
+      id:'node-1',
+      ffmpeg:false,
+      files:[...suites.evidence.tests].sort()
+    }],file);
+    assert.equal(evidence.shadowSelected.length,Object.keys(suites).length,file);
+  }
+
+  for(const file of suites.app.tests) {
+    const app=plan([file],'staged');
+    assert.equal(app.stagedApplied,true,file);
+    assert.deepEqual(app.candidate,['app'],file);
+    assert.deepEqual(app.selected,['app'],file);
+    assert.equal(app.selectedRegressionCount,suites.app.tests.length,file);
+    assert.equal(app.regression,true,file);
+    assert.equal(app.quick,true,file);
+    assert.deepEqual(app.matrix.include,[{
+      id:'node-1',
+      ffmpeg:false,
+      files:[...suites.app.tests].sort()
+    }],file);
+    assert.equal(app.shadowSelected.length,Object.keys(suites).length,file);
+  }
 });
 
 test('staged mode falls back to shadow for core, unknown and mixed changes',()=>{
@@ -114,7 +177,16 @@ test('staged mode falls back to shadow for core, unknown and mixed changes',()=>
     ['defense-planner/src/simulation/battle.js'],
     ['defense-planner/tests/flash-astar.test.cjs'],
     ['defense-planner/scripts/video-collector.cjs'],
+    ['defense-planner/scripts/frame-extractor.cjs'],
+    ['defense-planner/scripts/frame-analyzer.cjs'],
+    ['defense-planner/scripts/flash-combat-evidence.cjs'],
+    ['defense-planner/scripts/flash-airborne-geometry.cjs'],
+    ['defense-planner/web/app.js'],
+    ['defense-planner/server/serve.cjs'],
+    ['defense-planner/scripts/stage-site.cjs'],
+    ['archive/flash-original/MainClass.swf'],
     ['docs/validation/video-index.jsonl'],
+    ['data/maps/terrain.jsonl'],
     ['new-component/source.js'],
     ['defense-planner/web/style.css','defense-planner/src/simulation/battle.js']
   ]) {

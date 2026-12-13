@@ -46,7 +46,7 @@ function isLowRiskPath(path) {
   if (/^defense-planner\/web\/.+\.css$/i.test(path)) return true;
   // Only explicitly registered, self-contained test suites are allowlisted.
   // Production changes and all other tests retain the conservative shadow path.
-  return ['benchmark','assets','video'].some(id => suites[id].tests.includes(path));
+  return ['benchmark','assets','video','data','frames','evidence','app'].some(id => suites[id].tests.includes(path));
 }
 
 function selectPlan(changed, tracked, { full=false, mode='shadow' }={}) {
