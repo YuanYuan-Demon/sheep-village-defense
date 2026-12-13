@@ -152,6 +152,22 @@ test('staged mode enforces only allowlisted low-risk changes and keeps shadow re
     }],file);
     assert.equal(evidence.shadowSelected.length,Object.keys(suites).length,file);
   }
+
+  for(const file of suites.app.tests) {
+    const app=plan([file],'staged');
+    assert.equal(app.stagedApplied,true,file);
+    assert.deepEqual(app.candidate,['app'],file);
+    assert.deepEqual(app.selected,['app'],file);
+    assert.equal(app.selectedRegressionCount,2,file);
+    assert.equal(app.regression,true,file);
+    assert.equal(app.quick,true,file);
+    assert.deepEqual(app.matrix.include,[{
+      id:'node-1',
+      ffmpeg:false,
+      files:[...suites.app.tests].sort()
+    }],file);
+    assert.equal(app.shadowSelected.length,Object.keys(suites).length,file);
+  }
 });
 
 test('staged mode falls back to shadow for core, unknown and mixed changes',()=>{
@@ -163,6 +179,9 @@ test('staged mode falls back to shadow for core, unknown and mixed changes',()=>
     ['defense-planner/scripts/frame-analyzer.cjs'],
     ['defense-planner/scripts/flash-combat-evidence.cjs'],
     ['defense-planner/scripts/flash-airborne-geometry.cjs'],
+    ['defense-planner/web/app.js'],
+    ['defense-planner/server/serve.cjs'],
+    ['defense-planner/scripts/stage-site.cjs'],
     ['archive/flash-original/MainClass.swf'],
     ['docs/validation/video-index.jsonl'],
     ['data/maps/terrain.jsonl'],
