@@ -330,3 +330,5 @@ textarea { resize: vertical; line-height: 1.5; }
 .map-group-toggle::before { content: ''; width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); flex: 0 0 auto; }
 .map-group-toggle[aria-expanded="true"]::before { transform: rotate(45deg); }
 .map-group-list { display: grid; gap: 2px; padding: 4px 0 4px 12px; }
+
+/* CI impact canary: stylesheet changes select assets + build. */
