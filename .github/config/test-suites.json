@@ -40,7 +40,8 @@
       "defense-planner/tests/map-barrier-layer.test.cjs",
       "defense-planner/tests/path-reservations.test.cjs",
       "defense-planner/tests/simulation-termination.test.cjs",
-      "defense-planner/tests/terrain-passability.test.cjs"
+      "defense-planner/tests/terrain-passability.test.cjs",
+      "defense-planner/tests/flash-blink-invincibility.test.cjs"
     ]
   },
   "evidence": {
