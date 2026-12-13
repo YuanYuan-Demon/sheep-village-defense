@@ -150,6 +150,15 @@ test('香树镇关底样本中实际漏出的武生狼及复活盗墓狼血量�
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, B.simulate(plan, wave.order, wave.config));
+  console.log('INTEGRATED_BOSS_TRACE', JSON.stringify({
+    result: report.result, exitLeaks: report.exitLeaks, routeLeaks: report.routeLeaks, pending: report.pending,
+    histories: report.exitLeaks.map(leak => ({
+      leak,
+      history: events.filter(event => event.wolf === leak.wolf
+        && ['spawn','damage','heal','death','revive','reborn','leak'].includes(event.type))
+        .map(({type,frame,wolf,id,parent,boss,hp,damage,recovery}) => ({type,frame,wolf,id,parent,boss,hp,damage,recovery}))
+    }))
+  }, null, 2));
   assert.equal(report.result.bossLeaks, 3);
   assert.equal(report.result.leaks, 3);
   assert.equal(report.exitLeaks.length, 3);
