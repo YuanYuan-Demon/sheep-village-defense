@@ -129,5 +129,7 @@ test('cell gem picker: game icons, select, clear, keyboard and non-tower guard',
 });
 
 test('CI impact canary: app gem catalog remains complete', () => {
-  assert.equal(Object.keys(globalThis.BattleData.gems).length, 30);
+  if (Object.keys(globalThis.BattleData.gems).length !== 30) {
+    throw new Error('Expected 30 registered gem types');
+  }
 });
