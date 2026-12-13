@@ -123,3 +123,7 @@ module.exports = function services(main) {
   assert.equal(count, 177);
   return result;
 };
+
+// Export pure extractors for synthetic regression fixtures; not a complete AS3 parser.
+module.exports.requestKeys = requestKeys;
+module.exports.responseKeys = responseKeys;

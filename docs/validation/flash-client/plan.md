@@ -4,11 +4,11 @@
 
 ## 运行边界
 
-建议先用 TypeScript、Canvas 与 Tauri 2 做单地图原型。Windows 使用 WebView2，Android 使用系统 WebView，iOS 使用 WKWebView。理由是当前战斗逻辑可在 Node 与浏览器复用。先测最低目标系统的 WebView、输入与性能，再决定是否采用该壳。Windows 安装需验证无网络时 WebView2 的可用性，iOS 签名与真机测试需要 macOS 和 Xcode。
+首版采用 TypeScript、Phaser、Vite、Web Worker、IndexedDB 与 PWA；保留现有 Capacitor 移动端配置。封装和存档通过独立接口隔离，长期候选为 Tauri 2（含 Windows）及原生 SQLite，网页继续使用 IndexedDB。待最低目标系统的 WebView、触控、性能与持久化实测后决定原生壳，不为选型重写战斗引擎。Windows 无网安装须验证 WebView2，iOS 签名与真机测试需要 macOS 和 Xcode。
 
 | 层 | 输入与输出 | 禁止依赖 |
 | --- | --- | --- |
-| 壳与持久化 | 本地静态包、窗口、触摸与鼠标、前后台、SQLite 事务 | Flash、远程登录、运行时下载代码 |
+| 壳与持久化 | 本地静态包、窗口、触摸与鼠标、前后台、版本化存档事务（IndexedDB / SQLite） | Flash、远程登录、运行时下载代码 |
 | 展示 | 只读状态、战斗事件与插值，输出建造、升级、开战等命令 | 直接写库存、按渲染帧结算 |
 | 本地规则 | 校验命令，产生资源差额、计时任务、下一波和领取记录 | 原网关、网页支付与社交接口 |
 | 战斗适配 | 把地图、布局、狼序列和参数转换成现有引擎输入，返回结果和回放 | UI、系统时钟、文件、网络 |

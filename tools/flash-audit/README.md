@@ -45,3 +45,7 @@ node shared-engine.cjs
 ```
 
 浏览器测试单独使用本目录锁定的 Ruffle Web 与 Playwright Core。按需将 CHROMIUM 指向本机可执行文件。运行 Ruffle 前先校验输入。使用新离线浏览器上下文、虚拟域、禁用 Service Worker、外部脚本访问和外链，页面请求仅从本地允许列表响应，其余全部中止。禁止使用真实账号、会话或生产地址。网关被拦截时 Chromium 可能报告 ERR_BLOCKED_BY_CLIENT，测试另外要求请求方法、路径、请求体标记和本地资源均符合预期。该隔离限于浏览器和请求层，不是操作系统网络命名空间。shared-engine.cjs 只加载现有求解器 JS。
+
+## 轻量回归
+
+运行 `node --test tools/flash-audit/services.test.cjs`（仓库根目录）验证字段提取候选规则；别名与跨方法数据流仍需人工分析。CI 只校验归档及合成样例，不上传反编译结果。完整导出、控制流核对及 Ruffle 验证仍按上文在授权的私有环境执行。

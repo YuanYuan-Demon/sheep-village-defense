@@ -39,6 +39,8 @@ async function main() {
     const denied = [];
     let gateway = false;
     let configCall = false;
+    const required = ['TDSheepMain.swf','gameUI/loading_cn.swf','xmlFile/initXML.xml','MainClass.swf','gameUI/landform.swf','xmlFile/string_cn.xml','xmlFile/guide.xml','xmlFile/dream.xml','gameUI/material.swf','gameUI/wolf.swf','gameUI/tower.swf','gameUI/sheep.swf','gameUI/bullet.swf','gameUI/effect.swf','gameUI/item.swf','gameUI/skill.swf','gameUI/dynamic/TheWorld.swf','gameUI/dynamic/TheStronghold.swf','gameUI/dynamic/TheStronghold_tame.swf','gameUI/dynamic/TheStronghold_arena.swf','gameUI/Font_num_HYHHJ.swf'];
+    const ready = () => required.every(name => served.has('/images/swf/' + name));
     await context.route('**/*', async route => {
       const request = route.request();
       const url = new URL(request.url());
@@ -66,9 +68,9 @@ async function main() {
     page.on('pageerror', e => console.error(e.message));
     page.on('console', m => { if (m.type() === 'error') console.error(m.text().slice(0, 200)); });
     await page.goto(origin);
-    for (let i = 0; i < 720 && !(gateway && served.has('/images/swf/gameUI/landform.swf')); i++) await page.waitForTimeout(250);
+    for (let i = 0; i < 720 && !(gateway && ready()); i++) await page.waitForTimeout(250);
     console.log(JSON.stringify({ chromium: browser.version(), served: [...served], denied, configCall }, null, 2));
-    for (const name of ['TDSheepMain.swf','gameUI/loading_cn.swf','xmlFile/initXML.xml','MainClass.swf','gameUI/landform.swf']) {
+    for (const name of required) {
       assert(served.has('/images/swf/' + name), name);
     }
     assert(gateway, 'Expected an intercepted gateway POST');
