@@ -7,7 +7,9 @@
     "assets": "node tools/convert.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "node tools/browser-test.mjs"
+    "test": "node tools/browser-test.mjs",
+    "start:local": "node tools/local-launch.mjs",
+    "test:unit": "node --test tools/rules.test.mts tools/local-state.test.mjs"
   },
   "dependencies": {
     "@capacitor/core": "8.7.1",
