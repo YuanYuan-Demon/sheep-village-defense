@@ -38,3 +38,7 @@ test('固定子模块原始配置与所有已整理数据完全等值',{skip:!av
   assert.deepEqual(reconstructSources(manifest,readFile),originals);
   for(const [file,value] of Object.entries(extractExtra(originals)))assert.deepEqual(JSON.parse(readFile(file)),value);
 });
+
+test('CI impact canary: original configuration submodule is available', () => {
+  assert.equal(available, true);
+});
