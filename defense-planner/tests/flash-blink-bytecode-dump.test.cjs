@@ -28,7 +28,7 @@ test('dump original SWF bytecode for Blink and invincibility analysis', () => {
     instance: blinkSkill.instance, static: blinkSkill.static
   }));
   const writes = [];
-  for (const trait of meta.instance.filter(row => row.method !== undefined)) {
+  for (const trait of meta.instance.filter(row => row.kind === 1 && row.method !== undefined)) {
     const method = inspect(raw, 'Monster', trait.name);
     const refs = method.instructions.filter(row =>
       ['setproperty', 'initproperty'].includes(row.op) && row.args[0] === 'isTeleporting');
