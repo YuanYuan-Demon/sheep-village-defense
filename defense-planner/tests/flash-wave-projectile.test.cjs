@@ -91,7 +91,7 @@ function traceSpecialWolf(id, descending) {
     plan.routes = { ground: [route], air: [route] };
     if (descending) plan.landings = new Map([['7:9', [[1, 1]]]]);
     Object.assign(plan.roster[0], { damage: 1, cooldown: 10000 });
-    const settings = { baseLevel: 1, score: 0, difficulty: 1, spacing: 25, entranceRule: 0 };
+    const settings = { baseLevel: 1, score: 0, difficulty: 1, spacing: 25, entranceRule: 0, traceInterval: 1 };
     const events = [];
     const result = B.simulate(plan, [id], { ...settings, traceProjectiles: true, onEvent: e => events.push(e) });
     assert.deepEqual(B.simulate(plan, [id], settings), result);
