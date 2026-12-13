@@ -16,6 +16,9 @@ function canonical(value) {
   return JSON.stringify(value) ?? 'null';
 }
 function hash(value) { return crypto.createHash('sha256').update(canonical(value)).digest('hex'); }
+// Keep the same canonical representation on disk: JSON.stringify would
+// silently turn Infinity (e.g. minMargin when no wolf is defeated) into null.
+function snapshotResult(result) { return JSON.parse(canonical(result)); }
 function outcome(result) {
   return { leaks: result.leaks, bossLeaks: result.bossLeaks ?? 0, pending: result.pending,
     pendingBosses: result.pendingBosses ?? 0, termination: result.termination ?? null };
@@ -123,7 +126,7 @@ function run(root, selection, trace = false, emitEvent, pathMode = 'static') {
       const config = pathMode === 'dynamic' ? {...original,pathMode} : original;
       const input = hash({board,order,config});
       const result = B.simulate(plan,order,config);
-      const row = { id:c.id, mode:c.mode, sample, input, outcome:outcome(result), resultHash:hash(result), result };
+      const row = { id:c.id, mode:c.mode, sample, input, outcome:outcome(result), resultHash:hash(result), result:snapshotResult(result) };
       if(trace) {
         const frames = new Map();
         const observed = B.simulate(plan,order,{...config,traceInterval:1,traceProjectiles:true,onEvent(event) {
@@ -171,5 +174,5 @@ function main() {
   if(values.output)fs.writeFileSync(values.output,json);else process.stdout.write(json);
   if(values['require-identical'])requireIdenticalScans(reports,result);
 }
-module.exports={canonical,hash,outcome,compareScans,compareTraces,requireIdenticalScans};
+module.exports={canonical,hash,snapshotResult,outcome,compareScans,compareTraces,requireIdenticalScans};
 if(require.main===module){try{main()}catch(e){console.error(e.stack);process.exitCode=1;}}
