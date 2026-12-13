@@ -1150,6 +1150,8 @@
 
     function sealTower(tower, wolf, frame, duration) {
       tower.cloudUntil = Math.max(tower.cloudUntil, frame + toFrames(duration));
+      // BaseUnit.addStatus(CLOUD) calls Tower.rest, which clears castEvent.
+      tower.combo = null;
       onEvent?.({ frame, type: 'cloud', wolf: wolf.index, tower: tower.key, until: tower.cloudUntil });
     }
 
@@ -1208,6 +1210,16 @@
     function addShield(wolf, rate, until, frame) {
       wolf.shields = (wolf.shields ?? []).filter((shield) => shield.until > frame);
       wolf.shields.push({ rate, until });
+    }
+
+    // Wave.getMonsterList(..., int.MIN_VALUE, true): no height filter,
+    // hidden wolves remain eligible, invincible wolves do not; strict
+    // Monster.isInternally range using the target's integer body-edge distance.
+    function inFriendlySkillRange(caster, target, range) {
+      if (target.hp <= 0 || target.invincible) return false;
+      const edge = Math.trunc(Math.trunc(distance(caster.x, caster.y, target.x, target.y) * 1000)
+        - target.data.width / 3);
+      return edge < range;
     }
 
     function liveLink(wolf, frame) {
@@ -1338,7 +1350,7 @@
       onEvent?.({ frame, type: 'blink', wolf: wolf.index, distance: wolf.progress - start, x: wolf.x, y: wolf.y });
     }
 
-    function useSkill(wolf, skill, frame) {
+    function useSkill(wolf, skill, frame, cloudTarget) {
       const [first, second, third] = skill.params;
       onEvent?.({ frame, type: 'cast', wolf: wolf.index, skill: skill.kind });
       switch (skill.kind) {
@@ -1389,12 +1401,9 @@
           const link = { caster: wolf, generation: wolf.linkGeneration, ratio: second,
             until: frame + toFrames(skill.duration * 5) };
           for (const target of activeWolves) {
-            // Wave.getMonsterList uses integer body-edge distance and a strict radius.
             // The original excludes link-skill owners and already linked targets.
-            if (target === wolf || target.hp <= 0 || target.invincible
+            if (target === wolf || !inFriendlySkillRange(wolf, target, first)
                 || target.data.events?.some(skill => skill.kind === 'links') || liveLink(target, frame)) continue;
-            const range = Math.trunc(Math.trunc(distance(wolf.x, wolf.y, target.x, target.y) * 1000) - target.data.width / 3);
-            if (range >= first) continue;
             target.soulLink = link;
             onEvent?.({ frame, type: 'link', wolf: target.index, caster: wolf.index, until: link.until });
           }
@@ -1402,30 +1411,22 @@
         }
         case 'massTreatment':
           for (const target of activeWolves) {
-            if (target.hp <= 0 || target.hp >= target.maxHP || distance(wolf.x, wolf.y, target.x, target.y) > first / 1000) continue;
-            const recovery = Math.min(target.maxHP - target.hp, Math.floor(target.maxHP * second));
+            if (!inFriendlySkillRange(wolf, target, first) || target.hp >= target.maxHP) continue;
+            // Monster.cure receives an int and enforces a minimum of one.
+            const recovery = Math.min(target.maxHP - target.hp, Math.max(1, Math.trunc(target.maxHP * second)));
             if (recovery <= 0) continue;
             target.hp += recovery;
             onEvent?.({ frame, type: 'heal', wolf: target.index, caster: wolf.index, recovery, hp: target.hp });
           }
           break;
-        case 'cloud': {
-          let closest = first / 1000;
-          let selected;
-          for (const tower of cloudTargets) {
-            if (frame < tower.cloudUntil || tower.ability < minimumAbility) continue;
-            const range = distance(wolf.x, wolf.y, tower.x, tower.y);
-            if (range > closest || (selected && range === closest)) continue;
-            closest = range;
-            selected = tower;
-          }
-          if (selected) sealTower(selected, wolf, frame, second);
+        case 'cloud':
+          if (cloudTarget) sealTower(cloudTarget, wolf, frame, second);
           break;
-        }
         case 'shield': {
           let selected;
-          for (const target of activeWolves) {
-            if (target.hp <= 0 || shieldAt(target, frame) || distance(wolf.x, wolf.y, target.x, target.y) > first / 1000) continue;
+          if (first > 0) for (const target of activeWolves) {
+            if (!inFriendlySkillRange(wolf, target, first)
+                || target.shields?.some(shield => shield.until > frame)) continue;
             if (!selected || target.hp / target.maxHP < selected.hp / selected.maxHP) selected = target;
           }
           selected ??= wolf;
@@ -1433,6 +1434,22 @@
           break;
         }
       }
+    }
+
+    // Monster.eventSkill selects a cloud target before checkEvent. Tower.distance
+    // truncates center distance in sub-grid units, then subtracts half its width (350).
+    // Preserve the model's tower enumeration and ability calculation for now.
+    function selectCloudTarget(wolf, skill, frame) {
+      let closest = skill.params[0];
+      let selected;
+      for (const tower of cloudTargets) {
+        if (frame < tower.cloudUntil || tower.ability < minimumAbility) continue;
+        const range = Math.trunc(Math.trunc(distance(wolf.x, wolf.y, tower.x, tower.y) * 1000) - 350);
+        if (range > closest || (selected && range === closest)) continue;
+        closest = range;
+        selected = tower;
+      }
+      return selected;
     }
 
     // MonsterEventSkill.warmupAndCooldown: increment/decrement and return
@@ -1457,9 +1474,18 @@
       // seeded RNG; exact dictionary enumeration and target gates are pending.
       for (const state of wolf.events) {
         const { skill } = state;
+        const castBlocked = blocked || wolf.hp <= 0 || wolf.casting || wolf.castStatusTime > 0;
+        // Monster.eventSkill bypasses checkEvent entirely for a blink without
+        // a nonempty Path. General cast blocking still advances its clock.
+        if (!castBlocked && skill.kind === 'blink'
+            && (wolf.blocked || (paths && wolf.nextIndex >= wolf.route.length))) continue;
         const ready = advanceSkillClock(state);
-        if (!ready || blocked || wolf.hp <= 0 || wolf.casting || wolf.castStatusTime > 0) continue;
-        const health = wolf.hp === wolf.maxHP ? 4 : wolf.hp * 3 < wolf.maxHP ? 1 : wolf.hp * 3 <= wolf.maxHP * 2 ? 2 : 3;
+        if (!ready || castBlocked) continue;
+        const cloudTarget = skill.kind === 'cloud' ? selectCloudTarget(wolf, skill, frame) : undefined;
+        if (skill.kind === 'cloud' && !cloudTarget) continue;
+        // Monster.hpType compares Number ratios against BloodSlot thresholds.
+        const ratio = wolf.hp / wolf.maxHP;
+        const health = ratio === 1 ? 4 : ratio > 2 / 3 ? 3 : ratio > 1 / 3 ? 2 : 1;
         if (!skill.health.includes(health)
             || (skill.kind === 'divide' && wolf.clones?.some((clone) => clone.hp > 0))) continue;
         wolf.skillRandom = (Math.imul(wolf.skillRandom, 1664525) + 1013904223) >>> 0;
@@ -1469,9 +1495,10 @@
           // Monster.startCast stores duration * .9 in logical frames.
           // stepMove first checks the remaining count, then decrements it.
           const end = frame + Math.ceil(skill.duration * .9 * 1000 / 40) + 1;
-          wolf.casting = { skill, end };
+          wolf.casting = { skill, end, cloudTarget };
           wolf.castStatusTime = skill.duration;
-          onEvent?.({ frame, type: 'cast-start', wolf: wolf.index, skill: skill.kind, end });
+          onEvent?.({ frame, type: 'cast-start', wolf: wolf.index, skill: skill.kind, end,
+            ...(cloudTarget ? { tower: cloudTarget.key } : {}) });
         } else useSkill(wolf, skill, frame);
       }
     }
@@ -1544,9 +1571,9 @@
       // the movement lock. Clear the callback before dispatch (morph may kill
       // the current form, and a later interrupt must not cancel it twice).
       if (wolf.casting && frame >= wolf.casting.end) {
-        const { skill } = wolf.casting;
+        const { skill, cloudTarget } = wolf.casting;
         wolf.casting = null;
-        useSkill(wolf, skill, frame);
+        useSkill(wolf, skill, frame, cloudTarget);
         if (wolf.hp <= 0) return;
       }
       if (wolf.descentHeight > 0 && wolf.descent > 0) {
@@ -1686,18 +1713,48 @@
       }
     }
 
+    // ComboAttackSkill.DEFAULT_RATE=.08 s: secondToFrame -> int 2,
+    // Tower.startCast rounds half to 1; checkFire decrements once, then calls.
+    const comboInterval = 2;
+
+    function afterOrdinaryShot(tower, target, frame) {
+      tower.ready = frame + tower.cooldown;
+      if (!tower.flash && !tower.extraTargets && tower.comboChance && roll(tower.comboChance) && tower.comboShots > 0)
+        tower.combo = { target, remaining: tower.comboShots, due: frame + comboInterval };
+    }
+
+    function fireCombo(tower, frame) {
+      const combo = tower.combo;
+      if (!combo || frame < combo.due) return;
+      // The callback retains the original Monster reference and does not
+      // recheck normal target eligibility, roll combo again or scatter.
+      onEvent?.({ frame, type: 'fire', tower: tower.key, wolf: combo.target.index, combo: true });
+      fire(tower, combo.target);
+      if (--combo.remaining > 0) combo.due = frame + comboInterval;
+      else tower.combo = null;
+      // Tower.fire resets the cooldown, then checkFire decrements it on
+      // this same callback frame. Keep the existing frame-budget model.
+      tower.ready = frame + Math.max(0, tower.cooldown - 1) + (tower.cooldownSlow || 0);
+    }
+
     function afterShot(tower, frame) {
       if (tower.extraShots) tower.extraShots--;
       else if (tower.comboChance && roll(tower.comboChance)) tower.extraShots = tower.comboShots;
       tower.ready = frame + (tower.extraShots ? 1 : tower.cooldown);
     }
 
-    function targetRange(tower, wolf, frame) {
+    function targetRange(tower, wolf, frame, retained = false) {
       if (wolf.hp <= 0 || wolf.invincible || !(wolf.airborne ? tower.airRate : tower.groundRate)
           || (!tower.flash && frame < wolf.invisibleUntil)
           || (tower.lightning && wolf.data.isolation)) return Infinity;
-      const range = distance(wolf.x, wolf.y, tower.x, tower.y) - wolf.radius;
-      return (tower.flash || range > tower.minRange) && range <= tower.range ? range : Infinity;
+      // Monster.distance: integer sub-grid body-edge distance. New single
+      // targets include the maximum; list queries and retained targets do not.
+      const range = Math.trunc(Math.trunc(distance(wolf.x, wolf.y, tower.x, tower.y) * 1000) - wolf.data.width / 3);
+      const maximum = Math.round(tower.range * 1000), minimum = Math.round(tower.minRange * 1000);
+      const strictMax = retained || tower.flash || tower.extraTargets;
+      if (strictMax ? range >= maximum : range > maximum) return Infinity;
+      if (!tower.flash && (retained ? minimum !== 0 && range < minimum : range <= minimum)) return Infinity;
+      return range;
     }
 
     function piercingLane(tower, wolf) {
@@ -1778,29 +1835,38 @@
             }
           }
         }
+        if (!tower.lanes && frame < tower.cloudUntil) {
+          // Original rest disables checkFire before its cooldown subtraction.
+          if (frame > 0 && frame - 1 < tower.ready) tower.ready++;
+          continue;
+        }
         if (tower.cooldownSlow && frame > 0 && frame - 1 < tower.ready) tower.ready += tower.cooldownSlow;
+        if (!tower.lanes) fireCombo(tower, frame);
         if (frame < tower.ready || frame < tower.cloudUntil) continue;
         if (tower.lanes) {
           firePiercing(tower, frame);
           continue;
         }
+        let comboTarget;
         const targets = [];
         for (const wolf of activeWolves) {
           const range = targetRange(tower, wolf, frame);
           if (Number.isFinite(range)) targets.push({ wolf, range });
         }
-        if (!targets.length) continue;
         if (tower.flash) {
+          if (!targets.length) continue;
           onEvent?.({ frame, type: 'fire', tower: tower.key });
           for (const { wolf } of targets) attack(wolf, tower.damage, frame, tower);
         } else {
           targets.sort((a, b) => a.range - b.range);
-          if (!targets.some(({ wolf }) => wolf === tower.target)) tower.target = targets[0].wolf;
+          if (!tower.target || !Number.isFinite(targetRange(tower, tower.target, frame, true))) tower.target = targets[0]?.wolf ?? null;
           if (tower.taunt && (tower.taunt.tauntUntil <= frame || !targets.some(({ wolf }) => wolf === tower.taunt))) {
             tower.taunt = null;
           }
           const primary = tower.taunt ?? tower.focus ?? tower.target;
+          if (!primary) continue;
           onEvent?.({ frame, type: 'fire', tower: tower.key, wolf: primary.index });
+          comboTarget = primary;
           if (tower.lightning) {
             strike(tower, primary, frame);
             if (tower.extraTargets) {
@@ -1819,7 +1885,7 @@
             }
           }
         }
-        afterShot(tower, frame);
+        afterOrdinaryShot(tower, comboTarget, frame);
       }
     }
 
