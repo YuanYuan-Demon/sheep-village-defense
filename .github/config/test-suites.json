@@ -244,5 +244,15 @@
       "app"
     ],
     "tests": []
+  },
+  "assets": {
+    "kind": "regression",
+    "inputs": [
+      "webAssets"
+    ],
+    "ffmpeg": false,
+    "tests": [
+      "defense-planner/tests/web-assets.test.cjs"
+    ]
   }
 }

@@ -15,11 +15,17 @@ test('every registered file is covered exactly once in a full plan',()=>{
   assert.equal(p.matrix.include.filter(b=>b.ffmpeg).length,1);
 });
 test('CSS, standalone video and client changes exclude unrelated suites',()=>{
-  assert.deepEqual(plan(['defense-planner/web/style.css']).selected,['build']);
+  assert.deepEqual(plan(['defense-planner/web/style.css']).selected,['assets','build']);
   assert.deepEqual(plan(['defense-planner/scripts/video-collector.cjs']).selected,['frames','video']);
   assert.deepEqual(plan(['game-client/src/style.css']).selected,['client']);
   assert.equal(plan(['game-client/src/style.css']).regression,false);
   assert.deepEqual(plan(['docs/寻路规则_完整版.md']).selected,[]);
+});
+test('web app entry and document changes select embedded artwork checks',()=>{
+  const p=plan(['defense-planner/web/app.js']);
+  for(const id of ['app','assets','build']) assert.ok(p.selected.includes(id),id);
+  const html=plan(['defense-planner/web/index.html']);
+  assert.deepEqual(html.selected,['app','assets','build']);
 });
 test('shared battle engine and runtime data select downstream consumers',()=>{
   const p=plan(['defense-planner/src/simulation/battle.js']);
@@ -45,7 +51,7 @@ test('unknown, CI, deleted shared path and rename old path fail safe',()=>{
 });
 test('shadow preserves every legacy check and logs candidate separately',()=>{
   const p=plan(['defense-planner/web/style.css'],'shadow');
-  assert.deepEqual(p.candidate,['build']);
+  assert.deepEqual(p.candidate,['assets','build']);
   assert.equal(p.selected.length,Object.keys(suites).length);
   assert.deepEqual(p.selected,p.shadowSelected);
   assert.deepEqual(plan(['game-client/src/style.css'],'shadow').selected,['client']);
@@ -66,8 +72,8 @@ test('staged mode enforces only allowlisted low-risk changes and keeps shadow re
   const css=plan(['defense-planner/web/style.css'],'staged');
   assert.equal(css.stagedApplied,true);
   assert.equal(css.strategy,'staged-low-risk');
-  assert.deepEqual(css.candidate,['build']);
-  assert.deepEqual(css.selected,['build']);
+  assert.deepEqual(css.candidate,['assets','build']);
+  assert.deepEqual(css.selected,['assets','build']);
   assert.equal(css.shadowSelected.length,Object.keys(suites).length);
 
   const docs=plan(['docs/solver-overview.md'],'staged');

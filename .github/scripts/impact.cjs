@@ -25,10 +25,10 @@ function classify(path) {
   const exact = Object.entries(suites).filter(([,s])=>s.tests.includes(path)).map(([id])=>id);
   if (exact.length) return { tests: exact, modules: [], suites: [] };
 
-  // CSS changes cannot alter planner logic. Validate the actual production
-  // bundle, but do not run unrelated editor or battle regression tests.
-  if (/^defense-planner\/web\/.+\.css$/i.test(path))
-    return { tests: [], modules: [], suites: ['build'] };
+  // Stylesheets affect embedded game artwork as well as the production
+  // bundle. Keep the focused artwork regression suite alongside the build.
+  if (/^defense-planner\\/web\\/.+\\.css$/i.test(path))
+    return { tests: [], modules: ['webAssets'], suites: ['build'] };
 
   const hits = Object.entries(modules).filter(([,rules])=>rules.some(rule=>match(path,rule))).map(([id])=>id);
   if (hits.length) return { tests: [], modules: hits, suites: [] };
