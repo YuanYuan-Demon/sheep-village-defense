@@ -2,6 +2,10 @@ name: Player layout calibration
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/player-calibration.yml
 
 permissions:
   contents: read
@@ -12,7 +16,7 @@ concurrency:
 
 jobs:
   players:
-    name: Player layouts (${{ matrix.shard }}/9)
+    name: Paired player layouts (${{ matrix.shard }}/9)
     runs-on: windows-latest
     timeout-minutes: 180
     strategy:
@@ -23,28 +27,44 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
+          ref: be4efc514374b2abfbac1feb24ce2445c3d86141
+          path: before
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: 65ba5a2aa41fb3ef53bd0151b147d86d8d5fd8d6
+          path: after
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version: '24.22.3'
           package-manager-cache: false
-      - name: Verify index and report contract
-        run: node --test defense-planner/tests/player-calibration.test.cjs
-      - name: Review indexed official layouts at original sample counts
+      - name: Verify 81-layout index and report contract
+        run: node after/defense-planner/tests/player-calibration.test.cjs
+      - name: Review pre-integration engine (#87 base)
         shell: bash
         env:
           SHARD: ${{ matrix.shard }}
         run: |
           set -o pipefail
           temp_dir=$(cygpath -u "$RUNNER_TEMP")
-          node defense-planner/scripts/player-calibration.cjs --shard "$SHARD/9" | tee "$temp_dir/player-calibration-$SHARD.jsonl"
-      - name: Archive layout results
+          node before/defense-planner/scripts/player-calibration.cjs --shard "$SHARD/9" | tee "$temp_dir/player-calibration-before-$SHARD.jsonl"
+      - name: Review post-integration engine (#87 main)
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -o pipefail
+          temp_dir=$(cygpath -u "$RUNNER_TEMP")
+          node after/defense-planner/scripts/player-calibration.cjs --shard "$SHARD/9" | tee "$temp_dir/player-calibration-after-$SHARD.jsonl"
+      - name: Archive paired layout results
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: player-calibration-${{ matrix.shard }}
-          path: ${{ runner.temp }}/player-calibration-${{ matrix.shard }}.jsonl
+          name: paired-player-calibration-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/player-calibration-before-${{ matrix.shard }}.jsonl
+            ${{ runner.temp }}/player-calibration-after-${{ matrix.shard }}.jsonl
           if-no-files-found: warn
           retention-days: 30
 
@@ -55,7 +75,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.sha }}
+          ref: 65ba5a2aa41fb3ef53bd0151b147d86d8d5fd8d6
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
