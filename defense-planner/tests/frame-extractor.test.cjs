@@ -250,3 +250,7 @@ test('native FFmpeg: all formats keep identical VFR PTS and dimensions, lossless
       }
     }
   });
+
+test('CI impact canary: frame extractor preserves synthetic integer PTS', () => {
+  assert.deepEqual(parseShowinfo(log([250, 750])).frames.map(frame => frame.timestampSeconds), [.25, .75]);
+});
