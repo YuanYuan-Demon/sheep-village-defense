@@ -40,8 +40,7 @@
       "defense-planner/tests/map-barrier-layer.test.cjs",
       "defense-planner/tests/path-reservations.test.cjs",
       "defense-planner/tests/simulation-termination.test.cjs",
-      "defense-planner/tests/terrain-passability.test.cjs",
-      "defense-planner/tests/flash-blink-bytecode-dump.test.cjs"
+      "defense-planner/tests/terrain-passability.test.cjs"
     ]
   },
   "evidence": {
@@ -54,7 +53,8 @@
     "ffmpeg": false,
     "tests": [
       "defense-planner/tests/flash-combat-evidence.test.cjs",
-      "defense-planner/tests/flash-volcano-evidence.test.cjs"
+      "defense-planner/tests/flash-volcano-evidence.test.cjs",
+      "defense-planner/tests/flash-blink-bytecode-dump.test.cjs"
     ]
   },
   "optimizer": {
