@@ -1,4 +1,5 @@
 'use strict';
+const fs=require('node:fs'), path=require('node:path');
 const test=require('node:test'), assert=require('node:assert/strict');
 const {selectPlan,validateRegistry}=require('./impact.cjs');
 const suites=require('../config/test-suites.json');
@@ -50,4 +51,11 @@ test('shadow preserves every legacy check and logs candidate separately',()=>{
 test('unregistered and removed tests block planning',()=>{
   assert.throws(()=>validateRegistry([...tracked,'defense-planner/tests/new.test.cjs']),/Unregistered/);
   assert.throws(()=>validateRegistry(tracked.slice(1)),/missing test/);
+});
+
+test('scope checkout fetches full history so stale PR base SHAs remain available',()=>{
+  const workflow=fs.readFileSync(path.join(__dirname,'../workflows/ci.yml'),'utf8');
+  const scopeJob=workflow.split('\n  quick:\n',1)[0];
+  assert.match(scopeJob,/fetch-depth:\s*0/);
+  assert.doesNotMatch(scopeJob,/fetch-depth:\s*2/);
 });
