@@ -246,7 +246,7 @@ jobs:
           ffmpeg -version
           ffprobe -version
       - run: npx playwright-core install chromium
-      - run: node --test tools/rules.test.mts
+      - run: npm run test:unit
       - run: node tools/test-art.mjs
       - run: npm run build
       - run: npm test

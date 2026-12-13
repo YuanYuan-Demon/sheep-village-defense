@@ -1,5 +1,4 @@
 // Local conversion only. The repository and its releases must not include the output.
-import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, renameSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -8,14 +7,17 @@ import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 import { writeArtManifest, verifyArt } from './art-manifest.mjs'
+import { ffdec, sources, sounds } from './asset-config.mjs'
+import { assetInput, digest, writeStamp } from './local-state.mjs'
 
 const archive = fileURLToPath(new URL('../../archive/flash-original/', import.meta.url))
 const manifest = JSON.parse(readFileSync(join(archive, 'manifest.json'), 'utf8'))
-const digest = (file) => createHash('sha256').update(readFileSync(file)).digest('hex')
+const root = fileURLToPath(new URL('../', import.meta.url))
+const input = assetInput(root)
 const jar = resolve(process.env.FFDEC_JAR || 'ffdec.jar')
 assert.equal(
   digest(jar),
-  '3f1b1993a8ab34d4910192931236074d2c69db23e23d69cd16848c851b1995c3',
+  ffdec.jarSha256,
   'FFDec 26.6.0 JAR',
 )
 const destination = fileURLToPath(new URL('../public/art', import.meta.url))
@@ -23,15 +25,6 @@ mkdirSync(resolve(destination, '..'), { recursive: true })
 // Stage outside public so an interrupted conversion cannot be packaged by Vite.
 const out = mkdtempSync(fileURLToPath(new URL('../.art-stage-', import.meta.url)))
 const scratch = mkdtempSync(join(tmpdir(), 'baro-'))
-const sounds = ['build', 'buildUp', 'smallFire', 'wolfComing', 'fail', 'win']
-const sources = {
-  'dynamic/m1': '46',
-  tower: '133,156,212',
-  'dynamic/dahuil': '40,91,112',
-  'dynamic/xiaohuil': '29,62,81',
-  sheep: '66',
-  material: '481',
-}
 function verified(name) {
   const file = join(archive, name)
   assert.equal(digest(file), manifest.files.find((f) => f.path === name)?.sha256, name)
@@ -142,6 +135,7 @@ try {
     // Preserve the backup if rollback itself failed.
     if (existsSync(destination) || !existsSync(old)) rmSync(backup, { recursive: true, force: true })
   }
+  writeStamp(join(root, 'art-source.local'), input, digest(join(destination, 'manifest.json')))
 } finally {
   rmSync(out, { recursive: true, force: true })
   rmSync(scratch, { recursive: true, force: true })
