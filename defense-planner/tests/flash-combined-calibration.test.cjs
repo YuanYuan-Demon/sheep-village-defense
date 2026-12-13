@@ -50,3 +50,72 @@ for (const pathMode of ['static','dynamic']) {
     assert.deepEqual(shots.slice(0,4).map(e=>[e.frame,!!e.combo]),[[3,false],[47,false],[49,true],[51,true]]);
   });
 }
+
+const divideSkill={kind:'divide',health:[1,2,3,4],warmup:0,cooldown:100,chance:1,duration:5,params:[2,.35]};
+function runMirror(pathMode,{unrelated=false,manual=false,slow=false,abort=false}={}) {
+  const a=B.wolves.dahuil,b=B.wolves.xiaohuil,save=[{...a},{...b}];
+  try {
+    const divide={...divideSkill,duration:abort?.04:5};
+    Object.assign(a,{events:unrelated?[]:[divide],speed:abort?200:10,width:900,slowf:slow?[.4,100000]:undefined});
+    Object.assign(b,{events:unrelated?[divide]:[],speed:10,width:900,slowf:undefined});
+    const terrain=[[...Array(20).fill(10),32],Array(21).fill(10),Array(21).fill(20)];
+    terrain[0][abort?0:4]=31;
+    const plan=B.prepare({width:21,height:3,terrain,cells:{B2:{type:'bodongta',level:1,gem:'hei2'}}});
+    Object.assign(plan.roster[0],{x:unrelated?7:1,y:0,damage:1,cooldown:10,cooldownRate:10,
+      comboChance:1,comboShots:2,critChance:0,stunChance:0,lanes:[
+        {dx:-1,dy:0,length:5.5},{dx:1,dy:0,length:5.5},{dx:0,dy:1,length:1.5},{dx:0,dy:-1,length:.5}]});
+    const order=unrelated?['dahuil','xiaohuil']:['dahuil'];
+    const config={baseLevel:1000,score:0,difficulty:1,spacing:1,pathMode,traceInterval:1,
+      selectFocus:manual?view=>view.frame===5?0:undefined:undefined};
+    const events=[],result=B.simulate(plan,order,{...config,onEvent:e=>events.push(e)});
+    assert.equal(result.pending,0);
+    assert.deepEqual(B.simulate(plan,order,config),result);
+    const mirror=events.find(e=>e.type==='mirror');
+    assert.deepEqual([mirror.frame,mirror.wolf,mirror.body,mirror.count],[3,unrelated?1:0,2,3]);
+    return {events,shots:events.filter(e=>e.type==='fire').map(e=>[e.frame,e.wolf,!!e.combo,e.direction])};
+  } finally {
+    for(const [i,wolf] of [a,b].entries()){
+      for(const key of Object.keys(wolf))if(!Object.hasOwn(save[i],key))delete wolf[key];
+      Object.assign(wolf,save[i]);
+    }
+  }
+}
+for(const pathMode of ['static','dynamic']){
+  for(const slow of [false,true]){
+    test(pathMode+' 分身保留已安排连击且普通攻击重新索敌'+(slow?'（减速）':''),()=>{
+      const {shots,events}=runMirror(pathMode,{slow});
+      const next=slow?20:13;
+      assert.deepEqual(shots.slice(0,6),[
+        [0,0,false,[1,0]],[2,0,true,[1,0]],[4,0,true,[1,0]],
+        [next,1,false,[1,0]],[next+2,1,true,[1,0]],[next+4,1,true,[1,0]]]);
+      const state=events.filter(e=>e.type==='state'&&e.frame===next);
+      assert.ok(Math.round(state.find(e=>e.wolf===1).x)<Math.round(state.find(e=>e.wolf===0).x));
+      if(slow)assert.ok(events.some(e=>e.type==='slowf-start'&&e.frame===0&&e.factor===.6));
+    });
+    test(pathMode+' 分身进入同格取消该发且不重置冷却'+(slow?'（减速）':''),()=>{
+      const {shots,events}=runMirror(pathMode,{slow,abort:true});
+      const next=slow?18:11;
+      assert.deepEqual(shots.slice(0,5),[
+        [0,0,false,[-1,0]],[2,0,true,[-1,0]],
+        [next,0,false,[1,0]],[next+2,0,true,[1,0]],[next+4,0,true,[1,0]]]);
+      assert.equal(Math.round(events.find(e=>e.type==='state'&&e.frame===4&&e.wolf===0).x),1);
+      assert.deepEqual(events.filter(e=>e.type==='clone-end').map(e=>[e.frame,e.wolf]),[[4,1],[4,2]]);
+    });
+  }
+  test(pathMode+' 无关狼分身不解除较远的合法旧锁定',()=>{
+    const {shots,events}=runMirror(pathMode,{unrelated:true});
+    assert.deepEqual(shots.slice(0,6),[
+      [0,0,false,[-1,0]],[2,0,true,[-1,0]],[4,0,true,[-1,0]],
+      [13,0,false,[-1,0]],[15,0,true,[-1,0]],[17,0,true,[-1,0]]]);
+    const state=events.filter(e=>e.type==='state'&&e.frame===13);
+    assert.ok(Math.round(state.find(e=>e.wolf===1).x)>Math.round(state.find(e=>e.wolf===0).x));
+  });
+  test(pathMode+' 手动重新集火分身本体恢复锁定',()=>{
+    const {shots,events}=runMirror(pathMode,{manual:true});
+    assert.deepEqual(shots.slice(0,6),[
+      [0,0,false,[1,0]],[2,0,true,[1,0]],[4,0,true,[1,0]],
+      [13,0,false,[1,0]],[15,0,true,[1,0]],[17,0,true,[1,0]]]);
+    const focus=events.find(e=>e.type==='focus');
+    assert.deepEqual([focus.frame,focus.wolf,focus.towers],[5,0,['B2']]);
+  });
+}
