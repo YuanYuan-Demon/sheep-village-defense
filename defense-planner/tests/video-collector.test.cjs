@@ -177,3 +177,7 @@ test('发现模式显式范围，下载全部P仍需授权；分P身份不匹配
   assert.throws(()=>verifyIdentity({id:bv},row),/identity mismatch/);
   assert.throws(()=>verifyIdentity({id:other+'_p2'},row),/identity mismatch/);
 });
+
+test('CI impact canary: isolated video suite parses a mocked part page', () => {
+  assert.deepEqual(parsePages(samplePages(1)).map(page => page.page), [1]);
+});
