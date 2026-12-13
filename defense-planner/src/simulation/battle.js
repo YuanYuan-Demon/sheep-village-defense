@@ -297,7 +297,7 @@
       flash: Boolean(skill?.ALLAP),
       rangeRate: 1 + (skill?.ChangeRange?.[1] ?? 0) * skillLevel,
       minRange: skill?.ALLAP ? 0 : Math.max(.35, (skill?.ChangeRange?.[3] ?? 0) / 1000),
-      rateMultiplier: skill?.ChangeRate ? 1 + skill.ChangeRate[0] + skill.ChangeRate[1] * skillLevel : 1,
+      rateMultiplier: skill?.ChangeRate ? skill.ChangeRate[0] + skill.ChangeRate[1] * skillLevel + 1 : 1,
       splashRadius: (splash?.[0] ?? 0) / 1000,
       splashMultiplier: Math.min(1, splash?.[1] ?? 0),
       projectileRadius: (projectile?.radii ?? 0) / 1000,
@@ -362,7 +362,13 @@
           ? Math.round((change[2] + change[3] * level + change[4] * level ** 2) * (1 + change[1] * shift.level)
             + change[0] * shift.level)
           : Math.round(baseDamage);
-        const rate = Math.ceil(stat.rate * 10 * aura.rate * effect.rateMultiplier);
+        // BuildingData rounds the configured rate*10. Tower.rate applies
+        // ChangeRate (optionally replacing base), rounds, then ceils wall aura.
+        const baseRate = Math.round(stat.rate * 10);
+        const changeRate = shift?.ChangeRate;
+        const gemRate = changeRate
+          ? Math.round((changeRate[2] || baseRate) * effect.rateMultiplier) : baseRate;
+        const rate = Math.ceil(gemRate * aura.rate);
         return {
           key, x, y, cannon, guided, magic: type === 'xiangqianta', range: range / 1000,
           ability: towerAbility(cell),
@@ -371,7 +377,7 @@
           damage: Math.ceil(damage * aura.damage),
           height: stat.bHeight * heightScale / 1000,
           ...effect,
-          cooldown: Math.ceil(2500 / rate), speed: stat.bSpeed / 1000,
+          cooldownRate: rate, cooldown: Math.ceil(2500 / rate), speed: stat.bSpeed / 1000,
         };
       });
     return { routes, roster, inactiveTowers, terrain: board.terrain, board };
@@ -914,7 +920,15 @@
     const spawnInterval = density === 1 ? spacing : Math.max(1, Math.round(intervalMs / (40 * density)));
     const waveHP = density ** -.25 * (solo ? entrances ** -.25 : 1);
     const level = Math.sqrt(baseLevel + score * scoreScale);
-    const activeTowers = roster.map((tower) => ({ ...tower, ready: phase, target: null, extraShots: 0, cloudUntil: 0 }));
+    const activeTowers = roster.map((tower) => {
+      const rate = tower.cooldownRate ?? 1;
+      // Preserve the explicit frame override used by controlled diagnostic
+      // fixtures, not by prepared production towers.
+      const cooldownBudget = tower.cooldownRate !== undefined && tower.cooldown === Math.ceil(2500 / rate)
+        ? 2500 : Math.max(0, Math.round(tower.cooldown * rate));
+      return { ...tower, cooldownRate: rate, cooldownBudget, cooldownLeft: 0,
+        ready: phase, target: null, extraShots: 0, cloudUntil: 0, slowf: null };
+    });
     const cloudTargets = inactiveTowers?.length
       ? activeTowers.concat(inactiveTowers.map((tower) => ({ ...tower, cloudUntil: 0 }))) : activeTowers;
     const minimumAbility = cloudTargets.reduce((total, tower) => total + tower.ability, 0) / (2 * Math.max(1, cloudTargets.length));
@@ -1561,6 +1575,29 @@
       }
     }
 
+    // Monster.startSlowf runs before ordinary movement and does not replace
+    // an already applied tower status. Acquisition uses Monster.distance;
+    // expiry uses Tower.distance and occurs after checkFire on status frames.
+    function startSlowf(wolf, frame) {
+      const [resist, range] = wolf.data.slowf;
+      for (const tower of activeTowers) {
+        if (tower.slowf !== null) continue;
+        const edge = Math.trunc(Math.trunc(distance(wolf.x, wolf.y, tower.x, tower.y) * 1000) - wolf.data.width / 3);
+        if (edge > range) continue;
+        tower.slowf = 1 - resist;
+        onEvent?.({ type: 'slowf-start', frame, tower: tower.key, wolf: wolf.index, factor: tower.slowf });
+      }
+    }
+
+    function decaySlowf(tower, frame) {
+      if (tower.slowf === null || frame % statusInterval !== 0) return;
+      const retained = auraWolves.some(wolf => (wolf.hp > 0 || dying.some(state => state.wolf === wolf))
+        && Math.trunc(Math.trunc(distance(wolf.x, wolf.y, tower.x, tower.y) * 1000) - 350) <= wolf.data.slowf[1]);
+      if (retained) return;
+      tower.slowf = null;
+      onEvent?.({ type: 'slowf-end', frame, tower: tower.key });
+    }
+
     function moveWolf(wolf, frame) {
       if (wolf.hp <= 0) return;
       if (wolf.cloneOf && frame >= wolf.cloneUntil) {
@@ -1593,6 +1630,7 @@
           return;
         }
       }
+      if (wolf.data.slowf) startSlowf(wolf, frame);
       if (paths && wolf.shift) return paths.displace(wolf, frame);
       if (wolf.stopped > frame || wolf.castStatusTime > 0 || frame < wolf.stunnedUntil || frame < wolf.tauntUntil) return;
       const frightened = frame < wolf.frightenedUntil;
@@ -1718,7 +1756,7 @@
     const comboInterval = 2;
 
     function afterOrdinaryShot(tower, target, frame) {
-      tower.ready = frame + tower.cooldown;
+      tower.cooldownLeft = tower.cooldownBudget;
       if (!tower.flash && !tower.extraTargets && tower.comboChance && roll(tower.comboChance) && tower.comboShots > 0)
         tower.combo = { target, remaining: tower.comboShots, due: frame + comboInterval };
     }
@@ -1732,15 +1770,16 @@
       fire(tower, combo.target);
       if (--combo.remaining > 0) combo.due = frame + comboInterval;
       else tower.combo = null;
-      // Tower.fire resets the cooldown, then checkFire decrements it on
-      // this same callback frame. Keep the existing frame-budget model.
-      tower.ready = frame + Math.max(0, tower.cooldown - 1) + (tower.cooldownSlow || 0);
+      // Tower.fire resets the counter; checkTowerFire subtracts rate in
+      // this same callback frame.
+      tower.cooldownLeft = tower.cooldownBudget;
     }
 
     function afterShot(tower, frame) {
       if (tower.extraShots) tower.extraShots--;
       else if (tower.comboChance && roll(tower.comboChance)) tower.extraShots = tower.comboShots;
-      tower.ready = frame + (tower.extraShots ? 1 : tower.cooldown);
+      // Preserve the existing negative-range extra-shot approximation.
+      tower.cooldownLeft = tower.extraShots ? tower.cooldownRate : tower.cooldownBudget;
     }
 
     function targetRange(tower, wolf, frame, retained = false) {
@@ -1823,29 +1862,21 @@
       afterShot(tower, frame);
     }
 
-    function fireTowers(frame) {
-      for (const tower of activeTowers) {
+    function checkTowerFire(tower, frame) {
         if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;
-        if (auraWolves.length && frame % statusInterval === 0) {
-          tower.cooldownSlow = 0;
-          for (const wolf of auraWolves) {
-            const [rate, radius] = wolf.data.slowf;
-            if (wolf.hp > 0 && distance(wolf.x, wolf.y, tower.x, tower.y) <= radius / 1000) {
-              tower.cooldownSlow = Math.max(tower.cooldownSlow, rate);
-            }
-          }
-        }
-        if (!tower.lanes && frame < tower.cloudUntil) {
-          // Original rest disables checkFire before its cooldown subtraction.
+        if (frame < tower.cloudUntil) {
+          // Tower.rest disables checkFire, including callback and subtraction.
           if (frame > 0 && frame - 1 < tower.ready) tower.ready++;
-          continue;
+          return;
         }
-        if (tower.cooldownSlow && frame > 0 && frame - 1 < tower.ready) tower.ready += tower.cooldownSlow;
         if (!tower.lanes) fireCombo(tower, frame);
-        if (frame < tower.ready || frame < tower.cloudUntil) continue;
+        // AS3 int assignment truncates the remaining counter after subtraction,
+        // not the rate first. An exhausted counter stays at zero while idle.
+        tower.cooldownLeft = Math.max(0, Math.trunc(tower.cooldownLeft - tower.cooldownRate * (tower.slowf ?? 1)));
+        if (frame < tower.ready || tower.cooldownLeft > 0) return;
         if (tower.lanes) {
           firePiercing(tower, frame);
-          continue;
+          return;
         }
         let comboTarget;
         const targets = [];
@@ -1854,7 +1885,7 @@
           if (Number.isFinite(range)) targets.push({ wolf, range });
         }
         if (tower.flash) {
-          if (!targets.length) continue;
+          if (!targets.length) return;
           onEvent?.({ frame, type: 'fire', tower: tower.key });
           for (const { wolf } of targets) attack(wolf, tower.damage, frame, tower);
         } else {
@@ -1864,7 +1895,7 @@
             tower.taunt = null;
           }
           const primary = tower.taunt ?? tower.focus ?? tower.target;
-          if (!primary) continue;
+          if (!primary) return;
           onEvent?.({ frame, type: 'fire', tower: tower.key, wolf: primary.index });
           comboTarget = primary;
           if (tower.lightning) {
@@ -1886,6 +1917,12 @@
           }
         }
         afterOrdinaryShot(tower, comboTarget, frame);
+    }
+
+    function fireTowers(frame) {
+      for (const tower of activeTowers) {
+        checkTowerFire(tower, frame);
+        decaySlowf(tower, frame);
       }
     }
 

@@ -61,7 +61,7 @@ function instrumentBattle(code,g,volcanoes,{burn,cloud,reborn}) {
       moveBullets(frame);`);
     if(cloud)code=replaceOnce(code,
       '        if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;',
-      '        if(frame < (tower.volcanicCloudUntil??0)){tower.ready=Math.max(frame,tower.ready)+1;continue;}\n        if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;');
+      '        if(frame < (tower.volcanicCloudUntil??0)){if(frame>0&&frame-1<tower.ready)tower.ready++;return;}\n        if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;');
   }
   return code;
 }
