@@ -326,3 +326,91 @@ jobs:
           path: defense-planner/dist/
           if-no-files-found: error
           retention-days: 14
+
+  
+  paired-player-calibration:
+    name: Paired 81-layout calibration (${{ matrix.shard }}/9)
+    if: github.event_name == 'pull_request' && github.head_ref == 'test/paired-player-calibration-87'
+    needs: scope
+    runs-on: windows-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 9
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    defaults:
+      run:
+        working-directory: .
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: be4efc514374b2abfbac1feb24ce2445c3d86141
+          path: before
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          ref: 65ba5a2aa41fb3ef53bd0151b147d86d8d5fd8d6
+          path: after
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - name: Verify 81-layout index and report contract
+        run: node after/defense-planner/tests/player-calibration.test.cjs
+      - name: Review pre-integration engine (#87 base)
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -o pipefail
+          temp_dir=$(cygpath -u "$RUNNER_TEMP")
+          node before/defense-planner/scripts/player-calibration.cjs --shard "$SHARD/9" | tee "$temp_dir/player-calibration-before-$SHARD.jsonl"
+      - name: Review post-integration engine (#87 main)
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -o pipefail
+          temp_dir=$(cygpath -u "$RUNNER_TEMP")
+          node after/defense-planner/scripts/player-calibration.cjs --shard "$SHARD/9" | tee "$temp_dir/player-calibration-after-$SHARD.jsonl"
+      - name: Archive paired layout results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: paired-player-calibration-${{ matrix.shard }}
+          path: |
+            ${{ runner.temp }}/player-calibration-before-${{ matrix.shard }}.jsonl
+            ${{ runner.temp }}/player-calibration-after-${{ matrix.shard }}.jsonl
+          if-no-files-found: warn
+          retention-days: 30
+
+  paired-player-representative:
+    name: Existing representative calibration suite (post #87)
+    if: github.event_name == 'pull_request' && github.head_ref == 'test/paired-player-calibration-87'
+    needs: scope
+    runs-on: windows-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        working-directory: .
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 65ba5a2aa41fb3ef53bd0151b147d86d8d5fd8d6
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - name: Run representative calibration without sample reductions
+        run: npm --prefix defense-planner run benchmark -- --case calibration --mode review --jobs auto --jsonl
+      - name: Archive representative benchmark
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: paired-player-calibration-representative
+          path: defense-planner/benchmark-results/
+          if-no-files-found: warn
+          retention-days: 30
