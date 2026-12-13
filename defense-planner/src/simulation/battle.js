@@ -1858,7 +1858,11 @@
       if (!taunt) tower.taunt = null;
       if (!aim) return;
       onEvent?.({ frame, type: 'fire', tower: tower.key, wolf: target.index });
-      piercingBullets.push({ tower, ...aim, travel: .35, hit: new Set() });
+      // Tower.fire's negative-range branch bypasses initBullet/sourceSubPos.
+      // A wave projectile starts at the tower center, with cardinal velocity.
+      piercingBullets.push({ tower, wolf: target, dx: aim.dx, dy: aim.dy,
+        x: tower.x, y: tower.y, z: tower.height, vz: 0, travelSub: 0,
+        age: 0, active: true, id: traceProjectiles ? ++projectileId : undefined, hit: new Set() });
       afterShot(tower, frame);
     }
 
@@ -2042,22 +2046,40 @@
     function movePiercingBullets(frame) {
       for (let index = piercingBullets.length - 1; index >= 0; index--) {
         const bullet = piercingBullets[index];
-        const { tower, dx, dy, travel, length, hit } = bullet;
-        const next = Math.min(length, travel + tower.speed);
-        for (const wolf of activeWolves) {
-          if (wolf.hp <= 0 || wolf.airborne || wolf.invincible || frame < wolf.invisibleUntil || wolf.height < tower.height || hit.has(wolf)) continue;
-          const x = wolf.x - tower.x;
-          const y = wolf.y - tower.y;
-          const forward = x * dx + y * dy;
-          if (forward <= 0 || forward > length) continue;
-          const offset = x * dy - y * dx;
-          if (Math.hypot(Math.max(0, travel - forward, forward - next), offset) > wolf.radius + tower.pierceRadius) continue;
-          hit.add(wolf);
-          attack(wolf, tower.damage, frame, tower, 1, 'direct', paths ? Math.atan2(dy, dx) : undefined);
-          if (hit.size >= tower.pierceHits) break;
+        const { tower, dx, dy, hit } = bullet;
+        bullet.age++;
+        // Bullet.fall tests the CURRENT cell and distance before movement.
+        // Negative range is in grid counts (stored as range / 1000 in prepare).
+        const x = Math.round(bullet.x), y = Math.round(bullet.y);
+        const maximumSub = Math.round(-tower.range * 1000) * 1000 - 500;
+        if (bullet.travelSub > maximumSub ||
+            ((x !== tower.x || y !== tower.y) && !canWalk(board, x, y))) {
+          bullet.active = false;
+          if (traceProjectiles) traceBullet(bullet, frame);
+          if (onEvent) endBullet(bullet, frame, 'projectile-expired');
+          piercingBullets.splice(index, 1);
+          continue;
         }
-        bullet.travel = next;
-        if (next >= length || hit.size >= tower.pierceHits) piercingBullets.splice(index, 1);
+        bullet.travelSub += Math.round(tower.speed * 1000);
+        bullet.x = tower.x + dx * bullet.travelSub / 1000;
+        bullet.y = tower.y + dy * bullet.travelSub / 1000;
+        if (traceProjectiles) traceBullet(bullet, frame);
+        // Bullet.checkHit calls getNearestMonster once with MIN_VALUE
+        // height and ignoreHide=true. No sweep or same-frame hit loop.
+        let nearest = Infinity, target = null;
+        for (const wolf of activeWolves) {
+          if (wolf.hp <= 0 || wolf.invincible || wolf.airborne || hit.has(wolf)) continue;
+          const gap = Math.trunc(Math.trunc(distance(bullet.x, bullet.y, wolf.x, wolf.y) * 1000) - wolf.data.width / 3);
+          if (gap < nearest) {
+            nearest = gap;
+            target = wolf;
+          }
+        }
+        if (!target || nearest > Math.round(tower.projectileRadius * 1000)) continue;
+        if (onEvent) endBullet(bullet, frame, 'impact', target);
+        attack(target, tower.damage, frame, tower, 1, 'direct', paths ? Math.atan2(dy, dx) : undefined);
+        hit.add(target);
+        if (hit.size >= tower.pierceHits) piercingBullets.splice(index, 1);
       }
     }
 

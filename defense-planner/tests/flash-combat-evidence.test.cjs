@@ -372,3 +372,51 @@ test('乌云先筛选炮塔，仅无目标时推进计数；回调使用施法�
   expectInstruction(dist, 66, 'convert_i');
   assert.equal(constant('Tower', 'TOWER_WIDTH'), 700);
 });
+
+test('负射程弹从塔心发射，先检查当前位置，单帧仅查询一次最近怪物', () => {
+  const fire = method('Tower', 'fire');
+  expectInstruction(fire, 598, 'ifnlt', 797);
+  expectInstruction(fire, 685, 'getproperty', 'subPos');
+  expectInstruction(fire, 688, 'setproperty', 'subPos');
+  expectInstruction(fire, 732, 'callproperty', 'initHitList', 0);
+  expectInstruction(fire, 793, 'jump', 1203);
+  const fall = method('Bullet', 'fall');
+  expectInstruction(fall, 89, 'pushdouble', 0.5);
+  expectInstruction(fall, 100, 'ifngt', 110);
+  expectInstruction(fall, 109, 'returnvalue');
+  expectInstruction(fall, 131, 'callproperty', 'getTower', 2);
+  expectInstruction(fall, 166, 'callproperty', 'canWalk', 2);
+  expectInstruction(fall, 181, 'returnvalue');
+  const move = method('Bullet', 'stepMove');
+  assert.equal(move.instructions.filter(row => row.op === 'callproperty' && row.args[0] === 'checkHit').length, 1);
+  expectInstruction(move, 45, 'callproperty', 'fall', 0);
+  expectInstruction(move, 438, 'callproperty', 'move', 0);
+  expectInstruction(move, 500, 'callproperty', 'checkHit', 0);
+});
+
+test('贯穿查询忽略隐身和高度，按 hitList 排除已命中，达到贯穿数才清理', () => {
+  const hit = method('Bullet', 'checkHit');
+  expectInstruction(hit, 156, 'pushtrue');
+  expectInstruction(hit, 183, 'getproperty', 'MIN_VALUE');
+  expectInstruction(hit, 186, 'getproperty', 'm_hitList');
+  expectInstruction(hit, 197, 'getlocal1');
+  expectInstruction(hit, 198, 'callproperty', 'getNearestMonster', 7);
+  expectInstruction(hit, 267, 'callproperty', 'hitMonster', 3);
+  expectInstruction(hit, 339, 'getproperty', 'throughoutNum');
+  expectInstruction(hit, 344, 'getproperty', 'length');
+  expectInstruction(hit, 346, 'ifnge', 354);
+  expectInstruction(hit, 353, 'returnvoid');
+  const near = method('Wave', 'getNearestMonster');
+  expectInstruction(near, 178, 'callproperty', 'isInvincible', 1);
+  expectInstruction(near, 211, 'callproperty', 'indexOf', 1);
+  expectInstruction(near, 236, 'ifeq', 264);
+  const inv = method('Monster', 'isInvincible');
+  expectInstruction(inv, 87, 'getproperty', 'STATUS_HIDE');
+  expectInstruction(inv, 102, 'iffalse', 108);
+  expectInstruction(inv, 106, 'pushfalse');
+  expectInstruction(inv, 111, 'pushtrue');
+  const monsterHit = method('Monster', 'hit');
+  expectInstruction(monsterHit, 186, 'callproperty', 'isInvincible', 1);
+  const record = method('Bullet', 'hitMonster');
+  expectInstruction(record, 268, 'callproperty', 'push', 1);
+});
