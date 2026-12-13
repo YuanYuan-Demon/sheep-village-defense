@@ -2,7 +2,21 @@
 
 独立工程，通过相对路径引用同一仓库的 defense-planner 源文件。只在有权使用归档的本地环境运行。不要发布 public/art、dist、浏览器缓存、原版音画、完整反编译结果或包含它们的安装包。资源转换不改变授权范围。
 
-## 本地运行
+## Windows 一键启动
+
+先安装 Node.js 24（CI 基线 24.22.3）。首次生成素材需要 Java 21 和 FFmpeg 在 PATH 上；启动器不修改系统环境或安装系统级依赖。仅在有权使用原版归档的本地机器上执行。
+
+双击 `game-client/start-game.bat`，或在 `game-client` 中运行：
+
+```powershell
+npm run start:local
+```
+
+启动器按锁文件与运行时检查依赖，校验并复用已有素材和生产构建。首次缺少素材时优先使用 `FFDEC_JAR`，其次查找 `%LOCALAPPDATA%\ffdec-26.6.0\ffdec.jar`；否则自动下载固定版本的 FFDec 完整 ZIP 到用户缓存，并校验 ZIP 与 JAR SHA-256。素材来源、转换代码或锁文件变化时重新转换；已有旧素材缺少来源记录时也会重新转换一次。仅本地生成的记录（`*.local`）不纳入 Git。构建依据源码、共享引擎、配置和实际输出字节判断是否可复用，不依赖文件时间戳。失败时停止，不以过时构建继续运行。
+
+固定监听 `localhost:4173` 并尝试打开默认浏览器。端口占用时报错而不是切换端口（不同来源的 IndexedDB 存档相互独立）。Ctrl+C 停止服务。运行 `npm run start:local -- --prepare-only` 只准备构建；`--regenerate-art` 强制转换、`--rebuild` 强制构建。不要同时运行多个素材转换或启动进程。
+
+## 手动本地运行
 
 已测试 Linux、Node 24.22.3、Java 21、FFmpeg 7.1.5、JPEXS FFDec 26.6.0。游戏运行时使用 Phaser 3、浏览器存储和 Web Worker。Java 和 FFmpeg 只在生成素材时需要。
 
@@ -42,4 +56,4 @@ npm run preview
 - 进度自动存到浏览器 IndexedDB；采用版本检查，跨标签页冲突时须刷新，禁止静默覆盖。战斗中刷新会回到出战前的布阵。问号菜单可以重置本局。
 - 规则证据和当前限制见[阶段验证记录](VALIDATION.md)。
 
-CI 使用 `node tools/test-art.mjs` 生成合成测试素材（拒绝覆盖现有素材），不发布构建产物。`node --test tools/rules.test.mts` 测试存档结构和资源清单。存档兼容版本变化时须显式迁移。长回放分批传输及原生存储后端留待后续独立阶段。
+CI 使用 `node tools/test-art.mjs` 生成合成测试素材（拒绝覆盖现有素材），不发布构建产物。`npm run test:unit` 测试存档结构、资源清单、部署指纹与本地记录失效。存档兼容版本变化时须显式迁移。长回放分批传输及原生存储后端留待后续独立阶段。
