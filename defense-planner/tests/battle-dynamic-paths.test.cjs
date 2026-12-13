@@ -193,6 +193,37 @@ test('胆怯按 reachedPath 回退，节点无扣款插回，状态结束继续�
   assert.equal(events.find(e => e.type === 'path-clear').reason, 'exit');
 });
 
+test('胆怯耗尽历史时不提交当帧回退坐标，从原位置重启', () => {
+  const plan = flash({ damage: 1, fearChance: 1, fearTime: 100 });
+  const { paths, events, result } = run(plan, ['dahuil'], { phase: 0 }, 1);
+  const restart = paths.find(p => p.reason === 'fear');
+  const state = frame => events.find(e => e.type === 'state' && e.frame === frame);
+  assert.equal(restart.frame, 1);
+  assert.equal(state(0).x, .002);
+  assert.deepEqual([state(1).x, state(1).y], [state(0).x, state(0).y]);
+  assert.deepEqual([restart.current, restart.start], ['A1','A1']);
+  assert.equal(state(1).frightenedUntil, 1);
+  assert.deepEqual(events.filter(e => e.type === 'path-rewind').map(e => [e.frame,e.key]), [[1,'A1']]);
+  assert.equal(result.pending, 0);
+});
+
+test('胆怯同帧跨多个历史节点，只有未耗尽时才提交最终坐标', t => {
+  const unit = fixture(t, { speed: 10000 });
+  const plan = B.prepare(board([[31,...Array(10).fill(10),32],Array(12).fill(10)],
+    { cells: { B2: { type: 'shaota', level: 1 } } }));
+  Object.assign(plan.roster[0], { flash: true, damage: 1, cooldown: 10000, range: 100, fearChance: 1, fearTime: 100 });
+  const { paths, events, result } = run(plan, [unit], { phase: 2 }, 1);
+  const state = frame => events.find(e => e.type === 'state' && e.frame === frame);
+  const rewinds = frame => events.filter(e => e.type === 'path-rewind' && e.frame === frame).map(e => e.key);
+  assert.deepEqual(rewinds(3), ['F1','E1','D1']);
+  assert.equal(state(3).x, 2.171); // history remains, normal displacement commits
+  assert.deepEqual(rewinds(4), ['C1','B1','A1']);
+  assert.deepEqual([state(4).x,state(4).y], [state(3).x,state(3).y]);
+  const restart = paths.find(p => p.reason === 'fear');
+  assert.deepEqual([restart.frame,restart.current,restart.start], [4,'C1','C1']);
+  assert.equal(result.pending, 0);
+});
+
 test('默认传送只归还入口，下一帧新狼仍看到出口代价', () => {
   const plan = B.prepare(board([[31,10,41,20,20,42,10,32]]));
   const { paths, events, result } = run(plan, ['dahuil','dahuil'], { spacing: 104 }, 1);

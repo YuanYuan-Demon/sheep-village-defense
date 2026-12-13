@@ -106,8 +106,8 @@ test('原版 MAP_CHECK 替换共享 costMap，不清除现存狼路径，归还�
 
 test('原版胆怯按 reachedPath 返回，popReachedPathPoint 不扣代价；MAP_CHECK 保持轮转规则',()=>{
   check('returnMove',[225,'callproperty','gridToSubGrid',1],[340,'getproperty','speed'],
-    [804,'callproperty','popReachedPathPoint',0],[839,'callproperty','giveWay',1],
-    [918,'iflt',782],[934,'callproperty','checkStep',3]);
+    [804,'callproperty','popReachedPathPoint',0],[830,'ifne',848],[839,'callproperty','giveWay',1],
+    [847,'returnvoid'],[918,'iflt',782],[934,'callproperty','checkStep',3],[958,'initproperty','subPos']);
   check('popReachedPathPoint',[24,'callproperty','pop',0],[54,'callproperty','unshift',1]);
   assert.ok(!inspect(raw,'Monster','popReachedPathPoint').instructions.some(i=>i.args[0]==='costMap'));
   check('giveWay',[129,'getproperty','STATUS_INTIMIDATE'],[132,'callproperty','removeStatus',1],[141,'callproperty','startMove',0]);

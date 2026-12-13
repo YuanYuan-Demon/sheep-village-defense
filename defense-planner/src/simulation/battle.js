@@ -578,9 +578,9 @@
     }
 
     // Position.checkStep uses the shorter axis first, with y first on ties.
-    function step(wolf, x, y, amount) {
+    function step(wolf, x, y, amount, fromX = wolf.subX, fromY = wolf.subY) {
       if (board.terrain) {
-        const dx=toSub(x)-wolf.subX, dy=toSub(y)-wolf.subY;
+        const dx=toSub(x)-fromX, dy=toSub(y)-fromY;
         let sx, sy, dir;
         if (Math.abs(dx)<Math.abs(dy)) {
           if (Math.abs(dx)>=amount) {
@@ -593,7 +593,7 @@
         } else {
           sx=(dx>0?1:-1)*(amount-Math.abs(dy)); sy=dy; dir=[dx>0?1:-1,0];
         }
-        setSubPosition(wolf,wolf.subX+sx,wolf.subY+sy);
+        setSubPosition(wolf,fromX+sx,fromY+sy);
         wolf.direction=dir;
         return;
       }
@@ -736,27 +736,31 @@
     function retreatReached(wolf, frame) {
       wolf.returning = true;
       let amount = wolf.speedSub;
+      // returnMove checks reverse teleport before the history-pop loop.
+      const last = wolf.reached.at(-1), previous = wolf.reached.at(-2);
+      if (last && previous && grid(wolf.x,wolf.y)===last && portals.get(previous)?.ends.includes(last)
+          && gapTo(wolf,...position(last)) < amount) {
+        relocatePortal(wolf,frame,previous);
+        const popped=wolf.reached.pop();
+        if (!wolf.blocked) {
+          prependRoute(wolf,popped,false);
+          onEvent?.({type:'path-rewind',frame,wolf:wolf.index,key:popped});
+        }
+        return;
+      }
+      // Monster.returnMove computes crossed points in local coordinates.
+      // If history runs out, giveWay/startMove returns before writing subPos.
+      let fromX = wolf.subX, fromY = wolf.subY;
       while (wolf.reached.length) {
         const key = wolf.reached.at(-1), [x,y] = position(key);
-        const gap = gapTo(wolf,x,y);
+        const dx = toSub(x)-fromX, dy = toSub(y)-fromY;
+        const gap = Math.sqrt(dx*dx+dy*dy);
         if (gap >= amount) {
-          step(wolf,x,y,amount);
-          return;
-        }
-        // returnMove calls teleport(exit, entrance), then pops reachedPath
-        // (not shiftPathPoint). The popped point is reinserted without debit.
-        const previous = wolf.reached.at(-2);
-        if (grid(wolf.x,wolf.y)===key && previous && portals.get(previous)?.ends.includes(key)) {
-          relocatePortal(wolf,frame,previous);
-          const popped=wolf.reached.pop();
-          if (!wolf.blocked) {
-            prependRoute(wolf,popped,false);
-            onEvent?.({type:'path-rewind',frame,wolf:wolf.index,key:popped});
-          }
+          step(wolf,x,y,amount,fromX,fromY);
           return;
         }
         amount -= gap;
-        setPosition(wolf,x,y);
+        fromX = toSub(x); fromY = toSub(y);
         wolf.reached.pop();
         // popReachedPathPoint re-inserts the reached node without charging charm.
         prependRoute(wolf,key,false);
