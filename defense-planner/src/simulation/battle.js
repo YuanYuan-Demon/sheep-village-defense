@@ -1338,6 +1338,16 @@
       onEvent?.({ frame, type: 'blink', wolf: wolf.index, distance: wolf.progress - start, x: wolf.x, y: wolf.y });
     }
 
+    // Wave.getMonsterList(..., int.MIN_VALUE, true): no height filter,
+    // hidden wolves remain eligible, invincible wolves do not; strict
+    // Monster.isInternally range using the target's integer body-edge distance.
+    function inFriendlySkillRange(caster, target, range) {
+      if (target.hp <= 0 || target.invincible) return false;
+      const edge = Math.trunc(Math.trunc(distance(caster.x, caster.y, target.x, target.y) * 1000)
+        - target.data.width / 3);
+      return edge < range;
+    }
+
     function useSkill(wolf, skill, frame) {
       const [first, second, third] = skill.params;
       onEvent?.({ frame, type: 'cast', wolf: wolf.index, skill: skill.kind });
@@ -1389,12 +1399,9 @@
           const link = { caster: wolf, generation: wolf.linkGeneration, ratio: second,
             until: frame + toFrames(skill.duration * 5) };
           for (const target of activeWolves) {
-            // Wave.getMonsterList uses integer body-edge distance and a strict radius.
             // The original excludes link-skill owners and already linked targets.
-            if (target === wolf || target.hp <= 0 || target.invincible
+            if (target === wolf || !inFriendlySkillRange(wolf, target, first)
                 || target.data.events?.some(skill => skill.kind === 'links') || liveLink(target, frame)) continue;
-            const range = Math.trunc(Math.trunc(distance(wolf.x, wolf.y, target.x, target.y) * 1000) - target.data.width / 3);
-            if (range >= first) continue;
             target.soulLink = link;
             onEvent?.({ frame, type: 'link', wolf: target.index, caster: wolf.index, until: link.until });
           }
@@ -1402,8 +1409,9 @@
         }
         case 'massTreatment':
           for (const target of activeWolves) {
-            if (target.hp <= 0 || target.hp >= target.maxHP || distance(wolf.x, wolf.y, target.x, target.y) > first / 1000) continue;
-            const recovery = Math.min(target.maxHP - target.hp, Math.floor(target.maxHP * second));
+            if (!inFriendlySkillRange(wolf, target, first) || target.hp >= target.maxHP) continue;
+            // Monster.cure receives an int and enforces a minimum of one.
+            const recovery = Math.min(target.maxHP - target.hp, Math.max(1, Math.trunc(target.maxHP * second)));
             if (recovery <= 0) continue;
             target.hp += recovery;
             onEvent?.({ frame, type: 'heal', wolf: target.index, caster: wolf.index, recovery, hp: target.hp });
@@ -1424,8 +1432,9 @@
         }
         case 'shield': {
           let selected;
-          for (const target of activeWolves) {
-            if (target.hp <= 0 || shieldAt(target, frame) || distance(wolf.x, wolf.y, target.x, target.y) > first / 1000) continue;
+          if (first > 0) for (const target of activeWolves) {
+            if (!inFriendlySkillRange(wolf, target, first)
+                || target.shields?.some(shield => shield.until > frame)) continue;
             if (!selected || target.hp / target.maxHP < selected.hp / selected.maxHP) selected = target;
           }
           selected ??= wolf;
