@@ -35,7 +35,7 @@ test('烈焰熔炉关底复用正式配置，最终击杀不是漏狼', () => {
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, baseline);
-  assert.equal(report.result.frames, 25939);
+  assert.equal(report.result.frames, 25784);
   assert.equal(report.exitLeaks.length, 0);
   assert.equal(report.pending.length, 0);
   assert.ok(events.some(event => event.type === 'defeat' && event.boss));
@@ -76,8 +76,8 @@ test('无有效路径事件与实际抵达出口区分，保留原仿真计数',
 });
 
 for (const [index, seed, leaks, leakHP, initialHP, bossHP, leakFrame] of [
-  [3, 3826732731, 11, 938942, 279528, 45573, 1536],
-  [7, 1225815750, 5, 122186, 215022, 11030, 1736],
+  [3, 3826732731, 11, 1106464, 279528, 142523, 1402],
+  [7, 1225815750, 3, 171867, 215022, 45249, 1623],
 ]) test(`烈焰熔炉随机BOSS样本 ${index} 直接漏出而未转生，追踪保留全部出口事件`, () => {
   const { plan, waves } = review(furnace, 'randomBoss', index + 1);
   const wave = waves[index];
@@ -104,11 +104,12 @@ for (const [index, seed, leaks, leakHP, initialHP, bossHP, leakFrame] of [
   assert.equal(report.pending.length, 0);
 });
 
-// Integer collision preserves sample 0's rebirth; sample 7 now leaks directly.
-// Sample 9 independently exercises the second rebirth chain without dropping sample 7.
+// Fixed engine snapshots after integer tower acquisition/retention calibration.
+// Samples 3/7 still leak directly; 0/9 still exercise two distinct rebirth chains.
+// These numbers describe the simulator, not verified Flash client outcomes.
 for (const [index, seed, leaks, leakHP, childHP, damageTaken, frames] of [
-  [0, 950843062, 5, 1169407, 891788, 75811, [1203, 1330, 1330, 1492]],
-  [9, 992513336, 1, 917562, 917562, 50037, [1356, 1485, 1485, 1570]],
+  [0, 950843062, 7, 1176520, 958661, 8938, [1275, 1400, 1400, 1474]],
+  [9, 992513336, 1, 927651, 927651, 39948, [1325, 1450, 1450, 1524]],
 ]) test(`烈焰熔炉随机BOSS样本 ${index} 转生漏出具有可关联的父子事件链`, () => {
   const { plan, waves } = review(furnace, 'randomBoss', index + 1);
   const wave = waves[index];
@@ -149,20 +150,47 @@ test('香树镇关底样本中实际漏出的武生狼血量收支可核对', ()
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, B.simulate(plan, wave.order, wave.config));
-  assert.equal(report.result.bossLeaks, 4);
-  assert.equal(report.result.leaks, 4);
-  assert.equal(report.exitLeaks.length, 4);
-  assert.equal(report.result.leakHP, 256189);
+  assert.equal(report.result.bossLeaks, 5);
+  assert.equal(report.result.leaks, 5);
+  assert.equal(report.exitLeaks.length, 5);
+  assert.equal(report.result.leakHP, 792597);
   assert.equal(report.pending.length, 0);
   const wolf = events.find(event => event.type === 'spawn' && event.id === 'wushengl_Z' && report.exitLeaks.some(leak => leak.wolf === event.wolf));
   assert.ok(wolf);
   const history = events.filter(event => event.wolf === wolf.wolf);
   const heal = history.filter(event => event.type === 'heal').reduce((total, event) => total + event.recovery, 0);
   const damage = history.filter(event => event.type === 'damage').reduce((total, event) => total + event.damage, 0);
-  assert.equal(heal, 385666);
-  assert.equal(damage, 448337);
-  assert.equal(history.find(event => event.type === 'leak').hp, 137329);
-  assert.equal(wolf.hp + heal - damage, history.find(event => event.type === 'leak').hp);
+  assert.equal(heal, 291220);
+  assert.equal(damage, 474784);
+  assert.equal(history.find(event => event.type === 'leak').hp, 137658);
+  // The recalibrated battle includes one same-identity revival. Damage events
+  // record nominal hits, including overkill, so audit each life and the refill.
+  const revivals = history.filter(event => event.type === 'revive');
+  assert.deepEqual(revivals.map(event => [event.frame, event.hp]), [[1640, 120000]]);
+  const deaths = history.filter(event => event.type === 'death');
+  assert.deepEqual(deaths.map(event => event.frame), [1439]);
+  assert.ok(deaths[0].sequence < revivals[0].sequence);
+  let hp = wolf.hp, overkill = 0, restored = 0;
+  for (const event of history) {
+    if (event.type === 'damage') {
+      overkill += Math.max(0, event.damage - hp);
+      hp = Math.max(0, hp - event.damage);
+      assert.equal(event.hp, hp);
+    } else if (event.type === 'heal') {
+      hp += event.recovery;
+      assert.equal(event.hp, hp);
+    } else if (event.type === 'death') {
+      assert.equal(hp, 0);
+    } else if (event.type === 'revive') {
+      assert.equal(hp, 0);
+      hp = event.hp;
+      restored += hp;
+    } else if (event.type === 'leak') {
+      assert.equal(event.hp, hp);
+    }
+  }
+  assert.equal(overkill, 1222);
+  assert.equal(wolf.hp + heal - damage + restored + overkill, 137658);
 });
 
 test('不可用波型不是零漏；CLI all 明确跳过，单独请求则失败', () => {

@@ -74,3 +74,48 @@ test('a revivable corpse advances its clock without casting before revival', () 
   assert.equal(events.find(event => event.type === 'revive').frame, 200);
   assert.equal(casts(events)[0], 208);
 });
+
+const cloudSkill = { ...skill, kind: 'cloud', params: [3000, 2] };
+
+test('cloud without a target neither casts nor consumes another skill random draw', () => {
+  const other = { ...skill, chance: .5, cooldown: .2, duration: .2 };
+  const events = trace([cloudSkill, other]);
+  assert.deepEqual(events.filter(event => event.skill === 'cloud'), []);
+  assert.deepEqual(casts(events), casts(trace([other])));
+  assert.ok(casts(events).length > 1);
+});
+
+test('cloud locks the chosen tower at cast start even if another caster seals it first', () => {
+  const events = trace([cloudSkill], { order: ['dahuil', 'dahuil'], spacing: 1, tower: {} });
+  assert.deepEqual(events.filter(event => event.type === 'cast-start' && event.skill === 'cloud')
+    .map(event => [event.frame, event.wolf, event.tower, event.end]),
+    [[3, 0, 'B2', 27], [3, 1, 'B2', 27]]);
+  assert.deepEqual(events.filter(event => event.type === 'cloud')
+    .map(event => [event.frame, event.wolf, event.tower]), [[27, 0, 'B2'], [27, 1, 'B2']]);
+});
+
+test('cloud warmup advances while no tower is in range', () => {
+  const tower = { x: 4, y: 1 };
+  const delayed = { ...cloudSkill, warmup: .2, params: [1500, 2] };
+  const events = trace([delayed], { tower });
+  const first = events.find(event => event.type === 'cast-start' && event.skill === 'cloud');
+  assert.ok(first && first.frame > 8);
+  const expected = events.find(event => event.type === 'state' && event.frame % 5 === 3
+    && event.frame >= 8 && Math.trunc(Math.hypot(event.x - tower.x, event.y - tower.y) * 1000) - 350 <= 1500);
+  assert.equal(first.frame, expected.frame);
+});
+
+test('cloud uses integer tower-edge distance and includes the exact range boundary', () => {
+  const state = trace([]).find(event => event.type === 'state' && event.frame === 3);
+  const cloud = { ...cloudSkill, params: [1500, 2] };
+  const first = distance => trace([cloud], { tower: { x: state.x + distance, y: state.y } })
+    .find(event => event.type === 'cast-start' && event.skill === 'cloud').frame;
+  assert.equal(first(1.8505), 3);
+  assert.ok(first(1.8515) > 3);
+});
+
+test('cloud cooldown continues while the only tower is sealed; retries after expiry', () => {
+  const events = trace([{ ...cloudSkill, cooldown: .2, params: [100000, 2] }], { tower: {} });
+  assert.deepEqual(events.filter(event => event.type === 'cast-start' && event.skill === 'cloud')
+    .map(event => event.frame).slice(0, 2), [3, 78]);
+});

@@ -14,7 +14,10 @@ test('相同正式首个随机BOSS样本的五组诊断均结算、无速降狼�
   const rows=run(1);
   assert.equal(rows.length,5);
   assert.deepEqual(rows.map(r=>r.name),['baseline','reborn-rate','burn-only','burn+cloud','burn+cloud+reborn-rate']);
-  assert.ok(rows.every(r=>r.samples===1&&r.pending===0&&r.airLeaks===0&&r.bossLeaks===1&&r.leaks===1));
+  assert.ok(rows.every(r=>r.samples===1&&r.pending===0&&r.airLeaks===0));
+  // Fixed diagnostic results, not Flash truth: the two cloud variants now
+  // finish without any leak; keep every variant and the exact sample.
+  assert.deepEqual(rows.map(r=>[r.bossLeaks,r.leaks]),[[1,1],[1,1],[1,1],[0,0],[0,0]]);
   assert.equal(rows[0].pulse.burn,0);assert.equal(rows[0].pulse.cloud,0);
   assert.ok(rows[2].pulse.burn>0);assert.equal(rows[2].pulse.cloud,0);
   assert.ok(rows[3].pulse.cloud>0);

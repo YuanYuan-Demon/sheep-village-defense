@@ -15,10 +15,10 @@ test('烈焰熔炉相同玩家阵与种子：自适应延长战斗后自然零�
   assert.equal(old.initialFrameLimit, 7623);
   assert.equal(old.frames, 7623);
   assert.equal(old.pendingBosses, 1);
-  assert.equal(old.pendingHP, 5886564);
+  assert.equal(old.pendingHP, 5887564);
   assert.equal(old.termination, 'frame-limit');
   assert.equal(old.limitReason, 'legacy-estimate');
-  assert.equal(corrected.frames, 25939);
+  assert.equal(corrected.frames, 25784);
   assert.equal(corrected.defeated, 1);
   assert.equal(corrected.pending, 0);
   assert.equal(corrected.leaks, 0);
@@ -72,9 +72,9 @@ test('固定玩家阵两种终止策略报告记录延长与未结算，且不�
   assert.equal(current.boss.stats.pending, 0);
   assert.equal(current.boss.stats.frameLimitWaves, 0);
   assert.equal(current.boss.stats.extendedWaves, 1);
-  assert.equal(current.boss.stats.extendedFrames, 25939 - 7623);
-  assert.equal(current.boss.stats.longestBattleFrames, 25939);
-  assert.equal(current.boss.stats.simulatedFrames, 25939);
+  assert.equal(current.boss.stats.extendedFrames, 25784 - 7623);
+  assert.equal(current.boss.stats.longestBattleFrames, 25784);
+  assert.equal(current.boss.stats.simulatedFrames, 25784);
   assert.deepEqual(board, original);
 });
 

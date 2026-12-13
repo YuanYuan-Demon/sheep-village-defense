@@ -53,6 +53,8 @@ function instrumentBattle(code,g,volcanoes,{burn,cloud,reborn}) {
           if(dist>=volcano.range)continue;
           tower.volcanicCloudUntil=Math.max(tower.volcanicCloudUntil??0,frame+1+toFrames(volcano.cloud));
           tower.extraShots=0;
+          // Positive-range callbacks also need cancellation under diagnostic cloud.
+          tower.combo=null;
           onEvent?.({type:'diagnostic-volcano-cloud',frame,tower:tower.key});
         }
       }
