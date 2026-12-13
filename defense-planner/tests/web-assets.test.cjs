@@ -5,6 +5,12 @@ const path = require('node:path');
 const test = require('node:test');
 require('../src/data/data.js');
 
+test('CI impact canary: embedded artwork suite is independently selectable', () => {
+  if (Object.keys(globalThis.BattleData.gems).length !== 30) {
+    throw new Error('Expected 30 registered gem icons');
+  }
+});
+
 test('all 30 gem icons use embedded original Flash vector artwork', () => {
   const css = fs.readFileSync(path.join(__dirname, '../web/style.css'), 'utf8');
   for (const id of Object.keys(globalThis.BattleData.gems)) {
