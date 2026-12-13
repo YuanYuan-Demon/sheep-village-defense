@@ -1457,9 +1457,16 @@
       // seeded RNG; exact dictionary enumeration and target gates are pending.
       for (const state of wolf.events) {
         const { skill } = state;
+        const castBlocked = blocked || wolf.hp <= 0 || wolf.casting || wolf.castStatusTime > 0;
+        // Monster.eventSkill bypasses checkEvent entirely for a blink without
+        // a nonempty Path. General cast blocking still advances its clock.
+        if (!castBlocked && skill.kind === 'blink'
+            && (wolf.blocked || (paths && wolf.nextIndex >= wolf.route.length))) continue;
         const ready = advanceSkillClock(state);
-        if (!ready || blocked || wolf.hp <= 0 || wolf.casting || wolf.castStatusTime > 0) continue;
-        const health = wolf.hp === wolf.maxHP ? 4 : wolf.hp * 3 < wolf.maxHP ? 1 : wolf.hp * 3 <= wolf.maxHP * 2 ? 2 : 3;
+        if (!ready || castBlocked) continue;
+        // Monster.hpType compares Number ratios against BloodSlot thresholds.
+        const ratio = wolf.hp / wolf.maxHP;
+        const health = ratio === 1 ? 4 : ratio > 2 / 3 ? 3 : ratio > 1 / 3 ? 2 : 1;
         if (!skill.health.includes(health)
             || (skill.kind === 'divide' && wolf.clones?.some((clone) => clone.hp > 0))) continue;
         wolf.skillRandom = (Math.imul(wolf.skillRandom, 1664525) + 1013904223) >>> 0;
