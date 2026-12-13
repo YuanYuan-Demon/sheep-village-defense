@@ -28,6 +28,7 @@ jobs:
     defaults:
       run:
         working-directory: .
+        shell: bash
     outputs:
       planner: ${{ steps.scope.outputs.planner }}
       audit: ${{ steps.scope.outputs.audit }}
@@ -206,6 +207,7 @@ jobs:
     defaults:
       run:
         working-directory: .
+        shell: bash
     steps:
       - uses: actions/checkout@v7
         with:
@@ -226,6 +228,7 @@ jobs:
     defaults:
       run:
         working-directory: game-client
+        shell: bash
     steps:
       - uses: actions/checkout@v7
         with:
