@@ -71,3 +71,8 @@ test('原版转生构造参数、默认血量倍率及飞行转地面挤出',()=
   ins(jostle,118,'pushshort',1000);ins(jostle,122,'callproperty','addShiftEvent',2);
   assert.equal(method('ReincarnateSkill','monsterIdList').constants.find(t=>t.name==='REINCARNATE_TIME').value,5);
 });
+
+test('CI impact canary: fixed SWF archive is parsed for evidence suite', () => {
+  assert.equal(swf.version, 10);
+  assert.ok(swf.abc.length > 0);
+});
