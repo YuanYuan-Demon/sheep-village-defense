@@ -12,7 +12,7 @@ test('dump original SWF bytecode for Blink and invincibility analysis', () => {
   const meta = inspect(raw, 'Monster');
   console.log('MONSTER_FIELDS', JSON.stringify(meta.instance.filter(x =>
     /teleport|invis|invinc|shift|blink|status/i.test(x.name))));
-  for (const name of ['blink', 'isInvincible', 'teleport', 'checkTeleport', 'checkShift', 'getShiftSubPos']) {
+  for (const name of ['blink', 'checkMove', 'isInvincible', 'teleport', 'checkTeleport', 'checkShift', 'getShiftSubPos']) {
     const result = inspect(raw, 'Monster', name);
     console.log('METHOD_' + name, JSON.stringify({
       byteLength: result.byteLength,
