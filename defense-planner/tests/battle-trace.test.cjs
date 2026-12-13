@@ -145,22 +145,23 @@ for (const [index, seed, leaks, leakHP, childHP, damageTaken, frames] of [
   assert.equal(report.pending.length, 0);
 });
 
-test('香树镇关底样本中实际漏出的武生狼及复活盗墓狼血量收支可核对', () => {
+test('香树镇关底样本中实际漏出的武生狼及野蛮狼血量收支可核对', () => {
   const { plan, waves: [wave] } = review(tree, 'boss', 1);
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, B.simulate(plan, wave.order, wave.config));
-  assert.equal(report.result.bossLeaks, 3);
-  assert.equal(report.result.leaks, 3);
-  assert.equal(report.exitLeaks.length, 3);
-  assert.equal(report.result.leakHP, 269257);
+  assert.equal(report.result.bossLeaks, 2);
+  assert.equal(report.result.leaks, 2);
+  assert.equal(report.exitLeaks.length, 2);
+  assert.equal(report.routeLeaks.length, 0);
+  assert.equal(report.result.leakHP, 248386);
+  assert.equal(report.result.frames, 8124);
   assert.equal(report.pending.length, 0);
-  // All three actual exit events: the weapon wolf no longer revives in
-  // this fixed battle, but both grave-robbers exercise same-identity revival.
+  // Combined #75/#76/#77/#84 snapshot for the same fixed input.
+  // These values describe the integrated simulator, not verified Flash outcomes.
   const expected = [
-    { id:'daomu2_Z', initial:200000, hp:99892, frame:2061, heal:244465, damage:466509, death:[1545], revive:[[1745,120000]], overkill:1936 },
-    { id:'wushengl_Z', initial:200000, hp:163360, frame:2129, heal:240000, damage:276640, death:[], revive:[], overkill:0 },
-    { id:'daomu2_Z', initial:200000, hp:6005, frame:2166, heal:240000, damage:554659, death:[1370], revive:[[1570,120000]], overkill:664 },
+    { id:'wushengl_Z', initial:200000, hp:124836, frame:2095, heal:360000, damage:435164, death:[], revive:[], overkill:0 },
+    { id:'yemanl_Z', initial:250000, hp:123550, frame:2194, heal:486156, damage:612606, death:[], revive:[], overkill:0 },
   ];
   for (const [index, leak] of report.exitLeaks.entries()) {
     const e = expected[index];
