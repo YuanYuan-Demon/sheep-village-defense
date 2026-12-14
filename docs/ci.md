@@ -9,9 +9,9 @@ Windows 原生环境是主要开发及验收环境，性能对照优先保持硬
 | 事件 | 自动执行内容 |
 | --- | --- |
 | 非 main 分支 push | 不启动独立 Workflow；有 PR 时由 PR synchronize 触发 |
-| 目标为 main 的 PR 创建或更新 | 始终执行范围判定与聚合门禁；按变更选择相关套件 |
+| 目标为 main 的 PR 创建或更新 | 始终执行范围判定与聚合门禁；按自动依赖图选择相关测试或保守回退 |
 | main push | 构建站点并上传正式产物，不重复 PR 回归 |
-| 手动运行 CI | 所有已存在的功能套件及聚合门禁 |
+| 手动运行 CI | 全部自动发现测试及聚合门禁 |
 
 范围判定使用 PR 合并预览与确切 base SHA 的 Git diff，关闭重命名检测，考虑新增、删除和改名。判定失败阻断门禁，不默认跳过测试。
 
@@ -19,34 +19,18 @@ Windows 原生环境是主要开发及验收环境，性能对照优先保持硬
 
 - `tools/flash-audit/` 和 `docs/validation/flash-client/`：Flash 归档完整性及现有审计测试。
 - `game-client/`：锁定依赖安装、FFmpeg、Playwright Chromium、规则、合成资源、构建、浏览器测试。
-- 根 README 与普通 Markdown 文档、规划器 Web CSS、单独修改的已列入 staged 白名单的隔离套件测试文件属于第一批低风险 staged 范围；具体执行策略见下文。
-- 其他路径（含规划器业务源码、核心战斗测试、原始归档、数据、子模块、CI、自身测试及未知文件）：继续使用旧策略与候选计划的并集。混合变更只要包含一个非白名单路径，就回退到该保守策略。删除整个组件后不调用已不存在的套件。独立组件自动测试统一纳入同一 workflow，不再各自配置 push/PR 工作流。
+- 测试入口由 Git 跟踪文件自动发现，不再人工登记测试文件、模块输入或精准执行白名单。CI 配置、核心业务源码、数据、归档、未知/删除/改名路径保持保守全量。
 
-## 精细影响分析（独立测试套件与保守生产门禁）
+## 自动依赖影响分析
 
-- `.github/config/modules.json` 列出已知输入路径；`test-suites.json` 注册每个现有测试文件及套件输入，允许多重依赖。新增、遗漏或重复注册测试会阻断门禁。每个套件必须显式声明布尔值 `stagedTestOnly`；只有 regression/data 套件可开启，非法套件类型、输入规则、媒体标记或注册均阻断 Scope。
-- `impact.cjs` 同时计算三份计划：candidate（依赖图候选）、shadowSelected（旧策略与候选的并集，作为原覆盖基线）和 selected（实际执行）。CI 的 `CI_IMPACT_MODE` 当前为 `staged`；Scope 日志及 Job Summary 会显示策略、三份套件清单及回归文件数量。仍支持显式 `shadow` 模式进行纯影子对照，`enforce` 仅供后续评估，不作为当前默认。
-- staged 白名单由注册表统一定义：普通 Markdown（根 README、规划器 README、非 validation 文档）、规划器 Web CSS（assets + build），以及下表显式开启 `stagedTestOnly` 的注册测试文件。每次执行整个所属套件，多个白名单文件取并集；不是按单文件跳过同套件测试。
-
-| 套件 | 文件数 | 精准执行范围 |
-| --- | ---: | --- |
-| benchmark | 6 | 完整 benchmark 回归 |
-| assets | 1 | SVG/嵌入资源 |
-| video | 1 | 视频索引采集 |
-| data | 3 | Data integrity 全 Job，含固定子模块和生成字节检查 |
-| frames | 2 | 原生 FFmpeg 媒体回归 |
-| evidence | 5 | SWF 证据解析、路径生命周期、地形通行证据、Blink 证据 |
-| app | 3 | 本地构建、localhost 服务、编辑器及预算 |
-| alns | 2 | 独立 ALNS 算法与策略 |
-| pathfinding | 3 | 独立 A*、路径预留、空中几何；A* 含 SWF 证据、预留含原始狼数据校验 |
-
-- `pathfinding` 的三个文件只加载独立算法模块及其必要数据/证据，不加载 Battle 或 Stability；`evidence` 从 simulation 移入三个只解析 SWF/导出地形数据的文件。保留所有生产模块的原有 simulation 分类。录像索引输入同时关联 video、frames、calibration，因为玩家录像 HP 校准直接读取该索引。
-- 其余 simulation（21 文件）、optimizer（13 文件）、calibration（6 文件）仍保守执行。Flash audit 与 HTML5 client 保留既有独立组件规则。任何白名单外路径、生产源码、原始归档/数据、校准、CI、未知或混合变更按原策略与候选并集执行；不默认启用 enforce。手动触发强制全量。战斗确定性仍保持静态、动态各两次 640 样本，共 2560 场；FFmpeg、数据完整性和聚合门禁不变。
-- 本次重构后共 16 个套件、63 个规划器回归文件。新增 suite 不改变测试文件集合；注册表显式策略替代脚本内重复维护的套件白名单。
-
-- 真实 staged canary 已验证：PR #91 仅修改 `benchmark-console.test.cjs`，candidate/selected 仅为 benchmark，6 个回归文件、18 项测试通过，Shadow 保留 14 个套件；PR #92 仅修改 `web/style.css`，candidate/selected 为 assets + build，SVG 资源测试 3/3 及站点构建通过；PR #95 仅修改 `web-assets.test.cjs`，candidate/selected 仅为 assets，1 个回归文件、4 项测试通过；PR #98 仅修改 `video-collector.test.cjs`，candidate/selected 仅为 video，1 个回归文件、13 项测试通过且不需要 FFmpeg；PR #101 仅修改 `config-coverage.test.cjs`，candidate/selected 仅为 data，完整 Data integrity Job 通过，10/10 测试通过，固定子模块、数据生成及原始字节检查全部成功；PR #103 仅修改 `frame-extractor.test.cjs`，candidate/selected 仅为 frames，2 个回归文件、36/36 测试通过，5 项原生 FFmpeg 合成媒体测试实际执行；PR #105 仅修改 `flash-volcano-evidence.test.cjs`，candidate/selected 仅为 evidence，2 个回归文件、21/21 测试通过。七次 canary 均保留 14 个套件的 Shadow 对照，Quick checks 与 PR quality gate 成功，无关检查明确 skipped。PR #94、#97、#99、#102、#104 新增的 assets、video、data、frames 与 evidence 白名单均已通过真实 canary。 PR #110 仅修改 `gem-budget.test.cjs`，staged 实际执行三个 app 文件，18/18 测试通过，Quick checks 与 PR quality gate 成功，其他 Job skipped，验证 PR #108 的 app 规则。PR #112 仅修改 `solver-alns-policy.test.cjs`，candidate/selected 仅为 alns，2 个回归文件、11/11 测试通过，Shadow 保留 15 个套件/63 个回归文件，Scope 22/22，Quick checks 与门禁成功，其余 Job skipped。#112 验证后关闭未合并。
-- 本次新增 pathfinding 与扩展 evidence 的真实 Canary 尚待验证：合并后分别仅修改一个已注册文件，确认完整所属套件实际执行、无关 Job skipped、Shadow 16 套件/63 文件、门禁成功；同时验证混合白名单取并集由选择逻辑单测覆盖。
-- `shadow` 模式可作为回滚/对照手段；若 staged 选择或注册校验异常，Scope Job 失败并阻断门禁。手动 CI 仍强制全量，不受 staged 白名单影响。
+- Scope 使用独立锁定的 TypeScript 5.9.3 AST 解析器（仅 Scope 安装，不改变业务运行依赖），扫描规划器、data、Flash audit、HTML5 client 的跟踪 JS/TS 与 HTML。自动发现四个现有执行器目录内的 test/spec 文件；不支持的测试入口立即失败。新增测试不需要修改注册表。
+- `.github/scripts/dependency-graph.cjs` 解析静态 require/import/re-export、importScripts、globalThis/window/self/global 的静态赋值与引用、可解析的文件/CLI 路径及 HTML 资源提示，计算递归依赖、循环及反向影响。不能证明的动态模块、文件 I/O、VM、子进程、Worker、外部包、HTML 运行时、计算属性及解析异常标为不确定；其传递消费者保守纳入候选，不把无法解析当成没有依赖。
+- `impact.cjs` 自动生成 affected（已知依赖命中）、uncertain（无法证明独立）、candidate（并集）、shadowTests（保守参照）、selected（实际执行）；Scope 日志记录每个不确定根的原因、完整文件列表和回归数量。默认 auto；shadow 可显式选择保守对照。
+- 测试文件单独变更：执行实际受影响根（包含新增测试本身、引用该测试的其他测试）及不确定根；不再按人工套件名称扩大或缩小范围。核心 Battle/Stability 集成测试仍强制全量。数据、审计、客户端选中时执行各自完整自动发现的测试组及原有额外检查。
+- 非核心、已知且有静态命中的生产输入（规划器 scripts/web/server 或独立组件）：执行依赖命中与不确定根并集；规划器非测试生产输入继续保留数据、审计、客户端、确定性及构建等非 Node 工作流检查。CSS 保留构建；普通文档无已知依赖时按既有纯文档规则跳过业务测试。
+- CI、核心 src、布局、原始数据/归档、包配置、validation、子模块、删除/改名、未知或混合路径、无静态命中的生产输入均全量回退；手动运行强制全量。FFmpeg 从测试传递依赖自动识别；不确定的普通批次也检查 FFmpeg/ffprobe 可用性，避免潜在原生媒体测试被跳过。
+- 自动发现取代 modules.json/test-suites.json；四种固定执行器及工作流门禁属于基础设施边界，不是人工维护测试依赖。全量仍覆盖原 71 个注册文件、63 个规划器回归文件（实际数量随新增测试自动更新）；静态/动态确定性各两次 640 样本，共 2560 场，原数据字节验证与质量门禁不变。
+- 历史精准执行证据：#91/#92/#95/#98/#101/#103/#105/#110/#112 已验证原 staged 规则，其中 #112 ALNS 11/11。#113 原注册表重构全量 CI 成功。本次自动分析改变选择语义，旧 Canary 不能替代新的真实 PR Canary；应分别验证纯静态依赖、动态/不确定回退、新增测试自动发现及生产路径变更。静态分析不是完整运行时依赖证明；当前保守纳入不确定根可能增加原手工白名单场景的运行量，不宣称实测提速，后续按日志减少不确定性。
 
 ## 回归与数据验证
 
