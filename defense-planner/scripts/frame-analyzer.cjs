@@ -155,9 +155,9 @@ function descriptor(rgb,w,h,rect) {
 }
 const distance=(a,b)=>a.reduce((s,v,i)=>s+Math.abs(v-b[i]),0)/(a.length*255);
 function mapData() {
-  // Generated data files are repository-controlled assignments, not user-provided code.
-  const parse = name => JSON.parse(fs.readFileSync(path.join(__dirname,'../src/data',name),'utf8').split(/=(.*)/s)[1].trim().replace(/;$/,''));
-  return { maps:parse('data.js').maps, terrain:parse('terrain-data.js') };
+  const { maps } = require('../src/data/data.js');
+  const terrain = require('../src/data/terrain-data.js');
+  return { maps, terrain };
 }
 function prepareProfile(profile,bundle,decode=decodeRgb,data=mapData) {
   if(!profile)return {templates:[],grid:null,startButton:null};
