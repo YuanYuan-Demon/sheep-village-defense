@@ -196,3 +196,52 @@ test('staged mode falls back to shadow for core, unknown and mixed changes',()=>
     assert.deepEqual(p.selected,p.shadowSelected,files.join(','));
   }
 });
+
+test('staged ALNS unit test changes run both independent files and preserve the full shadow baseline',()=>{
+  const expected=[
+    'defense-planner/tests/solver-alns-policy.test.cjs',
+    'defense-planner/tests/solver-alns.test.cjs'
+  ];
+  assert.deepEqual([...suites.alns.tests].sort(),expected);
+  for(const file of expected) {
+    assert.ok(!suites.optimizer.tests.includes(file),file);
+    const p=plan([file],'staged');
+    assert.equal(p.stagedApplied,true,file);
+    assert.equal(p.strategy,'staged-low-risk',file);
+    assert.deepEqual(p.candidate,['alns'],file);
+    assert.deepEqual(p.selected,['alns'],file);
+    assert.deepEqual(p.shadowSelected,Object.keys(suites).sort(),file);
+    assert.equal(p.selectedRegressionCount,2,file);
+    assert.equal(p.quick,true,file);
+    assert.equal(p.regression,true,file);
+    for(const job of ['data','audit','client','determinism','build']) assert.equal(p[job],false,job);
+    assert.deepEqual(p.matrix.include,[{id:'node-1',ffmpeg:false,files:expected}],file);
+    assert.deepEqual(plan([file],'shadow').selected,p.shadowSelected,file);
+  }
+});
+test('ALNS production inputs and integrated optimizer tests retain conservative staged coverage',()=>{
+  for(const source of [
+    'defense-planner/src/optimizer/solver-alns.js',
+    'defense-planner/src/optimizer/solver-alns-policy.js'
+  ]) {
+    const p=plan([source],'staged');
+    for(const id of ['alns','optimizer','determinism','build']) assert.ok(p.candidate.includes(id),id);
+    assert.equal(p.stagedApplied,false,source);
+    assert.deepEqual(p.selected,Object.keys(suites).sort(),source);
+  }
+  for(const files of [
+    ['defense-planner/tests/solver-alns-pairs.test.cjs'],
+    ['defense-planner/tests/solver-training-evaluation.test.cjs'],
+    ['defense-planner/tests/solver-alns.test.cjs','defense-planner/src/simulation/battle.js'],
+    ['defense-planner/tests/solver-alns-policy.test.cjs','defense-planner/tests/search.test.cjs'],
+    ['defense-planner/tests/solver-alns-policy.test.cjs','.github/config/test-suites.json']
+  ]) {
+    const p=plan(files,'staged');
+    assert.equal(p.stagedApplied,false,files.join(','));
+    assert.deepEqual(p.selected,Object.keys(suites).sort(),files.join(','));
+  }
+  const full=plan([],'staged',true);
+  assert.equal(full.stagedApplied,false);
+  assert.deepEqual(full.selected,Object.keys(suites).sort());
+  assert.deepEqual(full.matrix.include.flatMap(b=>b.files).filter(f=>suites.alns.tests.includes(f)).sort(),[...suites.alns.tests].sort());
+});

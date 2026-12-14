@@ -81,8 +81,6 @@
       "defense-planner/tests/search-kaxi-refine.test.cjs",
       "defense-planner/tests/search.test.cjs",
       "defense-planner/tests/solver-alns-pairs.test.cjs",
-      "defense-planner/tests/solver-alns-policy.test.cjs",
-      "defense-planner/tests/solver-alns.test.cjs",
       "defense-planner/tests/solver-topology.test.cjs",
       "defense-planner/tests/solver-training-evaluation.test.cjs"
     ]
@@ -255,6 +253,18 @@
     "ffmpeg": false,
     "tests": [
       "defense-planner/tests/web-assets.test.cjs"
+    ]
+  },
+  "alns": {
+    "kind": "regression",
+    "inputs": [
+      "alns",
+      "plannerConfig"
+    ],
+    "ffmpeg": false,
+    "tests": [
+      "defense-planner/tests/solver-alns-policy.test.cjs",
+      "defense-planner/tests/solver-alns.test.cjs"
     ]
   }
 }
