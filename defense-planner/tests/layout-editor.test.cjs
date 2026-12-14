@@ -13,7 +13,7 @@ require('../src/data/terrain-data.js');
 require('../src/simulation/battle.js');
 require('../src/evaluation/stability.js');
 
-const app = fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8');
+const app = fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8').replace(/^import .*;\r?\n/gm, '');
 const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
 
 function editorHarness(extraMaps = {}, initial = Battle.preset()) {

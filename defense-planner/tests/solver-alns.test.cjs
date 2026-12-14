@@ -21,7 +21,7 @@ test('Node 与独立 ESM 实例执行相同引擎和多种种子', async () => {
   const source = fs.readFileSync(require.resolve('../src/optimizer/solver-alns.js'), 'utf8');
   const isolated = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
   for (const seed of [0, 1, 0x5c3de452, Number.MAX_SAFE_INTEGER]) {
-    assert.deepEqual(await trace(runAlns, seed), await trace(isolated.runAlns, seed));
+    assert.deepEqual(await trace(runAlns, seed), await trace(isolated.default.runAlns, seed));
     assert.deepEqual(await trace(runAlns, seed), await trace(runAlns, seed));
   }
   assert.notDeepEqual(await trace(runAlns, 1), await trace(runAlns, 2));

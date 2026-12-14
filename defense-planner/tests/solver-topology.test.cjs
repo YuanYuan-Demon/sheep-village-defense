@@ -1,3 +1,6 @@
+const Battle = require('../src/simulation/battle.js');
+const TerrainData = require('../src/data/terrain-data.js');
+const SolverTopology = require('../src/optimizer/solver-topology.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 

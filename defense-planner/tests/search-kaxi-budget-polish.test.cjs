@@ -1,3 +1,7 @@
+const Battle = require('../src/simulation/battle.js');
+const Stability = require('../src/evaluation/stability.js');
+const SolverNeighborhoods = require('../src/optimizer/solver-neighborhoods.js');
+const LayoutSolver = require('../src/optimizer/solver.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
