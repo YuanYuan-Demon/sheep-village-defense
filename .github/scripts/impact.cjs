@@ -9,10 +9,23 @@ const isTest = p => /\.(?:test|spec)\.[cm]?[jt]s$/.test(p) && !p.startsWith('arc
 const match = (p, rule) => rule.endsWith('/') ? p.startsWith(rule) : p === rule;
 const all = Object.keys(suites).sort();
 
-function validateRegistry(tracked) {
+function validateRegistry(tracked, registry=suites, moduleRules=modules) {
   const found = new Set(tracked.filter(isTest)), registered = new Set();
-  for (const [id, suite] of Object.entries(suites)) {
-    if (!suite.inputs.length || suite.inputs.some(m => !Object.hasOwn(modules,m))) throw Error('Invalid suite inputs: '+id);
+  const jobKinds=['data','audit','client','determinism','build'];
+  for (const [id, rules] of Object.entries(moduleRules)) {
+    if (!Array.isArray(rules) || !rules.length || rules.some(rule=>typeof rule!=='string'||!rule.length) ||
+        new Set(rules).size!==rules.length) throw Error('Invalid module rules: '+id);
+  }
+  for (const id of jobKinds) if (registry[id]?.kind!==id) throw Error('Missing or invalid job suite: '+id);
+  for (const [id, suite] of Object.entries(registry)) {
+    if (suite.kind!=='regression' && (!jobKinds.includes(id)||suite.kind!==id)) throw Error('Invalid suite kind: '+id);
+    if (typeof suite.stagedTestOnly!=='boolean' ||
+        (suite.stagedTestOnly && !['regression','data'].includes(suite.kind))) throw Error('Invalid staged policy: '+id);
+    if (!Array.isArray(suite.inputs)||!suite.inputs.length||new Set(suite.inputs).size!==suite.inputs.length||
+        suite.inputs.some(m=>!Object.hasOwn(moduleRules,m))) throw Error('Invalid suite inputs: '+id);
+    if (!Array.isArray(suite.tests) || (['determinism','build'].includes(suite.kind)?suite.tests.length!==0:!suite.tests.length) ||
+        (suite.kind==='regression'?typeof suite.ffmpeg!=='boolean':Object.hasOwn(suite,'ffmpeg')))
+      throw Error('Invalid suite test configuration: '+id);
     for (const file of suite.tests) {
       if (registered.has(file) || !found.has(file)) throw Error('Duplicate or missing test: '+file);
       registered.add(file);
@@ -44,9 +57,9 @@ function isLowRiskPath(path) {
   if (path === 'README.md' || path === 'defense-planner/README.md') return true;
   if (/^docs\/(?!validation\/).*\.md$/i.test(path)) return true;
   if (/^defense-planner\/web\/.+\.css$/i.test(path)) return true;
-  // Only explicitly registered, self-contained test suites are allowlisted.
-  // Production changes and all other tests retain the conservative shadow path.
-  return ['benchmark','assets','video','data','frames','evidence','app','alns'].some(id => suites[id].tests.includes(path));
+  // A suite must explicitly opt in via the validated registry. Production
+  // changes and all other tests retain the conservative shadow path.
+  return Object.values(suites).some(suite=>suite.stagedTestOnly===true && suite.tests.includes(path));
 }
 
 function selectPlan(changed, tracked, { full=false, mode='shadow' }={}) {

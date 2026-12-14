@@ -3,6 +3,7 @@ const fs=require('node:fs'), path=require('node:path');
 const test=require('node:test'), assert=require('node:assert/strict');
 const {selectPlan,validateRegistry}=require('./impact.cjs');
 const suites=require('../config/test-suites.json');
+const modules=require('../config/modules.json');
 const tracked=Object.values(suites).flatMap(s=>s.tests).concat(['game-client/package.json','tools/flash-audit/export.cjs']);
 const plan=(files,mode='enforce',full=false)=>selectPlan(files,tracked,{mode,full});
 test('every registered file is covered exactly once in a full plan',()=>{
@@ -44,7 +45,7 @@ test('mixed changes union, test-only changes, media setup and index routing',()=
   const p=plan(['defense-planner/tests/frame-extractor.test.cjs']);
   assert.deepEqual(p.selected,['frames']);
   assert.equal(p.matrix.include[0].ffmpeg,true);
-  assert.deepEqual(plan(['docs/validation/video-index.jsonl']).selected,['frames','video']);
+  assert.deepEqual(plan(['docs/validation/video-index.jsonl']).selected,['calibration','frames','video']);
 });
 test('unknown, CI, deleted shared path and rename old path fail safe',()=>{
   for(const file of ['new-component/a.js','.github/workflows/ci.yml','.gitattributes'])
@@ -144,7 +145,7 @@ test('staged mode enforces only allowlisted low-risk changes and keeps shadow re
     assert.equal(evidence.stagedApplied,true,file);
     assert.deepEqual(evidence.candidate,['evidence'],file);
     assert.deepEqual(evidence.selected,['evidence'],file);
-    assert.equal(evidence.selectedRegressionCount,2,file);
+    assert.equal(evidence.selectedRegressionCount,suites.evidence.tests.length,file);
     assert.equal(evidence.regression,true,file);
     assert.equal(evidence.quick,true,file);
     assert.deepEqual(evidence.matrix.include,[{
@@ -175,7 +176,7 @@ test('staged mode enforces only allowlisted low-risk changes and keeps shadow re
 test('staged mode falls back to shadow for core, unknown and mixed changes',()=>{
   for(const files of [
     ['defense-planner/src/simulation/battle.js'],
-    ['defense-planner/tests/flash-astar.test.cjs'],
+    ['defense-planner/tests/battle-dynamic-paths.test.cjs'],
     ['defense-planner/scripts/video-collector.cjs'],
     ['defense-planner/scripts/frame-extractor.cjs'],
     ['defense-planner/scripts/frame-analyzer.cjs'],
@@ -244,4 +245,79 @@ test('ALNS production inputs and integrated optimizer tests retain conservative 
   assert.equal(full.stagedApplied,false);
   assert.deepEqual(full.selected,Object.keys(suites).sort());
   assert.deepEqual(full.matrix.include.flatMap(b=>b.files).filter(f=>suites.alns.tests.includes(f)).sort(),[...suites.alns.tests].sort());
+});
+
+test('registry policies are explicit and malformed entries block selection',()=>{
+  for(const mutate of [
+    r=>delete r.pathfinding.stagedTestOnly,
+    r=>r.pathfinding.stagedTestOnly='true',
+    r=>r.client.stagedTestOnly=true,
+    r=>r.pathfinding.kind='unknown',
+    r=>r.pathfinding.ffmpeg='false',
+    r=>r.pathfinding.tests=[],
+    r=>r.pathfinding.tests.push(r.simulation.tests[0]),
+    r=>r.pathfinding.inputs.push('unknown'),
+    r=>r.build.tests.push(r.pathfinding.tests[0]),
+    r=>delete r.data
+  ]) {
+    const copy=structuredClone(suites);
+    mutate(copy);
+    assert.throws(()=>validateRegistry(tracked,copy),/Invalid|Duplicate|Missing/);
+  }
+  assert.throws(()=>validateRegistry(tracked,suites,{...modules,pathfinding:[]}),/Invalid module rules/);
+});
+test('every explicitly opted-in test executes its complete suite and no unrelated jobs',()=>{
+  assert.deepEqual(Object.keys(suites).filter(id=>suites[id].stagedTestOnly).sort(),
+    ['alns','app','assets','benchmark','data','evidence','frames','pathfinding','video']);
+  for(const [id,suite] of Object.entries(suites)) {
+    if(!suite.stagedTestOnly) continue;
+    for(const file of suite.tests) {
+      const p=plan([file],'staged');
+      assert.equal(p.strategy,'staged-low-risk',file);
+      assert.deepEqual(p.selected,[id],file);
+      assert.deepEqual(p.shadowSelected,Object.keys(suites).sort(),file);
+      assert.equal(p.quick,true,file);
+      assert.equal(p.data,id==='data',file);
+      for(const job of ['audit','client','determinism','build']) assert.equal(p[job],false,file);
+      assert.equal(p.regression,suite.kind==='regression',file);
+      if(p.regression) {
+        assert.deepEqual(p.matrix.include.flatMap(b=>b.files).sort(),[...suite.tests].sort(),file);
+        assert.equal(p.matrix.include.some(b=>b.ffmpeg),suite.ffmpeg,file);
+      }
+    }
+  }
+});
+test('pathfinding and SWF evidence own exactly the six isolated simulation files',()=>{
+  const f=name=>'defense-planner/tests/'+name+'.test.cjs';
+  assert.deepEqual([...suites.pathfinding.tests].sort(),['flash-airborne-geometry','flash-astar','path-reservations'].map(f).sort());
+  for(const name of ['flash-path-lifecycle','flash-terrain-passability','flash-blink-invincibility'])
+    assert.ok(suites.evidence.tests.includes(f(name)),name);
+  const p=plan([f('flash-astar'),f('flash-blink-invincibility')],'staged');
+  assert.deepEqual(p.selected,['evidence','pathfinding']);
+  assert.equal(p.selectedRegressionCount,8);
+  assert.deepEqual(p.matrix.include.flatMap(b=>b.files).sort(),[...suites.evidence.tests,...suites.pathfinding.tests].sort());
+  assert.equal(p.matrix.include.some(b=>b.ffmpeg),false);
+});
+test('isolated module dependencies are represented without relaxing production changes',()=>{
+  for(const source of modules.pathfinding) {
+    const p=plan([source],'staged');
+    assert.ok(p.candidate.includes('pathfinding'),source);
+    assert.equal(p.stagedApplied,false,source);
+    assert.deepEqual(p.selected,Object.keys(suites).sort(),source);
+  }
+  for(const source of ['archive/flash-original/MainClass.swf','defense-planner/scripts/flash-combat-evidence.cjs','data/maps/terrain-types.json']) {
+    const p=plan([source],'staged');
+    for(const id of ['pathfinding','evidence','simulation']) assert.ok(p.candidate.includes(id),id);
+    assert.equal(p.stagedApplied,false,source);
+  }
+  for(const source of ['defense-planner/src/data/data.js','data/wolves/camp.jsonl'])
+    assert.ok(plan([source]).selected.includes('pathfinding'),source);
+  for(const id of ['simulation','optimizer','calibration']) for(const file of suites[id].tests) {
+    const p=plan([file],'staged');
+    assert.equal(p.strategy,'shadow-fallback',file);
+    assert.deepEqual(p.selected,Object.keys(suites).sort(),file);
+  }
+  const mixed=plan([suites.pathfinding.tests[0],suites.simulation.tests[0]],'staged');
+  assert.equal(mixed.strategy,'shadow-fallback');
+  assert.deepEqual(mixed.selected,Object.keys(suites).sort());
 });

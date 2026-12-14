@@ -22,15 +22,30 @@ Windows 原生环境是主要开发及验收环境，性能对照优先保持硬
 - 根 README 与普通 Markdown 文档、规划器 Web CSS、单独修改的已列入 staged 白名单的隔离套件测试文件属于第一批低风险 staged 范围；具体执行策略见下文。
 - 其他路径（含规划器业务源码、核心战斗测试、原始归档、数据、子模块、CI、自身测试及未知文件）：继续使用旧策略与候选计划的并集。混合变更只要包含一个非白名单路径，就回退到该保守策略。删除整个组件后不调用已不存在的套件。独立组件自动测试统一纳入同一 workflow，不再各自配置 push/PR 工作流。
 
-## 精细影响分析（第二阶段：低风险 staged rollout）
+## 精细影响分析（独立测试套件与保守生产门禁）
 
-- `.github/config/modules.json` 列出已知输入路径；`test-suites.json` 注册每个现有测试文件及套件输入，允许多重依赖。新增、遗漏或重复注册测试会阻断门禁。
+- `.github/config/modules.json` 列出已知输入路径；`test-suites.json` 注册每个现有测试文件及套件输入，允许多重依赖。新增、遗漏或重复注册测试会阻断门禁。每个套件必须显式声明布尔值 `stagedTestOnly`；只有 regression/data 套件可开启，非法套件类型、输入规则、媒体标记或注册均阻断 Scope。
 - `impact.cjs` 同时计算三份计划：candidate（依赖图候选）、shadowSelected（旧策略与候选的并集，作为原覆盖基线）和 selected（实际执行）。CI 的 `CI_IMPACT_MODE` 当前为 `staged`；Scope 日志及 Job Summary 会显示策略、三份套件清单及回归文件数量。仍支持显式 `shadow` 模式进行纯影子对照，`enforce` 仅供后续评估，不作为当前默认。
-- 当前 staged 白名单严格限定为：根 README、`defense-planner/README.md`、`docs/validation/` 之外的普通 Markdown；`defense-planner/web/**/*.css`（执行站点构建及独立的嵌入式宝石/建筑图标资源回归）；以及仅修改 `benchmark`、`assets`、`video`、`data`、`frames`、`evidence`、`app` 或 `alns` 注册测试文件的 PR（分别执行完整 benchmark、SVG 资源、视频索引采集、数据完整性、视频帧处理、原版 SWF 证据、规划器应用或独立 ALNS 单元测试套件）。文档变更不启动业务测试；CSS 变更执行站点构建及独立图标资源回归；benchmark、web-assets、video-collector 测试变更分别执行对应完整套件；data 测试变更执行全部数据测试，并保留子模块原始配置检查及数据提取/生成字节一致性验证；frame-analyzer 与 frame-extractor 测试变更执行完整 frames 套件及原生 FFmpeg 合成媒体回归（不跳过 FFmpeg）；flash-combat-evidence 与 flash-volcano-evidence 测试变更执行完整 evidence 套件，解析固定原版 SWF 并核对字节码证据；build、layout-editor 与 gem-budget 测试变更执行完整 app 套件（本地站点构建、localhost 服务、编辑器集成及宝石预算/选择器测试，不访问外部网络）；`solver-alns.test.cjs` 与 `solver-alns-policy.test.cjs` 只加载各自纯算法模块，使用合成候选与评分元数据，执行完整 `alns` 套件；两个生产模块同时保留 optimizer 输入分类，生产变更仍回退 shadow。实际数据文件、子模块、视频/帧处理生产脚本、SWF 归档、证据解析器、Web app、服务端或站点构建脚本变更仍回退 shadow。
-- 只要 PR 同时修改白名单外文件、核心战斗/寻路测试、求解器/评价、游戏数据、原始归档、校准/取证、客户端、CI 配置或未知路径，就整体回退到 `shadowSelected`。未知路径及 CI 配置仍触发全量；混合 PR 不会只执行白名单部分。
-- Flash audit 与 HTML5 client 继续由 `scope.cjs` 的既有独立组件规则处理：只修改各自组件时，旧策略本身就只选择 audit 或 client，不需要再加入 staged 白名单。`simulation`、`optimizer` 与 `calibration` 仍保守回退，因为它们直接依赖核心战斗引擎、评价或校准链路；`app` 仅对三个已注册测试文件开放 staged 精准执行，Web app、server、site-build 及其他生产依赖变化仍回退 shadow。`alns` 从 optimizer 中拆出两个不加载 Battle/Stability 的单元测试文件，其他 optimizer 集成测试不变；后续若要进一步缩小核心套件范围，应先拆分测试套件和依赖图，再逐项 Canary，而不是直接放宽文件白名单。
-- 核心战斗仿真源码及其测试不在白名单。战斗、寻路、技能、伤害、路径、地图规则等变更继续执行完整回归、数据/审计/客户端相关检查及静态/动态确定性；确定性仍保持两种模式各自两次独立进程、每次 640 样本，共 2560 场，不减少任何样本或断言。
-- 真实 staged canary 已验证：PR #91 仅修改 `benchmark-console.test.cjs`，candidate/selected 仅为 benchmark，6 个回归文件、18 项测试通过，Shadow 保留 14 个套件；PR #92 仅修改 `web/style.css`，candidate/selected 为 assets + build，SVG 资源测试 3/3 及站点构建通过；PR #95 仅修改 `web-assets.test.cjs`，candidate/selected 仅为 assets，1 个回归文件、4 项测试通过；PR #98 仅修改 `video-collector.test.cjs`，candidate/selected 仅为 video，1 个回归文件、13 项测试通过且不需要 FFmpeg；PR #101 仅修改 `config-coverage.test.cjs`，candidate/selected 仅为 data，完整 Data integrity Job 通过，10/10 测试通过，固定子模块、数据生成及原始字节检查全部成功；PR #103 仅修改 `frame-extractor.test.cjs`，candidate/selected 仅为 frames，2 个回归文件、36/36 测试通过，5 项原生 FFmpeg 合成媒体测试实际执行；PR #105 仅修改 `flash-volcano-evidence.test.cjs`，candidate/selected 仅为 evidence，2 个回归文件、21/21 测试通过。七次 canary 均保留 14 个套件的 Shadow 对照，Quick checks 与 PR quality gate 成功，无关检查明确 skipped。PR #94、#97、#99、#102、#104 新增的 assets、video、data、frames 与 evidence 白名单均已通过真实 canary。 PR #110 仅修改 `gem-budget.test.cjs`，staged 实际执行三个 app 文件，18/18 测试通过，Quick checks 与 PR quality gate 成功，其他 Job skipped，验证 PR #108 的 app 规则。本次新增 `alns` 套件；合并后须以仅修改其中一个测试文件的真实 PR 验证 candidate/selected 仅为 alns、两个文件实际执行、Shadow 对照保留全量覆盖、门禁成功，在该 canary 通过前不扩大其他套件范围。
+- staged 白名单由注册表统一定义：普通 Markdown（根 README、规划器 README、非 validation 文档）、规划器 Web CSS（assets + build），以及下表显式开启 `stagedTestOnly` 的注册测试文件。每次执行整个所属套件，多个白名单文件取并集；不是按单文件跳过同套件测试。
+
+| 套件 | 文件数 | 精准执行范围 |
+| --- | ---: | --- |
+| benchmark | 6 | 完整 benchmark 回归 |
+| assets | 1 | SVG/嵌入资源 |
+| video | 1 | 视频索引采集 |
+| data | 3 | Data integrity 全 Job，含固定子模块和生成字节检查 |
+| frames | 2 | 原生 FFmpeg 媒体回归 |
+| evidence | 5 | SWF 证据解析、路径生命周期、地形通行证据、Blink 证据 |
+| app | 3 | 本地构建、localhost 服务、编辑器及预算 |
+| alns | 2 | 独立 ALNS 算法与策略 |
+| pathfinding | 3 | 独立 A*、路径预留、空中几何；A* 含 SWF 证据、预留含原始狼数据校验 |
+
+- `pathfinding` 的三个文件只加载独立算法模块及其必要数据/证据，不加载 Battle 或 Stability；`evidence` 从 simulation 移入三个只解析 SWF/导出地形数据的文件。保留所有生产模块的原有 simulation 分类。录像索引输入同时关联 video、frames、calibration，因为玩家录像 HP 校准直接读取该索引。
+- 其余 simulation（21 文件）、optimizer（13 文件）、calibration（6 文件）仍保守执行。Flash audit 与 HTML5 client 保留既有独立组件规则。任何白名单外路径、生产源码、原始归档/数据、校准、CI、未知或混合变更按原策略与候选并集执行；不默认启用 enforce。手动触发强制全量。战斗确定性仍保持静态、动态各两次 640 样本，共 2560 场；FFmpeg、数据完整性和聚合门禁不变。
+- 本次重构后共 16 个套件、63 个规划器回归文件。新增 suite 不改变测试文件集合；注册表显式策略替代脚本内重复维护的套件白名单。
+
+- 真实 staged canary 已验证：PR #91 仅修改 `benchmark-console.test.cjs`，candidate/selected 仅为 benchmark，6 个回归文件、18 项测试通过，Shadow 保留 14 个套件；PR #92 仅修改 `web/style.css`，candidate/selected 为 assets + build，SVG 资源测试 3/3 及站点构建通过；PR #95 仅修改 `web-assets.test.cjs`，candidate/selected 仅为 assets，1 个回归文件、4 项测试通过；PR #98 仅修改 `video-collector.test.cjs`，candidate/selected 仅为 video，1 个回归文件、13 项测试通过且不需要 FFmpeg；PR #101 仅修改 `config-coverage.test.cjs`，candidate/selected 仅为 data，完整 Data integrity Job 通过，10/10 测试通过，固定子模块、数据生成及原始字节检查全部成功；PR #103 仅修改 `frame-extractor.test.cjs`，candidate/selected 仅为 frames，2 个回归文件、36/36 测试通过，5 项原生 FFmpeg 合成媒体测试实际执行；PR #105 仅修改 `flash-volcano-evidence.test.cjs`，candidate/selected 仅为 evidence，2 个回归文件、21/21 测试通过。七次 canary 均保留 14 个套件的 Shadow 对照，Quick checks 与 PR quality gate 成功，无关检查明确 skipped。PR #94、#97、#99、#102、#104 新增的 assets、video、data、frames 与 evidence 白名单均已通过真实 canary。 PR #110 仅修改 `gem-budget.test.cjs`，staged 实际执行三个 app 文件，18/18 测试通过，Quick checks 与 PR quality gate 成功，其他 Job skipped，验证 PR #108 的 app 规则。PR #112 仅修改 `solver-alns-policy.test.cjs`，candidate/selected 仅为 alns，2 个回归文件、11/11 测试通过，Shadow 保留 15 个套件/63 个回归文件，Scope 22/22，Quick checks 与门禁成功，其余 Job skipped。#112 验证后关闭未合并。
+- 本次新增 pathfinding 与扩展 evidence 的真实 Canary 尚待验证：合并后分别仅修改一个已注册文件，确认完整所属套件实际执行、无关 Job skipped、Shadow 16 套件/63 文件、门禁成功；同时验证混合白名单取并集由选择逻辑单测覆盖。
 - `shadow` 模式可作为回滚/对照手段；若 staged 选择或注册校验异常，Scope Job 失败并阻断门禁。手动 CI 仍强制全量，不受 staged 白名单影响。
 
 ## 回归与数据验证

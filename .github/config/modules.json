@@ -56,8 +56,7 @@
     "defense-planner/scripts/benchmark-worker.cjs"
   ],
   "video": [
-    "defense-planner/scripts/video-collector.cjs",
-    "docs/validation/video-index.jsonl"
+    "defense-planner/scripts/video-collector.cjs"
   ],
   "frames": [
     "defense-planner/scripts/frame-extractor.cjs",
@@ -79,5 +78,16 @@
   "alns": [
     "defense-planner/src/optimizer/solver-alns.js",
     "defense-planner/src/optimizer/solver-alns-policy.js"
+  ],
+  "pathfinding": [
+    "defense-planner/src/simulation/flash-astar.cjs",
+    "defense-planner/src/simulation/flash-astar.js",
+    "defense-planner/src/simulation/path-reservations.cjs",
+    "defense-planner/src/simulation/path-reservations.js",
+    "defense-planner/src/simulation/flash-airborne-geometry.js",
+    "defense-planner/scripts/flash-airborne-geometry.cjs"
+  ],
+  "videoIndex": [
+    "docs/validation/video-index.jsonl"
   ]
 }
