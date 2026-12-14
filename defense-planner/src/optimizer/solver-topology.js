@@ -1,8 +1,8 @@
-(() => {
+import Battle from '../simulation/battle.js';
+const api = (() => {
   'use strict';
 
-  const isCommonJS = typeof module !== 'undefined' && module.exports && typeof require === 'function';
-  const B = isCommonJS ? require('../simulation/battle.js') : globalThis.Battle;
+  const B = Battle;
   const wall = { type: 'wall' };
 
   function distances(edges, origins) {
@@ -190,6 +190,6 @@
   }
 
   const api = { cuts, corridorSeeds };
-  if (isCommonJS) module.exports = api;
-  globalThis.SolverTopology = api;
+  return api;
 })();
+export { api as default, api as SolverTopology, api as 'module.exports' };

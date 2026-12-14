@@ -1,7 +1,5 @@
-// The planner publishes its browser API via globals. Keep the bridge in one place.
-import '../../defense-planner/src/data/data.js'
-import '../../defense-planner/src/data/terrain-data.js'
-import '../../defense-planner/src/simulation/battle.js'
+import BattleModule from '../../defense-planner/src/simulation/battle.js'
+import TerrainDataModule from '../../defense-planner/src/data/terrain-data.js'
 
 export type Kind = 'shaota' | 'sandanta' | 'paota'
 export type Cells = Record<string, { type: Kind; level: number }>
@@ -17,33 +15,22 @@ export type Job = { mode: 'play' | 'suggest'; state: Save }
 export type WorkerRequest = Job | { mode: 'pull' }
 export type WorkerResponse = ReplayBatch | { type: 'suggestion'; cells: Cells } | { type: 'error'; error: string }
 
-const globals = globalThis as unknown as {
-  TerrainData: { m1: number[][] }
-  Battle: {
-    maps: {
-      m1: {
-        name: string
-        spacing: number
-        intervalMs: number
-        baseLevel: number
-        scoreScale: number
-        entranceRule: number
-      }
-    }
-    towers: Record<Kind, { name: string; range: number }>
-    towerCost(kind: Kind, from: number, to: number): number
-    cellKey(x: number, y: number): string
-    position(key: string): Point
-    canBuild(board: object, x: number, y: number): boolean
-    findRoutes(board: object): { ground: (Point[] | null)[] }
-    prepare(board: object): unknown
-    simulate(plan: unknown, order: string[], config: object): Result
-    playBattle(plan: unknown, order: string[], config: object): Generator<Frame, Result>
-  }
+type BattleApi = {
+  maps: { m1: { name: string; spacing: number; intervalMs: number; baseLevel: number; scoreScale: number; entranceRule: number } }
+  towers: Record<Kind, { name: string; range: number }>
+  towerCost(kind: Kind, from: number, to: number): number
+  cellKey(x: number, y: number): string
+  position(key: string): Point
+  canBuild(board: object, x: number, y: number): boolean
+  findRoutes(board: object): { ground: (Point[] | null)[] }
+  prepare(board: object): unknown
+  simulate(plan: unknown, order: string[], config: object): Result
+  playBattle(plan: unknown, order: string[], config: object): Generator<Frame, Result>
 }
-export const B = globals.Battle
+type TerrainDataApi = { m1: number[][] }
+export const B = BattleModule as BattleApi
 export const map = B.maps.m1
-export const terrain = globals.TerrainData.m1
+export const terrain = (TerrainDataModule as TerrainDataApi).m1
 export const kinds: Kind[] = ['shaota', 'sandanta', 'paota']
 // Local prototype rules. These values are not verified server behavior.
 export const scores = [1, 15, 32]

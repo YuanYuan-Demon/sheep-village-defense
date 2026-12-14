@@ -1,5 +1,3 @@
-'use strict';
-(() => {
 
 // A new instance belongs to exactly one battle. Ground and air units share it.
 // The module owns path reservations, not unit motion, graph selection or RNG.
@@ -137,6 +135,5 @@ class PathReservations {
   }
 }
 
-if (typeof module !== 'undefined' && module.exports && typeof require === 'function') module.exports = { PathReservations };
-else globalThis.PathReservations = PathReservations;
-})();
+const api = { PathReservations };
+export { api as default, api as 'module.exports', PathReservations };

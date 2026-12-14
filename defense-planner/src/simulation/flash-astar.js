@@ -1,5 +1,3 @@
-'use strict';
-(() => {
 // The caller supplies a directed grid graph and the current shared costMap.
 const position = key => [key.charCodeAt(0)-65, Number(key.slice(1))-1];
 const cell = (x,y) => String.fromCharCode(65+x)+(y+1);
@@ -84,7 +82,5 @@ function bestExit(graph,start,options) {
   }
   return best;
 }
-const api = {find,bestExit};
-if (typeof module !== 'undefined' && module.exports && typeof require === 'function') module.exports = api;
-else globalThis.FlashAStar = api;
-})();
+const api = { find, bestExit };
+export { api as default, api as FlashAStar, api as 'module.exports' };

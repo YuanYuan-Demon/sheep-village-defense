@@ -1,11 +1,9 @@
-(() => {
-  'use strict';
 
-  const workerUrl = new URL('site-search-worker.js', document.currentScript.src);
+  const workerUrl = new URL('./site-search-worker.js', import.meta.url);
 
   async function search(board, caps, target, checkpoint, progress, signal) {
     signal?.throwIfAborted();
-    const worker = new Worker(workerUrl);
+    const worker = new Worker(workerUrl, { type: 'module' });
     let abort;
     try {
       return await new Promise((resolve, reject) => {
@@ -36,5 +34,5 @@
     }
   }
 
-  globalThis.RemoteLayoutSearch = { search };
-})();
+
+export const RemoteLayoutSearch = { search };

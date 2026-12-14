@@ -4,7 +4,6 @@ const { execFileSync, spawn } = require('node:child_process');
 const { once } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
-const vm = require('node:vm');
 const path = require('node:path');
 const test = require('node:test');
 const root = path.resolve(__dirname, '..');
@@ -13,33 +12,34 @@ const local = file => path.resolve(root, file);
 const run = (script, ...args) => execFileSync(process.execPath, [local('scripts/' + script), ...args], { cwd: root });
 const assets = html => [...html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)="([^"]+)"/g)].map(m => m[1]);
 
-test('站点构建保留页面资源、Worker 和核心脚本的相对路径', t => {
+test('站点构建使用 ESM 页面入口并保留模块依赖路径', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sheep-site-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   run('stage-site.cjs', dir);
   const dist = path.join(dir, 'dist');
   const html = read(path.join(dist, 'index.html'));
-  assert.match(html, /web\/site-search\.js/);
+  assert.match(html, /<script type="module" src="web\/app\.js"><\/script>/);
   assert.doesNotMatch(html, /browser-search\.js/);
   for (const name of assets(html)) assert.ok(fs.existsSync(path.join(dist, name)), name);
-  const worker = path.join(dist, 'web/site-search-worker.js');
-  const imports = read(worker).match(/importScripts\(([\s\S]*?)\);/)[1];
-  for (const [, name] of imports.matchAll(/'([^']+)'/g)) assert.ok(fs.existsSync(path.resolve(path.dirname(worker), name)), name);
-  // Run both browser load orders without Node's module or require.
-  for (const files of [assets(html).filter(name => name.startsWith('src/')),
-    [...imports.matchAll(/'([^']+)'/g)].map(m => path.resolve(path.dirname(worker), m[1]))]) {
-    const context = vm.createContext({});
-    for (const file of files) {
-      vm.runInContext(read(path.resolve(dist, file)), context);
-      if (context.Battle) break;
+  const modules = [
+    'web/app.js', 'web/site-search.js', 'web/site-search-worker.js',
+    'src/data/data.js', 'src/data/terrain-data.js',
+    'src/simulation/flash-astar.js', 'src/simulation/path-reservations.js',
+    'src/simulation/flash-airborne-geometry.js', 'src/simulation/battle.js',
+    'src/optimizer/solver-topology.js', 'src/optimizer/solver-evaluation.js',
+    'src/optimizer/solver-seeds.js', 'src/optimizer/solver-neighborhoods.js',
+    'src/optimizer/solver-alns.js', 'src/optimizer/solver-alns-policy.js',
+    'src/optimizer/solver.js', 'src/evaluation/stability.js',
+  ];
+  for (const file of modules) assert.ok(fs.existsSync(path.join(dist, file)), file);
+  for (const file of modules) {
+    const source = read(path.join(dist, file));
+    const imports = [...source.matchAll(/(?:from\s+|import\s*|new URL\()\s*['"]([^'"]+)['"]/g)]
+      .map(match => match[1]).filter(specifier => specifier.startsWith('.'));
+    for (const specifier of imports) {
+      const target = path.resolve(dist, path.dirname(file), specifier);
+      assert.ok(fs.existsSync(target), file + ' -> ' + specifier);
     }
-    const plan = context.Battle.prepare({ width: 3, height: 1, terrain: [[31,10,32]], cells: {} });
-    const result = context.Battle.simulate(plan, ['dahuil'], { score: 0, difficulty: 1, spacing: 1, pathMode: 'dynamic' });
-    assert.equal(result.leaks, 1);
-    assert.equal(result.pending, 0);
-    const descent = context.Battle.simulate(plan, ['sujiangl'], { score: 0, difficulty: 1, spacing: 1, pathMode: 'dynamic' });
-    assert.equal(descent.pending, 0);
-    assert.equal(descent.leaks, 1);
   }
 });
 
@@ -71,16 +71,36 @@ test('本地服务根入口与页面目录入口均可加载白名单资源', { 
       await asset.arrayBuffer();
     }
   }
+  const moduleAssets = [
+    'web/app.js', 'web/browser-search.js',
+    'src/data/data.js', 'src/data/terrain-data.js',
+    'src/simulation/flash-astar.js', 'src/simulation/path-reservations.js',
+    'src/simulation/flash-airborne-geometry.js', 'src/simulation/battle.js',
+    'src/optimizer/solver-topology.js', 'src/optimizer/solver-evaluation.js',
+    'src/optimizer/solver-seeds.js', 'src/optimizer/solver-neighborhoods.js',
+    'src/optimizer/solver-alns.js', 'src/optimizer/solver-alns-policy.js',
+    'src/optimizer/solver.js', 'src/evaluation/stability.js',
+  ];
+  for (const name of moduleAssets) {
+    const asset = await fetch(new URL(name, address));
+    assert.equal(asset.status, 200, name);
+    await asset.arrayBuffer();
+  }
   assert.equal((await fetch(new URL('server/serve.cjs', address))).status, 404);
 });
 
-test('浏览器 Worker 中存在 module shim 但没有 require 时仍使用浏览器依赖', () => {
-  const context = vm.createContext({ module: { exports: {} } });
-  for (const file of ['src/data/data.js', 'src/data/terrain-data.js', 'src/simulation/battle.js']) {
-    vm.runInContext(read(local(file)), context, { filename: file });
-  }
-  assert.equal(typeof context.Battle?.simulate, 'function');
-  assert.deepEqual(Object.keys(context.module.exports), []);
+test('核心模块可直接 ESM 导入且不发布 globalThis 模块别名', async () => {
+  const [data, battle, stability] = await Promise.all([
+    import('../src/data/data.js'),
+    import('../src/simulation/battle.js'),
+    import('../src/evaluation/stability.js'),
+  ]);
+  assert.equal(battle.default.towers, data.default.towers);
+  assert.equal(typeof stability.default.search, 'function');
+  assert.equal(globalThis.BattleData, undefined);
+  assert.equal(globalThis.TerrainData, undefined);
+  assert.equal(globalThis.Battle, undefined);
+  assert.equal(globalThis.Stability, undefined);
 });
 
 test('迁移后的评估入口可在独立 Node 进程加载全部求解依赖', () => {

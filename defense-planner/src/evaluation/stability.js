@@ -1,13 +1,14 @@
-(() => {
+import BattleData from '../data/data.js';
+import Battle from '../simulation/battle.js';
+import TerrainData from '../data/terrain-data.js';
+import LayoutSolver from '../optimizer/solver.js';
+import SolverEvaluation from '../optimizer/solver-evaluation.js';
+import SolverNeighborhoods from '../optimizer/solver-neighborhoods.js';
+const api = (() => {
   'use strict';
 
-  const isCommonJS = typeof module !== 'undefined' && module.exports && typeof require === 'function';
-  const BattleData = isCommonJS ? require('../data/data.js') : globalThis.BattleData;
-  const B = isCommonJS ? require('../simulation/battle.js') : globalThis.Battle;
-  const terrainData = isCommonJS ? require('../data/terrain-data.js') : globalThis.TerrainData;
-  const LayoutSolver = isCommonJS ? require('../optimizer/solver.js') : globalThis.LayoutSolver;
-  const SolverEvaluation = isCommonJS ? require('../optimizer/solver-evaluation.js') : globalThis.SolverEvaluation;
-  const SolverNeighborhoods = isCommonJS ? require('../optimizer/solver-neighborhoods.js') : globalThis.SolverNeighborhoods;
+  const B = Battle;
+  const terrainData = TerrainData;
   const reviewSeeds = { ordinary: 0x0cb715e1, randomBoss: 0x7efb2dac, boss: 0x9f418f35 };
   const sampleDefaults = { samples: 512, randomBossSamples: 128, bossSamples: 64 };
   const maxSamples = 10000;
@@ -1076,6 +1077,6 @@
     confidence, search, withinBudget, validateCandidate, compareCandidates, compareEconomy, sampleDefaults, maxSamples, defaultSearchSeconds, maxSearchSeconds,
     routeMetrics: SolverEvaluation.routeMetrics,
   };
-  if (isCommonJS) module.exports = api;
-  globalThis.Stability = api;
+  return api;
 })();
+export { api as default, api as Stability, api as 'module.exports' };

@@ -15,6 +15,7 @@ try {
   page.setDefaultTimeout(20000)
   page.on('requestfailed', (req) => console.error('FAILED', req.url(), req.failure()))
   page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (message) => console.error('[page console]', message.type(), message.text()))
   page.on('request', (req) => {
     if (req.url().startsWith('http') && !req.url().startsWith(url)) errors.push(req.url())
   })
@@ -79,7 +80,19 @@ try {
 
   await page.setViewportSize({ width: 1280, height: 850 })
   await page.waitForTimeout(400)
+  page.on('worker', (worker) => {
+    worker.on('console', (message) => console.error('[worker]', message.type(), message.text()))
+    worker.on('pageerror', (error) => console.error('[worker pageerror]', error.message))
+  })
   await click('start')
+  await page.locator('#pause').waitFor({ state: 'visible' }).catch(async (error) => {
+    console.error('[pause diagnostic]', JSON.stringify({
+      hint: await text('hint'),
+      fightHidden: await page.locator('#fight').evaluate((node) => node.hidden),
+      buildHidden: await page.locator('#build').evaluate((node) => node.hidden),
+    }))
+    throw error
+  })
   await click('pause')
   const paused = await text('count')
   await page.waitForTimeout(450)

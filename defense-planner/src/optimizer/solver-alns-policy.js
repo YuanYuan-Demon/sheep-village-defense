@@ -1,4 +1,4 @@
-(() => {
+const api = (() => {
   'use strict';
 
   const phases = {
@@ -160,6 +160,6 @@
     return { stats, observeBest, settings, select, accept, observe, shouldRestart, restart, reviewImproved, reviewOutcome, rebase };
   }
   const api = { createController };
-  if (typeof module !== 'undefined' && module.exports && typeof require === 'function') module.exports = api;
-  else globalThis.SolverAlnsPolicy = api;
+  return api;
 })();
+export { api as default, api as SolverAlnsPolicy, api as 'module.exports' };
