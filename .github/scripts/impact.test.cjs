@@ -64,7 +64,7 @@ test('literal fixture paths are detected; opaque filesystem access remains conse
   });
   const c = graph.closure(A);
   assert.ok(c.dependencies.has(f));
-  assert.ok([...c.unknown].some(x => x.includes('file-io')));
+  assert.ok(![...c.unknown].some(x => x.includes('file-io')));
 });
 test('unknown imports, indirect loaders, computed globals and parse errors are never proof of independence', () => {
   const { graph } = fixture({
@@ -143,5 +143,37 @@ test('scope still uses exact base history and installs the pinned parser before 
   const scope = workflow.split('\n  quick:\n',1)[0];
   assert.match(scope,/fetch-depth:\s*0/);
   assert.match(scope,/npm ci --prefix \.github\/ci-deps/);
-  assert.match(scope,/CI_IMPACT_MODE: auto/);
+  assert.match(scope,/CI_IMPACT_MODE: shadow/);
+});
+
+test('symbol binding distinguishes local window/global/self from runtime global objects',()=>{
+  const {graph}=fixture({[A]:"function f(){let window=[]; const global=true; const self={ok:1}; window.push(global); return window.filter(Boolean).length+self.ok;} f();"});
+  assert.equal(graph.closure(A).unknown.size,0);
+  const actual=fixture({[A]:"globalThis.RealValue", [M]:"globalThis.RealValue=1"});
+  assert.ok(actual.graph.closure(A).dependencies.has(M));
+});
+test('literal and immutable const paths are resolved; dynamic reads and aliasing remain opaque',()=>{
+  const asset='data/wolves/camp.jsonl';
+  const prefix="const fs=require('node:fs');const path=require('node:path');const name='camp';const p=path.join(__dirname,'../../data/wolves',name+'.jsonl');";
+  const known=fixture({[A]:prefix+"fs.readFileSync(p)",[asset]:'{}'}).graph.closure(A);
+  assert.ok(known.dependencies.has(asset));
+  assert.equal(known.unknown.size,0);
+  for(const extra of ["fs.readFileSync(variable)","const alias=fs; alias.readFileSync(p)","fs.writeFileSync(p,'x')","fs.readFileSync=other"]) {
+    const result=fixture({[A]:prefix+"fs.readFileSync(p);"+extra,[asset]:'{}'}).graph.closure(A);
+    assert.ok([...result.unknown].some(reason=>reason.includes('file-io')),extra);
+  }
+});
+test('dependency-cruiser output is normalized and missing roots fail closed',()=>{
+  const {mapCruiseOutput}=require('./cruise-adapter.cjs');
+  const root=process.cwd();
+  const modules=mapCruiseOutput({modules:[{source:A,dependencies:[
+    {module:'../scripts/m.cjs',resolved:M,couldNotResolve:false},
+    {module:'node:fs',resolved:'fs',coreModule:true},
+    {module:'./missing',couldNotResolve:true,resolved:'./missing'}
+  ]}]},[A,B,M],root,[A,B]);
+  assert.deepEqual([...modules.get(A).deps],[M]);
+  assert.ok(modules.get(A).references.get('../scripts/m.cjs').has(M));
+  assert.ok(modules.get(A).unknown.has('cruise-unresolved:./missing'));
+  assert.ok(modules.get(B).unknown.has('cruise-missing-entry'));
+  assert.throws(()=>mapCruiseOutput({},[A],root,[A]),/Invalid dependency-cruiser/);
 });

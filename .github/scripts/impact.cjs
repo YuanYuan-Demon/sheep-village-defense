@@ -1,7 +1,8 @@
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
-const { analyzeGraph } = require('./dependency-graph.cjs');
+const { analyzeGraph, analyzable } = require('./dependency-graph.cjs');
+const { cruiseTracked } = require('./cruise-adapter.cjs');
 const { discoverTests, gitPaths, root } = require('./test-discovery.cjs');
 const { selectChecks } = require('./scope.cjs');
 
@@ -104,19 +105,37 @@ function selectPlan(changed, tracked, graph, { full = false, mode = 'auto' } = {
   };
 }
 
-if (require.main === module) {
+async function main() {
   const event = process.env.GITHUB_EVENT_NAME, base = process.env.BASE_SHA;
   if (!['pull_request','workflow_dispatch'].includes(event)) throw Error('Unexpected event: ' + event);
   const full = event === 'workflow_dispatch';
   if (!full && !/^[0-9a-f]{40}$/i.test(base || '')) throw Error('Missing PR base SHA');
   const tracked = gitPaths(['ls-files','-z']);
   const changed = full ? [] : gitPaths(['diff','--name-only','-z','--no-renames',base,'HEAD','--']);
-  const graph = analyzeGraph(tracked, file => {
+  const read = file => {
     const absolute = path.join(root, file);
     if (!fs.lstatSync(absolute).isFile()) throw Error('Cannot analyze non-regular source: ' + file);
     return fs.readFileSync(absolute, 'utf8');
-  });
-  const plan = selectPlan(changed, tracked, graph, { full, mode: process.env.CI_IMPACT_MODE || 'auto' });
+  };
+  const entries = tracked.filter(file=>analyzable(file)&&/\.[cm]?[jt]sx?$/.test(file));
+  const start=process.hrtime.bigint();
+  const cruiseModules=await cruiseTracked(tracked,root,entries);
+  const graph = analyzeGraph(tracked, read, {cruiseModules});
+  const legacy = analyzeGraph(tracked,read,{legacy:true});
+  const roots=discoverTests(tracked).regression;
+  const comparison={
+    regressionRoots:roots.length,
+    legacyUncertain:roots.filter(file=>legacy.closure(file).unknown.size).length,
+    libraryUncertain:roots.filter(file=>graph.closure(file).unknown.size).length,
+    cruiseEntries:entries.length,
+    cruiseMissing:entries.filter(file=>cruiseModules.get(file).unknown.has('cruise-missing-entry')),
+    analysisMs:Number(process.hrtime.bigint()-start)/1e6,
+    perReason:{}
+  };
+  for (const file of roots) for (const reason of new Set([...graph.closure(file).unknown].map(x=>x.split(': ')[1]?.split(':')[0])))
+    comparison.perReason[reason]=(comparison.perReason[reason]||0)+1;
+  console.log('Dependency comparison '+JSON.stringify(comparison));
+  const plan = selectPlan(changed, tracked, graph, { full, mode: process.env.CI_IMPACT_MODE || 'shadow' });
   console.log(JSON.stringify(plan, null, 2));
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
     '### Automatic dependency analysis\n\n' +
@@ -129,4 +148,5 @@ if (require.main === module) {
   const keys = [...jobs,'regression','matrix'];
   fs.appendFileSync(process.env.GITHUB_OUTPUT, keys.map(k => k + '=' + JSON.stringify(plan[k]) + '\n').join(''));
 }
+if (require.main === module) main().catch(error=>{ console.error(error); process.exitCode=1; });
 module.exports = { selectPlan, batches };
