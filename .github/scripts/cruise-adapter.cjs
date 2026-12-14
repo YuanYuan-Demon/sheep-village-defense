@@ -1,9 +1,6 @@
 'use strict';
 const path = require('node:path');
 const { isBuiltin } = require('node:module');
-const { pathToFileURL } = require('node:url');
-const { createRequire } = require('node:module');
-const load = createRequire(path.join(__dirname,'../ci-deps/package.json'));
 const js = file => /\.[cm]?[jt]sx?$/.test(file);
 
 function normalize(root, file) {
@@ -36,11 +33,11 @@ function mapCruiseOutput(output, tracked, root, entries) {
   return modules;
 }
 async function cruiseTracked(tracked, root, entries) {
-  const { cruise }=await import(pathToFileURL(load.resolve('dependency-cruiser')).href);
+  const { cruise }=await import('../ci-deps/cruise.mjs');
   if (path.resolve(process.cwd())!==path.resolve(root)) throw Error('Cruise must run from repository root');
-  const result=await cruise(entries,{outputType:'json',validate:false,
+  const result=await cruise(entries,{validate:false,
     doNotFollow:{path:'(?:^|/)node_modules/|^(?:archive/|docs/)'},
     exclude:'(?:^|/)node_modules/'});
-  return mapCruiseOutput(typeof result.output==='string'?JSON.parse(result.output):result.output,tracked,root,entries);
+  return mapCruiseOutput(result.output,tracked,root,entries);
 }
 module.exports={mapCruiseOutput,cruiseTracked};

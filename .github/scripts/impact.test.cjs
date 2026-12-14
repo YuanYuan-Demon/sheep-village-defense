@@ -183,3 +183,8 @@ test('dependency-cruiser output is normalized and missing roots fail closed',()=
   assert.ok(modules.get(B).unknown.has('cruise-missing-entry'));
   assert.throws(()=>mapCruiseOutput({},[A],root,[A]),/Invalid dependency-cruiser/);
 });
+
+test('dependency-cruiser public ESM API is importable from the isolated CI dependency prefix', async()=>{
+  const {cruise}=await import('../ci-deps/cruise.mjs');
+  assert.equal(typeof cruise,'function');
+});
