@@ -15,6 +15,7 @@ try {
   page.setDefaultTimeout(20000)
   page.on('requestfailed', (req) => console.error('FAILED', req.url(), req.failure()))
   page.on('pageerror', (error) => errors.push(error.message))
+  page.on('console', (message) => console.error('[page console]', message.type(), message.text()))
   page.on('request', (req) => {
     if (req.url().startsWith('http') && !req.url().startsWith(url)) errors.push(req.url())
   })
