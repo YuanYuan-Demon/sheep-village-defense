@@ -45,3 +45,15 @@ test('兜底长度为闭区间整数，固定长度不耗随机数，索引按�
   assert.equal(fallbackIndex(20,8,()=>.5),8);
   assert.equal(fallbackIndex(4,9,()=>0),0);
 });
+
+test('等距离落点保持 X 优先枚举顺序，传送阵被排除后继续选择下一格',()=>{
+  const walk=(x,y)=>(x===1&&y===2)||(x===2&&y===1)||(x===2&&y===3)||(x===3&&y===2);
+  assert.deepEqual(nearestLanding([2,2],walk,()=>false),{grid:[1,2],sub:[1.4,2]});
+  assert.deepEqual(nearestLanding([2,2],walk,(x,y)=>x===1&&y===2),{grid:[2,1],sub:[2,1.4]});
+});
+
+test('无出口直接返回空落点，不访问地形也不消耗随机数',()=>{
+  assert.equal(chooseRing({width:5,height:5,exits:[],minimum:1,maximum:2,
+    isEffective:()=>{throw Error('unexpected terrain query')},
+    random:()=>{throw Error('unexpected random draw')}}),null);
+});
