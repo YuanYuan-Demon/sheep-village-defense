@@ -192,6 +192,7 @@ function stopWorker() {
   worker = undefined
 }
 function workerFailed(message: string) {
+  console.error('[worker failed]', message, new Error().stack)
   stopWorker()
   scene.stopReplay()
   build(message)
