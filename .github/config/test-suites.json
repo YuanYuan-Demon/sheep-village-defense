@@ -16,8 +16,6 @@
     "ffmpeg": false,
     "tests": [
       "defense-planner/tests/battle-dynamic-paths.test.cjs",
-      "defense-planner/tests/flash-airborne-geometry.test.cjs",
-      "defense-planner/tests/flash-astar.test.cjs",
       "defense-planner/tests/flash-combined-calibration.test.cjs",
       "defense-planner/tests/flash-critical-damage.test.cjs",
       "defense-planner/tests/flash-friendly-skills.test.cjs",
@@ -38,10 +36,26 @@
       "defense-planner/tests/flash-wave-projectile.test.cjs",
       "defense-planner/tests/flash-wolf-scheduling.test.cjs",
       "defense-planner/tests/map-barrier-layer.test.cjs",
-      "defense-planner/tests/path-reservations.test.cjs",
       "defense-planner/tests/simulation-termination.test.cjs",
       "defense-planner/tests/terrain-passability.test.cjs",
       "defense-planner/tests/flash-blink-invincibility.test.cjs"
+    ]
+  },
+  "pathfinding": {
+    "kind": "regression",
+    "inputs": [
+      "pathfinding",
+      "archive",
+      "evidence",
+      "runtimeData",
+      "data",
+      "plannerConfig"
+    ],
+    "ffmpeg": false,
+    "tests": [
+      "defense-planner/tests/flash-airborne-geometry.test.cjs",
+      "defense-planner/tests/flash-astar.test.cjs",
+      "defense-planner/tests/path-reservations.test.cjs"
     ]
   },
   "evidence": {

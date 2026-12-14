@@ -3,6 +3,7 @@ const fs=require('node:fs'), path=require('node:path');
 const test=require('node:test'), assert=require('node:assert/strict');
 const {selectPlan,validateRegistry}=require('./impact.cjs');
 const suites=require('../config/test-suites.json');
+const modules=require('../config/modules.json');
 const tracked=Object.values(suites).flatMap(s=>s.tests).concat(['game-client/package.json','tools/flash-audit/export.cjs']);
 const plan=(files,mode='enforce',full=false)=>selectPlan(files,tracked,{mode,full});
 test('every registered file is covered exactly once in a full plan',()=>{
@@ -175,7 +176,6 @@ test('staged mode enforces only allowlisted low-risk changes and keeps shadow re
 test('staged mode falls back to shadow for core, unknown and mixed changes',()=>{
   for(const files of [
     ['defense-planner/src/simulation/battle.js'],
-    ['defense-planner/tests/flash-astar.test.cjs'],
     ['defense-planner/scripts/video-collector.cjs'],
     ['defense-planner/scripts/frame-extractor.cjs'],
     ['defense-planner/scripts/frame-analyzer.cjs'],
@@ -244,4 +244,51 @@ test('ALNS production inputs and integrated optimizer tests retain conservative 
   assert.equal(full.stagedApplied,false);
   assert.deepEqual(full.selected,Object.keys(suites).sort());
   assert.deepEqual(full.matrix.include.flatMap(b=>b.files).filter(f=>suites.alns.tests.includes(f)).sort(),[...suites.alns.tests].sort());
+});
+
+
+test('pathfinding regression files select the complete independent suite in staged mode',()=>{
+  const expected=[
+    'defense-planner/tests/flash-airborne-geometry.test.cjs',
+    'defense-planner/tests/flash-astar.test.cjs',
+    'defense-planner/tests/path-reservations.test.cjs'
+  ].sort();
+  assert.deepEqual([...suites.pathfinding.tests].sort(),expected);
+  for(const file of expected) {
+    assert.ok(!suites.simulation.tests.includes(file),file);
+    const p=plan([file],'staged');
+    assert.equal(p.stagedApplied,true,file);
+    assert.equal(p.strategy,'staged-low-risk',file);
+    assert.deepEqual(p.candidate,['pathfinding'],file);
+    assert.deepEqual(p.selected,['pathfinding'],file);
+    assert.deepEqual(p.shadowSelected,Object.keys(suites).sort(),file);
+    assert.equal(p.selectedRegressionCount,expected.length,file);
+    assert.equal(p.quick,true,file);
+    assert.equal(p.regression,true,file);
+    assert.deepEqual(p.matrix.include,[{id:'node-1',ffmpeg:false,files:expected}],file);
+    assert.deepEqual(plan([file],'shadow').selected,p.shadowSelected,file);
+  }
+});
+
+test('pathfinding implementation changes remain conservative',()=>{
+  const source='defense-planner/src/simulation/flash-airborne-geometry.js';
+  assert.ok(modules.pathfinding.includes(source));
+  const p=plan([source],'staged');
+  assert.ok(p.candidate.includes('simulation'));
+  assert.ok(p.candidate.includes('pathfinding'));
+  assert.equal(p.stagedApplied,false);
+  assert.equal(p.strategy,'shadow-fallback');
+  assert.deepEqual(p.selected,p.shadowSelected);
+
+  const wrapper='defense-planner/scripts/flash-airborne-geometry.cjs';
+  const w=plan([wrapper],'staged');
+  assert.ok(w.candidate.includes('pathfinding'));
+  assert.ok(w.candidate.includes('evidence'));
+  assert.equal(w.stagedApplied,false);
+  assert.deepEqual(w.selected,w.shadowSelected);
+
+  const mixed=plan([suites.pathfinding.tests[0],suites.simulation.tests[0]],'staged');
+  assert.equal(mixed.stagedApplied,false);
+  assert.equal(mixed.strategy,'shadow-fallback');
+  assert.deepEqual(mixed.selected,mixed.shadowSelected);
 });
