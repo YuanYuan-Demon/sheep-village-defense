@@ -47,11 +47,6 @@ jobs:
         with:
           node-version: '24.22.3'
           package-manager-cache: false
-      # Temporary lock bootstrap, removed after capturing the runner-generated lock.
-      - name: Generate candidate dependency lock
-        run: |
-          npm install --prefix .github/ci-deps --package-lock-only --ignore-scripts --no-audit --no-fund
-          node -e "const s=JSON.stringify(require('./.github/ci-deps/package-lock.json')); for(let i=0;i<s.length;i+=1800) console.log('CI_LOCK_CHUNK '+s.slice(i,i+1800))"
       - name: Install locked analysis libraries
         run: npm ci --prefix .github/ci-deps --ignore-scripts --no-audit --no-fund
       - run: node --test .github/scripts/scope.test.cjs .github/scripts/impact.test.cjs

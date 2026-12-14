@@ -19,7 +19,15 @@ const constDecl = decl => ts.isVariableDeclaration(decl) && ts.isIdentifier(decl
   ts.isVariableDeclarationList(decl.parent) && !!(decl.parent.flags & ts.NodeFlags.Const);
 function localSymbol(checker, expr) {
   const symbol = checker.getSymbolAtLocation(expr);
-  return symbol?.declarations?.some(d => d.getSourceFile() === expr.getSourceFile()) ? symbol : undefined;
+  // The checker may attach synthetic global/expando declarations to a
+  // source file. Only actual lexical bindings shadow runtime globals.
+  return symbol?.declarations?.some(d => d.getSourceFile() === expr.getSourceFile() &&
+    (ts.isVariableDeclaration(d) || ts.isBindingElement(d) || ts.isParameter(d) ||
+     ts.isFunctionDeclaration(d) || ts.isFunctionExpression(d) ||
+     ts.isClassDeclaration(d) || ts.isClassExpression(d) ||
+     ts.isImportClause(d) || ts.isImportSpecifier(d) || ts.isNamespaceImport(d) ||
+     ts.isImportEqualsDeclaration(d)) &&
+    d.name && ts.isIdentifier(d.name) && d.name.text === expr.text) ? symbol : undefined;
 }
 function importedNamespace(checker, expr, modules) {
   if (!expr || !ts.isIdentifier(expr)) return false;

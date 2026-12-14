@@ -54,7 +54,7 @@ test('AST resolves CommonJS, ESM, re-exports, importScripts, globals and cycles'
   assert.ok(g.closure('defense-planner/web/index.html').dependencies.has(N));
   assert.ok(g.closure('defense-planner/web/index.html').dependencies.has('defense-planner/web/style.css'));
   assert.ok(g.closure(X).dependencies.has('game-client/src/x.ts'));
-  assert.equal(g.closure(A).unknown.size,0);
+  assert.deepEqual([...g.closure(A).unknown],[]);
 });
 test('literal fixture paths are detected; opaque filesystem access remains conservative', () => {
   const f = 'data/wolves/camp.jsonl';
@@ -150,7 +150,13 @@ test('symbol binding distinguishes local window/global/self from runtime global 
   const {graph}=fixture({[A]:"function f(){let window=[]; const global=true; const self={ok:1}; window.push(global); return window.filter(Boolean).length+self.ok;} f();"});
   assert.equal(graph.closure(A).unknown.size,0);
   const actual=fixture({[A]:"globalThis.RealValue", [M]:"globalThis.RealValue=1"});
-  assert.ok(actual.graph.closure(A).dependencies.has(M));
+  assert.ok(actual.graph.closure(A).dependencies.has(M), JSON.stringify({
+    consumer:[...actual.graph.nodes.get(A).globals], provider:[...actual.graph.nodes.get(M).provides],
+    unknown:[...actual.graph.closure(A).unknown]
+  }));
+  const shadow=fixture({[A]:"function f(){const globalThis={RealValue:2};return globalThis.RealValue} f();",
+    [M]:"globalThis.RealValue=1"});
+  assert.ok(!shadow.graph.closure(A).dependencies.has(M));
 });
 test('literal and immutable const paths are resolved; dynamic reads and aliasing remain opaque',()=>{
   const asset='data/wolves/camp.jsonl';
