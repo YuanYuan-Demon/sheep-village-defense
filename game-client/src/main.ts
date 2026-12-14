@@ -243,7 +243,8 @@ function createWorker() {
       render('守住村口，一只也不能漏！')
       scene.startReplay(data, s.cells)
       if (document.hidden && !scene.paused) pause()
-    } catch {
+    } catch (error) {
+      console.error('[worker response error]', error)
       failed()
     }
   }
