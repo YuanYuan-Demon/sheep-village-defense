@@ -80,3 +80,8 @@ test('Discounted UCB 偏向高收益且只选择兼容动作', () => {
   assert.ok(c.stats.operators[1].calls > 0);
   assert.equal(c.stats.operators[2].calls, 0);
 });
+
+test('Canary: ALNS controller rejects an empty eligible operator set', () => {
+  const c = createController(['a'], { deterministic: true });
+  assert.throws(() => c.select([], () => 0), /没有可用 ALNS 动作/);
+});
