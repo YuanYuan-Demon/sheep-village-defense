@@ -1,36 +1,23 @@
-import BattleModule from '../../defense-planner/src/simulation/battle.js'
+import BattleModule, { type BattleFrame, type BattlePoint, type BattleResult, type BattleTarget } from '../../defense-planner/src/simulation/battle.js'
 import TerrainDataModule from '../../defense-planner/src/data/terrain-data.js'
 
 export type Kind = 'shaota' | 'sandanta' | 'paota'
 export type Cells = Record<string, { type: Kind; level: number }>
 export type Save = { cells: Cells; wave: number; cleared: boolean }
-export type Point = [number, number]
-export type Wolf = { index: number; id: string; x: number; y: number; hp: number; maxHP: number }
-export type Frame = { frame: number; targets: Wolf[]; spawned: number; defeated: number; leaks: number }
+export type Point = BattlePoint
+export type Wolf = BattleTarget
+export type Frame = BattleFrame
 export type Shot = { type: 'fire'; tower: string; wolf?: number; frame: number }
-export type Result = { termination: string; leaks: number; defeated: number; pending: number }
+export type Result = BattleResult
 export type ReplayFrame = { frame: Frame; shots: Shot[] }
 export type ReplayBatch = { type: 'batch'; frames: ReplayFrame[]; result?: Result }
 export type Job = { mode: 'play' | 'suggest'; state: Save }
 export type WorkerRequest = Job | { mode: 'pull' }
 export type WorkerResponse = ReplayBatch | { type: 'suggestion'; cells: Cells } | { type: 'error'; error: string }
 
-type BattleApi = {
-  maps: { m1: { name: string; spacing: number; intervalMs: number; baseLevel: number; scoreScale: number; entranceRule: number } }
-  towers: Record<Kind, { name: string; range: number }>
-  towerCost(kind: Kind, from: number, to: number): number
-  cellKey(x: number, y: number): string
-  position(key: string): Point
-  canBuild(board: object, x: number, y: number): boolean
-  findRoutes(board: object): { ground: (Point[] | null)[] }
-  prepare(board: object): unknown
-  simulate(plan: unknown, order: string[], config: object): Result
-  playBattle(plan: unknown, order: string[], config: object): Generator<Frame, Result>
-}
-type TerrainDataApi = { m1: number[][] }
-export const B = BattleModule as BattleApi
+export const B = BattleModule
 export const map = B.maps.m1
-export const terrain = (TerrainDataModule as TerrainDataApi).m1
+export const terrain = TerrainDataModule.m1
 export const kinds: Kind[] = ['shaota', 'sandanta', 'paota']
 // Local prototype rules. These values are not verified server behavior.
 export const scores = [1, 15, 32]
