@@ -18,7 +18,7 @@ Windows 原生环境是主要开发及验收环境，性能对照优先保持硬
 范围判定 Job 单独使用 `fetch-depth: 0`，确保即使 PR 分支落后 main 多个提交，事件中的确切 base SHA 仍存在于本地对象库。仅取最近两次提交会在旧 base SHA 不在浅克隆范围时触发 `bad object`，导致范围判定失败并跳过全部验证；其他 Job 仍保持浅克隆。
 
 - `tools/flash-audit/` 和 `docs/validation/flash-client/`：Flash 归档完整性及现有审计测试。
-- `game-client/`：锁定依赖安装、FFmpeg、Playwright Chromium、规则、合成资源、构建、浏览器测试；TypeScript 严格检查还会检查被显式导入的 `flash-airborne-geometry.js`（该文件通过 `// @ts-check` 与 JSDoc 提供实现级类型检查）。
+- `game-client/`：锁定依赖安装、FFmpeg、Playwright Chromium、规则、合成资源、构建、浏览器测试；构建额外执行 `typecheck:airborne-geometry`，通过独立 `tsconfig.airborne-geometry.json` 对 `flash-airborne-geometry.js` 及其类型测试进行严格检查，不扩大基础客户端 TS 项目的 JS 检查范围。
 - 根 README 与普通 Markdown 文档、规划器 Web CSS、单独修改的已列入 staged 白名单的隔离套件测试文件属于第一批低风险 staged 范围；具体执行策略见下文。
 - 其他路径（含规划器业务源码、核心战斗测试、原始归档、数据、子模块、CI、自身测试及未知文件）：继续使用旧策略与候选计划的并集。混合变更只要包含一个非白名单路径，就回退到该保守策略。删除整个组件后不调用已不存在的套件。独立组件自动测试统一纳入同一 workflow，不再各自配置 push/PR 工作流。
 
