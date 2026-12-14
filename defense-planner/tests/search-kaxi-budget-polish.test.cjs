@@ -6,8 +6,8 @@ require('../src/data/terrain-data.js');
 require('../src/simulation/battle.js');
 require('../src/evaluation/stability.js');
 
-const B = globalThis.Battle;
-const S = globalThis.Stability;
+const B = Battle;
+const S = Stability;
 
 function fixture() {
   const board = S.loadBoard('m2A');
@@ -30,7 +30,7 @@ test('原精调起点在校准引擎中已全样本零漏，组合算子仍可�
   assert.deepEqual([report.stats.wins, report.randomBoss.stats.wins, report.boss.stats.wins], [512, 128, 64]);
   assert.deepEqual([report.stats.waves, report.randomBoss.stats.waves, report.boss.stats.waves], [512, 128, 64]);
   assert.equal(B.budget(cells).total, 21502);
-  const variants = globalThis.SolverNeighborhoods.budgetVariants;
+  const variants = SolverNeighborhoods.budgetVariants;
   const split = { ...caps, silver: 21502 + Math.floor((caps.silver - 21502) / 2) };
   const routes = S.canEvaluate(candidate);
   let joint;
@@ -62,7 +62,7 @@ test('剩余预算精调修复未达标的随机BOSS样本，三类完整复测�
   assert.deepEqual([original.stats.wins, original.randomBoss.stats.wins, original.boss.stats.wins], [511, 127, 64]);
   assert.deepEqual([original.stats.waves, original.randomBoss.stats.waves, original.boss.stats.waves], [512, 128, 64]);
   assert.equal(B.budget(cells).total, 21275);
-  t.mock.method(globalThis.LayoutSolver, 'search', async () => ({ board: candidate, tested: 1 }));
+  t.mock.method(LayoutSolver, 'search', async () => ({ board: candidate, tested: 1 }));
   const result = await S.search({ ...board, limits: caps }, caps, .99);
   assert.ok(result.review.stats.wins >= 511, JSON.stringify(result.review));
   assert.equal(result.review.randomBoss.stats.wins, 128);

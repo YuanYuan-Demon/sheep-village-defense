@@ -6,8 +6,8 @@ require('../src/data/terrain-data.js');
 require('../src/simulation/battle.js');
 require('../src/evaluation/stability.js');
 
-const B = globalThis.Battle;
-const S = globalThis.Stability;
+const B = Battle;
+const S = Stability;
 
 test('卡西村双入口的预算阵在独立普通波中同时守住两路', async () => {
   const board = S.loadBoard('m2A');

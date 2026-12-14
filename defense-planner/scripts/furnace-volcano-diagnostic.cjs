@@ -65,14 +65,14 @@ function instrumentBattle(code,g,volcanoes,{burn,cloud,reborn}) {
   }
   return code;
 }
-function run(samples=16, emit=()=>{}, {variant:selected}={}) {
+async function run(samples=16, emit=()=>{}, {variant:selected}={}) {
   if(selected&&!cases.some(([name])=>name===selected))throw Error('Unknown diagnostic variant');
   const volcanoes=deriveVolcanoes(JSON.parse(fs.readFileSync(configs,'utf8')).barrier.data);
   const rows=[];
   for(const [name,burn,cloud,reborn] of cases.filter(([n])=>!selected||n===selected)){
     const wolves=new Map(), groups={}, pulse={burn:0,cloud:0}, leakTypes={};
     const group=k=>groups[k]??={samples:0,passed:0,bossLeaks:0,bossLeakHP:0,children:0,childHPMin:null,childHPMax:0};
-    airborneDiagnostic(samples,row=>{
+    await airborneDiagnostic(samples,row=>{
       const result={name,...row,groups,pulse,leakTypes};rows.push(result);emit(result);
     },{variant:'euclidean+barrier',mode:'randomBoss',
       instrument:(code,g)=>instrumentBattle(code,g,volcanoes,{burn,cloud,reborn}),
@@ -104,5 +104,6 @@ function run(samples=16, emit=()=>{}, {variant:selected}={}) {
 module.exports={deriveVolcanoes,instrumentBattle,run};
 if(require.main===module){
   const {values}=parseArgs({options:{samples:{type:'string',default:'16'},variant:{type:'string'}}});
-  run(Number(values.samples),row=>console.log(JSON.stringify(row)),{variant:values.variant});
+  run(Number(values.samples),row=>console.log(JSON.stringify(row)),{variant:values.variant})
+    .catch(error => { console.error(error); process.exitCode = 1; });
 }

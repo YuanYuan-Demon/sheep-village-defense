@@ -6,8 +6,8 @@ require('../src/data/terrain-data.js');
 require('../src/simulation/battle.js');
 require('../src/evaluation/stability.js');
 
-const B = globalThis.Battle;
-const S = globalThis.Stability;
+const B = Battle;
+const S = Stability;
 
 test('卡西村四色晶体的候选可完成最终宝石试配', async () => {
   const board = S.loadBoard('m2A');

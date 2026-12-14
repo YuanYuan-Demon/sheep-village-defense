@@ -1,9 +1,11 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
+const BattleData = require('../src/data/data.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
 require('../src/simulation/battle.js');
-const B=globalThis.Battle;
+const B=Battle;
 const board=(cells)=>({width:23,height:3,terrain:[[31,...Array(21).fill(10),32],Array(23).fill(10),Array(23).fill(20)],cells});
 function trace({resist,secondResist,range=2200,width=900,towerX=0,towerY=1,rateOverride,cooldown,phase=0,speed=5,damage=1,combo=false}={}) {
   const first=B.wolves.dahuil,second=B.wolves.xiaohuil,save=[{...first},{...second}];
@@ -28,7 +30,7 @@ function trace({resist,secondResist,range=2200,width=900,towerX=0,towerY=1,rateO
   }
 }
 test('攻速按原版宝石替换基数、四舍五入，再对支援倍率向上取整',()=>{
-  const skill=globalThis.BattleData.gemSkills.hei1.sandanta,prior=skill.ChangeRate;
+  const skill=BattleData.gemSkills.hei1.sandanta,prior=skill.ChangeRate;
   try {
     skill.ChangeRate=[0,.001,101];
     const plan=B.prepare(board({B2:{type:'sandanta',level:1,gem:'hei1'},C2:{type:'panlong'}}));

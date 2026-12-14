@@ -6,8 +6,8 @@ require('../src/data/terrain-data.js');
 require('../src/simulation/battle.js');
 require('../src/evaluation/stability.js');
 
-const B = globalThis.Battle;
-const S = globalThis.Stability;
+const B = Battle;
+const S = Stability;
 
 test('卡西村挂机阵直接补强后普通波零漏，两类 BOSS 通关数不下降', async () => {
   const { cells, terrain, limits } = require('../layouts/卡西村-红绿蓝各两颗以内-挂机阵.json');

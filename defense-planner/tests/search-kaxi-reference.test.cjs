@@ -6,8 +6,8 @@ require('../src/data/terrain-data.js');
 require('../src/simulation/battle.js');
 require('../src/evaluation/stability.js');
 
-const B = globalThis.Battle;
-const S = globalThis.Stability;
+const B = Battle;
+const S = Stability;
 
 test('卡西村高预算候选在同一批复测中漏狼更多时保留较便宜的阵', async (t) => {
   const board = S.loadBoard('m2A');
@@ -23,7 +23,7 @@ test('卡西村高预算候选在同一批复测中漏狼更多时保留较便�
   const expensive = { ...board, cells, limits: caps };
   assert.equal(B.budget(cells).total, 29619);
   assert.ok(S.withinBudget(B.budget(cells), caps));
-  t.mock.method(globalThis.LayoutSolver, 'search', async () => ({ board: expensive, tested: 1 }));
+  t.mock.method(LayoutSolver, 'search', async () => ({ board: expensive, tested: 1 }));
   const old = await S.evaluateLayout(expensive);
   const result = await S.search(board, caps, .99);
   assert.equal(B.budget(result.board.cells).total, 23738);

@@ -1,7 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
-const vm = require('node:vm');
 const { runAlns } = require('../src/optimizer/solver-alns.js');
 const config = { operators: ['a', 'b', 'c'], runs: [{ id: 0, value: 1, iterations: 8 }, { id: 10, value: 1, iterations: 4 }], seed: 0x5c3de452 };
 async function trace(run, seed = config.seed) {
@@ -18,11 +17,11 @@ test('默认种子保留旧浏览器 ALNS 的完整调度轨迹', async () => {
     result: [{ id: 8, value: .876 }, { id: 104, value: .964 }],
   });
 });
-test('Node 与浏览器执行相同引擎和多种种子', async () => {
-  const context = vm.createContext({});
-  vm.runInContext(fs.readFileSync(require.resolve('../src/optimizer/solver-alns.js'), 'utf8'), context);
+test('Node 与独立 ESM 实例执行相同引擎和多种种子', async () => {
+  const source = fs.readFileSync(require.resolve('../src/optimizer/solver-alns.js'), 'utf8');
+  const isolated = await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
   for (const seed of [0, 1, 0x5c3de452, Number.MAX_SAFE_INTEGER]) {
-    assert.deepEqual(await trace(runAlns, seed), await trace(context.SolverAlns.runAlns, seed));
+    assert.deepEqual(await trace(runAlns, seed), await trace(isolated.runAlns, seed));
     assert.deepEqual(await trace(runAlns, seed), await trace(runAlns, seed));
   }
   assert.notDeepEqual(await trace(runAlns, 1), await trace(runAlns, 2));

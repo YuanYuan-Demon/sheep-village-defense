@@ -1,9 +1,10 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
 require('../src/simulation/battle.js');
-const B = globalThis.Battle;
+const B = Battle;
 
 // Test-only attack/terrain overrides isolate one hit. Use the real dio data;
 // the hard-skin variant injects the unused original skill into a wolf fixture.

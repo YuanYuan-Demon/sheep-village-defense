@@ -1,11 +1,14 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
+const LayoutSolver = require('../src/optimizer/solver.js');
+const Stability = require('../src/evaluation/stability.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
 require('../src/data/terrain-data.js');
 require('../src/simulation/battle.js');
 require('../src/evaluation/stability.js');
-const B = globalThis.Battle, S = globalThis.Stability, L = globalThis.LayoutSolver;
+const B = Battle, S = Stability, L = LayoutSolver;
 const stats = (wins, extra = {}) => ({ waves: 10, wins, pending: 0, leaks: 0, leakHP: 0, ...extra });
 const entry = (cost, mode) => ({ cost, modes: [mode, null, null] });
 const deficit = (modes, target) => {

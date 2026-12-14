@@ -6,8 +6,8 @@ require('../src/data/terrain-data.js');
 require('../src/simulation/battle.js');
 require('../src/evaluation/stability.js');
 
-const B = globalThis.Battle;
-const S = globalThis.Stability;
+const B = Battle;
+const S = Stability;
 
 test('正式复测默认样本数为 512／128／64', () => {
   assert.deepEqual(S.sampleDefaults, { samples: 512, randomBossSamples: 128, bossSamples: 64 });
@@ -88,7 +88,7 @@ test('雕像规则：达到上限仍可调位，交换墙位不改变资源和�
   const positions = [[5, 2], [6, 2]].map(([x, y]) => [B.cellKey(x, y), x, y]);
   const evaluation = { profile: [] };
   const entry = { board, routes, cost, quick: { keys: new Map([['G3', 10]]) } };
-  const operators = globalThis.SolverNeighborhoods.create({ caps, evaluation, positions,
+  const operators = SolverNeighborhoods.create({ caps, evaluation, positions,
     next: () => .5, canUseRoutes: routeOK });
   const proposals = operators.find(({ name }) => name === '光环支援').propose(entry);
   const swapped = proposals.find(({ cells }) => cells.F3?.type === 'niulang' && cells.B3?.type === 'wall');
@@ -96,12 +96,12 @@ test('雕像规则：达到上限仍可调位，交换墙位不改变资源和�
   assert.deepEqual(B.budget(swapped.cells), B.budget(cells));
   assert.deepEqual(B.findRoutes(swapped), routes);
   assert.ok(S.validateCandidate(swapped, caps, routeOK));
-  const cheaper = [...globalThis.SolverNeighborhoods.economyVariants(entry, caps)]
+  const cheaper = [...SolverNeighborhoods.economyVariants(entry, caps)]
     .find(({ cells }) => cells.B3?.type === 'wall');
   assert.ok(cheaper);
   assert.equal(B.budget(cheaper.cells).total, cost - B.supports.niulang.price + B.wallCost);
   assert.ok(S.validateCandidate(cheaper, caps, routeOK));
-  assert.ok(globalThis.SolverNeighborhoods.create({ caps: { ...caps, supports: false },
+  assert.ok(SolverNeighborhoods.create({ caps: { ...caps, supports: false },
     evaluation, positions, next: () => .5, canUseRoutes: routeOK }).every(({ name }) => name !== '光环支援'));
 });
 
@@ -121,7 +121,7 @@ test('雕像规则：雕像与输出塔联合换位保持库存、造价与拓�
   const evaluation = { profile: [] };
   const entry = { board, routes, cost, quick: { keys: new Map([['B3', 10], ['D3', 20]]) } };
   const options = { caps, evaluation, positions, next: () => .5, canUseRoutes: routeOK };
-  const operators = globalThis.SolverNeighborhoods.create(options);
+  const operators = SolverNeighborhoods.create(options);
   const proposed = operators.find(({ name }) => name === '光环支援').propose(entry);
   const swapped = proposed.find(({ cells }) => cells.B3?.type === 'niulang');
   assert.ok(swapped);
@@ -133,7 +133,7 @@ test('雕像规则：雕像与输出塔联合换位保持库存、造价与拓�
   const before = B.prepare(board, routes).roster.find(({ key }) => key === 'D3');
   const after = B.prepare(swapped, routes).roster.find(({ key }) => key === 'D3');
   assert.equal(after.damage, Math.ceil(before.damage * 1.2));
-  assert.ok(globalThis.SolverNeighborhoods.create({ ...options, refining: true })
+  assert.ok(SolverNeighborhoods.create({ ...options, refining: true })
     .some(({ propose }) => propose.name === 'reinforce'));
 });
 
@@ -271,7 +271,7 @@ test('持续搜索到时返回完成复测的强阵，并舍弃复测中的候�
   const caps = { ...board.limits, silver: 30000, samples: 2, randomBossSamples: 1, bossSamples: 1, searchSeconds: 1 };
   let time = 0;
   t.mock.method(performance, 'now', () => time);
-  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check, verify, counters) => {
+  t.mock.method(LayoutSolver, 'evolve', async (candidate, _, rules, check, verify, counters) => {
     counters.rounds = 9;
     time = 900;
     await verify({ ...candidate, cells: {} });
@@ -695,9 +695,9 @@ function guideFixture(map, cells, gems) {
   const routes = S.canEvaluate(board);
   const caps = { silver: 20000, gems };
   const cost = B.budget(cells).total;
-  const evaluation = globalThis.SolverEvaluation.create(board, B.maps[map]);
+  const evaluation = SolverEvaluation.create(board, B.maps[map]);
   const positions = [3, 4, 12, 13].map((x) => [B.cellKey(x, 1), x, 1]);
-  const operators = globalThis.SolverNeighborhoods.create({ caps, evaluation, positions,
+  const operators = SolverNeighborhoods.create({ caps, evaluation, positions,
     next: () => .5, canUseRoutes: (candidate) => candidate.ground.every(Boolean) && candidate.air.every(Boolean) });
   const entry = { board, routes, cost, quick: evaluation.inspect(board, routes) };
   return {
@@ -746,7 +746,7 @@ test('塔墙换位保留全部路线、塔等级和资源用量', () => {
   const tower = { type: 'shaota', level: 35, gem: 'lv4' };
   const cells = { D2: tower, N2: { type: 'wall' } };
   const { entry, evaluation } = guideFixture('m1', cells, { lv4: 1 });
-  const [candidate] = globalThis.SolverNeighborhoods.wallReassignments(entry, evaluation);
+  const [candidate] = SolverNeighborhoods.wallReassignments(entry, evaluation);
   assert.deepEqual(candidate.cells, { D2: { type: 'wall' }, N2: tower });
   assert.deepEqual(B.budget(candidate.cells), B.budget(cells));
   assert.deepEqual(S.canEvaluate(candidate), entry.routes);
@@ -791,7 +791,7 @@ test('持续搜索超时且原阵超预算时返回空结果而非非法阵', as
   const caps = { silver: 0, gems: {}, supports: false, samples: 1, randomBossSamples: 0, bossSamples: 0, searchSeconds: 1 };
   let time = 0;
   t.mock.method(performance, 'now', () => time);
-  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
+  t.mock.method(LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
     assert.equal(await verify(candidate), false); // Guard even if an internal caller submits an illegal layout.
     time = 1000;
     await check();
@@ -807,7 +807,7 @@ test('持续搜索超时且原阵超预算时返回空结果而非非法阵', as
 test('固定搜索拒绝未满足硬约束的候选，即使来自内部求解器', async (t) => {
   const board = S.loadBoard('m1', S.parseTerrain('S......E\n##.#####\n########'));
   const caps = { silver: 0, gems: {}, supports: false, samples: 1, randomBossSamples: 0, bossSamples: 0 };
-  t.mock.method(globalThis.LayoutSolver, 'search', async () => ({ board: { ...board, cells: { C2: { type: 'shaota', level: 1 } } }, alternatives: [board], tested: 1 }));
+  t.mock.method(LayoutSolver, 'search', async () => ({ board: { ...board, cells: { C2: { type: 'shaota', level: 1 } } }, alternatives: [board], tested: 1 }));
   const result = await S.search(board, caps, .99);
   assert.deepEqual(result.board.cells, {});
   assert.equal(result.review.stats.waves, 1);
@@ -829,7 +829,7 @@ test('省钱邻域包含逐级降级、一级冰镶替换且不修改原阵', ()
   const board = S.loadBoard('m2A');
   board.cells = { F2: { type: 'shaota', level: 49, gem: 'hong2' }, I3: { type: 'shaota', level: 92, gem: 'lv2' }, E6: { type: 'sandanta', level: 51, gem: 'lan2' } };
   const caps = { silver: 30000, gems: { hong2: 2, lv2: 2, lan2: 1 }, supports: false };
-  const variants = [...globalThis.SolverNeighborhoods.economyVariants({ board }, caps)];
+  const variants = [...SolverNeighborhoods.economyVariants({ board }, caps)];
   assert.ok(variants.some(v => v.cells.I3.level === 91));
   assert.ok(variants.some(v => v.cells.E6.type === 'xiangqianta' && v.cells.E6.level === 1 && v.cells.E6.gem === 'lan2'));
   assert.ok(variants.every(v => B.budget(v.cells).total < B.budget(board.cells).total));
@@ -842,7 +842,7 @@ test('限时省钱模式接受达标低成本结果且超时不返回未复测�
   const caps = { silver: 100, gems: {}, samples: 2, randomBossSamples: 0, bossSamples: 0, searchSeconds: 1 };
   let time = 0;
   t.mock.method(performance, 'now', () => time);
-  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
+  t.mock.method(LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
     assert.equal(rules.economy, true);
     assert.equal(await verify({ ...candidate, cells: {} }), true);
     time = 1000;
@@ -862,9 +862,9 @@ test('统一限时入口为已复测阵容提供失败路线诊断', async (t) =
   const caps = { silver: 100, gems: {}, samples: 2, randomBossSamples: 0, bossSamples: 0, searchSeconds: 1 };
   let time = 0;
   t.mock.method(performance, 'now', () => time);
-  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check) => {
+  t.mock.method(LayoutSolver, 'evolve', async (candidate, _, rules, check) => {
     const routes = S.canEvaluate(candidate);
-    const quick = globalThis.SolverEvaluation.create(candidate, B.maps[candidate.scenario.map]).inspect(candidate, routes);
+    const quick = SolverEvaluation.create(candidate, B.maps[candidate.scenario.map]).inspect(candidate, routes);
     const focus = await rules.focusCandidate({ board: candidate, routes, quick });
     assert.ok(focus instanceof Map);
     assert.ok(focus.size > 0);
@@ -895,7 +895,7 @@ test('逐级复测复用前缀并与直接完整评估一致', async (t) => {
   let time = 0;
   t.mock.method(performance, 'now', () => time);
   const expected = await S.evaluateLayout({ ...board, limits: caps });
-  t.mock.method(globalThis.LayoutSolver, 'evolve', async (_, __, ___, check) => {
+  t.mock.method(LayoutSolver, 'evolve', async (_, __, ___, check) => {
     time = 1000;
     await check();
   });
@@ -917,7 +917,7 @@ test('100% 目标下候选一旦数学上无法超越即提前筛除，不改变
     const pass = simulations++ < caps.samples;
     return { leaks: pass ? 0 : 1, pending: 0, leakHP: pass ? 0 : 10, minMargin: 1 };
   });
-  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
+  t.mock.method(LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
     assert.equal(await verify({ ...candidate, cells: {} }), false);
     assert.equal(await verify({ ...candidate, cells: {} }), false); // Cached rejection.
     time = 1000;
@@ -945,7 +945,7 @@ test('全部波次已完成的失败阵仍计入完整复测数', async (t) => {
     const pass = simulations++ < 3; // The challenger fails only its last wave.
     return { leaks: pass ? 0 : 1, pending: 0, leakHP: pass ? 0 : 10, minMargin: 1 };
   });
-  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
+  t.mock.method(LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
     assert.equal(await verify({ ...candidate, cells: {} }), false);
     time = 1000;
     await check();
@@ -973,7 +973,7 @@ test('统计筛选每第八个挑战者绕过启发式，仍须完整复测', as
     const pass = candidateIndex === 0 ? i < 460 : i >= 64 || i % 2 === 0;
     return { leaks: pass ? 0 : 1, pending: 0, leakHP: pass ? 0 : 10, minMargin: 1 };
   });
-  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
+  t.mock.method(LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
     const layouts = Array.from({ length: 7 }, (_, i) => ({ [String.fromCharCode(65 + i) + '2']: { type: 'wall' } }));
     layouts.push({ A2: { type: 'wall' }, B2: { type: 'wall' } });
     for (const cells of layouts) {
@@ -1022,7 +1022,7 @@ test('通用冰控种子为主力分配升级预算，不升级预留一级控�
   const board = structuredClone(require('../layouts/呼噜噜村-玩家挂机阵6w.json'));
   board.cells = {};
   const caps = board.limits;
-  const evaluation = globalThis.SolverEvaluation.create(board, B.maps[board.scenario.map]);
+  const evaluation = SolverEvaluation.create(board, B.maps[board.scenario.map]);
   const positions = [];
   for (let y = 0; y < board.height; y++) for (let x = 0; x < board.width; x++) {
     if (B.canBuild(board, x, y)) positions.push([B.cellKey(x, y), x, y]);
@@ -1030,7 +1030,7 @@ test('通用冰控种子为主力分配升级预算，不升级预留一级控�
   const canUseRoutes = (routes) => routes.ground.every(Boolean) && routes.air.every(Boolean);
   let seed = 1;
   const next = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 2 ** 32);
-  const iterator = globalThis.SolverSeeds.generate(board, caps, { positions, next, canUseRoutes, evaluation, topologySeeds: [] });
+  const iterator = SolverSeeds.generate(board, caps, { positions, next, canUseRoutes, evaluation, topologySeeds: [] });
   try {
     for (let i = 0; i < 2; i++) {
       const { value: candidate, done } = await iterator.next();

@@ -1,4 +1,5 @@
 'use strict';
+const BattleData = require('../src/data/data.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
@@ -15,7 +16,7 @@ test('all modeled wolves preserve integer charm from the original data, includin
   const source = read('camp').filter(x=>!ids.has(x.id))
     .concat(read('random-bosses'),read('nightmare-bosses'),read('stage-bosses'),front)
     .filter(x=>x.data.speed>0&&x.data.hp_factor);
-  const wolves = globalThis.BattleData.wolves;
+  const wolves = BattleData.wolves;
   assert.deepEqual(Object.keys(wolves),source.map(x=>x.id));
   for (const row of source) {
     assert.ok(Number.isInteger(row.data.charm),row.id);

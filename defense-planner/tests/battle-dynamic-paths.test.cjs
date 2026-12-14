@@ -1,8 +1,10 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
+const BattleData = require('../src/data/data.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { review, traceWave } = require('../src/simulation/battle-trace.cjs');
-const B = globalThis.Battle;
+const B = Battle;
 const board = (terrain, extra) => ({ width: terrain[0].length, height: terrain.length, terrain, cells: {}, ...extra });
 const line = () => board([[31,10,10,10,10,32],[10,10,10,10,10,10]]);
 const config = { score: 0, difficulty: 1, spacing: 1, pathMode: 'dynamic' };
@@ -318,7 +320,7 @@ test('空降圆环与检查路径均失败时保留未结算，不伪造入口�
 
 test('传送带四方向仅在同向近节点时归还路径并移动固定12子格，飞行不触发', t => {
   const unit=fixture(t,{speed:10});
-  assert.equal(globalThis.BattleData.conveyerSpeed,12);
+  assert.equal(BattleData.conveyerSpeed,12);
   for(const [tile,terrain,key,axis,sign] of [
     [71,[[31,71,10,32]],'B1',0,1],
     [72,[[32,10,72,31]],'C1',0,-1],

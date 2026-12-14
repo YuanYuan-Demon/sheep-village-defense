@@ -1,9 +1,12 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
+const LayoutSolver = require('../src/optimizer/solver.js');
+const Stability = require('../src/evaluation/stability.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { parse, workload } = require('../scripts/benchmark.cjs');
-const B = globalThis.Battle;
-const S = globalThis.Stability;
+const B = Battle;
+const S = Stability;
 
 test('性能基准参数和卡西村大样本配置固定，评估模式使用已有合法阵', () => {
   const options = parse(['--case', 'kaxi-22k-large', '--seed', '0', '--seconds', '60']);
@@ -30,7 +33,7 @@ test('限时性能统计区分完整复测、数学筛除、重复和中断，�
     time++;
     return { leaks: pass ? 0 : 1, pending: 0, leakHP: pass ? 0 : 10, minMargin: 1 };
   });
-  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
+  t.mock.method(LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
     assert.equal(await verify({ ...candidate, cells: {} }, false, '测试算子'), false);
     assert.equal(await verify({ ...candidate, cells: {} }, false, '测试算子'), false);
     time = 1000;
@@ -100,7 +103,7 @@ test('复测优先重放历史失败波且不重复仿真，完整报告保持�
     const fail = candidateIndex === 0 ? i === 79 : candidateIndex === 1 ? i === 79 || i === 0 : false;
     return { leaks: fail ? 1 : 0, pending: 0, leakHP: fail ? 10 : 0, minMargin: 1 + i / 100 };
   });
-  t.mock.method(globalThis.LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
+  t.mock.method(LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
     candidateIndex = 1;
     assert.equal(await verify({ ...candidate, cells: {} }), false);
     candidateIndex = 2;
@@ -131,7 +134,7 @@ test('逐波剪枝不把最低成本模式的普通目标误当作逐类胜场�
     const fail = candidate && played++ === 0;
     return { leaks: fail ? 1 : 0, pending: 0, leakHP: fail ? 10 : 0, minMargin: 1 };
   });
-  t.mock.method(globalThis.LayoutSolver, 'evolve', async (board, _, rules, check, verify) => {
+  t.mock.method(LayoutSolver, 'evolve', async (board, _, rules, check, verify) => {
     candidate = true;
     assert.equal(await verify({ ...board, cells: {} }), true);
     time = 1000;
@@ -159,7 +162,7 @@ test('三类波型按剩余失败容限调度，随机 BOSS 首波失败立即�
     const fail = candidate ? mode === 'mixed' : mode === 'ordinary' && ordinary++ === 0;
     return { leaks: fail ? 1 : 0, pending: 0, leakHP: fail ? 10 : 0, minMargin: 1 };
   });
-  t.mock.method(globalThis.LayoutSolver, 'evolve', async (board, _, rules, check, verify) => {
+  t.mock.method(LayoutSolver, 'evolve', async (board, _, rules, check, verify) => {
     candidate = true;
     assert.equal(await verify({ ...board, cells: {} }), false);
     time = 1000;
@@ -180,7 +183,7 @@ test('未结算单位与漏狼同样触发逐波剪枝', async t => {
   let time = 0, candidate = false;
   t.mock.method(performance, 'now', () => time);
   t.mock.method(B, 'simulate', () => ({ leaks: 0, pending: candidate ? 1 : 0, leakHP: 0, minMargin: 1 }));
-  t.mock.method(globalThis.LayoutSolver, 'evolve', async (board, _, rules, check, verify) => {
+  t.mock.method(LayoutSolver, 'evolve', async (board, _, rules, check, verify) => {
     candidate = true;
     assert.equal(await verify({ ...board, cells: {} }), false);
     time = 1000;

@@ -1,4 +1,7 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
+const BattleData = require('../src/data/data.js');
+const Stability = require('../src/evaluation/stability.js');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -13,7 +16,7 @@ require('../src/evaluation/stability.js');
 const app = fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8');
 const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
 
-function editorHarness(extraMaps = {}, initial = globalThis.Battle.preset()) {
+function editorHarness(extraMaps = {}, initial = Battle.preset()) {
   // Exercise the actual editor handlers with game rules, without browser rendering.
   const marker = '  initMapPicker();';
   const boot = app.indexOf(marker);
@@ -21,7 +24,7 @@ function editorHarness(extraMaps = {}, initial = globalThis.Battle.preset()) {
   const elements = new Map();
   const buttons = [
     { tool: 'select' }, { tool: 'wall' }, { tool: 'erase' },
-    ...globalThis.Battle.towerTypes.map(building => ({ tool: 'build', building })),
+    ...Battle.towerTypes.map(building => ({ tool: 'build', building })),
   ].map(dataset => ({
     dataset,
     setAttribute(name, value) { this[name] = value; },
@@ -43,8 +46,8 @@ function editorHarness(extraMaps = {}, initial = globalThis.Battle.preset()) {
   let saved;
   let approved = true;
   const context = {
-    Battle: { ...globalThis.Battle, maps: { ...globalThis.Battle.maps, ...extraMaps } },
-    Stability: globalThis.Stability, BattleData: globalThis.BattleData,
+    Battle: { ...Battle, maps: { ...Battle.maps, ...extraMaps } },
+    Stability: Stability, BattleData: BattleData,
     structuredClone,
     Option: function Option(text, value) { this.text = text; this.value = value; },
     document: {
@@ -139,8 +142,8 @@ test('前线关卡按四大图和攻略顺序分组，覆盖所有已支持地�
   const editor = editorHarness();
   editor.getState().scenario.map = 'm0Y';
   const picker = editor.mapPicker();
-  assert.equal(editor.element('map-value').textContent, globalThis.Battle.maps.m0Y.name
-    + (globalThis.Stability.terrainData.m0Y ? '' : ' · 需地形'));
+  assert.equal(editor.element('map-value').textContent, Battle.maps.m0Y.name
+    + (Stability.terrainData.m0Y ? '' : ' · 需地形'));
   const expected = [
     ['第一大图', '巴罗村 比丘村 卡西村 呼噜噜村 安蒂亚村 菲洛克村 凯奇镇 艾伊尔村 拉帕斯村 沃夫沼泽 麦恩矿山'],
     ['第二大图', '埃特纳村 雷尼尔村 拉卡维村 坦克尔村 莫诺雷村 奥兹玛村 西利村 塔特村 苏兰德城 赤火地带 烈焰熔炉 银蛇之巅 特洛伊岛 钓鱼岛'],
@@ -150,15 +153,15 @@ test('前线关卡按四大图和攻略顺序分组，覆盖所有已支持地�
   const groups = editor.groups();
   assert.equal(picker.children.length, 4);
   assert.deepEqual(Array.from(groups, group => [group.label,
-    group.list.children.map(option => globalThis.Battle.maps[option.dataset.map].name).join(' ')]), expected);
+    group.list.children.map(option => Battle.maps[option.dataset.map].name).join(' ')]), expected);
   const options = Array.from(groups).flatMap(group => group.list.children);
   const ids = options.map(option => option.dataset.map);
   assert.equal(ids.length, new Set(ids).size);
-  assert.deepEqual([...ids].sort(), Object.keys(globalThis.Battle.maps).sort());
+  assert.deepEqual([...ids].sort(), Object.keys(Battle.maps).sort());
   for (const option of options) {
     const id = option.dataset.map;
-    assert.equal(option.textContent, globalThis.Battle.maps[id].name
-      + (globalThis.Stability.terrainData[id] ? '' : ' · 需地形'));
+    assert.equal(option.textContent, Battle.maps[id].name
+      + (Stability.terrainData[id] ? '' : ' · 需地形'));
   }
 });
 
@@ -241,7 +244,7 @@ test('首次打开默认巴罗村原版空地图，没有预设阵容、底阵�
   const editor = editorHarness({}, null);
   const state = editor.getState();
   assert.equal(state.scenario.map, 'm1');
-  assert.deepEqual(JSON.parse(JSON.stringify(state.terrain)), globalThis.Stability.terrainData.m1);
+  assert.deepEqual(JSON.parse(JSON.stringify(state.terrain)), Stability.terrainData.m1);
   assert.equal(Object.keys(state.cells).length, 0);
   assert.equal(Object.keys(state.baseline).length, 0);
   assert.equal(state.limits.silver, 10000);
@@ -257,7 +260,7 @@ test('切换比丘村加载原版空地图而非历史预设，保留预算并�
   editor.groups()[0].list.children.find(button => button.dataset.map === 'm2').click();
   const state = editor.getState();
   assert.equal(state.scenario.map, 'm2');
-  assert.deepEqual(JSON.parse(JSON.stringify(state.terrain)), globalThis.Stability.terrainData.m2);
+  assert.deepEqual(JSON.parse(JSON.stringify(state.terrain)), Stability.terrainData.m2);
   assert.equal(state.width, 7);
   assert.equal(state.height, 8);
   assert.equal(Object.keys(state.cells).length, 0);
@@ -271,7 +274,7 @@ test('切换比丘村加载原版空地图而非历史预设，保留预算并�
 });
 
 test('升级后仍恢复用户已保存的旧阵容及自定义预算，不强制清空', () => {
-  const initial = globalThis.Battle.preset();
+  const initial = Battle.preset();
   const editor = editorHarness({}, { ...initial, limits: {
     silver: 8306, target: 99, samples: 128, gems: { hong1: 2, lv2: 1 },
   } });

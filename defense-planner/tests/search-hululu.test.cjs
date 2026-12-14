@@ -6,8 +6,8 @@ require('../src/data/terrain-data.js');
 require('../src/simulation/battle.js');
 require('../src/evaluation/stability.js');
 
-const B = globalThis.Battle;
-const S = globalThis.Stability;
+const B = Battle;
+const S = Stability;
 
 test('呼噜噜村的高预算阵在计入暴走狼狂奔后仍能守住多数独立普通波', async () => {
   const board = S.loadBoard('m2B');

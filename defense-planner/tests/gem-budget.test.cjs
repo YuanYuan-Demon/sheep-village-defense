@@ -1,4 +1,5 @@
 'use strict';
+const BattleData = require('../src/data/data.js');
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -64,7 +65,7 @@ function regression(source, gemNames, gemColors) {
 
 test('compact gem budget: add, remove, cap, filter, restore and empty state', () => {
   const app = fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8');
-  regression(app, globalThis.BattleData.gems, globalThis.BattleData.gemColors);
+  regression(app, BattleData.gems, BattleData.gemColors);
 });
 
 
@@ -125,7 +126,7 @@ function pickerRegression(source, gemNames) {
 }
 
 test('cell gem picker: game icons, select, clear, keyboard and non-tower guard', () => {
-  pickerRegression(fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8'), globalThis.BattleData.gems);
+  pickerRegression(fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8'), BattleData.gems);
 });
 
 

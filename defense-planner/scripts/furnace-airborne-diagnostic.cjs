@@ -4,14 +4,11 @@
 // The hypothesized barrier footprint is not verified map-instance data.
 const fs = require('node:fs');
 const path = require('node:path');
-const vm = require('node:vm');
+const os = require('node:os');
+const { pathToFileURL } = require('node:url');
 const { parseArgs } = require('node:util');
 const geometry = require('./flash-airborne-geometry.cjs');
 const root = path.resolve(__dirname, '..');
-const files = [
-  'src/data/data.js', 'src/data/terrain-data.js', 'src/simulation/battle.js',
-  'src/evaluation/stability.js', 'layouts/烈焰熔炉-玩家-严谨挂机-144w.json',
-];
 const footprints = 'F3 G3 H3 F4 G4 H4 F5 G5 H5 D7 E7 I7 J7 D8 E8 I8 J8'.split(' ');
 const cases = [
   { name: 'baseline', ring: false, barrier: false },
@@ -23,19 +20,29 @@ function replaceOnce(source, from, to) {
   if (source.split(from).length !== 2) throw Error('Diagnostic source marker changed: ' + from);
   return source.replace(from, to);
 }
-function run(samples = 16, emit = () => {}, {variant: selected, mode: selectedMode, instrument, observe} = {}) {
+async function run(samples = 16, emit = () => {}, {variant: selected, mode: selectedMode, instrument, observe} = {}) {
   if (!Number.isInteger(samples) || samples < 1 || samples > 10000) throw Error('samples must be 1..10000');
   if (selected && !cases.some(c=>c.name===selected)) throw Error('Unknown variant');
   if (selectedMode && !['ordinary','randomBoss'].includes(selectedMode)) throw Error('Unknown mode');
-  const src = files.map(file => fs.readFileSync(path.join(root, file), 'utf8'));
-  const board = JSON.parse(src[4]);
+  const battleSource = fs.readFileSync(path.join(root, 'src/simulation/battle.js'), 'utf8');
+  const board = JSON.parse(fs.readFileSync(path.join(root, 'layouts/烈焰熔炉-玩家-严谨挂机-144w.json'), 'utf8'));
   if (board.scenario.map !== 'm0E' || board.scenario.score !== 1799 || board.width !== 13 || board.height !== 10 ||
       Object.keys(board.cells).length !== 42) throw Error('Unexpected diagnostic board');
   const rows = [];
   for (const variant of cases.filter(c=>!selected||c.name===selected)) {
-    const g = vm.createContext({ SolverEvaluation: {}, diagnosticBlocked: new Set(variant.barrier ? footprints : []), diagnosticStats: {}, diagnosticGeometry: geometry });
-    for (const s of src.slice(0, 2)) vm.runInContext(s, g);
-    let code = src[2];
+    const g = globalThis;
+    const globalKeys = ['diagnosticBlocked', 'diagnosticStats', 'diagnosticGeometry', 'diagnosticRing',
+      'diagnosticVolcanoes', 'diagnosticEffects'];
+    const previous = new Map(globalKeys.map(key => [key, { had: Object.hasOwn(g, key), value: g[key] }]));
+    const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sheep-village-furnace-'));
+    try {
+      g.diagnosticBlocked = new Set(variant.barrier ? footprints : []);
+      g.diagnosticStats = {};
+      g.diagnosticGeometry = geometry;
+      const tempSrc = path.join(tempRoot, 'src');
+      fs.cpSync(path.join(root, 'src'), tempSrc, { recursive: true });
+      fs.writeFileSync(path.join(tempRoot, 'package.json'), '{"type":"module"}\n');
+      let code = battleSource;
     if (variant.barrier) code = replaceOnce(code,
       "const isOpen = (x, y) => flying ? canFly(board, x, y) : groundOpen(board, x, y, key => barriers.has(key));",
       "const isOpen = (x, y) => flying ? canFly(board, x, y) : groundOpen(board, x, y, key => barriers.has(key) || globalThis.diagnosticBlocked.has(key));");
@@ -65,10 +72,13 @@ function run(samples = 16, emit = () => {}, {variant: selected, mode: selectedMo
             point=path[idx];
           }`);
     }
-    if(instrument) code=instrument(code,g);
-    vm.runInContext(code,g);
-    vm.runInContext(src[3],g);
-    const B=g.Battle,S=g.Stability;
+      if(instrument) code=instrument(code,g);
+      fs.writeFileSync(path.join(tempSrc, 'simulation/battle.js'), code);
+      const [battleModule, stabilityModule] = await Promise.all([
+        import(pathToFileURL(path.join(tempSrc, 'simulation/battle.js')).href),
+        import(pathToFileURL(path.join(tempSrc, 'evaluation/stability.js')).href),
+      ]);
+      const B=battleModule.default,S=stabilityModule.default;
     const graph=B.groundGraph(board);
     if (graph.exits.length!==1||graph.exits[0]!=='M6'||footprints.some(k=>{const [x,y]=B.position(k);return board.terrain[y][x]!==12||board.cells[k];}))
       throw Error('Diagnostic footprint or exit changed');
@@ -105,11 +115,19 @@ function run(samples = 16, emit = () => {}, {variant: selected, mode: selectedMo
         meanAirSteps:sums.airCount?sums.routeSum/sums.airCount:null,stats:{...g.diagnosticStats},first};
       rows.push(row);emit(row);
     }
+    } finally {
+      for (const [key, state] of previous) {
+        if (state.had) g[key] = state.value;
+        else delete g[key];
+      }
+      fs.rmSync(tempRoot, { recursive: true, force: true });
+    }
   }
   return rows;
 }
 module.exports={run};
 if(require.main===module){
   const {values}=parseArgs({options:{samples:{type:'string',default:'16'},variant:{type:'string'},mode:{type:'string'}}});
-  run(Number(values.samples),row=>console.log(JSON.stringify(row)),{variant:values.variant,mode:values.mode});
+  run(Number(values.samples),row=>console.log(JSON.stringify(row)),{variant:values.variant,mode:values.mode})
+    .catch(error => { console.error(error); process.exitCode = 1; });
 }

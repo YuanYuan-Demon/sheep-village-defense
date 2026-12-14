@@ -1,9 +1,10 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
 require('../src/simulation/battle.js');
-const B = globalThis.Battle;
+const B = Battle;
 
 // Real wolf species with deterministic event-skill fixtures; override only
 // schedule/range to isolate the selection and settlement, not real balance.

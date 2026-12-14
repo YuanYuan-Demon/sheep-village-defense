@@ -1,9 +1,10 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
 require('../src/simulation/battle.js');
-const B = globalThis.Battle;
+const B = Battle;
 
 // Synthetic one-hit tower isolates the rounding stages from flight and RNG.
 // A real yellow gem is not a flash tower; this is intentionally a test fixture.

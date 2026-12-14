@@ -6,8 +6,8 @@ require('../src/data/terrain-data.js');
 require('../src/simulation/battle.js');
 require('../src/evaluation/stability.js');
 
-const B = globalThis.Battle;
-const S = globalThis.Stability;
+const B = Battle;
+const S = Stability;
 
 test('卡西村银币低于挂机参考阵造价时，仍可降级复用路线参与搜索', async () => {
   const board = S.loadBoard('m2A');

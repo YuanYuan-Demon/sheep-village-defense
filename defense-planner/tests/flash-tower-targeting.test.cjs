@@ -1,9 +1,10 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
 require('../src/simulation/battle.js');
-const B = globalThis.Battle;
+const B = Battle;
 
 function trace({ order = ['dahuil'], tower = {}, phase = 0, spacing = 1 } = {}) {
   const ids = [...new Set(order)];
