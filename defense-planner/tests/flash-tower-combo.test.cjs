@@ -1,9 +1,10 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
 require('../src/simulation/battle.js');
-const B = globalThis.Battle;
+const B = Battle;
 
 const skill = { kind: 'invisible', warmup: 0, cooldown: 100, chance: 1, health: [1, 2, 3, 4], duration: 1, params: [] };
 function trace({ phase = 0, order = ['dahuil'], skills = [], comboChance = 1, killFirst = false } = {}) {

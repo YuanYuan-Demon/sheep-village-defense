@@ -1,3 +1,6 @@
+const Battle = require('../src/simulation/battle.js');
+const Stability = require('../src/evaluation/stability.js');
+const SolverNeighborhoods = require('../src/optimizer/solver-neighborhoods.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
@@ -6,8 +9,8 @@ require('../src/data/terrain-data.js');
 require('../src/simulation/battle.js');
 require('../src/evaluation/stability.js');
 
-const B = globalThis.Battle;
-const S = globalThis.Stability;
+const B = Battle;
+const S = Stability;
 
 test('比丘村已达标的旧阵也会试换哨塔宝石，包括把腾出的红碎片移到空槽', async () => {
   const board = B.preset();
@@ -28,7 +31,7 @@ test('比丘村已达标的旧阵也会试换哨塔宝石，包括把腾出的�
   const [bossBefore, bossAfter] = await Promise.all([S.evaluateBoss(board), S.evaluateBoss(winner)]);
   assert.ok(bossAfter.stats.wins > bossBefore.stats.wins);
 
-  const recycled = [...globalThis.SolverNeighborhoods.gemPolish({ board }, caps)].find(({ cells }) =>
+  const recycled = [...SolverNeighborhoods.gemPolish({ board }, caps)].find(({ cells }) =>
     cells.A3.gem === 'lv1' && cells.C3.gem === 'lv1' && cells.E4.gem === 'hong1');
   assert.ok(recycled);
   assert.ok(S.withinBudget(B.budget(recycled.cells), caps));

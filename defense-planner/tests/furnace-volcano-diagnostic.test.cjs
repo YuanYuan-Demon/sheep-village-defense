@@ -10,8 +10,8 @@ test('原配置火山周期、范围与状态参数',()=>{
   assert.deepEqual(v.map(x=>[x.period,x.range,x.ratio,x.cap,x.cloud]),[[250,2500,.04,10000,6],[167,2000,.02,5000,4],[167,2000,.02,5000,4]]);
   assert.throws(()=>deriveVolcanoes({}),/Invalid volcanic config/);
 });
-test('相同正式首个随机BOSS样本的五组诊断均结算、无速降狼漏出',()=>{
-  const rows=run(1);
+test('相同正式首个随机BOSS样本的五组诊断均结算、无速降狼漏出',async()=>{
+  const rows=await run(1);
   assert.equal(rows.length,5);
   assert.deepEqual(rows.map(r=>r.name),['baseline','reborn-rate','burn-only','burn+cloud','burn+cloud+reborn-rate']);
   assert.ok(rows.every(r=>r.samples===1&&r.pending===0&&r.airLeaks===0));

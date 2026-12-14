@@ -1,10 +1,10 @@
-(() => {
+import Battle from '../simulation/battle.js';
+import SolverEvaluation from './solver-evaluation.js';
+import SolverTopology from './solver-topology.js';
+const api = (() => {
   'use strict';
 
-  const isCommonJS = typeof module !== 'undefined' && module.exports && typeof require === 'function';
-  const B = isCommonJS ? require('../simulation/battle.js') : globalThis.Battle;
-  const SolverEvaluation = isCommonJS ? require('./solver-evaluation.js') : globalThis.SolverEvaluation;
-  const SolverTopology = isCommonJS ? require('./solver-topology.js') : globalThis.SolverTopology;
+  const B = Battle;
   const towerPrices = Object.fromEntries(B.towerTypes.map((type) => [
     type, Array.from({ length: B.towers[type].lev_max + 1 }, (_, level) =>
       level ? B.towerCost(type, 0, level) : 0),
@@ -825,6 +825,6 @@
   }
 
   const api = { create, economies, economyVariants, gemSwaps, gemPolish, wallReassignments, budgetVariants };
-  if (isCommonJS) module.exports = api;
-  globalThis.SolverNeighborhoods = api;
+  return api;
 })();
+export { api as default, api as SolverNeighborhoods, api as 'module.exports' };

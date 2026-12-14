@@ -17,11 +17,12 @@ for (const name of assets) {
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.copyFileSync(path.join(root, name), target);
 }
+const appPath = path.join(dist, 'web/app.js');
+const app = fs.readFileSync(appPath, 'utf8');
+const localSearch = "from './browser-search.js'";
+if (!app.includes(localSearch)) throw new Error('找不到需要替换的本地搜索模块入口。');
+fs.writeFileSync(appPath, app.replace(localSearch, "from './site-search.js'"));
 const original = fs.readFileSync(path.join(root, 'web/index.html'), 'utf8');
-const localSearch = '<script defer src="browser-search.js"></script>';
-if (!original.includes(localSearch)) throw new Error('找不到需要替换的本地求解脚本入口。');
-const html = original.replace(localSearch, '<script defer src="site-search.js"></script>')
-  .replaceAll('../src/', 'src/')
-  .replace(/(src|href)="(style\.css|app\.js|site-search\.js)"/g, '$1="web/$2"');
+const html = original.replace(/(src|href)="(style\.css|app\.js)"/g, '$1="web/$2"');
 fs.writeFileSync(path.join(dist, 'index.html'), html);
 console.log('站点构建完成：' + dist);

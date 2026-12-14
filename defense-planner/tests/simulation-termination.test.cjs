@@ -1,11 +1,13 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
+const Stability = require('../src/evaluation/stability.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
 require('../src/data/terrain-data.js');
 require('../src/simulation/battle.js');
 require('../src/evaluation/stability.js');
-const B = globalThis.Battle, S = globalThis.Stability;
+const B = Battle, S = Stability;
 const fixture = require('../layouts/烈焰熔炉-玩家-严谨挂机-144w.json');
 
 test('烈焰熔炉相同玩家阵与种子：自适应延长战斗后自然零漏击杀 BOSS', () => {

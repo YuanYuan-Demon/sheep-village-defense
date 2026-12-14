@@ -1,4 +1,6 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
+const Stability = require('../src/evaluation/stability.js');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

@@ -1,8 +1,10 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
+const Stability = require('../src/evaluation/stability.js');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { traceWave, review } = require('../src/simulation/battle-trace.cjs');
-const B = globalThis.Battle, S = globalThis.Stability;
+const B = Battle, S = Stability;
 const furnace = require('../layouts/烈焰熔炉-玩家-严谨挂机-144w.json');
 const tree = require('../layouts/香树镇-玩家-严谨挂机-914w.json');
 

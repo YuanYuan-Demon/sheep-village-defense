@@ -1,9 +1,11 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
+const Stability = require('../src/evaluation/stability.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { parse, workload, selectCases } = require('../scripts/benchmark.cjs');
-const B = globalThis.Battle;
-const S = globalThis.Stability;
+const B = Battle;
+const S = Stability;
 
 const groups = [
   [['lapas-102w', 'm6', 1080075], ['wolf-swamp-28w', 'm0A', 318802]],

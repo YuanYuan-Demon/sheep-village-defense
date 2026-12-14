@@ -1,5 +1,3 @@
-'use strict';
-(() => {
 // Flash geometric evidence model; coordinates are in grid units.
 // No game state, pathfinder, probability quotas or obstacle inference.
 function ringCandidates({width,height,center,minimum,maximum,isEffective}) {
@@ -62,7 +60,5 @@ function fallbackIndex(length,pathLength,random) {
   const index=Math.round(length-pathLength+length*(-.2)*(.75+random()/2));
   return Math.max(0,Math.min(length,index));
 }
-const api={ringCandidates,nearestLanding,perturb,chooseRing,randomPathLength,fallbackIndex};
-if(typeof module!=='undefined'&&module.exports&&typeof require==='function')module.exports=api;
-else globalThis.FlashAirborneGeometry=api;
-})();
+const api = { ringCandidates, nearestLanding, perturb, chooseRing, randomPathLength, fallbackIndex };
+export { api as default, api as FlashAirborneGeometry, api as 'module.exports' };

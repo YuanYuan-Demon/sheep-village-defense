@@ -1,10 +1,10 @@
-(() => {
+import Battle from '../simulation/battle.js';
+import SolverEvaluation from './solver-evaluation.js';
+import TerrainData from '../data/terrain-data.js';
+const api = (() => {
   'use strict';
 
-  const isCommonJS = typeof module !== 'undefined' && module.exports && typeof require === 'function';
-  const B = isCommonJS ? require('../simulation/battle.js') : globalThis.Battle;
-  const SolverEvaluation = isCommonJS ? require('./solver-evaluation.js') : globalThis.SolverEvaluation;
-  const TerrainData = isCommonJS ? require('../data/terrain-data.js') : globalThis.TerrainData;
+  const B = Battle;
   const sum = (values) => values.reduce((total, value) => total + value, 0);
 
   // Wall lines and core sites from 全地图阵型推荐 2026.12, figures 01-01, 03-01 and 04-01.
@@ -327,6 +327,6 @@
   }
 
   const api = { generate };
-  if (isCommonJS) module.exports = api;
-  globalThis.SolverSeeds = api;
+  return api;
 })();
+export { api as default, api as SolverSeeds, api as 'module.exports' };

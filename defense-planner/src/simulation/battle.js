@@ -1,8 +1,10 @@
-(() => {
+import BattleData from '../data/data.js';
+import FlashAStar from './flash-astar.js';
+import PathReservations from './path-reservations.js';
+import FlashAirborneGeometry from './flash-airborne-geometry.js';
+const api = (() => {
   'use strict';
 
-  const isCommonJS = typeof module !== 'undefined' && module.exports && typeof require === 'function';
-  const BattleData = isCommonJS ? require('../data/data.js') : globalThis.BattleData;
   const { towers, wolves, maps, gemColors, gemSkills, projectiles } = BattleData;
   const supports = Object.assign(Object.create(null), BattleData.supports);
   const towerTypes = ['shaota', 'paota', 'sandanta', 'xiangqianta', 'bodongta'];
@@ -413,10 +415,9 @@
 
   // Each battle owns its graphs, portal counters and shared ground/air costs.
   function dynamicPaths(board, onEvent, seed) {
-    const node = isCommonJS;
-    const { bestExit } = node ? require('./flash-astar.js') : globalThis.FlashAStar;
-    const Ledger = node ? require('./path-reservations.js').PathReservations : globalThis.PathReservations;
-    const geometry = node ? require('./flash-airborne-geometry.js') : globalThis.FlashAirborneGeometry;
+    const { bestExit } = FlashAStar;
+    const Ledger = PathReservations.PathReservations;
+    const geometry = FlashAirborneGeometry;
     const landmarks = board.terrain ? terrainLandmarks(board) : undefined;
     const floor = routeGraph(board, routeLayer(board, false, landmarks), Boolean(board.terrain));
     const air = routeGraph(board, routeLayer(board, true, landmarks), Boolean(board.terrain));
@@ -2360,6 +2361,6 @@
     towerCost, wallCost, inAura, gemEffects, availableGems,
     budget, prepare, simulate, playBattle, enumerateWaves, preset, pathModes,
   };
-  if (isCommonJS) module.exports = api;
-  globalThis.Battle = api;
+  return api;
 })();
+export { api as default, api as Battle, api as 'module.exports' };

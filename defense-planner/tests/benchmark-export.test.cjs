@@ -1,9 +1,11 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
+const Stability = require('../src/evaluation/stability.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { parse, run } = require('../scripts/benchmark.cjs');
-const S = globalThis.Stability;
-const B = globalThis.Battle;
+const S = Stability;
+const B = Battle;
 test('基准导出正式复测阵、未复测回退阵与空结果，区分实际/面板造价', async t => {
   const options = parse(['--case', 'aiyier-32w', '--seconds', '1', '--samples', '2',
     '--random-boss-samples', '0', '--boss-samples', '0', '--mode', 'economy']);

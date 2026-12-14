@@ -1,3 +1,6 @@
+const Battle = require('../src/simulation/battle.js');
+const TerrainData = require('../src/data/terrain-data.js');
+const SolverTopology = require('../src/optimizer/solver-topology.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
@@ -6,8 +9,8 @@ require('../src/data/terrain-data.js');
 require('../src/simulation/battle.js');
 require('../src/optimizer/solver-topology.js');
 
-const B = globalThis.Battle;
-const { cuts } = globalThis.SolverTopology;
+const B = Battle;
+const { cuts } = SolverTopology;
 const valid = ({ ground, air }) => ground.every(Boolean) && air.every(Boolean);
 const roll = () => .5;
 const steps = ({ ground }) => ground.map((route) => route.length - 1);
@@ -23,7 +26,7 @@ function withWalls(board, walls) {
 }
 
 test('巴罗村须一起放四座墙才能把最短路径从 13 步延至 15 步', async () => {
-  const board = boardFor(globalThis.TerrainData.m1);
+  const board = boardFor(TerrainData.m1);
   const before = structuredClone(board);
   assert.deepEqual(steps(B.findRoutes(board)), [13]);
   for (let budget = 0; budget < 4; budget++) {
@@ -41,7 +44,7 @@ test('巴罗村须一起放四座墙才能把最短路径从 13 步延至 15 步
 });
 
 test('卡西村能分别绕长两个入口的路线，任一割集都保留两路和空路', async () => {
-  const board = boardFor(globalThis.TerrainData.m2A);
+  const board = boardFor(TerrainData.m2A);
   assert.deepEqual(steps(B.findRoutes(board)), [13, 13]);
   const alternatives = await cuts(board, 4, roll, valid);
   const lengths = alternatives.map((cut) => {
@@ -74,7 +77,7 @@ test('有向传送与多出口使用与战斗相同的边', async () => {
 });
 
 test('割集搜索传递取消检查', async () => {
-  const board = boardFor(globalThis.TerrainData.m1);
+  const board = boardFor(TerrainData.m1);
   await assert.rejects(cuts(board, 4, roll, valid, () => {
     throw new Error('已取消');
   }), /已取消/);

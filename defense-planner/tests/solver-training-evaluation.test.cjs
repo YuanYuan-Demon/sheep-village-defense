@@ -1,12 +1,15 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
+const LayoutSolver = require('../src/optimizer/solver.js');
+const Stability = require('../src/evaluation/stability.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
 require('../src/data/terrain-data.js');
 require('../src/simulation/battle.js');
 require('../src/evaluation/stability.js');
-const S = globalThis.Stability;
-const { trainingState, compareTrainingStates } = globalThis.LayoutSolver;
+const S = Stability;
+const { trainingState, compareTrainingStates } = LayoutSolver;
 const { createController } = require('../src/optimizer/solver-alns-policy.js');
 const deficit = (m, target) => { const d = m.map((w, i) => w?.waves ? Math.max(0, (i ? 1 : target) - w.wins / w.waves) : 0); return { worst: Math.max(...d), total: d.reduce((a,b)=>a+b,0) }; };
 const stats = (wins, leaks = 0, leakHP = 0) => ({ wins, waves: 10, pending: 0, leaks, leakHP });
@@ -42,7 +45,7 @@ test('正式达标后才优先成本，精确比较不受标量误导', () => {
 });
 
 test('真实限时流程仅在正式复测达标后才进入省钱阶段', async t => {
-  const B = globalThis.Battle;
+  const B = Battle;
   const board = S.loadBoard('m1', S.parseTerrain('S......E\n........\n########'));
   board.cells = { C2: { type: 'shaota', level: 5 } };
   const caps = { silver: 2000, gems: {}, supports: false, samples: 4,

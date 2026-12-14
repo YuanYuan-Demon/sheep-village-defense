@@ -1,14 +1,16 @@
-(() => {
+import Battle from '../simulation/battle.js';
+import SolverEvaluation from './solver-evaluation.js';
+import SolverNeighborhoods from './solver-neighborhoods.js';
+import SolverTopology from './solver-topology.js';
+import SolverSeeds from './solver-seeds.js';
+import SolverAlns from './solver-alns.js';
+import SolverAlnsPolicy from './solver-alns-policy.js';
+const api = (() => {
   'use strict';
 
-  const isCommonJS = typeof module !== 'undefined' && module.exports && typeof require === 'function';
-  const B = isCommonJS ? require('../simulation/battle.js') : globalThis.Battle;
-  const SolverEvaluation = isCommonJS ? require('./solver-evaluation.js') : globalThis.SolverEvaluation;
-  const SolverNeighborhoods = isCommonJS ? require('./solver-neighborhoods.js') : globalThis.SolverNeighborhoods;
-  const SolverTopology = isCommonJS ? require('./solver-topology.js') : globalThis.SolverTopology;
-  const SolverSeeds = isCommonJS ? require('./solver-seeds.js') : globalThis.SolverSeeds;
-  const { runAlns } = isCommonJS ? require('./solver-alns.js') : globalThis.SolverAlns;
-  const { createController } = isCommonJS ? require('./solver-alns-policy.js') : globalThis.SolverAlnsPolicy;
+  const B = Battle;
+  const { runAlns } = SolverAlns;
+  const { createController } = SolverAlnsPolicy;
 
   const passed = (stats) => stats.wins / stats.waves;
   const margin = (stats) => stats.wins ? stats.margin : 0;
@@ -821,6 +823,6 @@
   }
 
   const api = { search, evolve, trainingState, compareTrainingStates, defenseKey, compareKeys, residualThreat, residualRates };
-  if (isCommonJS) module.exports = api;
-  globalThis.LayoutSolver = api;
+  return api;
 })();
+export { api as default, api as LayoutSolver, api as 'module.exports' };

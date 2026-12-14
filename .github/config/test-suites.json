@@ -199,7 +199,8 @@
     ],
     "tests": [
       "tools/flash-audit/bytecode.test.cjs",
-      "tools/flash-audit/services.test.cjs"
+      "tools/flash-audit/services.test.cjs",
+      "tools/flash-audit/shared-engine.test.cjs"
     ]
   },
   "client": {

@@ -1,9 +1,10 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
 require('../src/simulation/battle.js');
-const B=globalThis.Battle;
+const B=Battle;
 const divide = { kind:'divide', health:[1,2,3,4], warmup:0, cooldown:100, chance:1, duration:5, params:[2,.35] };
 const board=cells=>({width:23,height:3,terrain:[[31,...Array(21).fill(10),32],Array(23).fill(10),Array(23).fill(20)],cells});
 function run(pathMode, {repeat=false, short=false, unrelated=false}={}) {

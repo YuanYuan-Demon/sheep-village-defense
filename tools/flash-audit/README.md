@@ -44,7 +44,7 @@ node ruffle.cjs
 node shared-engine.cjs
 ```
 
-浏览器测试单独使用本目录锁定的 Ruffle Web 与 Playwright Core。按需将 CHROMIUM 指向本机可执行文件。运行 Ruffle 前先校验输入。使用新离线浏览器上下文、虚拟域、禁用 Service Worker、外部脚本访问和外链，页面请求仅从本地允许列表响应，其余全部中止。禁止使用真实账号、会话或生产地址。网关被拦截时 Chromium 可能报告 ERR_BLOCKED_BY_CLIENT，测试另外要求请求方法、路径、请求体标记和本地资源均符合预期。该隔离限于浏览器和请求层，不是操作系统网络命名空间。shared-engine.cjs 只加载现有求解器 JS。
+浏览器测试单独使用本目录锁定的 Ruffle Web 与 Playwright Core。按需将 CHROMIUM 指向本机可执行文件。运行 Ruffle 前先校验输入。使用新离线浏览器上下文、虚拟域、禁用 Service Worker、外部脚本访问和外链，页面请求仅从本地允许列表响应，其余全部中止。禁止使用真实账号、会话或生产地址。网关被拦截时 Chromium 可能报告 ERR_BLOCKED_BY_CLIENT，测试另外要求请求方法、路径、请求体标记和本地资源均符合预期。该隔离限于浏览器和请求层，不是操作系统网络命名空间。shared-engine.cjs 通过临时本地 HTTP 服务加载 ESM 模块图，Node 与 Chromium 共用 shared-engine-browser.mjs 的战斗入口；浏览器只允许访问该本地服务，其他请求全部中止，不再把 ESM 当作经典脚本注入。
 
 ## 轻量回归
 

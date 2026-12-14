@@ -1,9 +1,10 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
 require('../src/simulation/battle.js');
-const B=globalThis.Battle;
+const B=Battle;
 const skill={health:[1,2,3,4],warmup:0,cooldown:100,chance:1,duration:10,params:[]};
 function run({mode='combo',pathMode='static'}={}) {
   const wolf=B.wolves.dahuil,save={...wolf};

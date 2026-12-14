@@ -1,13 +1,15 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
+const BattleData = require('../src/data/data.js');
 const assert=require('node:assert/strict'),test=require('node:test');
 const {types}=require('../../data/maps/terrain-types.json');
 require('../src/data/data.js');
 require('../src/simulation/battle.js');
-const B=globalThis.Battle;
+const B=Battle;
 const board=tile=>({width:3,height:1,terrain:[[31,tile,32]],cells:{}});
 
 test('地形数据由原版配置生成，全部地形的建造、地面及飞行通行矩阵一致',()=>{
-  assert.deepEqual(globalThis.BattleData.terrainTypes,types);
+  assert.deepEqual(BattleData.terrainTypes,types);
   for(const [id,flags] of Object.entries(types)){
     const b=board(Number(id));
     assert.equal(B.canBuild(b,1,0),flags.canBuild,id);

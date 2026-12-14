@@ -1,4 +1,5 @@
 'use strict';
+const BattleData = require('../src/data/data.js');
 
 const fs = require('node:fs');
 const path = require('node:path');
@@ -7,7 +8,7 @@ require('../src/data/data.js');
 
 test('all 30 gem icons use embedded original Flash vector artwork', () => {
   const css = fs.readFileSync(path.join(__dirname, '../web/style.css'), 'utf8');
-  for (const id of Object.keys(globalThis.BattleData.gems)) {
+  for (const id of Object.keys(BattleData.gems)) {
     const selector = '.gem-icon.gem-' + id.slice(0, -1) + '.gem-tier-' + id.at(-1) + ' { background-image: url("data:image/svg+xml,';
     const start = css.indexOf(selector);
     if (start < 0) throw new Error('Missing gem icon: ' + id);
@@ -19,7 +20,7 @@ test('all 30 gem icons use embedded original Flash vector artwork', () => {
 
 test('all supported buildings use original game artwork and icon picker', () => {
   const read = name => fs.readFileSync(path.join(__dirname, '../web', name), 'utf8');
-  const data = globalThis.BattleData;
+  const data = BattleData;
   const css = read('style.css');
   for (const id of [...Object.keys(data.towers), 'wall', ...Object.keys(data.supports)]) {
     const prefix = '.building-icon.building-' + id + ' { background-image: url("data:image/svg+xml,';
@@ -74,5 +75,5 @@ function buildingPickerRegression(source,data){
 }
 
 test('building picker: icons, switching, support limits, empty and blocked cells', () => {
-  buildingPickerRegression(fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8'), globalThis.BattleData);
+  buildingPickerRegression(fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8'), BattleData);
 });

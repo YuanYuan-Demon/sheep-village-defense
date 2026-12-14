@@ -1,4 +1,4 @@
-(() => {
+const api = (() => {
   'use strict';
 
   function randomForSolver(seed) {
@@ -89,6 +89,6 @@
   }
 
   const api = { runAlns };
-  if (typeof module !== 'undefined' && module.exports && typeof require === 'function') module.exports = api;
-  else globalThis.SolverAlns = api;
+  return api;
 })();
+export { api as default, api as SolverAlns, api as 'module.exports' };

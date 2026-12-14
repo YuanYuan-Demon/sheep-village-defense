@@ -1,9 +1,10 @@
 'use strict';
+const Battle = require('../src/simulation/battle.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
 require('../src/simulation/battle.js');
-const B = globalThis.Battle;
+const B = Battle;
 
 // One controlled hit at frame zero; use real wolf resistances and a long,
 // straight lane so no exit, skill or subsequent attack can affect the first tick.

@@ -1,8 +1,13 @@
+import Battle from '../src/simulation/battle.js';
+import BattleData from '../src/data/data.js';
+import Stability from '../src/evaluation/stability.js';
+import { RemoteLayoutSearch } from './browser-search.js';
+
 (() => {
   'use strict';
 
-  const B = globalThis.Battle;
-  const S = globalThis.Stability;
+  const B = Battle;
+  const S = Stability;
   const $ = (id) => document.getElementById(id);
   const format = new Intl.NumberFormat('zh-CN');
   const formatNumber = (value) => format.format(value);
@@ -16,7 +21,7 @@
     entry: '点击棋盘边缘的空格作为入口。',
     exit: '点击棋盘边缘的空格作为出口。',
   };
-  const { gems: gemNames, gemColors } = globalThis.BattleData;
+  const { gems: gemNames, gemColors } = BattleData;
   const gemColor = (id) => id.slice(0, -1);
   const gemLabels = ['碎片', '晶体', '宝石', '精华', '强化'];
   const terrainNames = { 31: '狼口', 32: '村口', 41: '传入', 42: '传出',
@@ -1349,7 +1354,7 @@
             else showStatus('正在筛选初始阵容，已比较 ' + formatNumber(count) + ' 个候选。');
             await yieldToPage();
           }
-        }, task.signal, globalThis.RemoteLayoutSearch);
+        }, task.signal, RemoteLayoutSearch);
         selectedBoard = found.board;
         tested = found.tested;
         searchStats = found.searchStats;

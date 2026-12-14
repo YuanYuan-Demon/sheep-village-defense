@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "engines": {
-    "node": ">=20"
+    "node": ">=22.16.0"
   },
   "scripts": {
     "start": "node server/serve.cjs",
@@ -15,5 +15,6 @@
     "battle:trace": "node scripts/battle-trace.cjs",
     "video:frames": "node scripts/frame-extractor.cjs",
     "video:analyze": "node scripts/frame-analyzer.cjs"
-  }
+  },
+  "type": "module"
 }
