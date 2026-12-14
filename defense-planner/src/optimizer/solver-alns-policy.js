@@ -160,6 +160,6 @@
     return { stats, observeBest, settings, select, accept, observe, shouldRestart, restart, reviewImproved, reviewOutcome, rebase };
   }
   const api = { createController };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof module !== 'undefined' && module.exports && typeof require === 'function') module.exports = api;
   else globalThis.SolverAlnsPolicy = api;
 })();

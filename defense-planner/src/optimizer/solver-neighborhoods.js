@@ -1,7 +1,10 @@
 (() => {
   'use strict';
 
-  const B = globalThis.Battle;
+  const isCommonJS = typeof module !== 'undefined' && module.exports && typeof require === 'function';
+  const B = isCommonJS ? require('../simulation/battle.js') : globalThis.Battle;
+  const SolverEvaluation = isCommonJS ? require('./solver-evaluation.js') : globalThis.SolverEvaluation;
+  const SolverTopology = isCommonJS ? require('./solver-topology.js') : globalThis.SolverTopology;
   const towerPrices = Object.fromEntries(B.towerTypes.map((type) => [
     type, Array.from({ length: B.towers[type].lev_max + 1 }, (_, level) =>
       level ? B.towerCost(type, 0, level) : 0),
@@ -239,7 +242,7 @@
   }
 
   function create({ caps, next, positions, evaluation, canUseRoutes, checkpoint, refining = false, adaptive = false }) {
-    const { towerGeometry } = globalThis.SolverEvaluation;
+    const { towerGeometry } = SolverEvaluation;
     const pick = (values, count = values.length) => values[Math.floor(next() * Math.min(count, values.length))];
     const randomized = (values, count) => values.map((value) => ({ value, roll: next() }))
       .sort((a, b) => a.roll - b.roll).slice(0, count).map(({ value }) => value);
@@ -284,7 +287,7 @@
       const room = caps.silver - cost + removed.length * B.wallCost;
       const maxWalls = Math.min(8, Math.floor(room / B.wallCost) + (upgrades ? 4 : 0));
       const cuts = maxWalls > 0
-        ? await globalThis.SolverTopology.cuts(opened, maxWalls, next, canUseRoutes, checkpoint) : [];
+        ? await SolverTopology.cuts(opened, maxWalls, next, canUseRoutes, checkpoint) : [];
       const proposals = [];
       for (const [index, cut] of cuts.entries()) {
         const edits = Object.fromEntries(removed.map((key) => [key, null]));
@@ -736,7 +739,7 @@
       const { board, cost } = partial;
       const room = caps.silver - cost;
       const maxWalls = Math.min(12, Math.floor(room / B.wallCost), Math.max(2, partial.removedWalls + partial.removedTowers + 2));
-      const cuts = await globalThis.SolverTopology.cuts(board, maxWalls, next, canUseRoutes, checkpoint, policy.trials);
+      const cuts = await SolverTopology.cuts(board, maxWalls, next, canUseRoutes, checkpoint, policy.trials);
       const repaired = cuts.slice(0, 3).map(cut => ({ ...board, cells: { ...board.cells,
         ...Object.fromEntries(cut.map(key => [key, { type: 'wall' }])) } }));
       if (!repaired.length && room >= B.wallCost) {
@@ -821,5 +824,7 @@
     return adaptive ? composite.concat(jointActions()) : composite;
   }
 
-  globalThis.SolverNeighborhoods = { create, economies, economyVariants, gemSwaps, gemPolish, wallReassignments, budgetVariants };
+  const api = { create, economies, economyVariants, gemSwaps, gemPolish, wallReassignments, budgetVariants };
+  if (isCommonJS) module.exports = api;
+  globalThis.SolverNeighborhoods = api;
 })();

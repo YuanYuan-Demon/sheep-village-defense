@@ -1,7 +1,8 @@
 (() => {
   'use strict';
 
-  const B = globalThis.Battle;
+  const isCommonJS = typeof module !== 'undefined' && module.exports && typeof require === 'function';
+  const B = isCommonJS ? require('../simulation/battle.js') : globalThis.Battle;
 
   function towerGeometry(board, type, x, y, gem) {
     const stat = B.towers[type];
@@ -341,5 +342,7 @@
     return { profile, inspect, exposure, paths, stepCoverage, fields };
   }
 
-  globalThis.SolverEvaluation = { create, routeMetrics, fieldScore, towerGeometry, damageFactor, controlFactor };
+  const api = { create, routeMetrics, fieldScore, towerGeometry, damageFactor, controlFactor };
+  if (isCommonJS) module.exports = api;
+  globalThis.SolverEvaluation = api;
 })();

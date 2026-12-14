@@ -1,13 +1,15 @@
 (() => {
   'use strict';
 
-  const { towers, wolves, maps, gemColors, gemSkills, projectiles } = globalThis.BattleData;
-  const supports = Object.assign(Object.create(null), globalThis.BattleData.supports);
+  const isCommonJS = typeof module !== 'undefined' && module.exports && typeof require === 'function';
+  const BattleData = isCommonJS ? require('../data/data.js') : globalThis.BattleData;
+  const { towers, wolves, maps, gemColors, gemSkills, projectiles } = BattleData;
+  const supports = Object.assign(Object.create(null), BattleData.supports);
   const towerTypes = ['shaota', 'paota', 'sandanta', 'xiangqianta', 'bodongta'];
   const directions = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] };
   const terrainDirections = Object.values(directions);
   const manualDirections = ['east', 'south', 'west', 'north'].map((direction) => directions[direction]);
-  const { terrainTypes, conveyerSpeed } = globalThis.BattleData;
+  const { terrainTypes, conveyerSpeed } = BattleData;
   const conveyerDirections = {71:[1,0],72:[-1,0],73:[0,-1],74:[0,1]};
   const conveyerStep = (conveyerSpeed > 0 ? conveyerSpeed : 10) / 1000;
   const timing = [
@@ -411,7 +413,7 @@
 
   // Each battle owns its graphs, portal counters and shared ground/air costs.
   function dynamicPaths(board, onEvent, seed) {
-    const node = typeof module !== 'undefined' && module.exports;
+    const node = isCommonJS;
     const { bestExit } = node ? require('./flash-astar.js') : globalThis.FlashAStar;
     const Ledger = node ? require('./path-reservations.js').PathReservations : globalThis.PathReservations;
     const geometry = node ? require('./flash-airborne-geometry.js') : globalThis.FlashAirborneGeometry;
@@ -2352,10 +2354,12 @@
     };
   }
 
-  globalThis.Battle = {
+  const api = {
     towers, supports, wolves, maps, towerTypes, directions, timing, biqiuScores, difficultyLevels,
     cellKey, position, faces, outside, canBuild, canWalk, canFly, findRoute, findRoutes, groundGraph, walkSegments, piercingLanes,
     towerCost, wallCost, inAura, gemEffects, availableGems,
     budget, prepare, simulate, playBattle, enumerateWaves, preset, pathModes,
   };
+  if (isCommonJS) module.exports = api;
+  globalThis.Battle = api;
 })();

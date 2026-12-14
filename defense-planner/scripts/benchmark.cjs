@@ -8,12 +8,8 @@ const { createOutput } = require('./benchmark-output.cjs');
 const { isMainThread } = require('node:worker_threads');
 const { runJobs, runWorker, resolveJobs } = require('./benchmark-parallel.cjs');
 
-require('../src/data/data.js');
-require('../src/data/terrain-data.js');
-require('../src/simulation/battle.js');
-require('../src/evaluation/stability.js');
-const B = globalThis.Battle;
-const S = globalThis.Stability;
+const B = require('../src/simulation/battle.js');
+const S = require('../src/evaluation/stability.js');
 
 const cases = {
   'aiyier-32w': { map: 'm5', fixture: '../layouts/艾伊尔村-玩家-稳定挂机-32w.json', useFixture: true,

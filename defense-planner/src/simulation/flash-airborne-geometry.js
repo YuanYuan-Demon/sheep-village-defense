@@ -63,6 +63,6 @@ function fallbackIndex(length,pathLength,random) {
   return Math.max(0,Math.min(length,index));
 }
 const api={ringCandidates,nearestLanding,perturb,chooseRing,randomPathLength,fallbackIndex};
-if(typeof module!=='undefined'&&module.exports)module.exports=api;
+if(typeof module!=='undefined'&&module.exports&&typeof require==='function')module.exports=api;
 else globalThis.FlashAirborneGeometry=api;
 })();

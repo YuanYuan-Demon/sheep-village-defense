@@ -89,6 +89,6 @@
   }
 
   const api = { runAlns };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  if (typeof module !== 'undefined' && module.exports && typeof require === 'function') module.exports = api;
   else globalThis.SolverAlns = api;
 })();

@@ -137,6 +137,6 @@ class PathReservations {
   }
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { PathReservations };
+if (typeof module !== 'undefined' && module.exports && typeof require === 'function') module.exports = { PathReservations };
 else globalThis.PathReservations = PathReservations;
 })();

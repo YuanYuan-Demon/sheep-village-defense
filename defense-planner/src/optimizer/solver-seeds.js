@@ -1,7 +1,10 @@
 (() => {
   'use strict';
 
-  const B = globalThis.Battle;
+  const isCommonJS = typeof module !== 'undefined' && module.exports && typeof require === 'function';
+  const B = isCommonJS ? require('../simulation/battle.js') : globalThis.Battle;
+  const SolverEvaluation = isCommonJS ? require('./solver-evaluation.js') : globalThis.SolverEvaluation;
+  const TerrainData = isCommonJS ? require('../data/terrain-data.js') : globalThis.TerrainData;
   const sum = (values) => values.reduce((total, value) => total + value, 0);
 
   // Wall lines and core sites from 全地图阵型推荐 2026.12, figures 01-01, 03-01 and 04-01.
@@ -36,7 +39,7 @@
 
   function equip(board, routes, paths, stock, exposure) {
     if (!Object.values(stock).some((count) => count > 0)) return;
-    const { damageFactor, controlFactor } = globalThis.SolverEvaluation;
+    const { damageFactor, controlFactor } = SolverEvaluation;
     const strongestPoison = paths.map(({ steps }) => new Float64Array(steps.length));
     const choices = B.prepare(board, routes).roster.map((unit) => ({ unit, cell: board.cells[B.cellKey(unit.x, unit.y)] }))
       .filter(({ cell }) => !cell.gem)
@@ -91,7 +94,7 @@
   function guideSeed(board, caps, context) {
     const id = board.scenario.map;
     const guide = guideFormations[id];
-    if (!guide || !board.terrain || JSON.stringify(board.terrain) !== JSON.stringify(globalThis.TerrainData[id])) return null;
+    if (!guide || !board.terrain || JSON.stringify(board.terrain) !== JSON.stringify(TerrainData[id])) return null;
     const keys = [...guide.walls.split(' '), ...guide.cores.map(([key]) => key)];
     if (keys.length * B.wallCost > caps.silver || keys.some((key) => !B.canBuild(board, ...B.position(key)))) return null;
     const cells = Object.fromEntries(keys.map((key) => [key, { type: 'wall' }]));
@@ -143,7 +146,7 @@
 
   async function construct(board, seed, caps, recipe, context) {
     const { evaluation, canUseRoutes, positions, next, checkpoint } = context;
-    const { fieldScore, towerGeometry } = globalThis.SolverEvaluation;
+    const { fieldScore, towerGeometry } = SolverEvaluation;
     const candidate = { ...board, cells: { ...seed.cells } };
     const stock = { ...caps.gems };
     const armed = [];
@@ -323,5 +326,7 @@
     }
   }
 
-  globalThis.SolverSeeds = { generate };
+  const api = { generate };
+  if (isCommonJS) module.exports = api;
+  globalThis.SolverSeeds = api;
 })();

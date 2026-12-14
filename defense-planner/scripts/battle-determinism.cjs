@@ -107,9 +107,9 @@ function engine(root) {
   const commit = git(['rev-parse', 'HEAD']), dirty = Boolean(git(['status', '--porcelain']));
   if (dirty) throw Error('Engine worktree must be clean; write reports outside it');
   const planner = path.join(root, 'defense-planner');
-  for (const f of ['src/data/data.js','src/data/terrain-data.js','src/simulation/battle.js','src/evaluation/stability.js'])
-    require(path.join(planner, f));
-  return { planner, commit, dirty, B: globalThis.Battle, S: globalThis.Stability };
+  const B = require(path.join(planner, 'src/simulation/battle.js'));
+  const S = require(path.join(planner, 'src/evaluation/stability.js'));
+  return { planner, commit, dirty, B, S };
 }
 function run(root, selection, trace = false, emitEvent, pathMode = 'static') {
   if (!['static','dynamic'].includes(pathMode)) throw Error('Invalid --path-mode');

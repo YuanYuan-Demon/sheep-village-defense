@@ -74,15 +74,35 @@ test('本地服务根入口与页面目录入口均可加载白名单资源', { 
   assert.equal((await fetch(new URL('server/serve.cjs', address))).status, 404);
 });
 
+test('浏览器 Worker 中存在 module shim 但没有 require 时仍使用浏览器依赖', () => {
+  const context = vm.createContext({ module: { exports: {} } });
+  for (const file of ['src/data/data.js', 'src/data/terrain-data.js', 'src/simulation/battle.js']) {
+    vm.runInContext(read(local(file)), context, { filename: file });
+  }
+  assert.equal(typeof context.Battle?.simulate, 'function');
+  assert.deepEqual(Object.keys(context.module.exports), []);
+});
+
 test('迁移后的评估入口可在独立 Node 进程加载全部求解依赖', () => {
   const code = [
     "const assert = require('node:assert/strict')",
-    "require('./src/data/data.js')",
-    "require('./src/data/terrain-data.js')",
-    "require('./src/simulation/battle.js')",
-    "require('./src/evaluation/stability.js')",
-    "assert.equal(typeof globalThis.LayoutSolver.evolve, 'function')",
-    "assert.equal(typeof globalThis.Stability.search, 'function')",
+    "const BattleData = require('./src/data/data.js')",
+    "delete globalThis.BattleData",
+    "const TerrainData = require('./src/data/terrain-data.js')",
+    "delete globalThis.TerrainData",
+    "const Battle = require('./src/simulation/battle.js')",
+    "assert.equal(Battle.towers, BattleData.towers)",
+    "delete globalThis.Battle",
+    "const LayoutSolver = require('./src/optimizer/solver.js')",
+    "assert.equal(typeof LayoutSolver.evolve, 'function')",
+    "delete globalThis.LayoutSolver",
+    "delete globalThis.SolverEvaluation",
+    "delete globalThis.SolverNeighborhoods",
+    "delete globalThis.SolverTopology",
+    "delete globalThis.SolverSeeds",
+    "const Stability = require('./src/evaluation/stability.js')",
+    "assert.equal(typeof Stability.search, 'function')",
+    "assert.equal(TerrainData, Stability.terrainData)",
   ].join(';');
   execFileSync(process.execPath, ['-e', code], { cwd: root, stdio: 'pipe' });
 });

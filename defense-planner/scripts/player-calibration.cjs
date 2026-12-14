@@ -77,12 +77,10 @@ async function main(argv = process.argv.slice(2)) {
   if (values.case) {
     const entry = entries.find(x => x.id === values.case);
     if (!entry) throw new Error('Unknown official layout: ' + values.case);
-    require('../src/data/data.js');
-    require('../src/data/terrain-data.js');
-    require('../src/simulation/battle.js');
-    require('../src/evaluation/stability.js');
+    const B = require('../src/simulation/battle.js');
+    const S = require('../src/evaluation/stability.js');
     const fixture = JSON.parse(fs.readFileSync(path.join(root, 'layouts', entry.file), 'utf8'));
-    console.log(JSON.stringify(await reviewLayout(entry, fixture, globalThis.Battle, globalThis.Stability)));
+    console.log(JSON.stringify(await reviewLayout(entry, fixture, B, S)));
     return;
   }
   const match = values.shard.match(/^(\d+)\/(\d+)$/);
