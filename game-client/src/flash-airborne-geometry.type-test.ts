@@ -32,7 +32,6 @@ void chosen
 void pathLength
 void index
 
-// @ts-expect-error grid points must contain exactly two coordinates
 Geometry.ringCandidates({
   width: 5,
   height: 5,
