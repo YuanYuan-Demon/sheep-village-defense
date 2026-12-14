@@ -35,6 +35,7 @@ void index
 Geometry.ringCandidates({
   width: 5,
   height: 5,
+  // @ts-expect-error center must be a two-coordinate grid point
   center: [2],
   minimum: 1,
   maximum: 3,
