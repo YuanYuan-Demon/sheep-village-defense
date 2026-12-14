@@ -77,12 +77,19 @@ test('本地服务根入口与页面目录入口均可加载白名单资源', { 
 test('迁移后的评估入口可在独立 Node 进程加载全部求解依赖', () => {
   const code = [
     "const assert = require('node:assert/strict')",
-    "require('./src/data/data.js')",
-    "require('./src/data/terrain-data.js')",
-    "require('./src/simulation/battle.js')",
-    "require('./src/evaluation/stability.js')",
-    "assert.equal(typeof globalThis.LayoutSolver.evolve, 'function')",
-    "assert.equal(typeof globalThis.Stability.search, 'function')",
+    "const BattleData = require('./src/data/data.js')",
+    "delete globalThis.BattleData",
+    "const TerrainData = require('./src/data/terrain-data.js')",
+    "delete globalThis.TerrainData",
+    "const Battle = require('./src/simulation/battle.js')",
+    "assert.equal(Battle.towers, BattleData.towers)",
+    "delete globalThis.Battle",
+    "const LayoutSolver = require('./src/optimizer/solver.js')",
+    "assert.equal(typeof LayoutSolver.evolve, 'function')",
+    "delete globalThis.LayoutSolver",
+    "const Stability = require('./src/evaluation/stability.js')",
+    "assert.equal(typeof Stability.search, 'function')",
+    "assert.equal(TerrainData, Stability.terrainData)",
   ].join(';');
   execFileSync(process.execPath, ['-e', code], { cwd: root, stdio: 'pipe' });
 });

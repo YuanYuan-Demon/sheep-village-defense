@@ -1349,7 +1349,7 @@
             else showStatus('正在筛选初始阵容，已比较 ' + formatNumber(count) + ' 个候选。');
             await yieldToPage();
           }
-        }, task.signal);
+        }, task.signal, globalThis.RemoteLayoutSearch);
         selectedBoard = found.board;
         tested = found.tested;
         searchStats = found.searchStats;

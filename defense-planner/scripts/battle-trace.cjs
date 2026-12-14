@@ -3,7 +3,8 @@ const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const { parseArgs } = require('node:util');
 const { traceWave, review } = require('../src/simulation/battle-trace.cjs');
-const B = globalThis.Battle;
+const B = require('../src/simulation/battle.js');
+const S = require('../src/evaluation/stability.js');
 
 function main() {
   const { values: args } = parseArgs({ options: {
@@ -25,7 +26,7 @@ function main() {
   const modes = args.mode === 'all' ? ['ordinary', 'randomBoss', 'boss'] : [args.mode];
   if (modes.some(mode => !['ordinary', 'randomBoss', 'boss'].includes(mode))) throw Error('Invalid --mode');
   if (args.sample !== undefined && modes.length !== 1) throw Error('--sample requires a single --mode');
-  const { samples, randomBossSamples, bossSamples } = globalThis.Stability.sampleDefaults;
+  const { samples, randomBossSamples, bossSamples } = S.sampleDefaults;
   const defaults = { ordinary: samples, randomBoss: randomBossSamples, boss: bossSamples };
   const maxTraces = integer(args['max-traces'], 'max-traces', 0, 10000);
   const interval = integer(args.interval, 'interval', 0, 100000);
@@ -34,7 +35,7 @@ function main() {
   const emit = row => fs.writeSync(1, JSON.stringify(row, (_, value) =>
     typeof value === 'number' && !Number.isFinite(value) ? String(value) : value) + '\n');
   for (const mode of modes) {
-    const count = args.samples === undefined ? defaults[mode] : integer(args.samples, 'samples', 1, globalThis.Stability.maxSamples);
+    const count = args.samples === undefined ? defaults[mode] : integer(args.samples, 'samples', 1, S.maxSamples);
     const selected = args.sample === undefined ? null : integer(args.sample, 'sample', 0, count - 1);
     const { plan, seed, waves, unavailableReason } = review(board, mode, count);
     if (unavailableReason) {

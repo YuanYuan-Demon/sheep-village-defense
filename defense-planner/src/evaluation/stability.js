@@ -1,16 +1,13 @@
 (() => {
   'use strict';
 
-  if (typeof module !== 'undefined' && module.exports) {
-    require('../optimizer/solver-topology.js');
-    require('../optimizer/solver-evaluation.js');
-    require('../optimizer/solver-seeds.js');
-    require('../optimizer/solver-neighborhoods.js');
-    require('../optimizer/solver.js');
-  }
-
-  const B = globalThis.Battle;
-  const terrainData = globalThis.TerrainData;
+  const isCommonJS = typeof module !== 'undefined' && module.exports;
+  const BattleData = isCommonJS ? require('../data/data.js') : globalThis.BattleData;
+  const B = isCommonJS ? require('../simulation/battle.js') : globalThis.Battle;
+  const terrainData = isCommonJS ? require('../data/terrain-data.js') : globalThis.TerrainData;
+  const LayoutSolver = isCommonJS ? require('../optimizer/solver.js') : LayoutSolver;
+  const SolverEvaluation = isCommonJS ? require('../optimizer/solver-evaluation.js') : SolverEvaluation;
+  const SolverNeighborhoods = isCommonJS ? require('../optimizer/solver-neighborhoods.js') : SolverNeighborhoods;
   const reviewSeeds = { ordinary: 0x0cb715e1, randomBoss: 0x7efb2dac, boss: 0x9f418f35 };
   const sampleDefaults = { samples: 512, randomBossSamples: 128, bossSamples: 64 };
   const maxSamples = 10000;
@@ -445,7 +442,7 @@
       if (cell.type === 'wall' || Object.hasOwn(B.supports, cell.type)) continue;
       const tower = B.towers[cell.type];
       if (!B.towerTypes.includes(cell.type) || !Number.isInteger(cell.level) || cell.level < 1 || cell.level > tower.lev_max
-          || (cell.gem && !Object.hasOwn(globalThis.BattleData.gemSkills, cell.gem))) return null;
+          || (cell.gem && !Object.hasOwn(BattleData.gemSkills, cell.gem))) return null;
     }
     const budget = B.budget(board.cells);
     if (!withinBudget(budget, caps)) return null;
@@ -464,13 +461,13 @@
   // The defense mode still requires per-family win non-regression at its
   // acceptance boundary; economy may trade modes under the shared deficits.
   function compareCandidates(a, b, target) {
-    const { defenseKey, compareKeys } = globalThis.LayoutSolver;
+    const { defenseKey, compareKeys } = LayoutSolver;
     return compareKeys(defenseKey(a.modes, target, a.cost, defenseObjective),
       defenseKey(b.modes, target, b.cost, defenseObjective));
   }
 
   function compareEconomy(a, b, target) {
-    const { defenseKey, compareKeys } = globalThis.LayoutSolver;
+    const { defenseKey, compareKeys } = LayoutSolver;
     return compareKeys(defenseKey(a.modes, target, a.cost, defenseObjective, true),
       defenseKey(b.modes, target, b.cost, defenseObjective, true));
   }
@@ -520,7 +517,7 @@
   function improvesRefinement(candidate, incumbent) {
     const after = defenseModes(candidate);
     const before = defenseModes(incumbent);
-    const threat = globalThis.LayoutSolver.residualThreat;
+    const threat = LayoutSolver.residualThreat;
     const vectors = stats => [stats.wins, ...threat(stats).map(n => -n)];
     for (let metric = 0; metric < 4; metric++) {
       const values = after.map((stats, index) => vectors(stats)[metric] - vectors(before[index])[metric]);
@@ -576,8 +573,8 @@
       return { best, tested };
     }
     const map = B.maps[initial.board.scenario.map];
-    const evaluation = globalThis.SolverEvaluation.create(initial.board, map);
-    const variants = globalThis.SolverNeighborhoods.budgetVariants;
+    const evaluation = SolverEvaluation.create(initial.board, map);
+    const variants = SolverNeighborhoods.budgetVariants;
     const control = [
       ...initial.failures.map(({ wave }) => wave),
       ...sampleWaves(map, 16, 0xa644b6c1),
@@ -586,7 +583,7 @@
     ];
     const seen = new Set([layoutKey(initial.board.cells)]);
     const screened = [];
-    const { compareKeys, residualThreat } = globalThis.LayoutSolver;
+    const { compareKeys, residualThreat } = LayoutSolver;
     const rank = (a, b) => b.trial.wins - a.trial.wins
       || compareKeys(residualThreat(a.trial), residualThreat(b.trial)) || a.cost - b.cost;
     async function gather(candidates, limit, waves = control, output = screened, visited = seen) {
@@ -683,14 +680,14 @@
     if (!valid) throw new Error('当前阵容不满足预算、建造或路线约束，请调整后再补强。');
     const { budget } = valid;
     const map = B.maps[board.scenario.map];
-    const evaluation = globalThis.SolverEvaluation.create(board, map);
+    const evaluation = SolverEvaluation.create(board, map);
     const positions = [];
     for (let y = 0; y < board.height; y++) {
       for (let x = 0; x < board.width; x++) {
         if (B.canBuild(board, x, y)) positions.push([B.cellKey(x, y), x, y]);
       }
     }
-    const operators = globalThis.SolverNeighborhoods.create({
+    const operators = SolverNeighborhoods.create({
       caps, positions, evaluation, canUseRoutes, checkpoint, next: random(0x78a2eef1), refining: true,
     });
     async function assess(candidate, routes) {
@@ -714,7 +711,7 @@
     best = polished.best;
     let tested = polished.tested;
     let improved = best !== initial ? 1 : 0;
-    const { compareKeys, residualThreat } = globalThis.LayoutSolver;
+    const { compareKeys, residualThreat } = LayoutSolver;
     const compare = (a, b) => b.wins - a.wins || compareKeys(residualThreat(a), residualThreat(b))
       || (a.margin === b.margin ? 0 : b.margin > a.margin ? 1 : -1);
     for (let round = 1; round <= 3; round++) {
@@ -962,7 +959,7 @@
         if (profile) profile.convergence.push({ elapsedMs: performance.now() - started, rounds: counters.rounds,
           cost, metTarget: meets(best), ...defenseObjective(reviewModes(report), target),
           modes: reviewModes(report).map(mode => mode && { wins: mode.wins, waves: mode.waves }),
-          residualRates: globalThis.LayoutSolver.residualRates(reviewModes(report)) });
+          residualRates: LayoutSolver.residualRates(reviewModes(report)) });
       }
       return best === entry;
     }
@@ -994,7 +991,7 @@
         (caps.bossSamples ?? sampleDefaults.bossSamples) ? sampleBossWaves(map, 2, 0xf4137d91) : [],
       ];
       const verifiedStatus = () => ({ key: best?.key, metTarget: meets(best) });
-      await globalThis.LayoutSolver.evolve(board, caps, { ...rules, waveBatches: trainingBatches(), validationBatches,
+      await LayoutSolver.evolve(board, caps, { ...rules, waveBatches: trainingBatches(), validationBatches,
         verifiedStatus, focusCandidate, profile, profileSource, started, deadline }, check, verify, counters);
     } catch (error) {
       if (error !== expired) throw error;
@@ -1011,10 +1008,10 @@
     };
   }
 
-  async function search(board, caps, target, checkpoint, progress, signal) {
+  async function search(board, caps, target, checkpoint, progress, signal, remoteSearch) {
     if (!board.terrain && board.scenario.map !== 'm2') throw new Error('请先录入该关的地形。');
-    if (globalThis.RemoteLayoutSearch) {
-      return globalThis.RemoteLayoutSearch.search(board, caps, target, checkpoint, progress, signal);
+    if (remoteSearch) {
+      return remoteSearch.search(board, caps, target, checkpoint, progress, signal);
     }
     caps = { ...caps, gems: caps.gems ?? {} };
     const map = B.maps[board.scenario.map];
@@ -1038,7 +1035,7 @@
         compareCandidates: economy ? compareEconomy : compareCandidates }, checkpoint, progress, signal);
     }
     const review = prepareReview(searchBoard, caps);
-    const found = await globalThis.LayoutSolver.search(searchBoard, caps, target, rules, checkpoint, progress);
+    const found = await LayoutSolver.search(searchBoard, caps, target, rules, checkpoint, progress);
     const candidates = new Map(references);
     for (const candidate of [found.board, ...(found.alternatives ?? [])]) {
       if (!candidate || !validateCandidate({ ...searchBoard, cells: candidate.cells }, caps, canUseRoutes)) continue;
@@ -1073,10 +1070,12 @@
       retainedReference: best.source ?? null };
   }
 
-  globalThis.Stability = {
+  const api = {
     terrainData, validateTerrain, parseTerrain, loadBoard, mapWarnings, canEvaluate, prepareBossBattle, prepareTraceReview,
     sampleWaves, sampleBossWaves, sampleRandomBossWaves, evaluate, evaluateBoss, evaluateRandomBoss, evaluateLayout,
     confidence, search, withinBudget, validateCandidate, compareCandidates, compareEconomy, sampleDefaults, maxSamples, defaultSearchSeconds, maxSearchSeconds,
-    routeMetrics: globalThis.SolverEvaluation.routeMetrics,
+    routeMetrics: SolverEvaluation.routeMetrics,
   };
+  if (isCommonJS) module.exports = api;
+  globalThis.Stability = api;
 })();
