@@ -7,7 +7,6 @@
 /** @typedef {{ path: GridKey[], cost: number, exit?: GridKey }} PathSearchResult */
 /** @typedef {{ checkOnly?: boolean }} ReplanOptions */
 
-
 // A new instance belongs to exactly one battle. Ground and air units share it.
 // The module owns path reservations, not unit motion, graph selection or RNG.
 class PathReservations {
