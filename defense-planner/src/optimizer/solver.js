@@ -1,12 +1,14 @@
 (() => {
   'use strict';
 
-  const B = globalThis.Battle;
-  const { runAlns } = typeof module !== 'undefined' && module.exports
-    ? require('./solver-alns.js')
-    : globalThis.SolverAlns;
-  const { createController } = typeof module !== 'undefined' && module.exports
-    ? require('./solver-alns-policy.js') : globalThis.SolverAlnsPolicy;
+  const isCommonJS = typeof module !== 'undefined' && module.exports;
+  const B = isCommonJS ? require('../simulation/battle.js') : globalThis.Battle;
+  const SolverEvaluation = isCommonJS ? require('./solver-evaluation.js') : SolverEvaluation;
+  const SolverNeighborhoods = isCommonJS ? require('./solver-neighborhoods.js') : SolverNeighborhoods;
+  const SolverTopology = isCommonJS ? require('./solver-topology.js') : SolverTopology;
+  const SolverSeeds = isCommonJS ? require('./solver-seeds.js') : SolverSeeds;
+  const { runAlns } = isCommonJS ? require('./solver-alns.js') : globalThis.SolverAlns;
+  const { createController } = isCommonJS ? require('./solver-alns-policy.js') : globalThis.SolverAlnsPolicy;
 
   const passed = (stats) => stats.wins / stats.waves;
   const margin = (stats) => stats.wins ? stats.margin : 0;
@@ -140,8 +142,8 @@
     const map = B.maps[board.scenario.map];
     caps = { ...caps, gems: caps.gems ?? {} };
     const next = random(0x12f91357);
-    const evaluation = globalThis.SolverEvaluation.create(board, map);
-    const neighborhoods = globalThis.SolverNeighborhoods;
+    const evaluation = SolverEvaluation.create(board, map);
+    const neighborhoods = SolverNeighborhoods;
     const positions = buildablePositions(board);
     const allowed = new Set(positions.map(([key]) => key));
     const training = sampleWaves(map, 32, 0x16a7e01);
@@ -233,9 +235,9 @@
     const wallLimit = Math.min(15, Math.floor(caps.silver * .17 / B.wallCost));
     const topologySeeds = [empty];
     if (wallLimit) {
-      const cuts = await globalThis.SolverTopology.cuts(empty.board, wallLimit, next, canUseRoutes, checkpoint);
+      const cuts = await SolverTopology.cuts(empty.board, wallLimit, next, canUseRoutes, checkpoint);
       if (wallLimit >= 5) {
-        const corridors = await globalThis.SolverTopology.corridorSeeds(empty.board, Math.min(10, wallLimit),
+        const corridors = await SolverTopology.corridorSeeds(empty.board, Math.min(10, wallLimit),
           canUseRoutes, checkpoint);
         for (const { cells } of corridors.slice(0, 2)) topologySeeds.push(register({ ...board, cells }));
       }
@@ -247,7 +249,7 @@
     }
     const context = { caps, next, checkpoint, positions, evaluation, canUseRoutes,
       topologySeeds: [...new Set(topologySeeds)].filter(Boolean).map((seed) => ({ cells: seed.board.cells, routes: seed.routes })) };
-    for await (const candidate of globalThis.SolverSeeds.generate(board, caps, context)) {
+    for await (const candidate of SolverSeeds.generate(board, caps, context)) {
       await screen(register(candidate), '初始阵型');
       await step();
     }
@@ -392,7 +394,7 @@
   async function evolve(board, caps, rules, checkpoint, review, counters) {
     const { canUseRoutes, validateCandidate, compareCandidates, defenseObjective, target, layoutKey, prepareEvaluator, random, waveBatches, references, referenceSeed } = rules;
     const map = B.maps[board.scenario.map];
-    const evaluation = globalThis.SolverEvaluation.create(board, map);
+    const evaluation = SolverEvaluation.create(board, map);
     const positions = buildablePositions(board);
     const allowed = new Set(positions.map(([key]) => key));
     const searchSeed = caps.searchSeed ?? Math.floor(Math.random() * 2 ** 32);
@@ -402,13 +404,13 @@
     if (profile) profile.searchSeed = searchSeed;
     const adaptive = caps.alnsStrategy !== 'legacy';
     const context = { caps, next, checkpoint, positions, evaluation, canUseRoutes, topologySeeds: [], adaptive };
-    const operators = globalThis.SolverNeighborhoods.create(context);
+    const operators = SolverNeighborhoods.create(context);
     if (!rules.economy || adaptive) operators.push({
       name: '剩余预算精调',
-      propose: entry => globalThis.SolverNeighborhoods.budgetVariants(entry, caps),
+      propose: entry => SolverNeighborhoods.budgetVariants(entry, caps),
     });
     if (rules.focusCandidate) {
-      const focused = globalThis.SolverNeighborhoods.create({ ...context, refining: true })[0];
+      const focused = SolverNeighborhoods.create({ ...context, refining: true })[0];
       operators.push({ name: '失败路线定向补强', propose: async (entry, round) => {
         // Refresh on each focused proposal: a previously explored parent may now be the verified incumbent.
         entry.focus = await rules.focusCandidate(entry);
@@ -571,7 +573,7 @@
       if (!rules.economy || !champion || (adaptive && !rules.verifiedStatus?.().metTarget)) return false;
       if (compressionKey !== champion.signature) {
         compressionKey = champion.signature;
-        compression = globalThis.SolverNeighborhoods.economyVariants(champion, caps);
+        compression = SolverNeighborhoods.economyVariants(champion, caps);
       }
       // Limit each pass so that compression cannot starve other neighborhoods.
       for (let attempts = 0; attempts < 12; attempts++) {
@@ -612,7 +614,7 @@
     if (positions.length && caps.silver >= B.towers.shaota.price && seedRoom()) {
       const empty = { ...board, cells: {} };
       const wallLimit = Math.min(10, Math.floor(caps.silver * .17 / B.wallCost));
-      const seedLayouts = globalThis.SolverSeeds.generate(board, caps, context);
+      const seedLayouts = SolverSeeds.generate(board, caps, context);
       for await (const candidate of seedLayouts) {
         const entry = proposal(candidate);
         if (entry) { await train(entry); seedCount++; }
@@ -621,13 +623,13 @@
         if (!seedRoom()) break;
       }
       if (wallLimit && seedRoom()) {
-        const cuts = await globalThis.SolverTopology.cuts(empty, wallLimit, next, canUseRoutes, checkpoint);
+        const cuts = await SolverTopology.cuts(empty, wallLimit, next, canUseRoutes, checkpoint);
         context.topologySeeds = cuts.slice(0, 4).map((cut) => {
           const cells = Object.fromEntries(cut.map((key) => [key, { type: 'wall' }]));
           return { cells, routes: B.findRoutes({ ...board, cells }) };
         });
         if (context.topologySeeds.length) {
-          for await (const candidate of globalThis.SolverSeeds.generate(board, caps, context)) {
+          for await (const candidate of SolverSeeds.generate(board, caps, context)) {
             const entry = proposal(candidate);
             if (entry) { await train(entry); seedCount++; }
             await checkpoint();
@@ -818,5 +820,7 @@
     }
   }
 
-  globalThis.LayoutSolver = { search, evolve, trainingState, compareTrainingStates, defenseKey, compareKeys, residualThreat, residualRates };
+  const api = { search, evolve, trainingState, compareTrainingStates, defenseKey, compareKeys, residualThreat, residualRates };
+  if (isCommonJS) module.exports = api;
+  globalThis.LayoutSolver = api;
 })();

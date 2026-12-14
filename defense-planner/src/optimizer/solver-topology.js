@@ -1,7 +1,8 @@
 (() => {
   'use strict';
 
-  const B = globalThis.Battle;
+  const isCommonJS = typeof module !== 'undefined' && module.exports;
+  const B = isCommonJS ? require('../simulation/battle.js') : globalThis.Battle;
   const wall = { type: 'wall' };
 
   function distances(edges, origins) {
@@ -188,5 +189,7 @@
     return [...corridors.values()].filter(Boolean).sort((a, b) => b.merit - a.merit);
   }
 
-  globalThis.SolverTopology = { cuts, corridorSeeds };
+  const api = { cuts, corridorSeeds };
+  if (isCommonJS) module.exports = api;
+  globalThis.SolverTopology = api;
 })();
