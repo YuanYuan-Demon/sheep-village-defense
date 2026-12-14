@@ -5,11 +5,12 @@
   "scripts": {
     "dev": "vite",
     "assets": "node tools/convert.mjs",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && npm run typecheck:airborne-geometry && vite build",
     "preview": "vite preview",
     "test": "node tools/browser-test.mjs",
     "start:local": "node tools/local-launch.mjs",
-    "test:unit": "node --test tools/rules.test.mts tools/local-state.test.mjs"
+    "test:unit": "node --test tools/rules.test.mts tools/local-state.test.mjs",
+    "typecheck:airborne-geometry": "tsc --noEmit -p tsconfig.airborne-geometry.json"
   },
   "dependencies": {
     "@capacitor/core": "8.7.1",

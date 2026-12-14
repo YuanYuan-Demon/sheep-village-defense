@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "allowJs": true,
+    "noEmit": true,
+    "strict": true,
+    "types": []
+  },
+  "include": ["type-tests/flash-airborne-geometry.type-test.ts"]
+}
