@@ -201,8 +201,18 @@ function createWorker() {
   const failed = () => {
     if (worker === instance) workerFailed('战斗线程异常，请重试')
   }
-  instance.onerror = (e) => { e.preventDefault(); failed() }
-  instance.onmessageerror = failed
+  instance.onerror = (e) => {
+    e.preventDefault()
+    console.error('[worker error]', {
+      message: e.message, filename: e.filename, lineno: e.lineno, colno: e.colno,
+      stack: e.error instanceof Error ? e.error.stack : String(e.error),
+    })
+    failed()
+  }
+  instance.onmessageerror = () => {
+    console.error('[worker message error]')
+    failed()
+  }
   instance.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
     if (worker !== instance || (mode !== 'busy' && mode !== 'fight')) return
     try {
