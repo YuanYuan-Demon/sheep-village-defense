@@ -5,9 +5,9 @@
   const BattleData = isCommonJS ? require('../data/data.js') : globalThis.BattleData;
   const B = isCommonJS ? require('../simulation/battle.js') : globalThis.Battle;
   const terrainData = isCommonJS ? require('../data/terrain-data.js') : globalThis.TerrainData;
-  const LayoutSolver = isCommonJS ? require('../optimizer/solver.js') : LayoutSolver;
-  const SolverEvaluation = isCommonJS ? require('../optimizer/solver-evaluation.js') : SolverEvaluation;
-  const SolverNeighborhoods = isCommonJS ? require('../optimizer/solver-neighborhoods.js') : SolverNeighborhoods;
+  const LayoutSolver = isCommonJS ? require('../optimizer/solver.js') : globalThis.LayoutSolver;
+  const SolverEvaluation = isCommonJS ? require('../optimizer/solver-evaluation.js') : globalThis.SolverEvaluation;
+  const SolverNeighborhoods = isCommonJS ? require('../optimizer/solver-neighborhoods.js') : globalThis.SolverNeighborhoods;
   const reviewSeeds = { ordinary: 0x0cb715e1, randomBoss: 0x7efb2dac, boss: 0x9f418f35 };
   const sampleDefaults = { samples: 512, randomBossSamples: 128, bossSamples: 64 };
   const maxSamples = 10000;

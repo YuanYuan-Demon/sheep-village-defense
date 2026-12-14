@@ -3,10 +3,10 @@
 
   const isCommonJS = typeof module !== 'undefined' && module.exports;
   const B = isCommonJS ? require('../simulation/battle.js') : globalThis.Battle;
-  const SolverEvaluation = isCommonJS ? require('./solver-evaluation.js') : SolverEvaluation;
-  const SolverNeighborhoods = isCommonJS ? require('./solver-neighborhoods.js') : SolverNeighborhoods;
-  const SolverTopology = isCommonJS ? require('./solver-topology.js') : SolverTopology;
-  const SolverSeeds = isCommonJS ? require('./solver-seeds.js') : SolverSeeds;
+  const SolverEvaluation = isCommonJS ? require('./solver-evaluation.js') : globalThis.SolverEvaluation;
+  const SolverNeighborhoods = isCommonJS ? require('./solver-neighborhoods.js') : globalThis.SolverNeighborhoods;
+  const SolverTopology = isCommonJS ? require('./solver-topology.js') : globalThis.SolverTopology;
+  const SolverSeeds = isCommonJS ? require('./solver-seeds.js') : globalThis.SolverSeeds;
   const { runAlns } = isCommonJS ? require('./solver-alns.js') : globalThis.SolverAlns;
   const { createController } = isCommonJS ? require('./solver-alns-policy.js') : globalThis.SolverAlnsPolicy;
 

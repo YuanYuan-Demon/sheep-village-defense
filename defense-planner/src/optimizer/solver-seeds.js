@@ -3,8 +3,8 @@
 
   const isCommonJS = typeof module !== 'undefined' && module.exports;
   const B = isCommonJS ? require('../simulation/battle.js') : globalThis.Battle;
-  const SolverEvaluation = isCommonJS ? require('./solver-evaluation.js') : SolverEvaluation;
-  const TerrainData = isCommonJS ? require('../data/terrain-data.js') : TerrainData;
+  const SolverEvaluation = isCommonJS ? require('./solver-evaluation.js') : globalThis.SolverEvaluation;
+  const TerrainData = isCommonJS ? require('../data/terrain-data.js') : globalThis.TerrainData;
   const sum = (values) => values.reduce((total, value) => total + value, 0);
 
   // Wall lines and core sites from 全地图阵型推荐 2026.12, figures 01-01, 03-01 and 04-01.

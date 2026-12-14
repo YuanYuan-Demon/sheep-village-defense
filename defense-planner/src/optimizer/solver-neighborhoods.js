@@ -3,8 +3,8 @@
 
   const isCommonJS = typeof module !== 'undefined' && module.exports;
   const B = isCommonJS ? require('../simulation/battle.js') : globalThis.Battle;
-  const SolverEvaluation = isCommonJS ? require('./solver-evaluation.js') : SolverEvaluation;
-  const SolverTopology = isCommonJS ? require('./solver-topology.js') : SolverTopology;
+  const SolverEvaluation = isCommonJS ? require('./solver-evaluation.js') : globalThis.SolverEvaluation;
+  const SolverTopology = isCommonJS ? require('./solver-topology.js') : globalThis.SolverTopology;
   const towerPrices = Object.fromEntries(B.towerTypes.map((type) => [
     type, Array.from({ length: B.towers[type].lev_max + 1 }, (_, level) =>
       level ? B.towerCost(type, 0, level) : 0),
