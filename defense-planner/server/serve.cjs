@@ -18,13 +18,10 @@ const staticFiles = new Map([
     'src/optimizer/solver-evaluation.js', 'src/evaluation/stability.js'].map(name => [name, name]),
 ]);
 
-require('../src/data/data.js');
-require('../src/data/terrain-data.js');
-require('../src/simulation/battle.js');
-require('../src/evaluation/stability.js');
-const B = globalThis.Battle;
-const S = globalThis.Stability;
-const gemTypes = globalThis.BattleData.gems;
+const BattleData = require('../src/data/data.js');
+const B = require('../src/simulation/battle.js');
+const S = require('../src/evaluation/stability.js');
+const gemTypes = BattleData.gems;
 
 function validateSearch(input) {
   const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
