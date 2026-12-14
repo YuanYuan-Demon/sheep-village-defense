@@ -79,7 +79,19 @@ try {
 
   await page.setViewportSize({ width: 1280, height: 850 })
   await page.waitForTimeout(400)
+  page.on('worker', (worker) => {
+    worker.on('console', (message) => console.error('[worker]', message.type(), message.text()))
+    worker.on('pageerror', (error) => console.error('[worker pageerror]', error.message))
+  })
   await click('start')
+  await page.locator('#pause').waitFor({ state: 'visible' }).catch(async (error) => {
+    console.error('[pause diagnostic]', JSON.stringify({
+      hint: await text('hint'),
+      fightHidden: await page.locator('#fight').evaluate((node) => node.hidden),
+      buildHidden: await page.locator('#build').evaluate((node) => node.hidden),
+    }))
+    throw error
+  })
   await click('pause')
   const paused = await text('count')
   await page.waitForTimeout(450)
