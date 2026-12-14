@@ -78,6 +78,7 @@ function find(edges,start,goal,options={}) {
   if(start===goal) return {path:[goal],cost:0};
   const [gx,gy]=position(goal);
   // AS3 int arithmetic: truncate toward zero and keep signed 32-bit semantics.
+  /** @param {GridKey} key @param {number} g @returns {number} */
   const score=(key,g)=>{
     if(hasTeleport) return g;
     const [x,y]=position(key);
@@ -88,11 +89,13 @@ function find(edges,start,goal,options={}) {
   const closed=new Set();
   /** @type {(OpenNode | null)[]} */
   const heap=[null];
+  /** @param {number} i @param {number} j */
   const swap=(i,j)=>{
     const a=/** @type {OpenNode} */ (heap[i]);
     const b=/** @type {OpenNode} */ (heap[j]);
     heap[i]=b;heap[j]=a;a.index=j;b.index=i;
   };
+  /** @param {OpenNode} node */
   const up=node=>{
     let i=node.index;
     while(i>1){const p=Math.floor(i/2);if(/** @type {OpenNode} */ (heap[i]).score>=/** @type {OpenNode} */ (heap[p]).score)break;swap(i,p);i=p;}
