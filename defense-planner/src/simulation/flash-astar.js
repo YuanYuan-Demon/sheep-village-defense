@@ -85,6 +85,6 @@ function bestExit(graph,start,options) {
   return best;
 }
 const api = {find,bestExit};
-if (typeof module !== 'undefined' && module.exports) module.exports = api;
+if (typeof module !== 'undefined' && module.exports && typeof require === 'function') module.exports = api;
 else globalThis.FlashAStar = api;
 })();

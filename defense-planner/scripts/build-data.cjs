@@ -149,7 +149,7 @@ const data = {
   maps: Object.fromEntries(maps), gems, gemColors, gemSkills, projectiles: Object.fromEntries(projectiles),
   terrainTypes, conveyerSpeed: originalConfig.system_simple.conveyer_speed,
 };
-fs.writeFileSync(path.join(__dirname, '../src/data/data.js'), `globalThis.BattleData = ${JSON.stringify(data)};\nif (typeof module !== 'undefined' && module.exports) module.exports = globalThis.BattleData;\n`);
+fs.writeFileSync(path.join(__dirname, '../src/data/data.js'), `globalThis.BattleData = ${JSON.stringify(data)};\nif (typeof module !== 'undefined' && module.exports && typeof require === 'function') module.exports = globalThis.BattleData;\n`);
 
 const terrainDirectory = process.argv[2];
 const terrain = Object.fromEntries(readRows('maps/terrain.jsonl').filter(({ id }) => data.maps[id])
@@ -163,4 +163,4 @@ if (terrainDirectory) {
   }
 }
 fs.writeFileSync(path.join(__dirname, '../src/data/terrain-data.js'),
-  `globalThis.TerrainData = ${JSON.stringify(terrain)};\nif (typeof module !== 'undefined' && module.exports) module.exports = globalThis.TerrainData;\n`);
+  `globalThis.TerrainData = ${JSON.stringify(terrain)};\nif (typeof module !== 'undefined' && module.exports && typeof require === 'function') module.exports = globalThis.TerrainData;\n`);

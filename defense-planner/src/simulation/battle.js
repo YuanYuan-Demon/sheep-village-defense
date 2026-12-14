@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const isCommonJS = typeof module !== 'undefined' && module.exports;
+  const isCommonJS = typeof module !== 'undefined' && module.exports && typeof require === 'function';
   const BattleData = isCommonJS ? require('../data/data.js') : globalThis.BattleData;
   const { towers, wolves, maps, gemColors, gemSkills, projectiles } = BattleData;
   const supports = Object.assign(Object.create(null), BattleData.supports);

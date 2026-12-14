@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  const isCommonJS = typeof module !== 'undefined' && module.exports;
+  const isCommonJS = typeof module !== 'undefined' && module.exports && typeof require === 'function';
   const B = isCommonJS ? require('../simulation/battle.js') : globalThis.Battle;
   const SolverEvaluation = isCommonJS ? require('./solver-evaluation.js') : globalThis.SolverEvaluation;
   const TerrainData = isCommonJS ? require('../data/terrain-data.js') : globalThis.TerrainData;

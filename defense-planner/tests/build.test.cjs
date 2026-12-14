@@ -74,6 +74,15 @@ test('本地服务根入口与页面目录入口均可加载白名单资源', { 
   assert.equal((await fetch(new URL('server/serve.cjs', address))).status, 404);
 });
 
+test('浏览器 Worker 中存在 module shim 但没有 require 时仍使用浏览器依赖', () => {
+  const context = vm.createContext({ module: { exports: {} } });
+  for (const file of ['src/data/data.js', 'src/data/terrain-data.js', 'src/simulation/battle.js']) {
+    vm.runInContext(read(local(file)), context, { filename: file });
+  }
+  assert.equal(typeof context.Battle?.simulate, 'function');
+  assert.deepEqual(Object.keys(context.module.exports), []);
+});
+
 test('迁移后的评估入口可在独立 Node 进程加载全部求解依赖', () => {
   const code = [
     "const assert = require('node:assert/strict')",
