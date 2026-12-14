@@ -23,6 +23,18 @@ test('ties use right-left-down-up and strict heap comparisons; exits keep input 
   assert.deepEqual(bestExit({edges:graph(),exits:['C2','A2']},'B2'),
     {path:['C2'],cost:100,exit:'C2'});
 });
+test('custom neighbor provider controls directed traversal without mutating source edges',()=>{
+  const edges=new Map([['A1',['B1']],['B1',['C1']],['C1',[]]]);
+  const before=[...edges].map(([key,adjacent])=>[key,[...adjacent]]);
+  const visited=[];
+  const route=find(edges,'A1','C1',{neighbors:key=>{
+    visited.push(key);
+    return edges.get(key)??[];
+  }});
+  assert.deepEqual(route,{path:['B1','C1'],cost:200});
+  assert.deepEqual(visited,['A1','B1']);
+  assert.deepEqual([...edges],before);
+});
 test('a map with teleport disables the heuristic for the entire search',()=>{
   const edges=new Map([['A1',['B1','A2']],['B1',['C1']],['C1',['D1']],['A2',['D1']],['D1',[]]]);
   assert.deepEqual(find(edges,'A1','D1',{hasTeleport:true}),{path:['A2','D1'],cost:200});
