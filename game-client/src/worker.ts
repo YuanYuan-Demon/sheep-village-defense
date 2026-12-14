@@ -2,6 +2,15 @@ import { B, board, map, order, scores, validate, won, money } from './rules'
 import type { WorkerRequest, WorkerResponse, Save, Cells, Kind, Shot } from './rules'
 import { ReplayProducer } from './replay-stream'
 
+function isShotEvent(value: unknown): value is Shot {
+  if (typeof value !== 'object' || value === null) return false
+  const event = value as Record<string, unknown>
+  return event.type === 'fire' &&
+    typeof event.tower === 'string' &&
+    typeof event.frame === 'number' &&
+    (event.wolf === undefined || typeof event.wolf === 'number')
+}
+
 const config = (s: Save) => ({
   score: scores[s.wave],
   difficulty: 1,
@@ -15,8 +24,8 @@ function play(s: Save) {
   const shots: Shot[] = []
   const iterator = B.playBattle(B.prepare(board(s.cells)), order, {
     ...config(s),
-    onEvent(e: Shot) {
-      if (e.type === 'fire') shots.push(e)
+    onEvent(event: unknown) {
+      if (isShotEvent(event)) shots.push(event)
     },
   })
   return new ReplayProducer(iterator, shots)
