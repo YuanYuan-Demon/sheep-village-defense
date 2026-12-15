@@ -54,7 +54,7 @@ npm run benchmark -- --case kaxi-22k-large --mode review --repeat 3
 | tests | 回归测试 |
 | layouts | 可导入阵容 |
 
-`src/simulation/grid-geometry.ts` 独立提供坐标转换、方向顺序、距离、边界和出入口外延；`battle.js` 保留原有公开接口。专项回归：`node --test defense-planner/tests/grid-geometry.test.cjs`（仓库根目录），不加载战斗或游戏数据。严格类型检查：安装规划器锁定依赖后执行 `npm --prefix defense-planner run typecheck`，客户端构建也会检查同一配置。Node 24 直接加载 TS，浏览器统一使用擦除类型并改写相对导入后的 JS。已迁移网格几何、A*、空降几何、路径预留、地形、静态路径图及两个独立 ALNS 模块；战斗核心、评价等其余业务模块尚未完成迁移。防御塔属性、升级造价、宝石效果和光环计算已迁入 `tower-attributes.ts`；共享帧率及二次多项式计算见 `simulation-math.ts`。独立测试：`node --test tests/tower-attributes.test.cjs`。地形与路径图专项测试：`node --test tests/terrain.test.cjs tests/route-graph.test.cjs`（规划器目录），直接加载 TS 模块与生成数据，不加载 Battle。此阶段不修改地形、路径及战斗规则，不改变 CI staged 白名单。
+`src/simulation/grid-geometry.ts` 独立提供坐标转换、方向顺序、距离、边界和出入口外延；`battle.js` 保留原有公开接口。专项回归：`node --test defense-planner/tests/grid-geometry.test.cjs`（仓库根目录），不加载战斗或游戏数据。严格类型检查：安装规划器锁定依赖后执行 `npm --prefix defense-planner run typecheck`，客户端构建也会检查同一配置。Node 24 直接加载 TS，浏览器统一使用擦除类型并改写相对导入后的 JS。已迁移网格几何、A*、空降几何、路径预留、地形、静态路径图及两个独立 ALNS 模块；战斗核心、评价等其余业务模块尚未完成迁移。防御塔属性、升级造价、宝石效果和光环计算已迁入 `tower-attributes.ts`；共享帧率及二次多项式计算见 `simulation-math.ts`。独立测试：`node --test tests/tower-attributes.test.cjs`。动态寻路和狼位移状态迁入 `dynamic-paths.ts`，每场战斗独立持有地空共享路径预留、传送计数及随机状态；独立测试：`node --test tests/dynamic-paths.test.cjs`。地形与路径图专项测试：`node --test tests/terrain.test.cjs tests/route-graph.test.cjs`（规划器目录），直接加载 TS 模块与生成数据，不加载 Battle。此阶段不修改地形、路径及战斗规则，不改变 CI staged 白名单。
 
 核心脚本供 Node 服务和浏览器 Worker 共同使用。当前支持范围、兼容接口及模型限制见[算法架构](../docs/当前算法架构.md)和[战斗模拟设计](../docs/战斗模拟设计.md)。历史实验与旧修复说明见[归档](../archive/algorithm-history/README.md)。
 
