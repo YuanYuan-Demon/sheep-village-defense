@@ -199,7 +199,7 @@ import type { BoardTool } from './board-editor.ts';
   });
   $('apply-terrain').addEventListener('click', () => {
     try {
-      const terrain = S.parseTerrain($('terrain-input').value);
+      const terrain = S.parseTerrain($<HTMLTextAreaElement>('terrain-input').value);
       const board = S.loadBoard(state.scenario.map, terrain);
       replacePlan(validatePlan({ ...board, limits: state.limits }), '已应用地形。可按预算计算阵容。');
     } catch (error) {
