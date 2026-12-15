@@ -47,3 +47,26 @@ test('editor mutates only successful placements and preserves manual endpoint ru
   assert.notEqual(resizeManualBoard(terrain,3,3),'');assert.notEqual(applyCellTool(terrain,'A1','entry'),'');
   assert.equal(JSON.stringify(terrain),original);
 });
+
+test('report display distinguishes rounded perfect rate, pending waves and actual budget',()=>{
+  const {renderResult}=require('../web/report-view.ts');
+  const {stats}=require('../src/evaluation/evaluation-stats.ts');
+  const board=validatePlan(S.loadBoard('m1'));
+  function node(tag){return {tag,children:[],style:{},attributes:{},append(...nodes){this.children.push(...nodes);},setAttribute(key,value){this.attributes[key]=value;}}}
+  const document={createElement:node,createDocumentFragment:()=>node('fragment')};
+  const ordinary={...stats(),waves:1000000,wins:999999,pending:1,margin:1};
+  const report={map:'m1',score:board.scenario.score,difficulty:1.3,seed:'123',stats:ordinary,
+    budget:B.budget(board.cells,board.baseline),ground:[],
+    randomBoss:{score:0,seed:1,bosses:[],stats:null},
+    boss:{score:0,seed:1,bosses:[],order:[],missing:[],stats:null}};
+  const output=renderResult(report,board,document);
+  const descendants=root=>[root,...root.children.flatMap(descendants)];
+  const nodes=descendants(output);
+  assert.ok(nodes.some(n=>n.textContent==='<100.00%'));
+  assert.ok(nodes.some(n=>n.textContent?.includes('1 次未结算')));
+  assert.ok(nodes.some(n=>n.textContent?.includes('1 波未结算，按未通过计。')));
+  assert.ok(nodes.some(n=>n.textContent?.includes('实际造价')&&n.textContent.includes('通关造价（仅塔）')));
+  assert.ok(nodes.some(n=>n.textContent?.includes('不代表真实通关概率保证')));
+  const meter=nodes.find(n=>n.attributes.role==='meter');
+  assert.equal(meter.attributes['aria-valuetext'],'999999 / 1000000 零漏通关');
+});
