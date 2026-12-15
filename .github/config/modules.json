@@ -54,12 +54,12 @@
     "defense-planner/src/simulation/flash-airborne-geometry.ts"
   ],
   "calibration": [
-    "defense-planner/scripts/battle-determinism.cjs",
+    "defense-planner/scripts/battle-determinism.ts",
     "defense-planner/scripts/battle-trace.ts",
     "defense-planner/scripts/furnace-airborne-diagnostic.cjs",
     "defense-planner/scripts/furnace-volcano-diagnostic.cjs",
     "defense-planner/scripts/paired-calibration.cjs",
-    "defense-planner/scripts/player-calibration.cjs"
+    "defense-planner/scripts/player-calibration.ts"
   ],
   "benchmark": [
     "defense-planner/scripts/benchmark.ts",

@@ -1,19 +1,27 @@
-'use strict';
 // Fixed player-layout calibration. Never changes a fixture, budget, or wave sampler.
-const fs = require('node:fs');
-const path = require('node:path');
-const { spawnSync, execFileSync } = require('node:child_process');
-const { parseArgs } = require('node:util');
-const root = path.resolve(__dirname, '..');
-const counts = Object.freeze({ samples: 512, randomBossSamples: 128, bossSamples: 64 });
-function parseIndex(markdown) {
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync, execFileSync } from 'node:child_process';
+import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import type { EvaluationBoard, EvaluationMap } from '../src/evaluation/board-constraints.ts';
+import type { SearchCaps } from '../src/evaluation/search-orchestration.ts';
+
+const filename = fileURLToPath(import.meta.url);
+const root = path.resolve(path.dirname(filename), '..');
+export type PlayerEntry = { id: string; title: string; file: string; remark: string; scope: 'boss-only' | 'manual' | 'extreme' | 'reported-idle' | 'unknown' };
+export type LayoutFixture = EvaluationBoard & { schema: number; limits: SearchCaps };
+type BattleApi = Pick<typeof import('../src/simulation/battle.ts').default, 'budget'> & { maps: Readonly<Record<string, EvaluationMap>> };
+type StabilityApi = Pick<typeof import('../src/evaluation/stability.ts').default, 'canEvaluate' | 'validateCandidate' | 'evaluateLayout'>;
+export const counts = Object.freeze({ samples: 512, randomBossSamples: 128, bossSamples: 64 });
+export function parseIndex(markdown: string): PlayerEntry[] {
   const entries = [];
   const ids = new Set(), files = new Set();
   for (const line of markdown.split(/\r?\n/)) {
     const cols = line.split('|').map(s => s.trim());
     if (cols[3] !== '正式布局') continue;
     const [, id, title, , link, remark] = cols;
-    const match = link.match(/^\[[^\]]+\]\(([^)]+)\)$/);
+    const match = link?.match(/^\[[^\]]+\]\(([^)]+)\)$/);
     const file = match && decodeURIComponent(match[1]);
     if (!/^\d{2}-\d{2}$/.test(id) || !title || !file || !/^[^/\\]+\.json$/.test(file) ||
         file === '.json' || ids.has(id) || files.has(file)) {
@@ -29,12 +37,12 @@ function parseIndex(markdown) {
   if (!entries.length) throw new Error('No official player layouts found');
   return entries;
 }
-function shardEntries(entries, shard, shards) {
+export function shardEntries<T>(entries: readonly T[], shard: number, shards: number) {
   if (!Number.isSafeInteger(shards) || shards < 1 || !Number.isSafeInteger(shard) || shard < 1 || shard > shards)
     throw new Error('Invalid shard');
   return entries.filter((_, i) => i % shards === shard - 1);
 }
-async function reviewLayout(entry, fixture, B, S) {
+export async function reviewLayout(entry: PlayerEntry, fixture: LayoutFixture, B: BattleApi, S: StabilityApi) {
   if (fixture.schema !== 2 || !fixture.scenario || !fixture.limits) throw new Error('Invalid layout schema');
   const board = { ...fixture, limits: { ...fixture.limits, ...counts } };
   const budget = B.budget(board.cells);
@@ -77,22 +85,22 @@ async function main(argv = process.argv.slice(2)) {
   if (values.case) {
     const entry = entries.find(x => x.id === values.case);
     if (!entry) throw new Error('Unknown official layout: ' + values.case);
-    const B = require('../src/simulation/battle.ts');
-    const S = require('../src/evaluation/stability.ts');
-    const fixture = JSON.parse(fs.readFileSync(path.join(root, 'layouts', entry.file), 'utf8'));
+    const { default: B } = await import('../src/simulation/battle.ts');
+    const { default: S } = await import('../src/evaluation/stability.ts');
+    const fixture = JSON.parse(fs.readFileSync(path.join(root, 'layouts', entry.file), 'utf8')) as LayoutFixture;
     console.log(JSON.stringify(await reviewLayout(entry, fixture, B, S)));
     return;
   }
   const match = values.shard.match(/^(\d+)\/(\d+)$/);
   if (!match) throw new Error('Invalid --shard (expected N/M)');
   const selected = shardEntries(entries, Number(match[1]), Number(match[2]));
-  const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
+  const git = (args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
   console.log(JSON.stringify({ type: 'environment', commit: git(['rev-parse', 'HEAD']),
     dirty: Boolean(git(['status', '--porcelain'])), node: process.version, platform: process.platform,
     arch: process.arch, shard: values.shard, total: entries.length, selected: selected.length, requested: counts }));
   let errors = 0;
   for (const entry of selected) {
-    const child = spawnSync(process.execPath, [__filename, '--case', entry.id], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
+    const child = spawnSync(process.execPath, [filename, '--case', entry.id], { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 });
     try {
       if (child.error || child.status !== 0) throw new Error(child.error?.message || child.stderr.trim() || 'Child exit ' + child.status);
       const result = JSON.parse(child.stdout.trim());
@@ -100,12 +108,11 @@ async function main(argv = process.argv.slice(2)) {
       console.log(JSON.stringify(result));
     } catch (error) {
       errors++;
-      console.log(JSON.stringify({ type: 'layout-review', status: 'error', ...entry, message: error.message }));
+      console.log(JSON.stringify({ type: 'layout-review', status: 'error', ...entry, message: error instanceof Error ? error.message : String(error) }));
     }
   }
   console.log(JSON.stringify({ type: 'shard-summary', shard: values.shard, selected: selected.length,
     completed: selected.length - errors, errors }));
   if (errors) process.exitCode = 1;
 }
-module.exports = { counts, parseIndex, shardEntries, reviewLayout };
-if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
+if (process.argv[1] && path.resolve(process.argv[1]) === filename) main().catch(error => { console.error(error); process.exitCode = 1; });

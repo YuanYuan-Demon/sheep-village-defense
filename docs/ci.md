@@ -69,7 +69,7 @@ npm --prefix defense-planner run build:site
 ```powershell
 $out = Join-Path ([IO.Path]::GetTempPath()) ("sheep-determinism-" + [Guid]::NewGuid())
 New-Item -ItemType Directory -Path $out | Out-Null
-$script = 'defense-planner/scripts/battle-determinism.cjs'
+$script = 'defense-planner/scripts/battle-determinism.ts'
 foreach ($mode in @('static', 'dynamic')) {
     $a = Join-Path $out "$mode-scan-1.json"
     $b = Join-Path $out "$mode-scan-2.json"

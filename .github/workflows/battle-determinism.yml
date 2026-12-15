@@ -25,7 +25,7 @@ jobs:
           node-version: '24.22.3'
           package-manager-cache: false
       - run: node --test defense-planner/tests/battle-determinism.test.cjs
-      - run: node defense-planner/scripts/battle-determinism.cjs --engine-root engine --output scan.json
+      - run: node defense-planner/scripts/battle-determinism.ts --engine-root engine --output scan.json
       - uses: actions/upload-artifact@v7
         with:
           name: scan-${{ matrix.repeat }}
@@ -50,7 +50,7 @@ jobs:
           pattern: scan-*
           path: scans
       - run: |
-          node defense-planner/scripts/battle-determinism.cjs --compare scans/*/scan.json --output selection.json
+          node defense-planner/scripts/battle-determinism.ts --compare scans/*/scan.json --output selection.json
           cat selection.json
       - uses: actions/upload-artifact@v7
         with:
@@ -80,7 +80,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: determinism-selection
-      - run: node defense-planner/scripts/battle-determinism.cjs --engine-root engine --selection selection.json --output trace.json
+      - run: node defense-planner/scripts/battle-determinism.ts --engine-root engine --selection selection.json --output trace.json
       - uses: actions/upload-artifact@v7
         with:
           name: trace-${{ matrix.repeat }}
@@ -105,7 +105,7 @@ jobs:
           pattern: trace-*
           path: traces
       - run: |
-          node defense-planner/scripts/battle-determinism.cjs --compare-traces traces/*/trace.json --output divergence.json
+          node defense-planner/scripts/battle-determinism.ts --compare-traces traces/*/trace.json --output divergence.json
           cat divergence.json
       - uses: actions/upload-artifact@v7
         with:

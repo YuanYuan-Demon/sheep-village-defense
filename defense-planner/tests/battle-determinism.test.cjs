@@ -1,6 +1,6 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const {hash,snapshotResult,outcome,compareScans,compareTraces,requireIdenticalScans}=require('../scripts/battle-determinism.cjs');
+const {hash,snapshotResult,outcome,compareScans,compareTraces,requireIdenticalScans}=require('../scripts/battle-determinism.ts');
 const report=(platform,rows)=>({schema:1,commit:'fixed',dirty:false,environment:{platform,node:'same'},rows});
 const row=(id,sample,n)=>({id,sample,input:'fixed-input',resultHash:hash(n),outcome:{leaks:n}});
 test('canonical fingerprints ignore object key order but retain numeric differences',()=>{
@@ -77,7 +77,7 @@ test('strict comparison CLI fails on differences but preserves the diagnostic re
     const first={...report('win',rows),environment};
     const second=structuredClone(first);
     const a=path.join(dir,'a.json'),b=path.join(dir,'b.json'),out=path.join(dir,'comparison.json');
-    const script=path.resolve(__dirname,'../scripts/battle-determinism.cjs');
+    const script=path.resolve(__dirname,'../scripts/battle-determinism.ts');
     const write=(file,value)=>fs.writeFileSync(file,JSON.stringify(value));
     const run=(...args)=>spawnSync(process.execPath,[script,'--compare',a,b,'--output',out,...args],{encoding:'utf8'});
     write(a,first);write(b,second);

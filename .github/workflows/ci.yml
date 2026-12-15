@@ -198,9 +198,9 @@ jobs:
           out="$(cygpath -u "$RUNNER_TEMP")/battle-determinism"
           mkdir -p "$out"
           mode="${{ matrix.mode }}"
-          node defense-planner/scripts/battle-determinism.cjs --path-mode "$mode" --output "$out/$mode-scan-1.json"
-          node defense-planner/scripts/battle-determinism.cjs --path-mode "$mode" --output "$out/$mode-scan-2.json"
-          node defense-planner/scripts/battle-determinism.cjs --compare "$out/$mode-scan-1.json" "$out/$mode-scan-2.json" --require-identical --output "$out/$mode-comparison.json"
+          node defense-planner/scripts/battle-determinism.ts --path-mode "$mode" --output "$out/$mode-scan-1.json"
+          node defense-planner/scripts/battle-determinism.ts --path-mode "$mode" --output "$out/$mode-scan-2.json"
+          node defense-planner/scripts/battle-determinism.ts --compare "$out/$mode-scan-1.json" "$out/$mode-scan-2.json" --require-identical --output "$out/$mode-comparison.json"
       - name: Archive determinism evidence
         if: always()
         uses: actions/upload-artifact@v7

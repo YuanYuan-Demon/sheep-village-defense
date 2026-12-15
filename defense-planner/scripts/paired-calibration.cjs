@@ -5,8 +5,8 @@ const path = require('node:path');
 const os = require('node:os');
 const { execFile, execFileSync } = require('node:child_process');
 const { promisify, parseArgs } = require('node:util');
-const { parseIndex, counts } = require('./player-calibration.cjs');
-const { hash, canonical, outcome } = require('./battle-determinism.cjs');
+const { parseIndex, counts } = require('./player-calibration.ts');
+const { hash, canonical, outcome } = require('./battle-determinism.ts');
 const runChild = promisify(execFile);
 const modes = { ordinary: counts.samples, randomBoss: counts.randomBossSamples, boss: counts.bossSamples };
 const chunkSize = 16;
@@ -188,7 +188,7 @@ async function main(argv = process.argv.slice(2)) {
   fs.writeFileSync(fd, JSON.stringify({ pid: process.pid, host: os.hostname() }));
   fs.closeSync(fd);
   try {
-    const manifest = { schema: 1, commit: engine.commit, toolHash: hash([__filename, path.join(__dirname, 'player-calibration.cjs'), path.join(__dirname, 'battle-determinism.cjs')]
+    const manifest = { schema: 1, commit: engine.commit, toolHash: hash([__filename, path.join(__dirname, 'player-calibration.ts'), path.join(__dirname, 'battle-determinism.ts')]
       .map(f => fs.readFileSync(f, 'utf8'))),
       environment: { node: process.version, v8: process.versions.v8, platform: process.platform, arch: process.arch },
       counts, chunkSize, terminationPolicy: 'adaptive',
