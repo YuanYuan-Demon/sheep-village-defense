@@ -5,6 +5,7 @@ import { traceWave, review } from '../src/simulation/battle-trace.ts';
 import B from '../src/simulation/battle.ts';
 import S from '../src/evaluation/stability.ts';
 import type { EvaluationBoard } from '../src/evaluation/board-constraints.ts';
+import type { BattleConfig } from '../src/simulation/battle-contracts.ts';
 import type { ReviewMode } from '../src/evaluation/formal-review.ts';
 
 function main() {
@@ -51,7 +52,7 @@ function main() {
     let scanned = 0, failed = 0, traced = 0, leaks = 0, pendingWaves = 0;
     for (const [sample, { order, config: original }] of waves.entries()) {
       if (selected !== null && sample !== selected) continue;
-      const config = pathMode === 'dynamic' ? { ...original, pathMode } : original;
+      const config: BattleConfig = pathMode === 'dynamic' ? { ...original, pathMode } : original;
       const baseline = B.simulate(plan, order, config);
       scanned++;
       leaks += baseline.leaks;

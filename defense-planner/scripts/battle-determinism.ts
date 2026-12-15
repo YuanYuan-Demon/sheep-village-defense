@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import type { BattleEvent, BattlePathMode, BattleResult } from '../src/simulation/battle-contracts.ts';
+import type { BattleEvent, BattlePathMode, BattleResult, BattleConfig } from '../src/simulation/battle-contracts.ts';
 import type { EvaluationBoard } from '../src/evaluation/board-constraints.ts';
 import type { ReviewMode } from '../src/evaluation/formal-review.ts';
 
@@ -143,7 +143,7 @@ function run(root: string, selection: readonly SelectedWave[] | null, trace = fa
     if (waves.length !== c.count) throw Error('Unexpected sample count for '+c.id);
     for (const [sample, {order,config: original}] of waves.entries()) {
       if (selection && !selection.some(x=>x.id===c.id&&x.sample===sample)) continue;
-      const config = pathMode === 'dynamic' ? {...original,pathMode} : original;
+      const config: BattleConfig = pathMode === 'dynamic' ? {...original,pathMode} : original;
       const input = hash({board,order,config});
       const result = B.simulate(plan,order,config);
       const row: ScanRow = { id:c.id, mode:c.mode, sample, input, outcome:outcome(result), resultHash:hash(result), result:snapshotResult(result) as OutcomeInput };
