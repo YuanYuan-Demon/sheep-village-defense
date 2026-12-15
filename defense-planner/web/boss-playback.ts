@@ -4,7 +4,8 @@ import { maps } from '../src/evaluation/board-constraints.ts';
 import type { BattleFrame, BattleEvent } from '../src/simulation/battle-contracts.ts';
 import type { Plan } from './plan-state.ts';
 
-export type BoardBounds = { left: number; top: number; cols: number; rows: number };
+import type { BoardBounds } from './board-view.ts';
+export type { BoardBounds } from './board-view.ts';
 type BossMarker = { button: HTMLButtonElement; name: string; meter: HTMLSpanElement };
 type BossSession = ReturnType<typeof S.prepareBossBattle> & {
   bounds: BoardBounds; layer: HTMLDivElement; routes: HTMLElement | SVGElement; markers: Map<number, BossMarker>;

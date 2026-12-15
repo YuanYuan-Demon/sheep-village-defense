@@ -29,7 +29,7 @@ test('all supported buildings use original game artwork and icon picker', () => 
     const svg = decodeURIComponent(css.slice(start + prefix.length, css.indexOf('");', start)));
     if (!svg.startsWith('<svg ') || !svg.includes('<path ') || !svg.endsWith('</svg>')) throw new Error('Invalid building SVG: ' + id);
   }
-  if (!read('app.js').includes('name.append(createBuildingIcon(cell.type), caption)')) throw new Error('Board building icon missing');
+  if (!read('board-view.ts').includes('name.append(createBuildingIcon(cell.type), caption)')) throw new Error('Board building icon missing');
   if (!read('index.html').includes('id="cell-type-menu"')) throw new Error('Building picker missing');
 });
 

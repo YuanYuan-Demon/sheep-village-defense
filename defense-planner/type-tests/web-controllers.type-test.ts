@@ -8,3 +8,13 @@ void bounds;
 controller.run('unknown');
 // @ts-expect-error bounds require row count
 const invalid:BoardBounds={left:0,top:0,cols:7};
+
+import { boardBounds, renderRoutes } from '../web/board-view.ts';
+import type { Plan } from '../web/plan-state.ts';
+declare const plan: Plan;
+declare const svg: SVGElement;
+renderRoutes(svg, [[[0, 0], [1, 0]]], boardBounds(plan));
+// @ts-expect-error route coordinates are numeric pairs
+renderRoutes(svg, [[['A1', 0]]], bounds);
+// @ts-expect-error incomplete plan is not a board
+boardBounds({ width: 7, height: 8 });

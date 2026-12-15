@@ -13,8 +13,8 @@ const projectRoot = path.join(__dirname, '..');
 const staticFiles = new Map([
   ['index.html', 'web/index.html'], ['app.js', 'web/app.js'],
   ['style.css', 'web/style.css'], ['browser-search.js', 'web/browser-search.js'],
-  ...['index.html', 'app.js', 'style.css', 'browser-search.js', 'plan-state.js', 'plan-storage.js', 'board-editor.js', 'map-picker.js', 'report-view.js', 'boss-playback.js', 'search-controller.js'].map(name => ['web/' + name, 'web/' + name]),
-  ...['plan-state.js', 'plan-storage.js', 'board-editor.js', 'map-picker.js', 'report-view.js', 'boss-playback.js', 'search-controller.js'].map(name => [name, 'web/' + name]),
+  ...['index.html', 'app.js', 'style.css', 'browser-search.js', 'plan-state.js', 'plan-storage.js', 'board-editor.js', 'map-picker.js', 'report-view.js', 'boss-playback.js', 'search-controller.js', 'board-view.js'].map(name => ['web/' + name, 'web/' + name]),
+  ...['plan-state.js', 'plan-storage.js', 'board-editor.js', 'map-picker.js', 'report-view.js', 'boss-playback.js', 'search-controller.js', 'board-view.js'].map(name => [name, 'web/' + name]),
   ...['src/data/data.js', 'src/data/terrain-data.js', 'src/simulation/flash-astar.js',
     'src/simulation/path-reservations.js', 'src/simulation/flash-airborne-geometry.js', 'src/simulation/grid-geometry.js', 'src/simulation/terrain.js', 'src/simulation/route-graph.js', 'src/simulation/tower-attributes.js', 'src/simulation/simulation-math.js', 'src/simulation/dynamic-paths.js', 'src/simulation/damage-status.js', 'src/simulation/wolf-lifecycle.js', 'src/simulation/wolf-skills.js', 'src/simulation/tower-combat.js', 'src/simulation/projectiles.js', 'src/simulation/battle-path-helpers.js', 'src/simulation/battle-progress.js', 'src/simulation/battle.js',
     'src/optimizer/solver-topology.js', 'src/optimizer/solver-evaluation.js', 'src/optimizer/solver-seeds.js',

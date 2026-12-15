@@ -91,3 +91,62 @@ test('boss playback uses shared battle runner, resets path mode and settles pend
   assert.equal(document.getElementById('boss-run').disabled,false);
   playback.advanceBoss();assert.deepEqual(focuses,[0,undefined]);
 });
+
+const {boardBounds, renderBoard, renderRoutes}=require('../web/board-view.ts');
+test('board bounds preserve manual approaches and terrain dimensions',()=>{
+  const manual=validatePlan(B.preset());
+  assert.equal(manual.terrain,null);
+  const endpoints=[B.outside(manual.entry),B.outside(manual.exit)];
+  const left=Math.min(0,...endpoints.map(p=>p[0])),top=Math.min(0,...endpoints.map(p=>p[1]));
+  assert.deepEqual(boardBounds(manual),{left,top,cols:Math.max(manual.width-1,...endpoints.map(p=>p[0]))-left+1,
+    rows:Math.max(manual.height-1,...endpoints.map(p=>p[1]))-top+1});
+  const terrain=validatePlan(S.loadBoard('m1'));
+  assert.deepEqual(boardBounds(terrain),{left:0,top:0,cols:terrain.width,rows:terrain.height});
+});
+test('route view deduplicates shared edges, skips jumps and clears stale paths',()=>{
+  const svg={attributes:{},innerHTML:'',setAttribute(k,v){this.attributes[k]=v;},replaceChildren(){this.innerHTML='';}};
+  const bounds={left:-1,top:0,cols:5,rows:4};
+  renderRoutes(svg,[[[-1,0],[0,0],[1,0],[3,0]],[[0,0],[-1,0]]],bounds);
+  assert.equal(svg.attributes.viewBox,'0 0 5 4');
+  assert.equal((svg.innerHTML.match(/<line /g)||[]).length,4);
+  assert.equal((svg.innerHTML.match(/class="route-arrow"/g)||[]).length,2);
+  assert.ok(svg.innerHTML.includes('x1="0.5" y1="0.5" x2="1.5" y2="0.5"'));
+  assert.ok(!svg.innerHTML.includes('x2="4.5"'));
+  renderRoutes(svg,[],bounds);assert.equal(svg.innerHTML,'');
+});
+test('board rendering shows upgrades, budget, manual gates and selected cell',()=>{
+  const nodes=new Map(), selectors=new Map();
+  const element=()=>({children:[],dataset:{},attributes:{},style:{setProperty(k,v){this[k]=v;}},
+    classes:new Set(),classList:{add(...names){this.owner.classes=new Set([...this.owner.classes,...names]);}},
+    setAttribute(k,v){this.attributes[k]=v;},append(...items){this.children.push(...items);},
+    replaceChildren(...items){this.children=items;},querySelector(){return element();}});
+  function node(){const el=element();el.classList.owner=el;return el;}
+  const get=(map,key)=>{if(!map.has(key))map.set(key,node());return map.get(key);};
+  const document={getElementById:id=>get(nodes,id),querySelector:id=>get(selectors,id),
+    createElement:node,createDocumentFragment:node};
+  const state=validatePlan(B.preset());
+  state.cells.B1={type:'paota',level:2,gem:'hong1'};
+  state.baseline.B1={type:'paota',level:1,gem:'hong1'};
+  let renders=0;
+  const icon=()=>node();
+  const options={document,state,selected:'B1',buildingName:type=>type,createBuildingIcon:icon,createGemIcon:icon,
+    supportEffect:()=>'',supportInfo:()=>'',renderEditor:()=>{renders++;}};
+  renderBoard(options);
+  const $=id=>nodes.get(id),grid=$('board').children[0].children;
+  const selected=grid.find(el=>el.dataset.cell==='B1');
+  assert.equal(selected.attributes['aria-pressed'],'true');
+  assert.ok(selected.classes.has('upgraded'));assert.ok(selected.classes.has('gem-hong'));
+  assert.equal(selected.children[1].textContent,'1→2');
+  assert.equal(grid.filter(el=>el.className==='gate').length,2);
+  assert.equal($('upgrade-legend').hidden,false);
+  const budget=B.budget(state.cells,state.baseline),fmt=new Intl.NumberFormat('zh-CN');
+  assert.equal($('full-cost').textContent,fmt.format(budget.total));
+  assert.equal($('panel-cost').textContent,fmt.format(budget.panelCost));
+  assert.equal($('extra-cost').textContent,fmt.format(budget.incremental));
+  assert.equal($('width').disabled,false);assert.equal(renders,1);
+  const terrain=validatePlan(S.loadBoard('m1'));
+  renderBoard({...options,state:terrain,selected:initialSelection(terrain)});
+  assert.equal($('width').disabled,true);assert.equal($('manual-ends').hidden,true);
+  assert.equal($('board').children[0].children.filter(el=>el.className==='gate').length,0);
+  assert.equal(renders,2);
+});

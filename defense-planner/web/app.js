@@ -9,6 +9,7 @@ import { createMapPicker } from './map-picker.js';
 import { renderResult as renderReport } from './report-view.js';
 import { createBossPlayback } from './boss-playback.js';
 import { createSearchController } from './search-controller.js';
+import { boardBounds as getBoardBounds, renderBoard as renderBoardView } from './board-view.js';
 
 (() => {
   'use strict';
@@ -18,7 +19,6 @@ import { createSearchController } from './search-controller.js';
   const $ = (id) => document.getElementById(id);
   const format = new Intl.NumberFormat('zh-CN');
   const formatNumber = (value) => format.format(value);
-  const directionNames = { north: '上', east: '右', south: '下', west: '左' };
   const toolNames = {
     select: '选中格子后，可在编辑栏调整设施、塔等级或宝石。',
     wall: '点击格子放墙。已有设施请先清除。',
@@ -28,10 +28,6 @@ import { createSearchController } from './search-controller.js';
   };
   const { gems: gemNames, gemColors } = BattleData;
   const gemColor = (id) => id.slice(0, -1);
-  const gemLabels = ['碎片', '晶体', '宝石', '精华', '强化'];
-  const terrainNames = { 31: '狼口', 32: '村口', 41: '传入', 42: '传出',
-    43: '传入', 44: '传出', 45: '传入', 46: '传出', 50: '弹簧', 51: '落点',
-    52: '落点', 60: '毒地', 61: '木箱' };
   const supportStats = { rate: '攻速', damage: '攻击', range: '射程' };
   const supportEffect = ({ kind, multiplier }) => kind
     ? supportStats[kind] + ' +' + Math.round((multiplier - 1) * 100) + '%' : '节日装饰';
@@ -63,10 +59,6 @@ import { createSearchController } from './search-controller.js';
 
   function invalidate() { invalidateSearch(); }
 
-  function options(control, values) {
-    control.replaceChildren(...values.map(([value, label]) => new Option(label, value)));
-  }
-
   // Frontline display order follows the chapter/order in 羊村布阵工具/data.js
   // and docs/guides/保卫羊村全地图阵型推荐 2026.12.md, not the raw map index.
   // The two defence maps (mfx1/mfx2) are not supported by the current planner.
@@ -87,203 +79,11 @@ import { createSearchController } from './search-controller.js';
     setMapPickerOpen(false, true);
   }
 
-  function boardBounds() {
-    if (state.terrain) return { left: 0, top: 0, cols: state.width, rows: state.height };
-    const endpoints = [B.outside(state.entry), B.outside(state.exit)];
-    const left = Math.min(0, ...endpoints.map(([x]) => x));
-    const top = Math.min(0, ...endpoints.map(([, y]) => y));
-    return {
-      left, top, cols: Math.max(state.width - 1, ...endpoints.map(([x]) => x)) - left + 1,
-      rows: Math.max(state.height - 1, ...endpoints.map(([, y]) => y)) - top + 1,
-    };
-  }
+  function boardBounds() { return getBoardBounds(state); }
 
   function renderBoard() {
-    const needsTerrain = !state.terrain && state.scenario.map !== 'm2';
-    $('board-heading').textContent = B.maps[state.scenario.map].name + '阵型';
-    $('board-wrap').hidden = needsTerrain;
-    document.querySelector('.cell-editor').hidden = needsTerrain;
-    document.querySelector('.toolset').hidden = needsTerrain;
-    $('clear-board').disabled = !Object.keys(state.cells).length;
-    const bounds = boardBounds();
-    const { left, top, cols, rows } = bounds;
-    const canvas = $('board-canvas');
-    canvas.style.setProperty('--board-cols', cols);
-    canvas.style.setProperty('--board-rows', rows);
-    $('board').style.gridTemplate = 'repeat(' + rows + ', minmax(0, 1fr)) / repeat(' + cols + ', minmax(0, 1fr))';
-    const axisLabel = (label, axis, position) => {
-      const item = document.createElement('span');
-      item.textContent = label;
-      item.style[axis] = position;
-      return item;
-    };
-    $('board-columns').replaceChildren(...Array.from({ length: state.width }, (_, x) =>
-      axisLabel(String.fromCharCode(65 + x), 'gridColumn', x - left + 1)));
-    $('board-rows').replaceChildren(...Array.from({ length: state.height }, (_, y) =>
-      axisLabel(y + 1, 'gridRow', y - top + 1)));
-    const grid = document.createDocumentFragment();
-    const place = (element, x, y) => { element.style.gridArea = (y - top + 1) + ' / ' + (x - left + 1); };
-    let addedLevel = false;
-    let hasSupport = false;
-    for (let y = 0; y < state.height; y++) {
-      for (let x = 0; x < state.width; x++) {
-        const key = B.cellKey(x, y);
-        const cell = state.cells[key];
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'cell';
-        button.dataset.cell = key;
-        button.setAttribute('aria-pressed', String(key === selected));
-        let caption = '空地';
-        const tile = state.terrain?.[y]?.[x];
-        if (cell) {
-          const wall = cell.type === 'wall';
-          const support = B.supports[cell.type];
-          const name = document.createElement('span');
-          name.className = 'tile-name';
-          caption = buildingName(cell.type);
-          name.classList.add('tile-building-name');
-          name.append(createBuildingIcon(cell.type), caption);
-          button.classList.add(wall ? 'wall' : support ? 'support' : 'tower');
-          button.append(name);
-          if (support) {
-            hasSupport = true;
-            const effect = document.createElement('span');
-            effect.className = 'tile-support-effect';
-            effect.textContent = supportEffect(support);
-            button.append(effect);
-            caption += ' ' + supportInfo(support);
-          } else if (!wall) {
-            const level = document.createElement('span');
-            level.className = 'tile-level';
-            const previous = state.baseline[key];
-            const upgraded = previous?.type === cell.type && previous.level < cell.level;
-            level.textContent = upgraded ? previous.level + '→' + cell.level : cell.level;
-            if (level.textContent.length >= 6) level.classList.add('long');
-            caption += upgraded ? ' ' + previous.level + '级升至' + cell.level + '级' : ' ' + cell.level + '级';
-            if (upgraded) {
-              addedLevel = true;
-              button.classList.add('upgraded');
-            }
-            button.append(level);
-            if (cell.gem) {
-              const color = gemColor(cell.gem);
-              const gem = document.createElement('span');
-              gem.className = 'tile-gem';
-              gem.append(createGemIcon(cell.gem), gemColors[color] + gemLabels[Number(cell.gem.at(-1)) - 1]);
-              button.classList.add('gem-' + color);
-              button.append(gem);
-              caption += ' ' + gemNames[cell.gem];
-            }
-          }
-        } else if (state.terrain && tile !== 10) {
-          button.classList.add('terrain');
-          if (tile === 20) button.classList.add('terrain-obstacle');
-          if (terrainNames[tile]) {
-            const name = document.createElement('span');
-            name.className = 'tile-name';
-            name.textContent = terrainNames[tile];
-            button.append(name);
-            button.classList.add([31, 32].includes(tile) ? 'gate-tile' : 'terrain-feature');
-          }
-          caption = terrainNames[tile] || '地形 ' + tile;
-        }
-        if (state.entry?.cell === key) caption = '入口连接格';
-        if (state.exit?.cell === key) caption = '出口连接格';
-        button.setAttribute('aria-label', key + ' ' + caption);
-        button.title = key + ' ' + caption;
-        place(button, x, y);
-        grid.append(button);
-      }
-    }
-    const gates = state.terrain ? [] : [[state.entry, '狼口'], [state.exit, '村口']];
-    for (const [endpoint, label] of gates) {
-      for (let step = 1; step <= endpoint.length; step++) {
-        const approach = document.createElement('span');
-        approach.className = 'approach';
-        place(approach, ...B.outside(endpoint, step));
-        grid.append(approach);
-      }
-      const gate = document.createElement('span');
-      gate.className = 'gate';
-      gate.textContent = label;
-      place(gate, ...B.outside(endpoint));
-      grid.append(gate);
-    }
-    $('board').replaceChildren(grid);
-
-    const routeSets = B.findRoutes(state);
-    const routes = routeSets.ground.filter(Boolean);
-    renderRoutes(routes, bounds);
-    $('route-legend').hidden = !routes.length;
-    $('upgrade-legend').hidden = !addedLevel;
-    $('support-legend').hidden = !hasSupport;
-    const lengths = routes.map((path) => B.walkSegments(path).length);
-    const shortest = Math.min(...lengths);
-    const longest = Math.max(...lengths);
-    $('route-length').textContent = !needsTerrain && lengths.length && lengths.length === routeSets.ground.length
-      ? (shortest === longest ? String(shortest) : shortest + '–' + longest) : '—';
-
-    const budget = B.budget(state.cells, state.baseline);
-    $('full-cost').textContent = formatNumber(budget.total);
-    $('panel-cost').textContent = formatNumber(budget.panelCost);
-    $('extra-cost').textContent = formatNumber(budget.incremental);
-    const gems = Object.entries(budget.gems).map(([gem, count]) => {
-      const item = document.createElement('b');
-      item.className = 'gem-' + gemColor(gem);
-      item.append(createGemIcon(gem), gemNames[gem] + ' ×' + count);
-      return item;
-    });
-    $('gem-counts').replaceChildren(...(gems.length ? gems : ['无']));
-    $('base-label').textContent = '底阵造价 ' + formatNumber(B.budget(state.baseline).total) + ' 银币 · 原址复用';
-    $('width').value = state.width;
-    $('height').value = state.height;
-    $('manual-ends').hidden = needsTerrain || Boolean(state.terrain);
-    $('resize').hidden = needsTerrain;
-    $('width').disabled = Boolean(state.terrain);
-    $('height').disabled = Boolean(state.terrain);
-    $('resize').querySelector('[type="submit"]').disabled = Boolean(state.terrain);
-    for (const key of ['entry', 'exit']) {
-      document.querySelector('[data-tool="' + key + '"]').hidden = Boolean(state.terrain);
-      if (state.terrain) continue;
-      const end = state[key];
-      const available = B.faces(...B.position(end.cell), state.width, state.height);
-      options($(key + '-dir'), available.map((direction) => [direction, directionNames[direction]]));
-      $(key + '-dir').value = end.dir;
-      $(key + '-length').value = end.length;
-    }
-    renderEditor();
-  }
-
-  function renderRoutes(routes, { left, top, cols, rows }) {
-    const svg = $('route');
-    svg.setAttribute('viewBox', '0 0 ' + cols + ' ' + rows);
-    const lines = new Set();
-    const arrows = new Set();
-    const line = (x1, y1, x2, y2, marker = '') =>
-      '<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '"' + marker + '></line>';
-    for (const route of routes) {
-      const points = route.map(([x, y]) => [x - left + .5, y - top + .5]);
-      for (let index = 1; index < points.length; index++) {
-        const [x, y] = points[index];
-        const [px, py] = points[index - 1];
-        if (Math.abs(px - x) + Math.abs(py - y) !== 1) continue;
-        const forward = px < x || py < y;
-        lines.add(forward ? line(px, py, x, y) : line(x, y, px, py));
-        if (index % 2 === 1) {
-          arrows.add(line(px, py, (px + x) / 2, (py + y) / 2,
-            ' class="route-arrow" marker-end="url(#direction-arrow)"'));
-        }
-      }
-    }
-    if (!lines.size) {
-      svg.replaceChildren();
-      return;
-    }
-    svg.innerHTML = '<defs><marker id="direction-arrow" markerWidth=".23" markerHeight=".22"'
-      + ' refX=".15" refY=".11" orient="auto" markerUnits="userSpaceOnUse">'
-      + '<path d="M0 0 L.23 .11 L0 .22 Z" fill="currentColor"></path></marker></defs>'
-      + [...lines, ...arrows].join('');
+    renderBoardView({ document, state, selected, buildingName, createBuildingIcon,
+      createGemIcon, supportEffect, supportInfo, renderEditor });
   }
 
   function renderEditor() {

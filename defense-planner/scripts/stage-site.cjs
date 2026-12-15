@@ -6,7 +6,7 @@ const { readBrowserModule } = require('./browser-module.cjs');
 const root = path.resolve(__dirname, '..');
 const dist = path.resolve(process.argv[2] || root, 'dist');
 const assets = [
-  'web/style.css', 'web/app.js', 'web/plan-state.js', 'web/plan-storage.js', 'web/board-editor.js', 'web/map-picker.js', 'web/report-view.js', 'web/boss-playback.js', 'web/search-controller.js', 'web/site-search.js', 'web/site-search-worker.js',
+  'web/style.css', 'web/app.js', 'web/plan-state.js', 'web/plan-storage.js', 'web/board-editor.js', 'web/map-picker.js', 'web/report-view.js', 'web/boss-playback.js', 'web/search-controller.js', 'web/board-view.js', 'web/site-search.js', 'web/site-search-worker.js',
   'src/data/data.js', 'src/data/terrain-data.js', 'src/simulation/flash-astar.js',
   'src/simulation/path-reservations.js', 'src/simulation/flash-airborne-geometry.js', 'src/simulation/grid-geometry.js', 'src/simulation/terrain.js', 'src/simulation/route-graph.js', 'src/simulation/tower-attributes.js', 'src/simulation/simulation-math.js', 'src/simulation/dynamic-paths.js', 'src/simulation/damage-status.js', 'src/simulation/wolf-lifecycle.js', 'src/simulation/wolf-skills.js', 'src/simulation/tower-combat.js', 'src/simulation/projectiles.js', 'src/simulation/battle-path-helpers.js', 'src/simulation/battle-progress.js', 'src/simulation/battle.js',
   'src/optimizer/solver-topology.js', 'src/optimizer/solver-evaluation.js',
