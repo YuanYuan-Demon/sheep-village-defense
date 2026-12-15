@@ -34,3 +34,14 @@ test('火山插桩对 LF/CRLF 源码一致且保持严格唯一标记检查',()=
   assert.throws(()=>instrument(source.replace(marker,'      fireTowers(frame);\n      /* changed marker */\n      moveBullets(frame);')),/Diagnostic source marker changed/);
   assert.throws(()=>instrument(source+'\n'+marker),/Diagnostic source marker changed/);
 });
+
+test('障碍诊断只修改路径图副本且保持 LF/CRLF 和严格唯一标记检查',()=>{
+  const {instrumentRouteGraph}=require('../scripts/furnace-airborne-diagnostic.cjs');
+  const source=fs.readFileSync(path.resolve(__dirname,'../src/simulation/route-graph.ts'),'utf8').replace(/\r\n/g,'\n');
+  const marker="const isOpen = (x: number, y: number) => flying ? canFly(board, x, y) : groundOpen(board, x, y, key => barriers.has(key));";
+  const patched=instrumentRouteGraph(source);
+  assert.equal(patched,source.replace(marker,"const isOpen = (x: number, y: number) => flying ? canFly(board, x, y) : groundOpen(board, x, y, key => barriers.has(key) || globalThis.diagnosticBlocked.has(key));"));
+  assert.equal(instrumentRouteGraph(source.replace(/\n/g,'\r\n')),patched);
+  assert.throws(()=>instrumentRouteGraph(source.replace(marker,'/* missing marker */')),/Diagnostic source marker changed/);
+  assert.throws(()=>instrumentRouteGraph(source+'\n'+marker),/Diagnostic source marker changed/);
+});

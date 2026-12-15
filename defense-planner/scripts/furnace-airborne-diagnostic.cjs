@@ -20,6 +20,12 @@ function replaceOnce(source, from, to) {
   if (source.split(from).length !== 2) throw Error('Diagnostic source marker changed: ' + from);
   return source.replace(from, to);
 }
+// Instrument only the temporary path-graph module, never the formal map data.
+function instrumentRouteGraph(source) {
+  return replaceOnce(source.replace(/\r\n/g, '\n'),
+    "const isOpen = (x: number, y: number) => flying ? canFly(board, x, y) : groundOpen(board, x, y, key => barriers.has(key));",
+    "const isOpen = (x: number, y: number) => flying ? canFly(board, x, y) : groundOpen(board, x, y, key => barriers.has(key) || globalThis.diagnosticBlocked.has(key));");
+}
 async function run(samples = 16, emit = () => {}, {variant: selected, mode: selectedMode, instrument, observe} = {}) {
   if (!Number.isInteger(samples) || samples < 1 || samples > 10000) throw Error('samples must be 1..10000');
   if (selected && !cases.some(c=>c.name===selected)) throw Error('Unknown variant');
@@ -43,9 +49,10 @@ async function run(samples = 16, emit = () => {}, {variant: selected, mode: sele
       fs.cpSync(path.join(root, 'src'), tempSrc, { recursive: true });
       fs.writeFileSync(path.join(tempRoot, 'package.json'), '{"type":"module"}\n');
       let code = battleSource;
-    if (variant.barrier) code = replaceOnce(code,
-      "const isOpen = (x, y) => flying ? canFly(board, x, y) : groundOpen(board, x, y, key => barriers.has(key));",
-      "const isOpen = (x, y) => flying ? canFly(board, x, y) : groundOpen(board, x, y, key => barriers.has(key) || globalThis.diagnosticBlocked.has(key));");
+      if (variant.barrier) {
+        const routeFile = path.join(tempSrc, 'simulation/route-graph.ts');
+        fs.writeFileSync(routeFile, instrumentRouteGraph(fs.readFileSync(routeFile, 'utf8')));
+      }
     if (variant.ring) {
       code = replaceOnce(code,
         'if (!cache.has(key)) cache.set(key, landingCells(board, minimum, maximum));',
@@ -125,7 +132,7 @@ async function run(samples = 16, emit = () => {}, {variant: selected, mode: sele
   }
   return rows;
 }
-module.exports={run};
+module.exports={run,instrumentRouteGraph};
 if(require.main===module){
   const {values}=parseArgs({options:{samples:{type:'string',default:'16'},variant:{type:'string'},mode:{type:'string'}}});
   run(Number(values.samples),row=>console.log(JSON.stringify(row)),{variant:values.variant,mode:values.mode})
