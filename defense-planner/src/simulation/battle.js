@@ -5,12 +5,12 @@ import FlashAirborneGeometry from './flash-airborne-geometry.ts';
 import { directions, terrainDirections, cellKey, position, distance, inside, faces, outside } from './grid-geometry.ts';
 import { terrainAt, canBuild, canWalk, canFly, terrainLandmarks } from './terrain.ts';
 import { routeLayer, shortestRoute, manualRoute, groundGraph, routeGraph, findRoutes, findRoute, walkSegments } from './route-graph.ts';
+import { towers, supports, towerTypes, wallCost, towerCost, budget, inAura, gemEffects, availableGems, piercingLanes, prepareTowerRoster } from './tower-attributes.ts';
+import { framesPerSecond, toFrames, poly } from './simulation-math.ts';
 const api = (() => {
   'use strict';
 
-  const { towers, wolves, maps, gemColors, gemSkills, projectiles } = BattleData;
-  const supports = Object.assign(Object.create(null), BattleData.supports);
-  const towerTypes = ['shaota', 'paota', 'sandanta', 'xiangqianta', 'bodongta'];
+  const { wolves, maps } = BattleData;
   const { terrainTypes, conveyerSpeed } = BattleData;
   const conveyerDirections = {71:[1,0],72:[-1,0],73:[0,-1],74:[0,1]};
   const conveyerStep = (conveyerSpeed > 0 ? conveyerSpeed : 10) / 1000;
@@ -24,8 +24,6 @@ const api = (() => {
   const biqiuScores = [99, 98, 97, 96, 95, 90, 80, 70, 60, 50, 40, 30, 20, 10, 0];
   const difficultyLevels = [1.3, 1.2, 1.1, 1, .9, .8];
   const pathModes = Object.freeze(['static', 'dynamic']);
-  const wallCost = 10;
-  const framesPerSecond = 25;
   const statusInterval = 5;
   const eventSkillPhase = 3;
   const statusTime = .2; // Flash BaseUnit.STATUS_TIME (seconds per decay)
@@ -33,194 +31,12 @@ const api = (() => {
   const unlimitedRange = 0x7fffffff / 1000; // AS3 int.MAX_VALUE in grid units
   const projectileMaxHeight = 5;
   const projectileFallThreshold = -.007;
-  const toFrames = (seconds) => Math.round(seconds * framesPerSecond);
   const statusFrame = (frame, seconds) => Math.ceil((frame + toFrames(seconds)) / statusInterval) * statusInterval;
 
-  const poly = ({ a, b, c }, level) => a + b * level + c * level * level;
-  function piercingLanes(board, x, y, range = -towers.bodongta.range) {
-    const approaches = new Set();
-    if (!board.terrain) {
-      for (const gate of [board.entry, board.exit]) {
-        for (let step = 1; step <= gate.length; step++) {
-          approaches.add(cellKey(...outside(gate, step)));
-        }
-      }
-    }
-    return Object.values(directions).map(([dx, dy]) => {
-      for (let step = 1; step <= range; step++) {
-        const nx = x + dx * step;
-        const ny = y + dy * step;
-        const key = cellKey(nx, ny);
-        if ((!canWalk(board, nx, ny) && !approaches.has(key)) || board.cells[key]) {
-          return { dx, dy, length: step - .5 };
-        }
-      }
-      return { dx, dy, length: range - .5 };
-    });
-  }
-
-  function towerCost(type, from, to) {
-    const tower = towers[type];
-    let price = from === 0 ? tower.price : 0;
-    for (let level = Math.max(2, from + 1); level <= to; level++) {
-      price += Math.round(poly(tower.build_cost, level));
-    }
-    return price;
-  }
-
-  function budget(cells, baseline = {}) {
-    const gems = {};
-    const supportCounts = {};
-    let total = 0;
-    let panelCost = 0;
-    let incremental = 0;
-    for (const [key, cell] of Object.entries(cells)) {
-      const old = baseline[key];
-      const support = supports[cell.type];
-      if (cell.type === 'wall') {
-        total += wallCost;
-        if (old?.type !== 'wall') incremental += wallCost;
-      } else if (support) {
-        total += support.price;
-        if (old?.type !== cell.type) incremental += support.price;
-        supportCounts[cell.type] = (supportCounts[cell.type] ?? 0) + 1;
-      } else {
-        const cost = towerCost(cell.type, 0, cell.level);
-        total += cost;
-        panelCost += cost;
-        incremental += towerCost(cell.type, old?.type === cell.type ? old.level : 0, cell.level);
-        if (cell.gem) gems[cell.gem] = (gems[cell.gem] ?? 0) + 1;
-      }
-    }
-    // The clearance panel counts towers only; resource limits use total.
-    return { total, panelCost, incremental, gems, supports: supportCounts };
-  }
-
-  function inAura(support, x, y, towerX, towerY) {
-    const dx = Math.abs(x - towerX);
-    const dy = Math.abs(y - towerY);
-    return Boolean(support.kind && (dx === 0 || dy === 0) && dx + dy > 0 && dx + dy <= support.range);
-  }
-
-  function gemEffects(type, level, gem, tile) {
-    const stat = towers[type];
-    const skill = gemSkills[gem]?.[type];
-    const skillLevel = skill?.level ?? 0;
-    const thermal = (skill?.BC?.[0] ?? 0) * skillLevel * (1 + stat.buffEffect * level);
-    const splash = skill?.AoeAP ?? stat.effects.AoeAP;
-    const guide = skill?.GuidedBul ?? stat.effects.GuidedBul;
-    const [groundRate, airRate] = stat.effects.AttackRate ?? [1, 1];
-    const projectile = projectiles[skill?.Bultype?.[0] ?? stat.projectile];
-    return {
-      firePower: thermal > 0 ? Math.floor(thermal ** 2) : 0,
-      frostPower: thermal < 0 ? Math.ceil(thermal ** 2) : 0,
-      fearChance: skill?.Intimidate ? Math.max(0, .05 + skill.Intimidate[0] * skillLevel) : 0,
-      fearTime: toFrames(skill?.Intimidate?.[1] ?? 0),
-      poison: (skill?.Poison?.[0] ?? 0) * skillLevel * (tile === 60 ? 2 : 1),
-      poisonTime: toFrames(skill?.Poison?.[1] ?? 0),
-      critChance: skill?.Crit ? .1 + skill.Crit[0] * skillLevel : 0,
-      critBonus: skill?.Crit ? .5 + skill.Crit[1] * skillLevel : 0,
-      critEffect: skill?.Crit ? 1.1 + skill.Crit[2] * skillLevel : 1,
-      stunChance: (skill?.Vertigo?.[0] ?? 0) * skillLevel,
-      stunTime: (skill?.Vertigo?.[1] ?? 0) * 25,
-      knockbackChance: (skill?.Beat?.[0] ?? 0) * skillLevel,
-      knockbackDistance: (skill?.Beat?.[1] ?? 0) / 1000,
-      cursePower: Math.round((skill?.Cuss?.[0] ?? 0) * skillLevel * level),
-      curseTime: (skill?.Cuss?.[1] ?? 0) * 25,
-      comboChance: skill?.ComAP?.[0] ?? 0,
-      comboShots: Math.round((skill?.ComAP?.[1] ?? 0) * skillLevel),
-      scatterShots: Math.round((skill?.ScaAP?.[0] ?? 0) * skillLevel),
-      extraTargets: Math.floor(.5 + (stat.effects.DivAP?.[0] ?? 0) * stat.effects.level),
-      groundRate, airRate, guide,
-      lightning: skill?.Bultype?.[0] === 'bullet100',
-      bounceCount: Math.round((skill?.BouAP?.[0] ?? 0) * skillLevel),
-      bounceRate: skill?.BouAP ? Math.min(1, .35 + skill.BouAP[1] * skillLevel) : 0,
-      flash: Boolean(skill?.ALLAP),
-      rangeRate: 1 + (skill?.ChangeRange?.[1] ?? 0) * skillLevel,
-      minRange: skill?.ALLAP ? 0 : Math.max(.35, (skill?.ChangeRange?.[3] ?? 0) / 1000),
-      rateMultiplier: skill?.ChangeRate ? skill.ChangeRate[0] + skill.ChangeRate[1] * skillLevel + 1 : 1,
-      splashRadius: (splash?.[0] ?? 0) / 1000,
-      splashMultiplier: Math.min(1, splash?.[1] ?? 0),
-      projectileRadius: (projectile?.radii ?? 0) / 1000,
-      arc: (projectile?.fallAcc ?? 0) / 1000,
-    };
-  }
-
-  function towerAbility({ type, level, gem }) {
-    const tier = Number(gem?.slice(-1)) || 0;
-    if (type === 'xiangqianta') return tier ? level * (8 + 2 * tier) / 5 : 0;
-    return level * (10 + tier) / 10;
-  }
-
-  function availableGems(stock) {
-    return Object.keys(gemColors).map((color) => {
-      for (let tier = 5; tier >= 1; tier--) {
-        const gem = color + tier;
-        if (stock[gem] > 0) return gem;
-      }
-      return '';
-    }).filter(Boolean);
-  }
 
   function prepare(board, route = findRoutes(board)) {
     const routes = Array.isArray(route) ? { ground: [route], air: [manualRoute(board, true)] } : route;
-    const cells = Object.entries(board.cells);
-    const auras = cells.filter(([, cell]) => supports[cell.type]?.kind)
-      .map(([key, cell]) => ({ spot: position(key), support: supports[cell.type] }));
-    const towerCells = cells.filter(([, cell]) => Object.hasOwn(towers, cell.type));
-    const inactiveTowers = towerCells.filter(([, cell]) => cell.type === 'xiangqianta' && !cell.gem)
-      .map(([key]) => {
-        const [x, y] = position(key);
-        return { key, x, y, ability: 0 };
-      });
-    const roster = towerCells.filter(([, cell]) => cell.type !== 'xiangqianta' || cell.gem)
-      .sort(([first], [second]) => {
-        const [ax, ay] = position(first);
-        const [bx, by] = position(second);
-        return ay - by || ax - bx;
-      })
-      .map(([key, cell]) => {
-        const { type, level, gem } = cell;
-        const stat = towers[type];
-        const [x, y] = position(key);
-        const modelTier = Math.min(6, Math.trunc(level / stat.lev_max * 5) + 2);
-        const heightScale = modelTier === 4 ? 1.2 : modelTier >= 5 ? 1.4 : 1;
-        const cannon = type === 'paota';
-        const guided = type === 'sandanta';
-        const piercing = Boolean(stat.pierceHits);
-        const aura = { damage: 1, rate: 1, range: 1 };
-        for (const { spot, support } of auras) {
-          if (inAura(support, ...spot, x, y)) {
-            aura[support.kind] = Math.max(aura[support.kind], support.multiplier);
-          }
-        }
-        const effect = gemEffects(type, level, gem, terrainAt(board, x, y));
-        const range = piercing ? Math.floor(stat.range * aura.range) : Math.ceil(stat.range * aura.range * effect.rangeRate);
-        const shift = gemSkills[gem]?.[type];
-        const change = shift?.ChangeDam;
-        const baseDamage = poly(stat.damage, level);
-        const damage = change
-          ? Math.round((change[2] + change[3] * level + change[4] * level ** 2) * (1 + change[1] * shift.level)
-            + change[0] * shift.level)
-          : Math.round(baseDamage);
-        // BuildingData rounds the configured rate*10. Tower.rate applies
-        // ChangeRate (optionally replacing base), rounds, then ceils wall aura.
-        const baseRate = Math.round(stat.rate * 10);
-        const changeRate = shift?.ChangeRate;
-        const gemRate = changeRate
-          ? Math.round((changeRate[2] || baseRate) * effect.rateMultiplier) : baseRate;
-        const rate = Math.ceil(gemRate * aura.rate);
-        return {
-          key, x, y, cannon, guided, magic: type === 'xiangqianta', range: range / 1000,
-          ability: towerAbility(cell),
-          lanes: piercing ? piercingLanes(board, x, y, -range) : null,
-          pierceRadius: stat.pierceRadius, pierceHits: stat.pierceHits,
-          damage: Math.ceil(damage * aura.damage),
-          height: stat.bHeight * heightScale / 1000,
-          ...effect,
-          cooldownRate: rate, cooldown: Math.ceil(2500 / rate), speed: stat.bSpeed / 1000,
-        };
-      });
+    const { roster, inactiveTowers } = prepareTowerRoster(board);
     return { routes, roster, inactiveTowers, terrain: board.terrain, board };
   }
 
