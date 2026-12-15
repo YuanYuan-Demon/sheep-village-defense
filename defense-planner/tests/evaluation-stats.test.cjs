@@ -14,3 +14,14 @@ test('legacy residual counts and Wilson bounds retain established behavior',()=>
   const [lo,hi]=confidence({wins:50,waves:100});assert(Math.abs(lo-.40382982859)<1e-9);assert(Math.abs(hi-.59617017141)<1e-9);
   assert.equal(confidence({wins:0,waves:100})[0],0);
 });
+
+test('canary: unfinished zero-leak wave cannot count as a win or change successful margin',()=>{
+  const s=stats();
+  addResult(s,{leaks:0,pending:0,leakHP:0,minMargin:3});
+  addResult(s,{leaks:0,pending:1,leakHP:0,minMargin:0,termination:'frame-limit'});
+  assert.equal(s.waves,2);
+  assert.equal(s.wins,1);
+  assert.equal(s.pending,1);
+  assert.equal(s.margin,3);
+  assert.equal(s.frameLimitWaves,1);
+});
