@@ -200,8 +200,9 @@ const api = (() => {
       const role = recipe.roles?.[slot];
       const type = role?.type ?? recipe.types[slot % recipe.types.length];
       const gems = B.availableGems(stock);
-      const gem = role?.color
-        ? gems.find((item) => item.startsWith(role.color)) ?? ''
+      const color = role?.color;
+      const gem = color
+        ? gems.find((item) => item.startsWith(color)) ?? ''
         : type === 'xiangqianta' ? gems[(recipe.gemOffset ?? 0) % gems.length] ?? '' : '';
       if ((type === 'xiangqianta' || role?.control) && !gem) continue;
       const current = estimate(paths);
