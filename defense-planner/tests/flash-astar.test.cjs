@@ -42,7 +42,7 @@ test('a map with teleport disables the heuristic for the entire search',()=>{
   assert.equal(find(new Map([['A1',[]],['B1',[]]]),'A1','B1'),null);
 });
 test('original SWF confirms global teleport heuristic, int cost, early goal and heap strictness',()=>{
-  const {defaultSwf,inspect}=require('../scripts/flash-combat-evidence.cjs');
+  const {defaultSwf,inspect}=require('../scripts/flash-combat-evidence.ts');
   const raw=fs.readFileSync(defaultSwf);
   const method=name=>inspect(raw,'OptimizeAStar',name);
   const exact=(m,offset,op,...args)=>assert.deepEqual(m.instructions.find(x=>x.offset===offset),{offset,op,args});
