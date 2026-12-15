@@ -150,3 +150,65 @@ test('board rendering shows upgrades, budget, manual gates and selected cell',()
   assert.equal($('board').children[0].children.filter(el=>el.className==='gate').length,0);
   assert.equal(renders,2);
 });
+
+const {createCellEditor,supportInfo,supportEffect}=require('../web/cell-editor.ts');
+function cellEditorHarness(){
+  let plan=validatePlan(B.preset()),selected='B1',updates=0;
+  plan.cells={B1:{type:'paota',level:2,gem:'hong1'},C3:{type:'niulang'},C1:{type:'shaota',level:1},
+    C4:{type:'paota',level:1},D4:{type:'shaota',level:1},C6:{type:'shaota',level:1},D5:{type:'denglou'}};
+  const elements=new Map(),buildings=[],gems=[];
+  const node=()=>({listeners:{},value:'',valueAsNumber:0,disabled:false,valid:true,
+    reportValidity(){return this.valid;},addEventListener(k,fn){this.listeners[k]=fn;}});
+  const $=id=>{if(!elements.has(id))elements.set(id,node());return elements.get(id);};
+  const buttons=Object.entries(plan.cells).filter(([,cell])=>'level' in cell).map(([key])=>{
+    const classes=new Set();
+    return {dataset:{cell:key},classes,classList:{toggle(name,on){if(on)classes.add(name);else classes.delete(name);}}};
+  });
+  $('board').querySelectorAll=selector=>{assert.equal(selector,'.tower');return buttons;};
+  const ui=createCellEditor({document:{getElementById:$},getPlan:()=>plan,getSelected:()=>selected,
+    renderCellBuildingPicker:(...args)=>buildings.push(args),renderCellGemPicker:(...args)=>gems.push(args),updateBoard:()=>{updates++;}});
+  ui.bind();
+  return {ui,$,buttons,buildings,gems,plan:()=>plan,replace:next=>{plan=next;},select:key=>{selected=key;},updates:()=>updates};
+}
+test('cell editor renders level, gem, empty and blocked selection using live plan',()=>{
+  const h=cellEditorHarness(),input=h.$('cell-level');
+  h.ui.renderEditor();
+  assert.equal(h.$('selected-cell').textContent,'B1');
+  assert.deepEqual(h.buildings.at(-1),[true,'paota']);
+  assert.deepEqual(h.gems.at(-1),[true,'hong1']);
+  assert.equal(input.disabled,false);assert.equal(input.value,'2');assert.equal(input.max,String(B.towers.paota.lev_max));
+  h.select('A2');h.ui.renderEditor();
+  assert.deepEqual(h.buildings.at(-1),[true,'']);assert.deepEqual(h.gems.at(-1),[false,'']);
+  assert.equal(input.disabled,true);assert.equal(input.value,'');assert.equal(input.max,'100');
+  h.select('A1');h.ui.renderEditor();
+  assert.deepEqual(h.buildings.at(-1),[false,'']);assert.equal(input.disabled,true);
+  const next=structuredClone(h.plan());next.cells.B1={type:'shaota',level:4,gem:'lv2'};
+  h.replace(next);h.select('B1');h.ui.renderEditor();
+  assert.equal(input.value,'4');assert.deepEqual(h.gems.at(-1),[true,'lv2']);
+});
+test('support aura highlights only aligned towers within range and clears on selection change',()=>{
+  const h=cellEditorHarness();h.select('C3');h.ui.renderEditor();
+  const highlighted=()=>h.buttons.filter(b=>b.classes.has('aura-target')).map(b=>b.dataset.cell);
+  assert.deepEqual(highlighted(),['C1','C4']);
+  assert.equal(h.$('selected-support').hidden,false);
+  assert.equal(h.$('selected-support').textContent,supportInfo(B.supports.niulang)+' · 范围内 2 座塔');
+  assert.equal(supportEffect(B.supports.niulang),'攻击 +20%');
+  assert.deepEqual(h.gems.at(-1),[false,'']);
+  h.select('D5');h.ui.renderEditor();
+  assert.deepEqual(highlighted(),[]);assert.equal(h.$('selected-support').hidden,false);
+  assert.equal(h.$('selected-support').textContent,'节日装饰 · 15 银币 · 阻挡地面狼');
+  h.select('B1');h.ui.renderEditor();assert.equal(h.$('selected-support').hidden,true);
+  assert.equal(h.$('selected-support').textContent,'');assert.deepEqual(highlighted(),[]);
+});
+test('tower level changes validate real tower bounds and never modify supports or stale plans',()=>{
+  const h=cellEditorHarness(),input=h.$('cell-level');h.ui.renderEditor();
+  const change=value=>{input.value=String(value);input.valueAsNumber=value;input.listeners.change();};
+  change(3);assert.equal(h.plan().cells.B1.level,3);assert.equal(h.updates(),1);
+  for(const bad of [0,1.5,NaN,Infinity,B.towers.paota.lev_max+1])change(bad);
+  input.valid=false;change(4);input.valid=true;
+  assert.equal(h.plan().cells.B1.level,3);assert.equal(h.updates(),1);
+  const old=h.plan(),next=structuredClone(old);h.replace(next);change(4);
+  assert.equal(old.cells.B1.level,3);assert.equal(next.cells.B1.level,4);assert.equal(h.updates(),2);
+  h.select('C3');change(5);assert.equal('level' in next.cells.C3,false);
+  h.select('Z1');change(5);assert.equal(next.cells.Z1,undefined);assert.equal(h.updates(),2);
+});

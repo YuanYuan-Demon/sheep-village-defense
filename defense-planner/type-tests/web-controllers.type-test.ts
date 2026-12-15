@@ -36,3 +36,13 @@ buildings.renderCellBuildingPicker(true, 'wall');
 buildings.changeTool('unknown');
 // @ts-expect-error building identifiers are strings
 buildings.chooseCellBuilding(2);
+
+import { createCellEditor, supportEffect, supportInfo } from '../web/cell-editor.ts';
+declare const cellEditor: ReturnType<typeof createCellEditor>;
+cellEditor.renderEditor();
+cellEditor.changeLevel();
+supportEffect({ kind: 'damage', multiplier: 1.2 });
+// @ts-expect-error invalid aura kind
+supportEffect({ kind: 'speed', multiplier: 1.2 });
+// @ts-expect-error support info needs complete support stats
+supportInfo({ kind: 'damage', multiplier: 1.2 });

@@ -11,6 +11,7 @@ import { createSearchController } from './search-controller.js';
 import { boardBounds as getBoardBounds, renderBoard as renderBoardView } from './board-view.js';
 import { createGemUi } from './gem-ui.js';
 import { createBuildingUi } from './building-ui.js';
+import { createCellEditor, supportEffect, supportInfo } from './cell-editor.js';
 
 (() => {
   'use strict';
@@ -18,19 +19,6 @@ import { createBuildingUi } from './building-ui.js';
   const B = Battle;
   const S = Stability;
   const $ = (id) => document.getElementById(id);
-  const format = new Intl.NumberFormat('zh-CN');
-  const formatNumber = (value) => format.format(value);
-  const supportStats = { rate: '攻速', damage: '攻击', range: '射程' };
-  const supportEffect = ({ kind, multiplier }) => kind
-    ? supportStats[kind] + ' +' + Math.round((multiplier - 1) * 100) + '%' : '节日装饰';
-  const supportInfo = (support) => [
-    supportEffect(support),
-    ...(support.kind ? ['同行同列 ' + support.range + ' 格'] : []),
-    formatNumber(support.price) + ' 银币',
-    ...(support.limit > 0 ? ['每图最多 ' + support.limit + ' 个'] : []),
-    '阻挡地面狼',
-  ].join(' · ');
-
   const planStore = createPlanStore(() => localStorage);
   const { savedReference, rememberResult } = planStore;
   let state = planStore.load();
@@ -78,6 +66,9 @@ import { createBuildingUi } from './building-ui.js';
     renderEditor: () => renderEditor(), showBoardNotice,
   });
 
+  const cellEditor = createCellEditor({ document, getPlan: () => state, getSelected: () => selected,
+    renderCellBuildingPicker, renderCellGemPicker, updateBoard });
+
   function boardBounds() { return getBoardBounds(state); }
 
   function renderBoard() {
@@ -85,28 +76,7 @@ import { createBuildingUi } from './building-ui.js';
       createGemIcon, supportEffect, supportInfo, renderEditor });
   }
 
-  function renderEditor() {
-    const cell = state.cells[selected];
-    const gate = !B.canBuild(state, ...B.position(selected));
-    const tower = cell && B.towerTypes.includes(cell.type);
-    const support = cell && B.supports[cell.type];
-    $('selected-cell').textContent = selected;
-    renderCellBuildingPicker(!gate, cell?.type ?? '');
-    $('cell-level').disabled = !tower;
-    $('cell-level').value = tower ? cell.level : '';
-    $('cell-level').max = tower ? B.towers[cell.type].lev_max : 100;
-    renderCellGemPicker(Boolean(tower), tower ? cell.gem : '');
-    const [x, y] = B.position(selected);
-    let affected = 0;
-    for (const button of $('board').querySelectorAll('.tower')) {
-      const covered = Boolean(support?.kind && B.inAura(support, x, y, ...B.position(button.dataset.cell)));
-      button.classList.toggle('aura-target', covered);
-      if (covered) affected++;
-    }
-    $('selected-support').hidden = !support;
-    $('selected-support').textContent = support
-      ? supportInfo(support) + (support.kind ? ' · 范围内 ' + affected + ' 座塔' : '') : '';
-  }
+  function renderEditor() { cellEditor.renderEditor(); }
 
   function renderScenario() {
     syncMapPicker();
@@ -194,12 +164,7 @@ import { createBuildingUi } from './building-ui.js';
     const button = event.target.closest('[data-cell]');
     if (button) editCell(button.dataset.cell);
   });
-  $('cell-level').addEventListener('change', () => {
-    const input = $('cell-level');
-    if (input.disabled || !input.value || !input.reportValidity()) return;
-    state.cells[selected].level = input.valueAsNumber;
-    updateBoard();
-  });
+  cellEditor.bind();
   for (const key of ['entry', 'exit']) {
     $(key + '-dir').addEventListener('change', () => {
       state[key].dir = $(key + '-dir').value;
