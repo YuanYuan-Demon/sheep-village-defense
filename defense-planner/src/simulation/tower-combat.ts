@@ -23,6 +23,7 @@ export type TowerCombatEvent =
   | { frame: number; type: 'focus'; wolf: number; towers: string[] };
 export type TowerCombatDependencies<W extends CombatTarget, T extends CombatTower<W>> = {
   activeWolves: readonly W[]; activeTowers: readonly T[];
+  getWolf?: (index: number) => W | undefined;
   attack: (wolf: W, damage: number, frame: number, tower: T, multiplier?: number) => void;
   fire: (tower: T, wolf: W, spread?: number) => void;
   launchPiercing: (tower: T, target: W, aim: PiercingLane) => void;
@@ -84,6 +85,7 @@ export function canFocus(tower: TargetingTower, wolf: CombatTarget, frame: numbe
 
 export function createTowerCombat<W extends CombatTarget,T extends CombatTower<W>>({
   activeWolves, activeTowers, attack, fire, launchPiercing, roll, decaySlowf, onEvent,
+  getWolf = index => activeWolves[index],
 }: TowerCombatDependencies<W,T>) {
   function strike(tower: T, target: W, frame: number): void {
     let wolf = target;
@@ -139,7 +141,7 @@ export function createTowerCombat<W extends CombatTarget,T extends CombatTower<W
 
 
   function focusWolf(index: number, frame: number): number {
-    const wolf = activeWolves[index];
+    const wolf = getWolf(index);
     if (!wolf || wolf.hp <= 0) return 0;
     // Monster.mouseClick explicitly clears isAwayAim before allTowerAiming.
     wolf.awayAim = false;

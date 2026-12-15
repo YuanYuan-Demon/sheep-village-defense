@@ -24,7 +24,7 @@ test('相同正式首个随机BOSS样本的五组诊断均结算、无速降狼�
 });
 
 test('火山插桩对 LF/CRLF 源码一致且保持严格唯一标记检查',()=>{
-  const source=fs.readFileSync(path.resolve(__dirname,'../src/simulation/battle.js'),'utf8').replace(/\r\n/g,'\n');
+  const source=fs.readFileSync(path.resolve(__dirname,'../src/simulation/battle.ts'),'utf8').replace(/\r\n/g,'\n');
   const marker='      fireTowers(frame);\n      moveBullets(frame);';
   const effects={burn:true,cloud:true,reborn:true};
   const instrument=code=>instrumentBattle(code,{},[],effects);

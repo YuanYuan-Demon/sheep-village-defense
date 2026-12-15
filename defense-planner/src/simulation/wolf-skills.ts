@@ -16,7 +16,7 @@ export type WolfSkill = SkillTiming & (
   | { kind: 'shield'; params: readonly [number, number, number] }
 );
 export type SkillClock = { skill: WolfSkill; warmupTicks: number; cooldownTicks: number };
-export type SkillTower<W> = CloudTower & { ability: number; focus?: W | null; taunt?: W };
+export type SkillTower<W> = CloudTower & { ability: number; focus?: W | null; taunt?: W | null };
 export type SkillCast<T> = { skill: WolfSkill; end: number; cloudTarget?: T };
 export type SkillWolf<W, T> = DamageWolf<W> & {
   id: string; data: DamageWolf<W>['data'] & { summon?: unknown; events?: readonly WolfSkill[] };

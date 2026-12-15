@@ -50,7 +50,8 @@
       "defense-planner/tests/tower-combat.test.cjs",
       "defense-planner/tests/projectiles.test.cjs",
       "defense-planner/tests/battle-path-helpers.test.cjs",
-      "defense-planner/tests/battle-progress.test.cjs"
+      "defense-planner/tests/battle-progress.test.cjs",
+      "defense-planner/tests/battle-types-migration.test.cjs"
     ]
   },
   "pathfinding": {

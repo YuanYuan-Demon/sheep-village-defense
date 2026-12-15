@@ -30,7 +30,7 @@ async function run(samples = 16, emit = () => {}, {variant: selected, mode: sele
   if (!Number.isInteger(samples) || samples < 1 || samples > 10000) throw Error('samples must be 1..10000');
   if (selected && !cases.some(c=>c.name===selected)) throw Error('Unknown variant');
   if (selectedMode && !['ordinary','randomBoss'].includes(selectedMode)) throw Error('Unknown mode');
-  const battleSource = fs.readFileSync(path.join(root, 'src/simulation/battle.js'), 'utf8');
+  const battleSource = fs.readFileSync(path.join(root, 'src/simulation/battle.ts'), 'utf8');
   const board = JSON.parse(fs.readFileSync(path.join(root, 'layouts/烈焰熔炉-玩家-严谨挂机-144w.json'), 'utf8'));
   if (board.scenario.map !== 'm0E' || board.scenario.score !== 1799 || board.width !== 13 || board.height !== 10 ||
       Object.keys(board.cells).length !== 42) throw Error('Unexpected diagnostic board');
@@ -80,9 +80,9 @@ async function run(samples = 16, emit = () => {}, {variant: selected, mode: sele
           }`);
     }
       if(instrument) code=instrument(code,g,tempSrc);
-      fs.writeFileSync(path.join(tempSrc, 'simulation/battle.js'), code);
+      fs.writeFileSync(path.join(tempSrc, 'simulation/battle.ts'), code);
       const [battleModule, stabilityModule] = await Promise.all([
-        import(pathToFileURL(path.join(tempSrc, 'simulation/battle.js')).href),
+        import(pathToFileURL(path.join(tempSrc, 'simulation/battle.ts')).href),
         import(pathToFileURL(path.join(tempSrc, 'evaluation/stability.js')).href),
       ]);
       const B=battleModule.default,S=stabilityModule.default;
