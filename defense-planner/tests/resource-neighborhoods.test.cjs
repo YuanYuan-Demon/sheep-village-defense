@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict');
 const B=require('../src/simulation/battle.ts');
 const S=require('../src/evaluation/stability.ts');
-const N=require('../src/optimizer/solver-neighborhoods.js');
+const N=require('../src/optimizer/solver-neighborhoods.ts');
 const R=require('../src/optimizer/resource-neighborhoods.ts');
 test('resource neighborhood entry exposes the exact shared implementations',()=>{
   for(const name of ['budgetVariants','economyVariants','gemSwaps','gemPolish','economies','wallReassignments'])assert.equal(N[name],R[name]);

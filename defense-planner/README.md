@@ -115,3 +115,5 @@ Chamfer 默认启用分P内位置缓存，每帧仍验证形状与颜色，定�
 种子生成 `solver-seeds.ts` 使用共享阵容、路由和火力评价类型；攻略种子、通用角色模板及随机选择顺序保持原逻辑。
 
 资源类邻域算子迁入 `resource-neighborhoods.ts`，与空间/复合邻域分离；原 `SolverNeighborhoods` 公开入口保留相同函数引用。
+
+空间与复合邻域 `solver-neighborhoods.ts` 使用统一候选条目、火力覆盖、破坏策略及区分普通/联合算子输出的契约；原算子名称、顺序及候选预算不变。

@@ -2,7 +2,7 @@ import B from '../simulation/battle.ts';
 import TerrainData from '../data/terrain-data.js';
 import LayoutSolver from '../optimizer/solver.js';
 import SolverEvaluation from '../optimizer/solver-evaluation.ts';
-import SolverNeighborhoods from '../optimizer/solver-neighborhoods.js';
+import SolverNeighborhoods from '../optimizer/solver-neighborhoods.ts';
 import { budgetVariants } from '../optimizer/resource-neighborhoods.ts';
 import type { BattleConfig, BattleEvent } from '../simulation/battle-contracts.ts';
 import type { Routes } from '../simulation/route-graph.ts';
@@ -261,7 +261,7 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
     }
   }
   const operators: RefinementOperator[] = SolverNeighborhoods.create({
-    caps, positions, evaluation, canUseRoutes, checkpoint, next: random(0x78a2eef1), refining: true,
+    caps: { ...caps, gems: caps.gems ?? {} }, positions, evaluation, canUseRoutes, checkpoint, next: random(0x78a2eef1), refining: true,
   });
   async function assess(candidate: EvaluationBoard, routes: Routes) {
     const failures: Failures = new Map();

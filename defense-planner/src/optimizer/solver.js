@@ -1,6 +1,6 @@
 import Battle from '../simulation/battle.ts';
 import SolverEvaluation from './solver-evaluation.ts';
-import SolverNeighborhoods from './solver-neighborhoods.js';
+import SolverNeighborhoods from './solver-neighborhoods.ts';
 import SolverTopology from './solver-topology.ts';
 import SolverSeeds from './solver-seeds.ts';
 import SolverAlns from './solver-alns.ts';
