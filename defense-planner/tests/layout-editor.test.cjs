@@ -48,6 +48,7 @@ function editorHarness(extraMaps = {}, initial = Battle.preset()) {
   const context = {
     Battle: { ...Battle, maps: { ...Battle.maps, ...extraMaps } },
     Stability: Stability, BattleData: BattleData,
+    ...require('../web/plan-state.ts'), ...require('../web/plan-storage.ts'), ...require('../web/board-editor.ts'),
     structuredClone,
     Option: function Option(text, value) { this.text = text; this.value = value; },
     document: {

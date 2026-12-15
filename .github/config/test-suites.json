@@ -135,7 +135,8 @@
       "defense-planner/tests/build.test.cjs",
       "defense-planner/tests/gem-budget.test.cjs",
       "defense-planner/tests/layout-editor.test.cjs",
-      "defense-planner/tests/search-transports.test.cjs"
+      "defense-planner/tests/search-transports.test.cjs",
+      "defense-planner/tests/plan-state.test.cjs"
     ]
   },
   "calibration": {

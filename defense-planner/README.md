@@ -121,3 +121,5 @@ Chamfer 默认启用分P内位置缓存，每帧仍验证形状与颜色，定�
 固定搜索与限时 ALNS 主流程 `solver.ts` 统一使用候选、训练统计、复测和算子契约；原浏览器 URL 保持不变。
 
 Web 搜索传输层：本地 NDJSON 请求、静态站点 Worker 与 worker 入口迁入 TypeScript，共享 SearchRequest/SearchMessage 契约；浏览器资源地址仍为原 .js，站点构建与本地服务使用原有类型擦除机制。
+
+Web 主界面中的方案数据校验、默认选择、存储历史及棋盘编辑操作迁入 `plan-state.ts`、`plan-storage.ts` 与 `board-editor.ts`。原 `app.js` 只调用共享逻辑并负责 DOM 交互，保留原存储键、历史容量、页面资源 URL 和用户阵容格式。

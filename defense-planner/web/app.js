@@ -2,6 +2,9 @@ import Battle from '../src/simulation/battle.js';
 import BattleData from '../src/data/data.js';
 import Stability from '../src/evaluation/stability.js';
 import { RemoteLayoutSearch } from './browser-search.js';
+import { validatePlan, helpers, sampleFields, supportLimit, initialSelection } from './plan-state.js';
+import { createPlanStore } from './plan-storage.js';
+import { applyCellTool, resizeManualBoard } from './board-editor.js';
 
 (() => {
   'use strict';
@@ -11,8 +14,6 @@ import { RemoteLayoutSearch } from './browser-search.js';
   const $ = (id) => document.getElementById(id);
   const format = new Intl.NumberFormat('zh-CN');
   const formatNumber = (value) => format.format(value);
-  const storageKey = 'sheep-village-battle-planner-v1';
-  const searchStorageKey = storageKey + '-search-results';
   const directionNames = { north: '上', east: '右', south: '下', west: '左' };
   const toolNames = {
     select: '选中格子后，可在编辑栏调整设施、塔等级或宝石。',
@@ -27,16 +28,9 @@ import { RemoteLayoutSearch } from './browser-search.js';
   const terrainNames = { 31: '狼口', 32: '村口', 41: '传入', 42: '传出',
     43: '传入', 44: '传出', 45: '传入', 46: '传出', 50: '弹簧', 51: '落点',
     52: '落点', 60: '毒地', 61: '木箱' };
-  const defaultLimits = {
-    silver: 10000, target: 99, ...S.sampleDefaults,
-    gems: {}, supports: false,
-  };
-  const sampleFields = ['samples', 'randomBossSamples', 'bossSamples'];
-  const maxWaveSamples = S.maxSamples;
   const supportStats = { rate: '攻速', damage: '攻击', range: '射程' };
   const supportEffect = ({ kind, multiplier }) => kind
     ? supportStats[kind] + ' +' + Math.round((multiplier - 1) * 100) + '%' : '节日装饰';
-  const supportLimit = ({ name, limit }) => name + '每图最多 ' + limit + ' 个。';
   const supportInfo = (support) => [
     supportEffect(support),
     ...(support.kind ? ['同行同列 ' + support.range + ' 格'] : []),
@@ -45,163 +39,15 @@ import { RemoteLayoutSearch } from './browser-search.js';
     '阻挡地面狼',
   ].join(' · ');
 
-  const helpers = {
-    integer(value, min, max, label) {
-      if (!Number.isInteger(value) || value < min || value > max) {
-        throw new Error(label + '须为 ' + min + ' 到 ' + max + ' 的整数。');
-      }
-      return value;
-    },
-    contains(key, width, height) {
-      if (typeof key !== 'string' || !/^[A-X](?:[1-9]|1[0-9]|2[0-4])$/.test(key)) return false;
-      const [x, y] = B.position(key);
-      return x < width && y < height;
-    },
-  };
-
-  function validatePlan(input) {
-    if (!input || typeof input !== 'object') throw new Error('方案格式无效。');
-    const { integer, contains } = helpers;
-    const width = integer(input.width, 3, 24, '列数');
-    const height = integer(input.height, 3, 24, '行数');
-    const terrain = input.terrain ? S.validateTerrain(input.terrain) : null;
-    if (terrain && (terrain.length !== height || terrain[0].length !== width)) throw new Error('地形大小与棋盘不一致。');
-    function validateEnd(end) {
-      if (terrain) return null;
-      if (!end || !contains(end.cell, width, height)
-          || !B.faces(...B.position(end.cell), width, height).includes(end.dir)) {
-        throw new Error('出入口需要在棋盘边缘并朝外。');
-      }
-      return { cell: end.cell, dir: end.dir, length: integer(end.length, 1, 4, '引道长度') };
-    }
-    const entry = validateEnd(input.entry);
-    const exit = validateEnd(input.exit);
-    if (!terrain && entry.cell === exit.cell) throw new Error('出入口须在不同格。');
-
-    function validateCells(source) {
-      if (!source || typeof source !== 'object' || Array.isArray(source)) throw new Error('格子数据无效。');
-      const counts = new Map();
-      return Object.fromEntries(Object.entries(source).map(([key, cell]) => {
-        if (!contains(key, width, height) || !cell) throw new Error('格子数据超出棋盘。');
-        if (!B.canBuild({ terrain, entry, exit }, ...B.position(key))) throw new Error(key + ' 无法建造。');
-        if (cell.type === 'wall') return [key, { type: 'wall' }];
-        if (Object.hasOwn(B.supports, cell.type)) {
-          const support = B.supports[cell.type];
-          const count = (counts.get(cell.type) ?? 0) + 1;
-          if (support.limit > 0 && count > support.limit) throw new Error(supportLimit(support));
-          counts.set(cell.type, count);
-          return [key, { type: cell.type }];
-        }
-        if (!B.towerTypes.includes(cell.type) || (cell.gem && !Object.hasOwn(gemNames, cell.gem))) {
-          throw new Error(key + ' 的塔或宝石尚不支持。');
-        }
-        return [key, {
-          type: cell.type, level: integer(cell.level, 1, B.towers[cell.type].lev_max, '塔等级'),
-          gem: cell.gem || '',
-        }];
-      }));
-    }
-    const cells = validateCells(input.cells);
-    const baseline = validateCells(input.baseline ?? {});
-    const { scenario, limits = defaultLimits } = input;
-    if (!scenario || !Object.hasOwn(B.maps, scenario.map)) throw new Error('关卡配置无效。');
-    if ((limits.supports !== undefined && typeof limits.supports !== 'boolean')
-        || !Number.isFinite(limits.target) || limits.target < 0 || limits.target > 100) {
-      throw new Error('评估配置无效。');
-    }
-    const gems = Object.fromEntries(Object.keys(gemNames).map((name) =>
-      [name, integer(limits.gems?.[name] ?? 0, 0, 99, '宝石预算')]));
-    return {
-      width, height, terrain, entry, exit, cells, baseline,
-      scenario: { map: scenario.map, score: integer(scenario.score, 0, B.maps[scenario.map].scoreMax - 1, '积分') },
-      limits: {
-        silver: integer(limits.silver, 0, 20000000, '银币预算'), target: limits.target,
-        samples: integer(limits.samples, 1, maxWaveSamples, '普通波样本数'),
-        randomBossSamples: integer(limits.randomBossSamples ?? defaultLimits.randomBossSamples,
-          0, maxWaveSamples, '随机 BOSS 混合波样本数'),
-        bossSamples: integer(limits.bossSamples ?? defaultLimits.bossSamples, 0, maxWaveSamples, '关底 BOSS 样本数'),
-        searchSeconds: integer(limits.searchSeconds ?? S.defaultSearchSeconds, 1, S.maxSearchSeconds, '持续搜索时长'),
-        gems, supports: limits.supports ?? false,
-      },
-    };
-  }
-
-  function load() {
-    try {
-      const saved = localStorage.getItem(storageKey);
-      if (saved) return validatePlan(JSON.parse(saved));
-    } catch {
-      // The application remains usable when the browser blocks storage.
-    }
-    return validatePlan(S.loadBoard('m1'));
-  }
-
-  function initialSelection(board) {
-    if (B.canBuild(board, 1, 1)) return 'B2';
-    for (let y = 0; y < board.height; y++) {
-      for (let x = 0; x < board.width; x++) {
-        if (B.canBuild(board, x, y)) return B.cellKey(x, y);
-      }
-    }
-    return 'A1';
-  }
-
-  let state = load();
+  const planStore = createPlanStore(() => localStorage);
+  const { savedReference, rememberResult } = planStore;
+  let state = planStore.load();
   let selected = initialSelection(state);
   let activeTool = 'select';
   let activeBuilding = '';
   let activeRun = null;
   let lastReport = null;
-  let searchResults = [];
-
-  function save() {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(state));
-    } catch {
-      // Portable export is available even without browser storage.
-    }
-  }
-
-  function searchSettingsKey(board) {
-    const { limits, scenario, width, height, terrain, entry, exit } = board;
-    return JSON.stringify([scenario.map, scenario.score, width, height, terrain ?? [entry, exit],
-      limits.supports, limits.gems, ...sampleFields.map((key) => limits[key])]);
-  }
-
-  function readSearchResults() {
-    try {
-      const stored = JSON.parse(localStorage.getItem(searchStorageKey));
-      if (Array.isArray(stored)) return stored;
-    } catch {
-      // Keep reusing results for this page when browser storage is unavailable.
-    }
-    return searchResults;
-  }
-
-  function savedReference(board) {
-    const key = searchSettingsKey(board);
-    const records = readSearchResults().filter((record) => record?.key === key && record.silver <= board.limits.silver);
-    for (const { cells } of records) {
-      try {
-        return validatePlan({ ...board, cells }).cells;
-      } catch {
-        // Skip an obsolete or corrupted layout.
-      }
-    }
-    return null;
-  }
-
-  function rememberResult(board) {
-    const key = searchSettingsKey(board);
-    const { silver } = board.limits;
-    searchResults = [{ key, silver, cells: board.cells },
-      ...readSearchResults().filter((record) => record?.key !== key || record.silver !== silver)].slice(0, 32);
-    try {
-      localStorage.setItem(searchStorageKey, JSON.stringify(searchResults));
-    } catch {
-      // The in-memory history is still available.
-    }
-  }
+  const save = () => planStore.save(state);
 
   function showBoardNotice(message, error = false) {
     $('board-notice').textContent = message;
@@ -949,30 +795,7 @@ import { RemoteLayoutSearch } from './browser-search.js';
 
   function editCell(key) {
     selected = key;
-    const gate = !B.canBuild(state, ...B.position(key));
-    let error = '';
-    if (activeTool === 'wall' || activeTool === 'build') {
-      if (gate) {
-        error = '此格无法建造。';
-      } else if (state.cells[key]) {
-        error = '此格已有设施，请先清除或使用选格修改。';
-      } else {
-        state.cells[key] = activeTool === 'wall' ? { type: 'wall' }
-          : { type: activeBuilding, level: 1, gem: '' };
-      }
-    } else if (activeTool === 'erase') {
-      delete state.cells[key];
-    } else if (activeTool === 'entry' || activeTool === 'exit') {
-      const other = activeTool === 'entry' ? state.exit : state.entry;
-      const available = B.faces(...B.position(key), state.width, state.height);
-      const end = state[activeTool];
-      if (!available.length || state.cells[key] || other.cell === key) {
-        error = '请选择棋盘边缘的空格，出入口须分开。';
-      } else {
-        end.cell = key;
-        if (!available.includes(end.dir)) end.dir = available[0];
-      }
-    }
+    const error = applyCellTool(state, key, activeTool, activeBuilding);
     if (activeTool !== 'select' && !error) updateBoard();
     else {
       for (const button of $('board').querySelectorAll('[data-cell]')) {
@@ -1434,25 +1257,11 @@ import { RemoteLayoutSearch } from './browser-search.js';
     event.preventDefault();
     const width = $('width').valueAsNumber;
     const height = $('height').valueAsNumber;
-    const outside = [...Object.keys(state.cells), ...Object.keys(state.baseline)]
-      .some((key) => !helpers.contains(key, width, height));
-    if (outside) {
-      showBoardNotice('缩小后部分当前设施或底阵设施会出界。请先移除出界设施并更新底阵。', true);
+    const error = resizeManualBoard(state, width, height);
+    if (error) {
+      showBoardNotice(error, true);
       return;
     }
-    const nextEnds = {};
-    for (const key of ['entry', 'exit']) {
-      const end = state[key];
-      const [x, y] = B.position(end.cell);
-      const nextX = end.dir === 'east' ? width - 1 : Math.min(width - 1, x);
-      const nextY = end.dir === 'south' ? height - 1 : Math.min(height - 1, y);
-      nextEnds[key] = { ...end, cell: B.cellKey(nextX, nextY) };
-    }
-    if (nextEnds.entry.cell === nextEnds.exit.cell || state.cells[nextEnds.entry.cell] || state.cells[nextEnds.exit.cell]) {
-      showBoardNotice('调整后出入口会相撞或被挡住。请先移动出入口。', true);
-      return;
-    }
-    Object.assign(state, { width, height, ...nextEnds });
     if (!helpers.contains(selected, width, height)) selected = 'A1';
     updateBoard('已调整棋盘尺寸。');
   });
