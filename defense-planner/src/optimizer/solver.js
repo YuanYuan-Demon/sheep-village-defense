@@ -1,4 +1,4 @@
-import Battle from '../simulation/battle.js';
+import Battle from '../simulation/battle.ts';
 import SolverEvaluation from './solver-evaluation.js';
 import SolverNeighborhoods from './solver-neighborhoods.js';
 import SolverTopology from './solver-topology.js';

@@ -1,4 +1,4 @@
-import Battle, { type BattleFrame, type BattleResult } from '../../defense-planner/src/simulation/battle.js'
+import Battle, { type BattleFrame, type BattleResult } from '../../defense-planner/src/simulation/battle.ts'
 import TerrainData from '../../defense-planner/src/data/terrain-data.js'
 
 const mapName: string = Battle.maps.m1.name

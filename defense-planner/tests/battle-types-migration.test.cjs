@@ -4,10 +4,12 @@ const assert = require('node:assert/strict');
 const path = require('node:path');
 const { readBrowserModule } = require('../scripts/browser-module.cjs');
 const Battle = require('../src/simulation/battle.ts');
-const legacy = require('../src/simulation/battle.js');
+const fs = require('node:fs');
+const os = require('node:os');
 
-test('compatibility entry exposes the same engine object and the browser emits the typed implementation',()=>{
-  assert.equal(legacy,Battle);
+test('only the typed battle source exists and the browser emits its implementation',()=>{
+  assert.equal(fs.existsSync(path.resolve(__dirname,'../src/simulation/battle.js')),false);
+  assert.equal(fs.existsSync(path.resolve(__dirname,'../src/simulation/battle.d.ts')),false);
   const source=readBrowserModule(path.resolve(__dirname,'../src/simulation/battle.js')).toString();
   assert.match(source,/function\* battleFrames/);
   assert.doesNotMatch(source,/from ['"]\.\/battle\.ts['"]/);
@@ -33,4 +35,15 @@ test('typed data catalog preserves generated data identity',()=>{
   const data=require('../src/data/data.js');
   assert.equal(Battle.wolves,data.wolves);
   for(const id of Object.keys(data.wolves)) assert.equal(Battle.wolves[id],data.wolves[id]);
+});
+
+test('duplicate .js and .ts sources are rejected without a battle exception',()=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'battle-source-'));
+  try {
+    const sim=path.join(dir,'simulation');fs.mkdirSync(sim);
+    const file=path.join(sim,'battle.js');
+    fs.writeFileSync(file,'export default 1;');
+    fs.writeFileSync(path.join(sim,'battle.ts'),'export default 1;');
+    assert.throws(()=>readBrowserModule(file),/Duplicate browser module sources/);
+  } finally { fs.rmSync(dir,{recursive:true,force:true}); }
 });

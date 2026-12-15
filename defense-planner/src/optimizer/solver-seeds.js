@@ -1,4 +1,4 @@
-import Battle from '../simulation/battle.js';
+import Battle from '../simulation/battle.ts';
 import SolverEvaluation from './solver-evaluation.js';
 import TerrainData from '../data/terrain-data.js';
 const api = (() => {

@@ -1,10 +1,10 @@
 'use strict';
-const Battle = require('../src/simulation/battle.js');
+const Battle = require('../src/simulation/battle.ts');
 const BattleData = require('../src/data/data.js');
 const assert=require('node:assert/strict'),test=require('node:test');
 const {types}=require('../../data/maps/terrain-types.json');
 require('../src/data/data.js');
-require('../src/simulation/battle.js');
+require('../src/simulation/battle.ts');
 const B=Battle;
 const board=tile=>({width:3,height:1,terrain:[[31,tile,32]],cells:{}});
 

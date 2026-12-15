@@ -22,7 +22,7 @@ const staticFiles = new Map([
 ]);
 
 const BattleData = require('../src/data/data.js');
-const B = require('../src/simulation/battle.js');
+const B = require('../src/simulation/battle.ts');
 const S = require('../src/evaluation/stability.js');
 const gemTypes = BattleData.gems;
 

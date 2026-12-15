@@ -10,14 +10,7 @@ function readBrowserModule(file) {
   if (!isModule) return fs.readFileSync(file);
   const typed = file.endsWith('.js') ? file.slice(0, -3) + '.ts' : null;
   const hasTyped = typed !== null && fs.existsSync(typed);
-  if (hasTyped && fs.existsSync(file)) {
-    // Only the exact compatibility entry is allowed alongside the TS engine.
-    // All other duplicate sources remain errors.
-    const facade = "// Transitional Node compatibility entry; browser builds use battle.ts directly.\nimport api from './battle.ts';\nexport { api as default, api as Battle, api as 'module.exports' };\n";
-    if (!/[\\/]simulation[\\/]battle\.js$/.test(file) ||
-        fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n') !== facade)
-      throw Error('Duplicate browser module sources: ' + file);
-  }
+  if (hasTyped && fs.existsSync(file)) throw Error('Duplicate browser module sources: ' + file);
   const source = hasTyped
     ? stripTypeScriptTypes(fs.readFileSync(typed, 'utf8'), { mode: 'strip' })
     : fs.readFileSync(file, 'utf8');

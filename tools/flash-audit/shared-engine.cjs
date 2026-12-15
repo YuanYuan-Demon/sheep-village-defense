@@ -41,7 +41,8 @@ function createServer() {
     }
     let content;
     try {
-      content = file.startsWith(path.join(root, 'defense-planner', 'src') + path.sep)
+      content = (file.startsWith(path.join(root, 'defense-planner', 'src') + path.sep) ||
+        file === path.join(__dirname, 'shared-engine-browser.mjs'))
         ? readBrowserModule(file) : fs.readFileSync(file);
     } catch (error) {
       response.writeHead(error.code === 'ENOENT' ? 404 : 500).end();

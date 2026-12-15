@@ -1,4 +1,4 @@
-import Battle from '../simulation/battle.js';
+import Battle from '../simulation/battle.ts';
 const api = (() => {
   'use strict';
 

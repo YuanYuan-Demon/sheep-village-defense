@@ -8,7 +8,7 @@ const { createOutput } = require('./benchmark-output.cjs');
 const { isMainThread } = require('node:worker_threads');
 const { runJobs, runWorker, resolveJobs } = require('./benchmark-parallel.cjs');
 
-const B = require('../src/simulation/battle.js');
+const B = require('../src/simulation/battle.ts');
 const S = require('../src/evaluation/stability.js');
 
 const cases = {

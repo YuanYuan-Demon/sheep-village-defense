@@ -107,7 +107,9 @@ function engine(root) {
   const commit = git(['rev-parse', 'HEAD']), dirty = Boolean(git(['status', '--porcelain']));
   if (dirty) throw Error('Engine worktree must be clean; write reports outside it');
   const planner = path.join(root, 'defense-planner');
-  const B = require(path.join(planner, 'src/simulation/battle.js'));
+  // Historical clean worktrees predate the source migration.
+  const battle = path.join(planner, 'src/simulation/battle.ts');
+  const B = require(fs.existsSync(battle) ? battle : path.join(planner, 'src/simulation/battle.js'));
   const S = require(path.join(planner, 'src/evaluation/stability.js'));
   return { planner, commit, dirty, B, S };
 }

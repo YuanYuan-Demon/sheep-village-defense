@@ -1,7 +1,7 @@
 'use strict';
 
 // Diagnostic-only entry point. No trace allocation in the solver's normal path.
-const B = require('../simulation/battle.js');
+const B = require('../simulation/battle.ts');
 const S = require('../evaluation/stability.js');
 
 function traceWave(plan, order, config, { interval = 25, maxEvents = 250000, write = () => {} } = {}) {

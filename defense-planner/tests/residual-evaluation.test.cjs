@@ -1,12 +1,12 @@
 'use strict';
-const Battle = require('../src/simulation/battle.js');
+const Battle = require('../src/simulation/battle.ts');
 const LayoutSolver = require('../src/optimizer/solver.js');
 const Stability = require('../src/evaluation/stability.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
 require('../src/data/terrain-data.js');
-require('../src/simulation/battle.js');
+require('../src/simulation/battle.ts');
 require('../src/evaluation/stability.js');
 const B = Battle, S = Stability, L = LayoutSolver;
 const stats = (wins, extra = {}) => ({ waves: 10, wins, pending: 0, leaks: 0, leakHP: 0, ...extra });

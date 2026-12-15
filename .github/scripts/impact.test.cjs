@@ -31,7 +31,7 @@ test('web app entry and document changes select embedded artwork checks',()=>{
   assert.deepEqual(html.selected,['app','assets','build']);
 });
 test('shared battle engine and runtime data select downstream consumers',()=>{
-  const p=plan(['defense-planner/src/simulation/battle.js']);
+  const p=plan(['defense-planner/src/simulation/battle.ts']);
   for(const id of ['simulation','optimizer','app','calibration','benchmark','client','determinism','build']) assert.ok(p.selected.includes(id),id);
   for(const id of ['data','audit','evidence','video','frames']) assert.ok(!p.selected.includes(id),id);
   assert.ok(plan(['defense-planner/src/data/data.js']).selected.includes('frames'));
@@ -175,7 +175,7 @@ test('staged mode enforces only allowlisted low-risk changes and keeps shadow re
 
 test('staged mode falls back to shadow for core, unknown and mixed changes',()=>{
   for(const files of [
-    ['defense-planner/src/simulation/battle.js'],
+    ['defense-planner/src/simulation/battle.ts'],
     ['defense-planner/scripts/video-collector.cjs'],
     ['defense-planner/scripts/frame-extractor.cjs'],
     ['defense-planner/scripts/frame-analyzer.cjs'],
@@ -188,7 +188,7 @@ test('staged mode falls back to shadow for core, unknown and mixed changes',()=>
     ['docs/validation/video-index.jsonl'],
     ['data/maps/terrain.jsonl'],
     ['new-component/source.js'],
-    ['defense-planner/web/style.css','defense-planner/src/simulation/battle.js']
+    ['defense-planner/web/style.css','defense-planner/src/simulation/battle.ts']
   ]) {
     const p=plan(files,'staged');
     assert.equal(p.stagedApplied,false,files.join(','));
@@ -232,7 +232,7 @@ test('ALNS production inputs and integrated optimizer tests retain conservative 
   for(const files of [
     ['defense-planner/tests/solver-alns-pairs.test.cjs'],
     ['defense-planner/tests/solver-training-evaluation.test.cjs'],
-    ['defense-planner/tests/solver-alns.test.cjs','defense-planner/src/simulation/battle.js'],
+    ['defense-planner/tests/solver-alns.test.cjs','defense-planner/src/simulation/battle.ts'],
     ['defense-planner/tests/solver-alns-policy.test.cjs','defense-planner/tests/search.test.cjs'],
     ['defense-planner/tests/solver-alns-policy.test.cjs','.github/config/test-suites.json']
   ]) {

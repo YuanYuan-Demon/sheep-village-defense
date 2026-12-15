@@ -1,4 +1,4 @@
-const Battle = require('../src/simulation/battle.js');
+const Battle = require('../src/simulation/battle.ts');
 const TerrainData = require('../src/data/terrain-data.js');
 const SolverTopology = require('../src/optimizer/solver-topology.js');
 const assert = require('node:assert/strict');
@@ -6,7 +6,7 @@ const test = require('node:test');
 
 require('../src/data/data.js');
 require('../src/data/terrain-data.js');
-require('../src/simulation/battle.js');
+require('../src/simulation/battle.ts');
 require('../src/optimizer/solver-topology.js');
 
 const B = Battle;

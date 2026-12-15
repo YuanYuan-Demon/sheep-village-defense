@@ -29,7 +29,8 @@ function loadEngine(root) {
   const commit = git(['rev-parse', 'HEAD']);
   if (git(['status', '--porcelain', '--untracked-files=all'])) throw Error('Engine worktree must be clean');
   const planner = path.join(root, 'defense-planner');
-  const B = require(path.join(planner, 'src/simulation/battle.js'));
+  const battle = path.join(planner, 'src/simulation/battle.ts');
+  const B = require(fs.existsSync(battle) ? battle : path.join(planner, 'src/simulation/battle.js'));
   const S = require(path.join(planner, 'src/evaluation/stability.js'));
   if (!B.pathModes?.includes('dynamic') || !S.prepareTraceReview) throw Error('Unsupported engine');
   const entries = parseIndex(fs.readFileSync(path.join(planner, 'layouts', '玩家布局总索引.md'), 'utf8'));

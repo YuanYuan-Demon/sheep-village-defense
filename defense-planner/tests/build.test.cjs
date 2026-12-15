@@ -93,7 +93,7 @@ test('本地服务根入口与页面目录入口均可加载白名单资源', { 
 test('核心模块可直接 ESM 导入且不发布 globalThis 模块别名', async () => {
   const [data, battle, stability] = await Promise.all([
     import('../src/data/data.js'),
-    import('../src/simulation/battle.js'),
+    import('../src/simulation/battle.ts'),
     import('../src/evaluation/stability.js'),
   ]);
   assert.equal(battle.default.towers, data.default.towers);
@@ -115,7 +115,7 @@ test('迁移后的评估入口可在独立 Node 进程加载全部求解依赖',
     "delete globalThis.BattleData",
     "const TerrainData = require('./src/data/terrain-data.js')",
     "delete globalThis.TerrainData",
-    "const Battle = require('./src/simulation/battle.js')",
+    "const Battle = require('./src/simulation/battle.ts')",
     "assert.equal(Battle.towers, BattleData.towers)",
     "delete globalThis.Battle",
     "const LayoutSolver = require('./src/optimizer/solver.js')",

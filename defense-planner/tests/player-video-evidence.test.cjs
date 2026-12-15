@@ -1,5 +1,5 @@
 'use strict';
-const Battle = require('../src/simulation/battle.js');
+const Battle = require('../src/simulation/battle.ts');
 const Stability = require('../src/evaluation/stability.js');
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -8,7 +8,7 @@ const path = require('node:path');
 
 require('../src/data/data.js');
 require('../src/data/terrain-data.js');
-require('../src/simulation/battle.js');
+require('../src/simulation/battle.ts');
 require('../src/evaluation/stability.js');
 
 const root = path.resolve(__dirname, '../..');

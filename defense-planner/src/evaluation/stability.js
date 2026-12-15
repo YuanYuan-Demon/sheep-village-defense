@@ -1,5 +1,5 @@
 import BattleData from '../data/data.js';
-import Battle from '../simulation/battle.js';
+import Battle from '../simulation/battle.ts';
 import TerrainData from '../data/terrain-data.js';
 import LayoutSolver from '../optimizer/solver.js';
 import SolverEvaluation from '../optimizer/solver-evaluation.js';

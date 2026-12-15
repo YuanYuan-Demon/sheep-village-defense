@@ -1,10 +1,10 @@
 'use strict';
-const Battle = require('../src/simulation/battle.js');
+const Battle = require('../src/simulation/battle.ts');
 const BattleData = require('../src/data/data.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
-require('../src/simulation/battle.js');
+require('../src/simulation/battle.ts');
 const B=Battle;
 const board=(cells)=>({width:23,height:3,terrain:[[31,...Array(21).fill(10),32],Array(23).fill(10),Array(23).fill(20)],cells});
 function trace({resist,secondResist,range=2200,width=900,towerX=0,towerY=1,rateOverride,cooldown,phase=0,speed=5,damage=1,combo=false}={}) {
