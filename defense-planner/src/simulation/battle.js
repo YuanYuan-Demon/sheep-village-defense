@@ -6,7 +6,8 @@ import { routeLayer, shortestRoute, manualRoute, groundGraph, routeGraph, findRo
 import { towers, supports, towerTypes, wallCost, towerCost, budget, inAura, gemEffects, availableGems, piercingLanes, prepareTowerRoster } from './tower-attributes.ts';
 import { framesPerSecond, toFrames, poly, statusInterval } from './simulation-math.ts';
 import { createWolfLifecycle } from './wolf-lifecycle.ts';
-import { createDamageSystem, interruptCasting, shieldAt, addShield, inFriendlySkillRange, liveLink, frostSlow } from './damage-status.ts';
+import { createWolfSkills } from './wolf-skills.ts';
+import { createDamageSystem, interruptCasting, shieldAt, frostSlow } from './damage-status.ts';
 const api = (() => {
   'use strict';
 
@@ -173,6 +174,11 @@ const api = (() => {
       spawnReborn(wolf, frame) {
         spawnNear(wolf, wolf.data.reborn, wolf.multiplier, frame, false, undefined, true);
       },
+    });
+    const { useSkill, updateSkills, canCast, legacySummon } = createWolfSkills({
+      activeWolves, activeTowers, cloudTargets, minimumAbility, terrain, paths, locate, spawnNear, spawn,
+      discardClone, clearDependents, sealTower, removeAlive: () => { alive--; },
+      childAhead, castTime, castStopExtra, castInterval, onEvent,
     });
     const { attack, takeDamage, settleWolfStatuses } = createDamageSystem({
       activeWolves, roll, die, interrupt, locate, paths, onEvent,
@@ -359,208 +365,6 @@ const api = (() => {
 
 
 
-    function blink(wolf, amount, frame) {
-      if (wolf.blocked || wolf.returning) return;
-      const start = wolf.progress;
-      if (paths) {
-        paths.forward(wolf, frame, amount, true);
-        onEvent?.({ frame, type: 'blink', wolf: wolf.index, distance: wolf.progress - start, x: wolf.x, y: wolf.y });
-        return;
-      }
-      let end = Math.min(start + amount, wolf.finish - .001);
-      for (let index = Math.floor(start) + 1; terrain && index <= end; index++) {
-        const [x, y] = wolf.route[index];
-        if ([41, 43, 45].includes(terrain[y]?.[x])) {
-          end = index - .001;
-          break;
-        }
-      }
-      wolf.progress = Math.max(start, end);
-      locate(wolf);
-      onEvent?.({ frame, type: 'blink', wolf: wolf.index, distance: wolf.progress - start, x: wolf.x, y: wolf.y });
-    }
-
-    function useSkill(wolf, skill, frame, cloudTarget) {
-      const [first, second, third] = skill.params;
-      onEvent?.({ frame, type: 'cast', wolf: wolf.index, skill: skill.kind });
-      switch (skill.kind) {
-        case 'invisible':
-          wolf.invisibleUntil = frame + toFrames(skill.duration);
-          break;
-        case 'sprint':
-          wolf.sprintUntil = frame + toFrames(skill.duration);
-          wolf.sprintRate = 1 + first;
-          break;
-        case 'blink':
-          blink(wolf, first / 1000, frame);
-          break;
-        case 'summon':
-          spawnNear(wolf, Array(second).fill(first), third, frame, true);
-          break;
-        case 'divide': {
-          wolf.poison.length = 0;
-          wolf.burn = 0;
-          wolf.curse = null;
-          wolf.shields = wolf.soulLink = null;
-          wolf.invisibleUntil = wolf.sprintUntil = wolf.tauntUntil = 0;
-          wolf.speed = wolf.speedSub = 0;
-          // Original clearAllMirror precedes construction even if the prior
-          // generation is alive. Do not clear soul-link generation here.
-          for (const copy of wolf.clones ?? []) if (copy.hp > 0) discardClone(copy, frame);
-          wolf.clones = [];
-          wolf.awayAim = true;
-          spawnNear(wolf, Array(first).fill(wolf.id), wolf.multiplier, frame, false, {
-            cloneOf: wolf, cloneUntil: frame + Math.trunc(skill.duration * 1000 / 40),
-            maxHP: Math.max(1, Math.floor(wolf.maxHP * second)),
-            hp: Math.max(1, Math.floor(wolf.hp * second)),
-          });
-          // Only aim at the split body is invalidated; unrelated targets stay locked.
-          for (const tower of activeTowers) if (tower.focus === wolf) tower.focus = null;
-          break;
-        }
-        case 'morph':
-          paths?.clear(wolf, frame, 'morph');
-          clearDependents(wolf, frame);
-          wolf.hp = 0;
-          alive--;
-          spawnNear(wolf, [first], 1, frame, false);
-          break;
-        case 'taunt':
-          wolf.tauntUntil = frame + toFrames(skill.duration);
-          wolf.speed = wolf.speedSub = 0;
-          addShield(wolf, second, wolf.tauntUntil, frame);
-          for (const tower of activeTowers) {
-            if (distance(wolf.x, wolf.y, tower.x, tower.y) <= first / 1000) tower.taunt = wolf;
-          }
-          break;
-        case 'links': {
-          const link = { caster: wolf, generation: wolf.linkGeneration, ratio: second,
-            until: frame + toFrames(skill.duration * 5) };
-          for (const target of activeWolves) {
-            // The original excludes link-skill owners and already linked targets.
-            if (target === wolf || !inFriendlySkillRange(wolf, target, first)
-                || target.data.events?.some(skill => skill.kind === 'links') || liveLink(target, frame)) continue;
-            target.soulLink = link;
-            onEvent?.({ frame, type: 'link', wolf: target.index, caster: wolf.index, until: link.until });
-          }
-          break;
-        }
-        case 'massTreatment':
-          for (const target of activeWolves) {
-            if (!inFriendlySkillRange(wolf, target, first) || target.hp >= target.maxHP) continue;
-            // Monster.cure receives an int and enforces a minimum of one.
-            const recovery = Math.min(target.maxHP - target.hp, Math.max(1, Math.trunc(target.maxHP * second)));
-            if (recovery <= 0) continue;
-            target.hp += recovery;
-            onEvent?.({ frame, type: 'heal', wolf: target.index, caster: wolf.index, recovery, hp: target.hp });
-          }
-          break;
-        case 'cloud':
-          if (cloudTarget) sealTower(cloudTarget, wolf, frame, second);
-          break;
-        case 'shield': {
-          let selected;
-          if (first > 0) for (const target of activeWolves) {
-            if (!inFriendlySkillRange(wolf, target, first)
-                || target.shields?.some(shield => shield.until > frame)) continue;
-            if (!selected || target.hp / target.maxHP < selected.hp / selected.maxHP) selected = target;
-          }
-          selected ??= wolf;
-          addShield(selected, third, frame + toFrames(second), frame);
-          break;
-        }
-      }
-    }
-
-    // Monster.eventSkill selects a cloud target before checkEvent. Tower.distance
-    // truncates center distance in sub-grid units, then subtracts half its width (350).
-    // Preserve the model's tower enumeration and ability calculation for now.
-    function selectCloudTarget(wolf, skill, frame) {
-      let closest = skill.params[0];
-      let selected;
-      for (const tower of cloudTargets) {
-        if (frame < tower.cloudUntil || tower.ability < minimumAbility) continue;
-        const range = Math.trunc(Math.trunc(distance(wolf.x, wolf.y, tower.x, tower.y) * 1000) - 350);
-        if (range > closest || (selected && range === closest)) continue;
-        closest = range;
-        selected = tower;
-      }
-      return selected;
-    }
-
-    // MonsterEventSkill.warmupAndCooldown: increment/decrement and return
-    // false on the same tick, even when the counter reaches its threshold.
-    // Warmup is compared to a Number; cooldown is stored in an AS3 int.
-    function advanceSkillClock(state) {
-      if (state.warmupTicks < state.skill.warmup * 5) {
-        state.warmupTicks++;
-        return false;
-      }
-      if (state.cooldownTicks > 0) {
-        state.cooldownTicks--;
-        return false;
-      }
-      return true;
-    }
-
-    function updateSkills(wolf, frame, blocked = false) {
-      if (!wolf.events) return;
-      // Original eventSkill walks the skill dictionary, ticking each entry
-      // even while casting/stunned/silenced. Keep the model's array order and
-      // seeded RNG; exact dictionary enumeration and target gates are pending.
-      for (const state of wolf.events) {
-        const { skill } = state;
-        const castBlocked = blocked || wolf.hp <= 0 || wolf.casting || wolf.castStatusTime > 0;
-        // Monster.eventSkill bypasses checkEvent entirely for a blink without
-        // a nonempty Path. General cast blocking still advances its clock.
-        if (!castBlocked && skill.kind === 'blink'
-            && (wolf.blocked || (paths && wolf.nextIndex >= wolf.route.length))) continue;
-        const ready = advanceSkillClock(state);
-        if (!ready || castBlocked) continue;
-        const cloudTarget = skill.kind === 'cloud' ? selectCloudTarget(wolf, skill, frame) : undefined;
-        if (skill.kind === 'cloud' && !cloudTarget) continue;
-        // Monster.hpType compares Number ratios against BloodSlot thresholds.
-        const ratio = wolf.hp / wolf.maxHP;
-        const health = ratio === 1 ? 4 : ratio > 2 / 3 ? 3 : ratio > 1 / 3 ? 2 : 1;
-        if (!skill.health.includes(health)) continue;
-        wolf.skillRandom = (Math.imul(wolf.skillRandom, 1664525) + 1013904223) >>> 0;
-        if (wolf.skillRandom / 4294967296 > skill.chance) continue;
-        state.cooldownTicks = Math.trunc(skill.cooldown * 5);
-        if (['summon', 'cloud', 'massTreatment', 'shield', 'morph'].includes(skill.kind)) {
-          // Monster.startCast stores duration * .9 in logical frames.
-          // stepMove first checks the remaining count, then decrements it.
-          const end = frame + Math.ceil(skill.duration * .9 * 1000 / 40) + 1;
-          wolf.casting = { skill, end, cloudTarget };
-          wolf.castStatusTime = skill.duration;
-          onEvent?.({ frame, type: 'cast-start', wolf: wolf.index, skill: skill.kind, end,
-            ...(cloudTarget ? { tower: cloudTarget.key } : {}) });
-        } else useSkill(wolf, skill, frame);
-      }
-    }
-
-
-    function canCast(wolf, frame) {
-      return frame >= wolf.frightenedUntil && frame >= wolf.stunnedUntil && frame >= wolf.silencedUntil;
-    }
-
-    // The legacy small-wolf summon path is still separately calibrated.
-    // Keep its absolute frame timers until its original skill is reconstructed.
-    function legacySummon(wolf, frame) {
-      if (!wolf.data.summon || wolf.cloneOf || (wolf.descent && wolf.descentHeight > 0)) return;
-      if (wolf.castAt === frame) {
-        if (paths) {
-          const [dx, dy] = wolf.direction ?? [1, 0];
-          const point = paths.offset(wolf, dx * childAhead, dy * childAhead) ?? [wolf.x, wolf.y];
-          spawn('xiaohuil', wolf.entrance, 0, frame, true, { point, parent: wolf.index, boss: false });
-        } else spawn('xiaohuil', wolf.entrance, wolf.progress + childAhead, frame, true);
-      }
-      if (!canCast(wolf, frame)) return;
-      if (frame >= wolf.nextCast) {
-        wolf.castAt = frame + castTime;
-        wolf.stopped = wolf.castAt + castStopExtra;
-        wolf.nextCast = frame + castInterval;
-      }
-    }
 
     // Monster.startSlowf runs before ordinary movement and does not replace
     // an already applied tower status. Acquisition uses Monster.distance;
