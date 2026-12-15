@@ -6,7 +6,7 @@ import { routeLayer, shortestRoute, manualRoute, groundGraph, routeGraph, findRo
 import { towers, supports, towerTypes, wallCost, towerCost, budget, inAura, gemEffects, availableGems, piercingLanes, prepareTowerRoster } from './tower-attributes.ts';
 import { framesPerSecond, toFrames, poly, statusInterval } from './simulation-math.ts';
 import { createWolfLifecycle } from './wolf-lifecycle.ts';
-import { createWolfSkills } from './wolf-skills.ts';
+import { createWolfSkills, isWolfSkill } from './wolf-skills.ts';
 import { createTowerCombat } from './tower-combat.ts';
 import { createProjectiles } from './projectiles.ts';
 import { pathFromPoint, landingCells } from './battle-path-helpers.ts';
@@ -43,10 +43,24 @@ function hasShift(wolf: DynamicBattleWolf): wolf is DynamicBattleWolf & { shift:
   return Boolean(wolf.shift);
 }
 
+// Generated JS widens skill discriminants and tuples. Verify the actual data
+// once at the boundary, keeping the original shared catalog and object identity.
+type GeneratedWolf = Omit<WolfData, 'events'> & { events?: readonly unknown[] };
+function assertWolfCatalog(catalog: Record<string, GeneratedWolf>): asserts catalog is Record<string, WolfData> {
+  for (const [id, wolf] of Object.entries(catalog)) {
+    if (wolf.events !== undefined && (!Array.isArray(wolf.events) || !wolf.events.every(isWolfSkill)))
+      throw Error('Invalid event skill data for wolf: ' + id);
+  }
+}
+function typedWolfCatalog(catalog: Record<string, GeneratedWolf>): Record<string, WolfData> {
+  assertWolfCatalog(catalog);
+  return catalog;
+}
+
 const api = (() => {
   'use strict';
 
-  const wolves = BattleData.wolves as Record<string, WolfData>;
+  const wolves = typedWolfCatalog(BattleData.wolves);
   const { maps } = BattleData;
   const timing = [
     { childAhead: .75 },
@@ -500,7 +514,7 @@ const api = (() => {
     }
 
 
-    function battleView(frame: number, focus: BattleFocus | undefined): BattleFrame {
+    function battleView(frame: number, focus?: BattleFocus): BattleFrame {
       const targets = activeWolves.filter((wolf) => wolf.hp > 0).map((wolf) => ({
         index: wolf.index, id: wolf.id, x: wolf.x, y: wolf.y, hp: wolf.hp, maxHP: wolf.maxHP,
         boss: wolf.boss, airborne: wolf.airborne, visible: frame >= wolf.invisibleUntil,

@@ -14,3 +14,14 @@ system.useSkill(wolf,{...skill,kind:'morph',params:[1]},0);
 system.useSkill(wolf,{...skill,kind:'shield',params:[1000,5]},0);
 // @ts-expect-error frame is numeric
 system.updateSkills(wolf,'5');
+
+import { isWolfSkill } from '../src/simulation/wolf-skills.ts';
+declare const generatedSkill: unknown;
+if (isWolfSkill(generatedSkill) && generatedSkill.kind === 'summon') {
+  const id: string = generatedSkill.params[0];
+  const count: number = generatedSkill.params[1];
+  void id; void count;
+  // @ts-expect-error a summon tuple's first parameter is a species ID
+  const wrong: number = generatedSkill.params[0];
+  void wrong;
+}

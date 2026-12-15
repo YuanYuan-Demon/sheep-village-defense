@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { createWolfSkills } = require('../src/simulation/wolf-skills.ts');
+const { createWolfSkills, isWolfSkill } = require('../src/simulation/wolf-skills.ts');
 const data = require('../src/data/data.js');
 const skill=(kind,params,extra={})=>({kind,params,warmup:0,cooldown:100,chance:1,health:[1,2,3,4],duration:1,...extra});
 const clock=skill=>({skill,warmupTicks:0,cooldownTicks:0});
@@ -25,6 +25,7 @@ test('all generated event skill kinds match their positional parameter contracts
   const kinds=new Set();
   for(const w of Object.values(data.wolves))for(const e of w.events??[]){
     kinds.add(e.kind);assert.deepEqual(e.params.map(x=>typeof x),schema[e.kind],e.kind);
+    assert.equal(isWolfSkill(e),true,`${w.name}: ${e.kind}`);
   }
   assert.deepEqual([...kinds].sort(),Object.keys(schema).sort());
 });
@@ -65,4 +66,15 @@ test('static blink stops before portal and legacy summon keeps absolute timers',
   h.useSkill(w,skill('blink',[4000]),3);assert.equal(w.progress,1.999);
   h.legacySummon(w,125);assert.equal(w.castAt,162);assert.equal(w.nextCast,375);
   h.legacySummon(w,162);assert.deepEqual(h.spawns[0],['xiaohuil',0,2.749,162,true]);
+});
+
+test('generated skill boundary rejects unknown kinds, incomplete tuples and invalid numeric fields',()=>{
+  const valid=skill('summon',['xiaohuil',2,.5]);
+  assert.equal(isWolfSkill(valid),true);
+  for(const invalid of [null,{}, {...valid,kind:'unknown'}, {...valid,params:['xiaohuil',2]},
+    {...valid,params:[1,2,.5]}, {...valid,params:['xiaohuil',2,NaN]}, {...valid,duration:'1'},
+    {...valid,health:[1,'2']}, {...valid,params:['xiaohuil',2,.5,0]}, {...valid,params:['xiaohuil',, .5]},
+    {...valid,health:new Array(1)}, skill('shield',[1000,5])]){
+    assert.equal(isWolfSkill(invalid),false);
+  }
 });

@@ -15,6 +15,27 @@ export type WolfSkill = SkillTiming & (
   | { kind: 'morph'; params: readonly [string] }
   | { kind: 'shield'; params: readonly [number, number, number] }
 );
+// Validate the generator's widened JS values without changing the data.
+export function isWolfSkill(value: unknown): value is WolfSkill {
+  if (typeof value !== 'object' || value === null) return false;
+  const skill = value as Record<string, unknown>;
+  const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+  if (!finite(skill.warmup) || !finite(skill.cooldown) || !finite(skill.chance) || !finite(skill.duration)
+      || !Array.isArray(skill.health) || !Array.from(skill.health).every(finite)
+      || !Array.isArray(skill.params)) return false;
+  const params: readonly unknown[] = skill.params;
+  const numbers = (count: number) => params.length === count && Array.from(params).every(finite);
+  switch (skill.kind) {
+    case 'invisible': return params.length === 0;
+    case 'sprint': case 'blink': return numbers(1);
+    case 'divide': case 'taunt': case 'links': case 'massTreatment': case 'cloud': return numbers(2);
+    case 'shield': return numbers(3);
+    case 'morph': return params.length === 1 && typeof params[0] === 'string';
+    case 'summon': return params.length === 3 && typeof params[0] === 'string' && finite(params[1]) && finite(params[2]);
+    default: return false;
+  }
+}
+
 export type SkillClock = { skill: WolfSkill; warmupTicks: number; cooldownTicks: number };
 export type SkillTower<W> = CloudTower & { ability: number; focus?: W | null; taunt?: W | null };
 export type SkillCast<T> = { skill: WolfSkill; end: number; cloudTarget?: T };

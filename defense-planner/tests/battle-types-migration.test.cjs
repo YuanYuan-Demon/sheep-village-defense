@@ -28,3 +28,9 @@ test('static absent route preserves event index and the next live actor remains 
   assert.ok(events.some(e=>e.type==='focus'&&e.wolf===1&&e.towers.includes('B4')));
   assert.equal(result.pending,0);
 });
+
+test('typed data catalog preserves generated data identity',()=>{
+  const data=require('../src/data/data.js');
+  assert.equal(Battle.wolves,data.wolves);
+  for(const id of Object.keys(data.wolves)) assert.equal(Battle.wolves[id],data.wolves[id]);
+});
