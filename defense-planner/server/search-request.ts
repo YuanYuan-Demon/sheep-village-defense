@@ -1,6 +1,7 @@
 import BattleData from '../src/data/data.js';
 import B from '../src/simulation/battle.ts';
 import S from '../src/evaluation/stability.ts';
+import { maps } from '../src/evaluation/board-constraints.ts';
 import { isRecord as record, isTowerType, isSupportType } from '../web/plan-state.ts';
 import type { GridKey, Endpoint } from '../src/simulation/grid-geometry.ts';
 import type { GridBoard } from '../src/simulation/terrain.ts';
@@ -17,13 +18,14 @@ export function validateSearch(input: unknown): SearchRequest {
   const { board, caps, target } = input;
   const { width, height, scenario, entry, exit } = board;
   if (!integer(width, 3, 24) || !integer(height, 3, 24)) throw new Error('棋盘宽高须在 3 至 24 格之间。');
-  if (!record(scenario) || typeof scenario.map !== 'string' || !Object.hasOwn(B.maps, scenario.map)
-      || !integer(scenario.score, 0, B.maps[scenario.map].scoreMax - 1)) throw new Error('关卡或积分无效。');
+  if (!record(scenario) || typeof scenario.map !== 'string' || !Object.hasOwn(maps, scenario.map)
+      || !integer(scenario.score, 0, maps[scenario.map].scoreMax - 1)) throw new Error('关卡或积分无效。');
 
+  const bounds = { width, height };
   function contains(key: unknown): key is GridKey {
     if (typeof key !== 'string' || !/^[A-X](?:[1-9]|1[0-9]|2[0-4])$/.test(key)) return false;
     const [x, y] = B.position(key);
-    return x < width! && y < height!;
+    return x < bounds.width && y < bounds.height;
   }
   const barriers = board.barrierCells;
   if (barriers !== undefined && (!Array.isArray(barriers) || !barriers.every(contains)))
