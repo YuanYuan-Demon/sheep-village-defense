@@ -113,3 +113,5 @@ Chamfer 默认启用分P内位置缓存，每帧仍验证形状与颜色，定�
 求解器拓扑割集/廊道种子 `solver-topology.ts` 与路线火力启发式 `solver-evaluation.ts` 已迁入严格类型模块，保留算法及浏览器资源 URL。
 
 种子生成 `solver-seeds.ts` 使用共享阵容、路由和火力评价类型；攻略种子、通用角色模板及随机选择顺序保持原逻辑。
+
+资源类邻域算子迁入 `resource-neighborhoods.ts`，与空间/复合邻域分离；原 `SolverNeighborhoods` 公开入口保留相同函数引用。

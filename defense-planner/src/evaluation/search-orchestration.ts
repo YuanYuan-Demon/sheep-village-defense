@@ -3,6 +3,7 @@ import TerrainData from '../data/terrain-data.js';
 import LayoutSolver from '../optimizer/solver.js';
 import SolverEvaluation from '../optimizer/solver-evaluation.ts';
 import SolverNeighborhoods from '../optimizer/solver-neighborhoods.js';
+import { budgetVariants } from '../optimizer/resource-neighborhoods.ts';
 import type { BattleConfig, BattleEvent } from '../simulation/battle-contracts.ts';
 import type { Routes } from '../simulation/route-graph.ts';
 import type { Buildings, Building, TowerType } from '../simulation/tower-attributes.ts';
@@ -35,7 +36,6 @@ type ScreenedEntry = LegalEntry & { trial: EvaluationStats };
 type ReviewedEntry = { board: EvaluationBoard; routes?: Routes; cost: number; review: ReviewReport; failures: Failure[];
   source?: string; quick?: QuickInspection | number; focus?: Focus; trial?: EvaluationStats };
 type VerifiedEntry = ReviewedEntry & { key: string };
-type BudgetVariants = (entry: { board: EvaluationBoard; cost: number }, caps: SearchCaps, upgradesOnly?: boolean) => Iterable<EvaluationBoard>;
 type RefinementOperator = { propose: (entry: ReviewedEntry & {routes: Routes; quick: QuickInspection; focus: Focus}, round: number) => Iterable<EvaluationBoard> | Promise<Iterable<EvaluationBoard>> };
 type ReviewOutcome = 'complete' | 'screened' | 'duplicate' | 'invalid' | 'interrupted';
 type ReviewTrace = { outcome: ReviewOutcome };
@@ -147,7 +147,7 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
   }
   const map = maps[initial.board.scenario.map];
   const evaluation: SearchEvaluation = SolverEvaluation.create(initial.board, map);
-  const variants: BudgetVariants = SolverNeighborhoods.budgetVariants;
+  const variants = budgetVariants;
   const control = [
     ...initial.failures.map(({ wave }) => wave),
     ...sampleWaves(map, 16, 0xa644b6c1),

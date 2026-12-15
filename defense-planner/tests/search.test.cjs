@@ -1074,3 +1074,19 @@ test('typed heuristic inspection preserves path and field cache identities',()=>
   }
   assert.deepEqual(evaluation.inspect(board,routes),quick);
 });
+
+test('typed seed generator preserves deterministic candidates, budget and input identity',async()=>{
+  const board=S.loadBoard('m1'), original=structuredClone(board),caps={silver:1200,gems:{}};
+  const positions=[];
+  for(let y=0;y<board.height;y++)for(let x=0;x<board.width;x++)if(B.canBuild(board,x,y))positions.push([B.cellKey(x,y),x,y]);
+  async function first(){
+    const evaluation=SolverEvaluation.create(board,B.maps.m1);
+    let seed=123;
+    const iterator=SolverSeeds.generate(board,caps,{positions,evaluation,canUseRoutes:r=>r.ground.every(Boolean)&&r.air.every(Boolean),next:()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2**32),topologySeeds:[]});
+    try {const result=await iterator.next();assert.equal(result.done,false);return result.value;}
+    finally {await iterator.return();}
+  }
+  const a=await first(),b=await first();
+  assert.deepEqual(a,b);assert.deepEqual(board,original);
+  assert.ok(S.validateCandidate(a,caps,r=>r.ground.every(Boolean)&&r.air.every(Boolean)));
+});
