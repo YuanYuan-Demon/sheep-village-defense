@@ -1,7 +1,7 @@
 import Battle from '../src/simulation/battle.js';
 import Stability from '../src/evaluation/stability.js';
 import { RemoteLayoutSearch } from './browser-search.js';
-import { validatePlan, helpers, sampleFields, supportLimit, initialSelection } from './plan-state.js';
+import { validatePlan, helpers, sampleFields, initialSelection } from './plan-state.js';
 import { createPlanStore } from './plan-storage.js';
 import { applyCellTool, resizeManualBoard } from './board-editor.js';
 import { createMapPicker } from './map-picker.js';
@@ -10,6 +10,7 @@ import { createBossPlayback } from './boss-playback.js';
 import { createSearchController } from './search-controller.js';
 import { boardBounds as getBoardBounds, renderBoard as renderBoardView } from './board-view.js';
 import { createGemUi } from './gem-ui.js';
+import { createBuildingUi } from './building-ui.js';
 
 (() => {
   'use strict';
@@ -19,13 +20,6 @@ import { createGemUi } from './gem-ui.js';
   const $ = (id) => document.getElementById(id);
   const format = new Intl.NumberFormat('zh-CN');
   const formatNumber = (value) => format.format(value);
-  const toolNames = {
-    select: '选中格子后，可在编辑栏调整设施、塔等级或宝石。',
-    wall: '点击格子放墙。已有设施请先清除。',
-    erase: '点击格子移除设施。',
-    entry: '点击棋盘边缘的空格作为入口。',
-    exit: '点击棋盘边缘的空格作为出口。',
-  };
   const supportStats = { rate: '攻速', damage: '攻击', range: '射程' };
   const supportEffect = ({ kind, multiplier }) => kind
     ? supportStats[kind] + ' +' + Math.round((multiplier - 1) * 100) + '%' : '节日装饰';
@@ -41,8 +35,6 @@ import { createGemUi } from './gem-ui.js';
   const { savedReference, rememberResult } = planStore;
   let state = planStore.load();
   let selected = initialSelection(state);
-  let activeTool = 'select';
-  let activeBuilding = '';
   const save = () => planStore.save(state);
 
   function showBoardNotice(message, error = false) {
@@ -80,6 +72,12 @@ import { createGemUi } from './gem-ui.js';
   const { createGemIcon, initGemBudget, renderGemBudget, initCellGemPicker, renderCellGemPicker } =
     createGemUi({ document, getPlan: () => state, getSelected: () => selected, invalidate, save, updateBoard });
 
+  const { createBuildingIcon, buildingName, initBuildTools, initCellBuildingPicker, renderCellBuildingPicker,
+    changeTool, toolNotice, getToolState } = createBuildingUi({
+    document, getPlan: () => state, getSelected: () => selected, updateBoard,
+    renderEditor: () => renderEditor(), showBoardNotice,
+  });
+
   function boardBounds() { return getBoardBounds(state); }
 
   function renderBoard() {
@@ -110,127 +108,6 @@ import { createGemUi } from './gem-ui.js';
       ? supportInfo(support) + (support.kind ? ' · 范围内 ' + affected + ' 座塔' : '') : '';
   }
 
-  function createBuildingIcon(id) {
-    const icon = document.createElement('i');
-    icon.className = 'building-icon building-' + id;
-    icon.setAttribute('aria-hidden', 'true');
-    return icon;
-  }
-
-  function buildingName(id) {
-    return id === 'wall' ? '墙' : id ? (B.supports[id] ?? B.towers[id]).name : '空地';
-  }
-
-  const cellBuildingOptions = new Map();
-
-  function closeCellBuildingPicker(restoreFocus = false) {
-    $('cell-type-menu').hidden = true;
-    $('cell-type').setAttribute('aria-expanded', 'false');
-    if (restoreFocus && !$('cell-type').disabled) $('cell-type').focus();
-  }
-
-  function renderCellBuildingPicker(enabled, id) {
-    const trigger = $('cell-type');
-    trigger.disabled = !enabled;
-    closeCellBuildingPicker();
-    const value = $('cell-type-value');
-    value.replaceChildren();
-    if (id) value.append(createBuildingIcon(id));
-    value.append(buildingName(id));
-    for (const [type, button] of cellBuildingOptions) {
-      button.setAttribute('aria-pressed', String(type === id));
-    }
-  }
-
-  function initCellBuildingPicker() {
-    const trigger = $('cell-type');
-    const menu = $('cell-type-menu');
-    const picker = $('cell-type-picker');
-    for (const [title, types] of [['', ['']], ['防御塔', B.towerTypes], ['辅助建筑', ['wall', ...Object.keys(B.supports)]]]) {
-      if (title) {
-        const heading = document.createElement('div');
-        heading.className = 'cell-building-heading';
-        heading.textContent = title;
-        menu.append(heading);
-      }
-      for (const id of types) {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'cell-gem-option cell-building-option';
-        if (id) button.append(createBuildingIcon(id));
-        button.append(buildingName(id));
-        button.setAttribute('aria-pressed', 'false');
-        button.addEventListener('click', () => {
-          chooseCellBuilding(id);
-          closeCellBuildingPicker(true);
-        });
-        menu.append(button);
-        cellBuildingOptions.set(id, button);
-      }
-    }
-    function openPicker() {
-      if (trigger.disabled) return;
-      menu.hidden = false;
-      trigger.setAttribute('aria-expanded', 'true');
-      cellBuildingOptions.get(state.cells[selected]?.type || '')?.focus();
-    }
-    trigger.addEventListener('click', () => {
-      if (menu.hidden) openPicker();
-      else closeCellBuildingPicker(true);
-    });
-    trigger.addEventListener('keydown', (event) => {
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-        event.preventDefault();
-        openPicker();
-      }
-    });
-    picker.addEventListener('keydown', (event) => {
-      if (menu.hidden) return;
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        closeCellBuildingPicker(true);
-        return;
-      }
-      const buttons = [...cellBuildingOptions.values()];
-      const index = buttons.indexOf(document.activeElement);
-      if (index < 0) return;
-      const next = event.key === 'ArrowDown' ? (index + 1) % buttons.length
-        : event.key === 'ArrowUp' ? (index + buttons.length - 1) % buttons.length
-        : event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1 : -1;
-      if (next >= 0) {
-        event.preventDefault();
-        buttons[next].focus();
-      }
-    });
-    document.addEventListener('pointerdown', (event) => {
-      if (!menu.hidden && !picker.contains(event.target)) closeCellBuildingPicker();
-    });
-    document.addEventListener('focusin', (event) => {
-      if (!menu.hidden && !picker.contains(event.target)) closeCellBuildingPicker();
-    });
-  }
-
-  function chooseCellBuilding(type) {
-    if ($('cell-type').disabled || !B.canBuild(state, ...B.position(selected))) return;
-    if (type && type !== 'wall' && !B.towerTypes.includes(type) && !Object.hasOwn(B.supports, type)) return;
-    if ((state.cells[selected]?.type || '') === type) return;
-    const support = B.supports[type];
-    if (support) {
-      const count = Object.entries(state.cells).filter(([key, cell]) => key !== selected && cell.type === type).length;
-      if (support.limit > 0 && count >= support.limit) {
-        renderEditor();
-        showBoardNotice(supportLimit(support), true);
-        return;
-      }
-      state.cells[selected] = { type };
-    } else if (type && type !== 'wall') {
-      const old = state.cells[selected];
-      state.cells[selected] = { type, level: Math.min(old?.level ?? 1, B.towers[type].lev_max), gem: old?.gem ?? '' };
-    } else if (type === 'wall') state.cells[selected] = { type };
-    else delete state.cells[selected];
-    updateBoard();
-  }
-
   function renderScenario() {
     syncMapPicker();
     const map = B.maps[state.scenario.map];
@@ -243,12 +120,6 @@ import { createGemUi } from './gem-ui.js';
     $('allow-supports').checked = state.limits.supports;
     const details = '单波 ' + map.population + ' 人口 · ' + map.spacing + ' 帧出怪间隔。';
     $('scenario-note').textContent = [details, ...S.mapWarnings(state)].join(' ');
-  }
-
-  function toolNotice() {
-    return activeTool === 'build'
-      ? '正在建造：' + buildingName(activeBuilding) + '。点击空地连续建造，选格可调整等级和宝石。'
-      : toolNames[activeTool];
   }
 
   function updateBoard(message = toolNotice()) {
@@ -266,29 +137,6 @@ import { createGemUi } from './gem-ui.js';
     updateBoard(message);
   }
 
-  function initBuildTools() {
-    for (const type of B.towerTypes) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.dataset.tool = 'build';
-      button.dataset.building = type;
-      button.setAttribute('aria-pressed', 'false');
-      button.append(createBuildingIcon(type), buildingName(type));
-      $('build-tools').append(button);
-    }
-  }
-
-  function changeTool(tool, building = '') {
-    if (tool === 'build' && !B.towerTypes.includes(building)) return;
-    activeTool = tool;
-    activeBuilding = tool === 'build' ? building : '';
-    for (const button of document.querySelectorAll('[data-tool]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.tool === tool
-        && (tool !== 'build' || button.dataset.building === activeBuilding)));
-    }
-    showBoardNotice(toolNotice());
-  }
-
   function clearBoard() {
     if (!Object.keys(state.cells).length) return;
     if (!globalThis.confirm('清空当前阵型的全部设施？地形、底阵和评估预算将保留。')) return;
@@ -298,8 +146,9 @@ import { createGemUi } from './gem-ui.js';
 
   function editCell(key) {
     selected = key;
-    const error = applyCellTool(state, key, activeTool, activeBuilding);
-    if (activeTool !== 'select' && !error) updateBoard();
+    const { tool, building } = getToolState();
+    const error = applyCellTool(state, key, tool, building);
+    if (tool !== 'select' && !error) updateBoard();
     else {
       for (const button of $('board').querySelectorAll('[data-cell]')) {
         button.setAttribute('aria-pressed', String(button.dataset.cell === key));
@@ -445,5 +294,5 @@ import { createGemUi } from './gem-ui.js';
 
   renderBoard();
   renderScenario();
-  showBoardNotice(toolNames.select);
+  showBoardNotice(toolNotice());
 })();

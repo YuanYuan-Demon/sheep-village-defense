@@ -23,7 +23,7 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
 export function isTowerType(type: unknown): type is TowerType {
   return typeof type === 'string' && B.towerTypes.some(t => t === type);
 }
-function isSupportType(type: unknown): type is SupportType {
+export function isSupportType(type: unknown): type is SupportType {
   return typeof type === 'string' && Object.hasOwn(B.supports, type);
 }
 export const helpers = {

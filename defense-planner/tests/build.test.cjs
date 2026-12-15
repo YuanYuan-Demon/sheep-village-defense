@@ -22,7 +22,7 @@ test('站点构建使用 ESM 页面入口并保留模块依赖路径', t => {
   assert.doesNotMatch(html, /browser-search\.js/);
   for (const name of assets(html)) assert.ok(fs.existsSync(path.join(dist, name)), name);
   const modules = [
-    'web/app.js', 'web/plan-state.js', 'web/plan-storage.js', 'web/board-editor.js', 'web/map-picker.js', 'web/report-view.js', 'web/boss-playback.js', 'web/search-controller.js', 'web/board-view.js', 'web/gem-ui.js', 'web/site-search.js', 'web/site-search-worker.js',
+    'web/app.js', 'web/plan-state.js', 'web/plan-storage.js', 'web/board-editor.js', 'web/map-picker.js', 'web/report-view.js', 'web/boss-playback.js', 'web/search-controller.js', 'web/board-view.js', 'web/gem-ui.js', 'web/building-ui.js', 'web/site-search.js', 'web/site-search-worker.js',
     'src/data/data.js', 'src/data/terrain-data.js',
     'src/simulation/flash-astar.js', 'src/simulation/path-reservations.js',
     'src/simulation/flash-airborne-geometry.js', 'src/simulation/grid-geometry.js', 'src/simulation/terrain.js', 'src/simulation/route-graph.js', 'src/simulation/tower-attributes.js', 'src/simulation/simulation-math.js', 'src/simulation/dynamic-paths.js', 'src/simulation/damage-status.js', 'src/simulation/wolf-lifecycle.js', 'src/simulation/wolf-skills.js', 'src/simulation/tower-combat.js', 'src/simulation/projectiles.js', 'src/simulation/battle-path-helpers.js', 'src/simulation/battle-progress.js', 'src/simulation/battle.js',
@@ -73,7 +73,7 @@ test('本地服务根入口与页面目录入口均可加载白名单资源', { 
     }
   }
   const moduleAssets = [
-    'web/app.js', 'web/plan-state.js', 'web/plan-storage.js', 'web/board-editor.js', 'web/map-picker.js', 'web/report-view.js', 'web/boss-playback.js', 'web/search-controller.js', 'web/board-view.js', 'web/gem-ui.js', 'web/browser-search.js',
+    'web/app.js', 'web/plan-state.js', 'web/plan-storage.js', 'web/board-editor.js', 'web/map-picker.js', 'web/report-view.js', 'web/boss-playback.js', 'web/search-controller.js', 'web/board-view.js', 'web/gem-ui.js', 'web/building-ui.js', 'web/browser-search.js',
     'src/data/data.js', 'src/data/terrain-data.js',
     'src/simulation/flash-astar.js', 'src/simulation/path-reservations.js',
     'src/simulation/flash-airborne-geometry.js', 'src/simulation/grid-geometry.js', 'src/simulation/terrain.js', 'src/simulation/route-graph.js', 'src/simulation/tower-attributes.js', 'src/simulation/simulation-math.js', 'src/simulation/dynamic-paths.js', 'src/simulation/damage-status.js', 'src/simulation/wolf-lifecycle.js', 'src/simulation/wolf-skills.js', 'src/simulation/tower-combat.js', 'src/simulation/projectiles.js', 'src/simulation/battle-path-helpers.js', 'src/simulation/battle-progress.js', 'src/simulation/battle.js',

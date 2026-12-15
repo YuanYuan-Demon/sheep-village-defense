@@ -27,3 +27,12 @@ gems.renderCellGemPicker(true, 'lv2');
 gems.changeGemBudget('hong1', 2);
 // @ts-expect-error gem identifiers are strings
 gems.chooseCellGem(2);
+
+import { createBuildingUi } from '../web/building-ui.ts';
+declare const buildings: ReturnType<typeof createBuildingUi>;
+buildings.changeTool('build', 'paota');
+buildings.renderCellBuildingPicker(true, 'wall');
+// @ts-expect-error tools must be supported editor operations
+buildings.changeTool('unknown');
+// @ts-expect-error building identifiers are strings
+buildings.chooseCellBuilding(2);
