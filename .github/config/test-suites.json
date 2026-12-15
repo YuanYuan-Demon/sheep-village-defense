@@ -43,7 +43,8 @@
       "defense-planner/tests/terrain.test.cjs",
       "defense-planner/tests/route-graph.test.cjs",
       "defense-planner/tests/tower-attributes.test.cjs",
-      "defense-planner/tests/dynamic-paths.test.cjs"
+      "defense-planner/tests/dynamic-paths.test.cjs",
+      "defense-planner/tests/damage-status.test.cjs"
     ]
   },
   "pathfinding": {
