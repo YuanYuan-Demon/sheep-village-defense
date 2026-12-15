@@ -23,7 +23,7 @@ test('CSS, standalone video and client changes exclude unrelated suites',()=>{
   assert.deepEqual(plan(['docs/寻路规则_完整版.md']).selected,[]);
 });
 test('web app entry and document changes select embedded artwork checks',()=>{
-  const p=plan(['defense-planner/web/app.js']);
+  const p=plan(['defense-planner/web/app.ts']);
   for(const id of ['app','assets','build']) assert.ok(p.selected.includes(id),id);
   assert.ok(suites.app.tests.includes('defense-planner/tests/gem-budget.test.cjs'));
   assert.ok(!suites.optimizer.tests.includes('defense-planner/tests/gem-budget.test.cjs'));
@@ -181,7 +181,7 @@ test('staged mode falls back to shadow for core, unknown and mixed changes',()=>
     ['defense-planner/scripts/frame-analyzer.cjs'],
     ['defense-planner/scripts/flash-combat-evidence.cjs'],
     ['defense-planner/scripts/flash-airborne-geometry.cjs'],
-    ['defense-planner/web/app.js'],
+    ['defense-planner/web/app.ts'],
     ['defense-planner/server/serve.cjs'],
     ['defense-planner/scripts/stage-site.cjs'],
     ['archive/flash-original/MainClass.swf'],

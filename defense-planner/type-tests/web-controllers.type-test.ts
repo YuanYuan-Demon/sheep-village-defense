@@ -46,3 +46,13 @@ supportEffect({ kind: 'damage', multiplier: 1.2 });
 supportEffect({ kind: 'speed', multiplier: 1.2 });
 // @ts-expect-error support info needs complete support stats
 supportInfo({ kind: 'damage', multiplier: 1.2 });
+
+import { createScenarioForm } from '../web/scenario-form.ts';
+import { serializePlan } from '../web/plan-io.ts';
+declare const scenarioForm: ReturnType<typeof createScenarioForm>;
+scenarioForm.changeNumber('silver');
+serializePlan(plan, null);
+// @ts-expect-error unknown numeric field
+scenarioForm.changeNumber('width');
+// @ts-expect-error incomplete plan cannot be exported
+serializePlan({width: 6}, null);

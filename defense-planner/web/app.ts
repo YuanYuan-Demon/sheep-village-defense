@@ -1,36 +1,46 @@
-import Battle from '../src/simulation/battle.js';
-import Stability from '../src/evaluation/stability.js';
-import { RemoteLayoutSearch } from './browser-search.js';
-import { validatePlan, helpers, sampleFields, initialSelection } from './plan-state.js';
-import { createPlanStore } from './plan-storage.js';
-import { applyCellTool, resizeManualBoard } from './board-editor.js';
-import { createMapPicker } from './map-picker.js';
-import { renderResult as renderReport } from './report-view.js';
-import { createBossPlayback } from './boss-playback.js';
-import { createSearchController } from './search-controller.js';
-import { boardBounds as getBoardBounds, renderBoard as renderBoardView } from './board-view.js';
-import { createGemUi } from './gem-ui.js';
-import { createBuildingUi } from './building-ui.js';
-import { createCellEditor, supportEffect, supportInfo } from './cell-editor.js';
+import Battle from '../src/simulation/battle.ts';
+import Stability from '../src/evaluation/stability.ts';
+import { RemoteLayoutSearch } from './browser-search.ts';
+import { validatePlan, helpers, initialSelection } from './plan-state.ts';
+import { createPlanStore } from './plan-storage.ts';
+import { applyCellTool, resizeManualBoard } from './board-editor.ts';
+import { createMapPicker } from './map-picker.ts';
+import { renderResult as renderReport } from './report-view.ts';
+import { createBossPlayback } from './boss-playback.ts';
+import { createSearchController } from './search-controller.ts';
+import { boardBounds as getBoardBounds, renderBoard as renderBoardView } from './board-view.ts';
+import { createGemUi } from './gem-ui.ts';
+import { createBuildingUi } from './building-ui.ts';
+import { createCellEditor, supportEffect, supportInfo } from './cell-editor.ts';
+import { createScenarioForm } from './scenario-form.ts';
+import { createPlanIO } from './plan-io.ts';
+import type { Plan } from './plan-state.ts';
+import type { GridKey } from '../src/simulation/grid-geometry.ts';
+import type { DisplayReport } from './report-view.ts';
+import type { BoardTool } from './board-editor.ts';
 
 (() => {
   'use strict';
 
   const B = Battle;
   const S = Stability;
-  const $ = (id) => document.getElementById(id);
+  const $ = <T extends HTMLElement = HTMLElement>(id: string): T => {
+    const element = document.getElementById(id);
+    if (!element) throw Error('Missing planner element: ' + id);
+    return element as T;
+  };
   const planStore = createPlanStore(() => localStorage);
   const { savedReference, rememberResult } = planStore;
   let state = planStore.load();
   let selected = initialSelection(state);
   const save = () => planStore.save(state);
 
-  function showBoardNotice(message, error = false) {
+  function showBoardNotice(message: string, error = false) {
     $('board-notice').textContent = message;
     $('board-notice').classList.toggle('error', error);
   }
 
-  function showStatus(message, error = false) {
+  function showStatus(message: string, error = false) {
     $('run-status').textContent = message;
     $('run-status').classList.toggle('error', error);
   }
@@ -44,13 +54,13 @@ import { createCellEditor, supportEffect, supportInfo } from './cell-editor.js';
     document, maps: B.maps, terrainData: S.terrainData, getPlan: () => state, chooseMap,
   });
 
-  function chooseMap(id) {
+  function chooseMap(id: string) {
     if (!Object.hasOwn(B.maps, id)) return;
     // Clicking the current map must not discard the edited layout.
     if (id !== state.scenario.map) {
       const board = S.loadBoard(id);
       const plan = validatePlan({ ...board, limits: state.limits });
-      $('terrain-input').value = '';
+      $<HTMLTextAreaElement>('terrain-input').value = '';
       replacePlan(plan, board.terrain || board.scenario.map === 'm2'
         ? '已载入关卡地形。' : '此关需要自定义地形。请打开棋盘设置录入。');
     }
@@ -68,6 +78,8 @@ import { createCellEditor, supportEffect, supportInfo } from './cell-editor.js';
 
   const cellEditor = createCellEditor({ document, getPlan: () => state, getSelected: () => selected,
     renderCellBuildingPicker, renderCellGemPicker, updateBoard });
+  const scenarioForm = createScenarioForm({ document, getPlan: () => state, syncMapPicker,
+    renderGemBudget, invalidate, save });
 
   function boardBounds() { return getBoardBounds(state); }
 
@@ -78,19 +90,7 @@ import { createCellEditor, supportEffect, supportInfo } from './cell-editor.js';
 
   function renderEditor() { cellEditor.renderEditor(); }
 
-  function renderScenario() {
-    syncMapPicker();
-    const map = B.maps[state.scenario.map];
-    $('score').value = state.scenario.score;
-    $('score').max = map.scoreMax - 1;
-    for (const field of ['silver', 'target', 'searchSeconds', ...sampleFields]) $(field).value = state.limits[field];
-    $('randomBossSamples').disabled = !map.randomBoss.length;
-    $('bossSamples').disabled = !map.boss.length;
-    renderGemBudget();
-    $('allow-supports').checked = state.limits.supports;
-    const details = '单波 ' + map.population + ' 人口 · ' + map.spacing + ' 帧出怪间隔。';
-    $('scenario-note').textContent = [details, ...S.mapWarnings(state)].join(' ');
-  }
+  function renderScenario() { scenarioForm.renderScenario(); }
 
   function updateBoard(message = toolNotice()) {
     invalidate();
@@ -99,7 +99,7 @@ import { createCellEditor, supportEffect, supportInfo } from './cell-editor.js';
     save();
   }
 
-  function replacePlan(plan, message) {
+  function replacePlan(plan: Plan, message: string) {
     state = plan;
     selected = initialSelection(state);
     changeTool('select');
@@ -114,37 +114,31 @@ import { createCellEditor, supportEffect, supportInfo } from './cell-editor.js';
     updateBoard('已清空当前阵型。底阵可用于对比。' + toolNotice());
   }
 
-  function editCell(key) {
+  function editCell(key: GridKey) {
+    if (!helpers.contains(key, state.width, state.height)) return;
     selected = key;
     const { tool, building } = getToolState();
     const error = applyCellTool(state, key, tool, building);
     if (tool !== 'select' && !error) updateBoard();
     else {
-      for (const button of $('board').querySelectorAll('[data-cell]')) {
+      for (const button of $('board').querySelectorAll<HTMLElement>('[data-cell]')) {
         button.setAttribute('aria-pressed', String(button.dataset.cell === key));
       }
       renderEditor();
     }
     if (error) showBoardNotice(error, true);
-    $('board').querySelector('[data-cell="' + key + '"]').focus({ preventScroll: true });
+    $('board').querySelector<HTMLElement>('[data-cell="' + key + '"]')?.focus({ preventScroll: true });
   }
 
-  function setRunning(on) {
-    $('run').disabled = on;
-    $('search-objective').disabled = on;
-    $('searchSeconds').disabled = on;
-    $('evaluate').disabled = on;
-    $('play-boss').disabled = on;
-    $('stop').hidden = !on;
-  }
+  function setRunning(on: boolean) { scenarioForm.setRunning(on); }
 
   const bossPlayback = createBossPlayback({ document, getPlan: () => state, boardBounds, showStatus });
 
-  const renderResult = (report) => renderReport(report, state);
+  const renderResult = (report: DisplayReport) => renderReport(report, state);
 
   const { run, stop, invalidate: invalidateSearch, getReport } = createSearchController({
     getPlan: () => state, setPlan: plan => { state = plan; },
-    valid: () => $('run-form').reportValidity(), clearOutput: () => $('outputs').replaceChildren(),
+    valid: () => $<HTMLFormElement>('run-form').reportValidity(), clearOutput: () => $('outputs').replaceChildren(),
     renderReport: report => $('outputs').replaceChildren(renderResult(report)),
     setRunning, showStatus, renderBoard: () => renderBoard(), save, savedReference, rememberResult,
     remoteSearch: RemoteLayoutSearch,
@@ -156,31 +150,40 @@ import { createCellEditor, supportEffect, supportInfo } from './cell-editor.js';
   initCellGemPicker();
   initGemBudget();
 
-  document.querySelector('.toolset').addEventListener('click', (event) => {
-    const button = event.target.closest('[data-tool]');
-    if (button) changeTool(button.dataset.tool, button.dataset.building);
+  document.querySelector<HTMLElement>('.toolset')!.addEventListener('click', (event) => {
+    const button = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-tool]') : null;
+    const tool = button?.dataset.tool;
+    if (tool === 'select' || tool === 'wall' || tool === 'build' || tool === 'erase' || tool === 'entry' || tool === 'exit')
+      changeTool(tool satisfies BoardTool, button?.dataset.building);
   });
   $('board').addEventListener('click', (event) => {
-    const button = event.target.closest('[data-cell]');
-    if (button) editCell(button.dataset.cell);
+    const button = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-cell]') : null;
+    if (button?.dataset.cell) editCell(button.dataset.cell);
   });
   cellEditor.bind();
-  for (const key of ['entry', 'exit']) {
+  for (const key of ['entry', 'exit'] as const) {
     $(key + '-dir').addEventListener('change', () => {
-      state[key].dir = $(key + '-dir').value;
+      if (state.terrain) return;
+      const end = state[key], value = $<HTMLSelectElement>(key + '-dir').value;
+      const dir = B.faces(...B.position(end.cell), state.width, state.height).find(direction => direction === value);
+      if (!dir) return;
+      end.dir = dir;
       updateBoard();
     });
     $(key + '-length').addEventListener('change', () => {
-      const input = $(key + '-length');
-      if (!input.value || !input.reportValidity()) return;
-      state[key].length = input.valueAsNumber;
+      const input = $<HTMLInputElement>(key + '-length');
+      if (state.terrain || !input.value || !input.reportValidity()) return;
+      const length = input.valueAsNumber;
+      if (!Number.isInteger(length) || length < 1 || length > 4) return;
+      state[key].length = length;
       updateBoard();
     });
   }
   $('resize').addEventListener('submit', (event) => {
     event.preventDefault();
-    const width = $('width').valueAsNumber;
-    const height = $('height').valueAsNumber;
+    const width = $<HTMLInputElement>('width').valueAsNumber;
+    const height = $<HTMLInputElement>('height').valueAsNumber;
+    if (![width, height].every(n => Number.isInteger(n) && n >= 3 && n <= 12)) return;
     const error = resizeManualBoard(state, width, height);
     if (error) {
       showBoardNotice(error, true);
@@ -200,62 +203,22 @@ import { createCellEditor, supportEffect, supportInfo } from './cell-editor.js';
       const board = S.loadBoard(state.scenario.map, terrain);
       replacePlan(validatePlan({ ...board, limits: state.limits }), '已应用地形。可按预算计算阵容。');
     } catch (error) {
-      showBoardNotice(error.message, true);
+      showBoardNotice(error instanceof Error ? error.message : String(error), true);
     }
   });
-  for (const key of ['score', 'silver', 'target', ...sampleFields]) {
-    $(key).addEventListener('change', () => {
-      const input = $(key);
-      if (!input.validity.valid) return;
-      if (key === 'score') state.scenario.score = Number(input.value);
-      else state.limits[key] = Number(input.value);
-      invalidate();
-      save();
-    });
-  }
-  $('searchSeconds').addEventListener('change', () => {
-    const input = $('searchSeconds');
-    if (!input.validity.valid) return;
-    state.limits.searchSeconds = input.valueAsNumber;
-    save();
-  });
-  $('allow-supports').addEventListener('change', () => {
-    state.limits.supports = $('allow-supports').checked;
-    invalidate();
-    save();
-  });
+  scenarioForm.bind();
   $('run-form').addEventListener('submit', (event) => {
     event.preventDefault();
-    run($('search-objective').value);
+    const mode = $<HTMLSelectElement>('search-objective').value;
+    if (mode === 'timed' || mode === 'economy') void run(mode);
   });
-  $('evaluate').addEventListener('click', () => run(false));
+  $('evaluate').addEventListener('click', () => { void run(false); });
   bossPlayback.bind();
 
   $('stop').addEventListener('click', stop);
 
-  $('export').addEventListener('click', () => {
-    const file = new Blob([JSON.stringify({ schema: 2, ...state, report: getReport() }, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(file);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = '羊村战斗方案.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  });
-  $('import').addEventListener('click', () => $('import-file').click());
-  $('import-file').addEventListener('change', async (event) => {
-    const [file] = event.target.files;
-    if (!file) return;
-    try {
-      if (file.size > 250000) throw new Error('方案文件超过 250 KB。');
-      replacePlan(validatePlan(JSON.parse(await file.text())), '已导入阵容。');
-      run(false);
-    } catch (error) {
-      showBoardNotice('导入失败。' + error.message, true);
-    } finally {
-      event.target.value = '';
-    }
-  });
+  createPlanIO({ document, getPlan: () => state, getReport, replacePlan,
+    evaluate: () => { void run(false); }, showBoardNotice }).bind();
 
   renderBoard();
   renderScenario();

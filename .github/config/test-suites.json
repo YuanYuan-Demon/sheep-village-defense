@@ -285,7 +285,13 @@
   "assets": {
     "kind": "regression",
     "inputs": [
-      "webAssets"
+      "webAssets",
+      "runtimeData",
+      "simulation",
+      "evaluation",
+      "optimizer",
+      "plannerConfig",
+      "data"
     ],
     "ffmpeg": false,
     "tests": [

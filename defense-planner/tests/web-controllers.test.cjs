@@ -212,3 +212,50 @@ test('tower level changes validate real tower bounds and never modify supports o
   h.select('C3');change(5);assert.equal('level' in next.cells.C3,false);
   h.select('Z1');change(5);assert.equal(next.cells.Z1,undefined);assert.equal(h.updates(),2);
 });
+
+const {createScenarioForm}=require('../web/scenario-form.ts');
+const {serializePlan,readPlan,createPlanIO,maxPlanFileBytes}=require('../web/plan-io.ts');
+test('scenario form preserves evaluation and search duration invalidation behavior',()=>{
+  let plan=validatePlan(B.preset()),invalidations=0,saves=0,maps=0,gems=0;
+  const nodes=new Map();
+  const $=id=>{if(!nodes.has(id))nodes.set(id,{value:'',valueAsNumber:0,validity:{valid:true},listeners:{},
+    addEventListener(k,fn){this.listeners[k]=fn;}});return nodes.get(id);};
+  const form=createScenarioForm({document:{getElementById:$},getPlan:()=>plan,
+    syncMapPicker:()=>maps++,renderGemBudget:()=>gems++,invalidate:()=>invalidations++,save:()=>saves++});
+  form.bind();form.renderScenario();
+  assert.equal($('score').value,String(plan.scenario.score));
+  assert.equal($('score').max,String(B.maps[plan.scenario.map].scoreMax-1));
+  assert.equal(maps,1);assert.equal(gems,1);
+  const change=(key,value)=>{$(key).valueAsNumber=value;$(key).listeners.change();};
+  change('silver',1234);assert.equal(plan.limits.silver,1234);
+  change('target',98.5);assert.equal(plan.limits.target,98.5);
+  change('searchSeconds',50);assert.equal(plan.limits.searchSeconds,50);
+  assert.equal(invalidations,2);assert.equal(saves,3);
+  change('samples',0);change('silver',NaN);change('target',101);
+  $('score').validity.valid=false;change('score',0);
+  assert.equal(saves,3);
+  form.setRunning(true);change('searchSeconds',60);
+  assert.equal(plan.limits.searchSeconds,50);assert.equal($('stop').hidden,false);
+  form.setRunning(false);assert.equal($('stop').hidden,true);
+  const previous=plan;plan=structuredClone(plan);
+  $('allow-supports').checked=true;$('allow-supports').listeners.change();
+  assert.equal(previous.limits.supports,false);assert.equal(plan.limits.supports,true);
+  assert.equal(invalidations,3);assert.equal(saves,4);
+});
+test('plan IO keeps schema and ignores untrusted report on import, rejects oversized or malformed data',async()=>{
+  const plan=validatePlan(B.preset()),encoded=serializePlan(plan,null);
+  assert.equal(JSON.parse(encoded).schema,2);assert.equal(JSON.parse(encoded).report,null);
+  assert.deepEqual(await readPlan({size:encoded.length,text:async()=>encoded}),plan);
+  const withReport=JSON.stringify({...JSON.parse(encoded),report:{untrusted:true}});
+  assert.deepEqual(await readPlan({size:withReport.length,text:async()=>withReport}),plan);
+  await assert.rejects(readPlan({size:maxPlanFileBytes+1,text:async()=>{throw Error('must not read');}}),/250 KB/);
+  await assert.rejects(readPlan({size:3,text:async()=>'{??'}),SyntaxError);
+  const calls=[],input={files:[{size:encoded.length,text:async()=>encoded}],value:'chosen'};
+  const ui=createPlanIO({document:{getElementById:()=>input},getPlan:()=>plan,getReport:()=>null,
+    replacePlan:(p,m)=>calls.push([p,m]),evaluate:()=>calls.push('evaluate'),showBoardNotice:(...args)=>calls.push(args)});
+  await ui.importPlan();
+  assert.deepEqual(calls,[[plan,'已导入阵容。'],'evaluate']);assert.equal(input.value,'');
+  input.files=[{size:3,text:async()=>'{??'}];input.value='chosen';
+  await ui.importPlan();
+  assert.match(calls.at(-1)[0],/^导入失败。/);assert.equal(calls.at(-1)[1],true);assert.equal(input.value,'');
+});

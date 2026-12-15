@@ -13,7 +13,8 @@ require('../src/data/terrain-data.js');
 require('../src/simulation/battle.ts');
 require('../src/evaluation/stability.ts');
 
-const app = fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8').replace(/^import .*;\r?\n/gm, '');
+const { readBrowserModule } = require('../scripts/browser-module.cjs');
+const app = readBrowserModule(path.join(__dirname, '../web/app.js')).toString('utf8').replace(/^import .*;\r?\n/gm, '');
 const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
 
 function editorHarness(extraMaps = {}, initial = Battle.preset()) {
@@ -48,7 +49,7 @@ function editorHarness(extraMaps = {}, initial = Battle.preset()) {
   const context = {
     Battle: { ...Battle, maps: { ...Battle.maps, ...extraMaps } },
     Stability: Stability, BattleData: BattleData,
-    ...require('../web/cell-editor.ts'), ...require('../web/building-ui.ts'), ...require('../web/gem-ui.ts'), ...require('../web/plan-state.ts'), ...require('../web/plan-storage.ts'), ...require('../web/board-editor.ts'),
+    ...require('../web/scenario-form.ts'), ...require('../web/plan-io.ts'), ...require('../web/cell-editor.ts'), ...require('../web/building-ui.ts'), ...require('../web/gem-ui.ts'), ...require('../web/plan-state.ts'), ...require('../web/plan-storage.ts'), ...require('../web/board-editor.ts'),
     ...require('../web/map-picker.ts'), ...require('../web/report-view.ts'),
     renderReport: require('../web/report-view.ts').renderResult,
     ...require('../web/boss-playback.ts'),
@@ -240,8 +241,10 @@ test('主界面仅保留通用阵容导入导出，不提供比丘村专用载�
   assert.ok(html.includes('id="export"'));
   assert.ok(html.includes('id="import"'));
   assert.ok(html.includes('id="import-file"'));
-  assert.ok(app.includes("$('import').addEventListener"));
-  assert.ok(app.includes("$('export').addEventListener"));
+  const io = fs.readFileSync(path.join(__dirname, '../web/plan-io.ts'), 'utf8');
+  assert.ok(io.includes("$('import').addEventListener"));
+  assert.ok(io.includes("$('export').addEventListener"));
+  assert.ok(app.includes('createPlanIO('));
   assert.ok(!app.includes('B.preset()'));
 });
 
