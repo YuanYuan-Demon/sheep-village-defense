@@ -50,7 +50,7 @@
     "defense-planner/layouts/"
   ],
   "evidence": [
-    "defense-planner/scripts/flash-combat-evidence.cjs",
+    "defense-planner/scripts/flash-combat-evidence.ts",
     "defense-planner/src/simulation/flash-airborne-geometry.ts"
   ],
   "calibration": [

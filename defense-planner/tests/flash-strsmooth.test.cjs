@@ -70,7 +70,7 @@ test('燃烧和毒伤不经过本次 Monster.hit 特殊减伤分支', () => {
 });
 test('原版 STRSMOOTH 的比例、上限初始化及伤害减免顺序', () => {
   const fs = require('node:fs');
-  const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.cjs');
+  const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.ts');
   const raw = fs.readFileSync(defaultSwf);
   const method = (cls, name) => inspect(raw, cls, name);
   const op = (result, offset, name, ...args) => assert.deepEqual(

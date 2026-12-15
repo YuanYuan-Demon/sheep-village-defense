@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const test = require('node:test');
-const { defaultSwf, readSwf, inspect, disassemble } = require('../scripts/flash-combat-evidence.cjs');
+const { defaultSwf, readSwf, inspect, disassemble } = require('../scripts/flash-combat-evidence.ts');
 
 const raw = fs.readFileSync(defaultSwf);
 const sha = '428f1f356028f053a699fbb135ccb7330f7dd25c84d1d3445cb8f543cc042f44';

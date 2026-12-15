@@ -2,7 +2,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const test=require('node:test');
-const {defaultSwf,readSwf,readAbc,disassemble}=require('../scripts/flash-combat-evidence.cjs');
+const {defaultSwf,readSwf,readAbc,disassemble}=require('../scripts/flash-combat-evidence.ts');
 const swf=readSwf(fs.readFileSync(defaultSwf));
 const cache=new Map();
 function method(name,member){

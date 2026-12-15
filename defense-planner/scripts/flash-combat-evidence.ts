@@ -1,15 +1,25 @@
-'use strict';
-const fs = require('node:fs');
-const path = require('node:path');
-const zlib = require('node:zlib');
-const crypto = require('node:crypto');
-const { parseArgs } = require('node:util');
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import crypto from 'node:crypto';
+import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
 
-const defaultSwf = path.resolve(__dirname, '../../archive/flash-original/MainClass.swf');
+const filename = fileURLToPath(import.meta.url);
+export const defaultSwf = path.resolve(path.dirname(filename), '../../archive/flash-original/MainClass.swf');
+
+type Constant = string | number | boolean | null | undefined | { index: number; kind: number };
+type Multiname = { ns?: number; name?: number; generic?: number; parameters?: number[] };
+type Trait = { name: string; kind: number; type?: string; value?: Constant; method?: number };
+type ClassInfo = { name: string; base: string; init: number; instance: Trait[]; cinit?: number; static?: Trait[] };
+type Operand = number | string | null;
+type Instruction = { offset: number; op: string; args: Operand[] };
 
 class Reader {
-  constructor(bytes) { this.bytes = bytes; this.pos = 0; }
-  take(n) {
+  readonly bytes: Buffer;
+  pos = 0;
+  constructor(bytes: Buffer) { this.bytes = bytes; }
+  take(n: number) {
     if (!Number.isSafeInteger(n) || n < 0 || this.pos + n > this.bytes.length)
       throw Error('Truncated or invalid byte range at ' + this.pos);
     const value = this.bytes.subarray(this.pos, this.pos + n);
@@ -37,15 +47,15 @@ class Reader {
     this.byte();
     return value;
   }
-  repeat(n, read) {
+  repeat<T>(n: number, read: () => T): T[] {
     // Each ABC entry consumes at least one byte.
     if (n > this.bytes.length - this.pos) throw Error('Invalid ABC entry count');
     return Array.from({ length: n }, read);
   }
-  pool(read) { return [null, ...this.repeat(Math.max(0, this.varuint() - 1), read)]; }
+  pool<T>(read: () => T): (T | null)[] { return [null, ...this.repeat(Math.max(0, this.varuint() - 1), read)]; }
 }
 
-function readSwf(raw) {
+export function readSwf(raw: Buffer) {
   if (raw.length < 8) throw Error('Truncated SWF header');
   const signature = raw.toString('ascii', 0, 3);
   const declared = raw.readUInt32LE(4);
@@ -78,7 +88,7 @@ function readSwf(raw) {
   return { version: raw[3], displayFps, tagCount, abc, sha256: crypto.createHash('sha256').update(raw).digest('hex') };
 }
 
-function readAbc(bytes) {
+export function readAbc(bytes: Buffer) {
   const r = new Reader(bytes), u = () => r.varuint();
   const minor = r.u16(), major = r.u16();
   const ints = r.pool(() => u() | 0), uints = r.pool(u);
@@ -86,7 +96,7 @@ function readAbc(bytes) {
   const strings = r.pool(() => r.string());
   const namespaces = r.pool(() => ({ kind: r.byte(), name: u() }));
   r.pool(() => r.repeat(u(), u)); // namespace sets
-  const names = r.pool(() => {
+  const names = r.pool<Multiname>(() => {
     const kind = r.byte();
     switch (kind) {
       case 7: case 13: return { ns: u(), name: u() };
@@ -98,18 +108,19 @@ function readAbc(bytes) {
       default: throw Error('Unsupported ABC multiname kind ' + kind);
     }
   });
-  const name = index => {
+  const name = (index: number): string => {
     if (!index) return '*';
     const entry = names[index];
     if (!entry) throw Error('Invalid multiname index ' + index);
-    return strings[entry.name] || '[runtime]';
+    return (entry.name === undefined ? undefined : strings[entry.name]) || '[runtime]';
   };
-  const qualifiedName = index => {
+  const qualifiedName = (index: number) => {
     const entry = names[index];
-    const ns = strings[namespaces[entry?.ns]?.name];
+    const nsIndex = entry?.ns === undefined ? undefined : namespaces[entry.ns]?.name;
+    const ns = nsIndex === undefined ? undefined : strings[nsIndex];
     return ns ? ns + '::' + name(index) : name(index);
   };
-  const constant = (index, kind) => {
+  const constant = (index: number, kind: number): Constant => {
     switch (kind) {
       case 1: return strings[index];
       case 3: return ints[index];
@@ -137,7 +148,7 @@ function readAbc(bytes) {
   function traits() {
     return r.repeat(u(), () => {
       const traitName = name(u()), flags = r.byte(), kind = flags & 15;
-      const trait = { name: traitName, kind };
+      const trait: Trait = { name: traitName, kind };
       switch (kind) {
         case 0: case 6: {
           u(); trait.type = name(u());
@@ -153,7 +164,7 @@ function readAbc(bytes) {
       return trait;
     });
   }
-  const classes = r.repeat(u(), () => {
+  const classes = r.repeat<ClassInfo>(u(), () => {
     const className = qualifiedName(u()), base = qualifiedName(u());
     const flags = r.byte();
     if (flags & 8) u();
@@ -162,7 +173,7 @@ function readAbc(bytes) {
   });
   for (const cls of classes) { cls.cinit = u(); cls.static = traits(); }
   r.repeat(u(), () => { u(); traits(); });
-  const bodies = new Map(), exceptionTargets = new Map();
+  const bodies = new Map<number, Buffer>(), exceptionTargets = new Map<number, number[]>();
   r.repeat(u(), () => {
     const method = u();
     u(); u(); u(); u();
@@ -175,7 +186,7 @@ function readAbc(bytes) {
   return { minor, major, classes, bodies, name, strings, ints, uints, doubles, methodSignatures, exceptionTargets };
 }
 
-const zero = {
+const zero: Record<number, string> = {
   0x02:'nop',0x03:'throw',0x09:'label',0x1c:'pushwith',0x1d:'popscope',0x1e:'nextname',0x1f:'hasnext',
   0x20:'pushnull',0x21:'pushundefined',0x23:'nextvalue',0x26:'pushtrue',0x27:'pushfalse',0x28:'pushnan',
   0x29:'pop',0x2a:'dup',0x2b:'swap',0x30:'pushscope',0x47:'returnvoid',0x48:'returnvalue',0x57:'newactivation',
@@ -190,29 +201,29 @@ const zero = {
   0xd0:'getlocal0',0xd1:'getlocal1',0xd2:'getlocal2',0xd3:'getlocal3',
   0xd4:'setlocal0',0xd5:'setlocal1',0xd6:'setlocal2',0xd7:'setlocal3'
 };
-const named = {
+const named: Record<number, string> = {
   0x04:'getsuper',0x05:'setsuper',0x59:'getdescendants',0x5d:'findpropstrict',0x5e:'findproperty',
   0x5f:'finddef',0x60:'getlex',0x61:'setproperty',0x66:'getproperty',0x68:'initproperty',0x6a:'deleteproperty',
   0x80:'coerce',0x86:'astype',0xb2:'istype'
 };
-const calls = { 0x45:'callsuper',0x46:'callproperty',0x4a:'constructprop',0x4c:'callproplex',
+const calls: Record<number, string> = { 0x45:'callsuper',0x46:'callproperty',0x4a:'constructprop',0x4c:'callproplex',
   0x4e:'callsupervoid',0x4f:'callpropvoid' };
-const unsigned = { 0x08:'kill',0x25:'pushshort',0x31:'pushnamespace',0x40:'newfunction',0x41:'call',
+const unsigned: Record<number, string> = { 0x08:'kill',0x25:'pushshort',0x31:'pushnamespace',0x40:'newfunction',0x41:'call',
   0x42:'construct',0x49:'constructsuper',0x53:'applytype',0x55:'newobject',0x56:'newarray',0x58:'newclass',
   0x5a:'newcatch',0x62:'getlocal',0x63:'setlocal',0x67:'getouterscope',0x6c:'getslot',0x6d:'setslot',
   0x6e:'getglobalslot',0x6f:'setglobalslot',0x92:'inclocal',0x94:'declocal',0xc2:'inclocal_i',0xc3:'declocal_i',
   0xf0:'debugline',0xf1:'debugfile',0xf2:'bkptline' };
-const branches = { 0x0c:'ifnlt',0x0d:'ifnle',0x0e:'ifngt',0x0f:'ifnge',0x10:'jump',0x11:'iftrue',
+const branches: Record<number, string> = { 0x0c:'ifnlt',0x0d:'ifnle',0x0e:'ifngt',0x0f:'ifnge',0x10:'jump',0x11:'iftrue',
   0x12:'iffalse',0x13:'ifeq',0x14:'ifne',0x15:'iflt',0x16:'ifle',0x17:'ifgt',0x18:'ifge',
   0x19:'ifstricteq',0x1a:'ifstrictne' };
 
-function disassemble(abc, method) {
+export function disassemble(abc: ReturnType<typeof readAbc>, method: number) {
   const body = abc.bodies.get(method);
   if (!body) throw Error('Method has no ABC body: ' + method);
-  const r = new Reader(body), u = () => r.varuint(), instructions = [];
+  const r = new Reader(body), u = () => r.varuint(), instructions: Instruction[] = [];
   while (r.pos < body.length) {
     const offset = r.pos, code = r.byte();
-    let op, args = [];
+    let op: string, args: Operand[] = [];
     if (zero[code]) op = zero[code];
     else if (named[code]) { op = named[code]; args = [abc.name(u())]; }
     else if (calls[code]) { op = calls[code]; args = [abc.name(u()), u()]; }
@@ -235,14 +246,14 @@ function disassemble(abc, method) {
     instructions.push({ offset, op, args });
   }
   const boundaries = new Set(instructions.map(row => row.offset));
-  const isBranch = row => Object.values(branches).includes(row.op) || row.op === 'lookupswitch';
+  const isBranch = (row: Instruction) => Object.values(branches).includes(row.op) || row.op === 'lookupswitch';
   const incoming = new Set(instructions.filter(isBranch).flatMap(row => row.args));
   for (const target of abc.exceptionTargets?.get(method) ?? []) incoming.add(target);
   for (let i = 0; i < instructions.length; i++) {
     const row = instructions[i];
     if (!isBranch(row)) continue;
     for (const dest of row.args) {
-      if (boundaries.has(dest)) continue;
+      if (typeof dest === 'number' && boundaries.has(dest)) continue;
       // Original compiler emits a dead jump to the method end after return.
       // Accept only an unconditional jump with no possible entry, never a live branch to EOF.
       if (dest === body.length && row.op === 'jump' && i > 0
@@ -254,7 +265,7 @@ function disassemble(abc, method) {
   return { byteLength: body.length, instructions };
 }
 
-function inspect(raw, className, methodName, scope = 'instance') {
+export function inspect(raw: Buffer, className: string, methodName?: string, scope = 'instance') {
   const swf = readSwf(raw);
   const candidates = swf.abc.filter(entry => entry.name === className || entry.name.endsWith('/' + className));
   if (candidates.length !== 1) throw Error('Expected one matching ABC class: ' + className);
@@ -265,11 +276,11 @@ function inspect(raw, className, methodName, scope = 'instance') {
   const metadata = { sha256: swf.sha256, version: swf.version, displayFps: swf.displayFps,
     tagCount: swf.tagCount, abcCount: swf.abc.length, class: cls.name, base: cls.base };
   if (!methodName) return { ...metadata, instance: cls.instance, static: cls.static };
-  if (!['instance', 'static'].includes(scope)) throw Error('Invalid method scope');
-  const traits = cls[scope].filter(t => t.name === methodName && t.method !== undefined);
+  if (scope !== 'instance' && scope !== 'static') throw Error('Invalid method scope');
+  const traits = cls[scope]!.filter(t => t.name === methodName && t.method !== undefined);
   if (traits.length !== 1) throw Error('Expected one matching method: ' + methodName);
-  return { ...metadata, method: methodName, scope, signature: abc.methodSignatures[traits[0].method],
-    ...disassemble(abc, traits[0].method) };
+  return { ...metadata, method: methodName, scope, signature: abc.methodSignatures[traits[0].method!],
+    ...disassemble(abc, traits[0].method!) };
 }
 
 function main() {
@@ -281,7 +292,6 @@ function main() {
   } });
   console.log(JSON.stringify(inspect(fs.readFileSync(values.swf), values.class, values.method, values.scope), null, 2));
 }
-module.exports = { defaultSwf, readSwf, readAbc, disassemble, inspect };
-if (require.main === module) {
-  try { main(); } catch (error) { console.error(error.message); process.exitCode = 1; }
+if (process.argv[1] && path.resolve(process.argv[1]) === filename) {
+  try { main(); } catch (error) { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; }
 }

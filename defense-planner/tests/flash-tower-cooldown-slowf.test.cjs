@@ -62,7 +62,7 @@ test('光环施加使用狼体宽，移除使用塔半宽且在射击后衰减',
   assert.ok(events.findIndex(e=>e.type==='fire')<events.indexOf(end));
 });
 test('原版炮塔整数冷却、光环首次施加和移除顺序字节码',()=>{
-  const fs=require('node:fs'),{defaultSwf,inspect}=require('../scripts/flash-combat-evidence.cjs');
+  const fs=require('node:fs'),{defaultSwf,inspect}=require('../scripts/flash-combat-evidence.ts');
   const raw=fs.readFileSync(defaultSwf),cache=new Map();
   const op=(cls,method,offset,name,...args)=>{
     const key=cls+'.'+method;
