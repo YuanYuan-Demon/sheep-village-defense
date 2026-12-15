@@ -109,3 +109,7 @@ main 推送、规划器相关 PR 及手动 CI 运行 `npm run build:site`；仅 
 ## Actions 依赖维护
 
 保留 checkout、setup-node、upload-artifact v7（Action 自身 Node.js 24），常规项目 CI Node.js 24.22.3，禁用无需使用的包管理器缓存。Dependabot 每周分组检查 Actions 依赖，最多同时打开 3 个更新 PR，不自动合并。
+
+## 分阶段拆分：evaluationMetrics
+
+仅将 `evaluation-stats.test.cjs` 和 `defense-objective.test.cjs` 从 optimizer 拆至 evaluationMetrics。两个测试使用合成评分/统计对象，目标模块只含类型导入，不初始化战斗、正式复测、优化器或外部数据。生产输入集合暂时完整继承 optimizer，不缩减原 candidate 覆盖；仅这两个测试文件的单独或组合变更进入 staged，执行两个完整测试文件。生产、混合核心、未知文件及手动运行仍采用原保守策略。注册表中的测试文件集合不变。新增选择逻辑测试覆盖单文件、同套件组合、生产输入、混合及全量回归。必须先验证本配置 PR 的完整 CI，再在配置进入 main 后用独立单文件 PR 执行真实 Canary，不能以单测或配置变更 PR 代替。
