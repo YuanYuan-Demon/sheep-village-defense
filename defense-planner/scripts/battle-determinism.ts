@@ -46,13 +46,15 @@ function reportPathMode(report: { pathMode?: unknown }): BattlePathMode {
   return mode;
 }
 function modeMetadata(mode: BattlePathMode) { return mode === 'dynamic' ? {pathMode: mode} : {}; }
-export function compareScans(reports: readonly ScanReport[]) {
+export function compareScans(reports: readonly ScanReport[], {crossVersion = false}: {crossVersion?: boolean} = {}) {
   if (reports.length < 2) throw Error('Need at least two scans');
   const first = reports[0];
+  if (crossVersion && (reports.length !== 2 || reports[0].commit === reports[1].commit || reports.some(r => !/^[a-f0-9]{40}$/.test(r.commit))))
+    throw Error('Cross-version gate requires two distinct commit SHAs');
   for (const report of reports) {
     if (reportPathMode(report) !== reportPathMode(first))
       throw Error('Incompatible scan path modes');
-    if (report.commit !== first.commit || report.dirty || first.dirty ||
+    if ((!crossVersion && report.commit !== first.commit) || report.dirty || first.dirty ||
         report.schema !== first.schema || report.rows.length !== first.rows.length)
       throw Error('Incompatible scan provenance or sample counts');
     const keys = new Set();
@@ -76,7 +78,9 @@ export function compareScans(reports: readonly ScanReport[]) {
     }
     pairs.push({ a: a.environment, b: b.environment, changes });
   }
-  return { schema: 1, commit: first.commit, ...modeMetadata(reportPathMode(first)), pairs, selected: [...selected.values()] };
+  return { schema: 1, commit: first.commit, ...modeMetadata(reportPathMode(first)),
+    ...(crossVersion ? {comparisonKind:'cross-version', baseCommit:first.commit, candidateCommit:reports[1].commit} : {}),
+    pairs, selected: [...selected.values()] };
 }
 export function requireIdenticalScans(reports: readonly ScanReport[], comparison: ReturnType<typeof compareScans>) {
   if (reports.length !== 2) throw Error('Same-runtime gate requires exactly two scans');
@@ -167,21 +171,23 @@ function run(root: string, selection: readonly SelectedWave[] | null, trace = fa
 function main() {
   const {values,positionals}=parseArgs({allowPositionals:true,options:{
     'engine-root':{type:'string',default:path.resolve(path.dirname(filename),'../..')},output:{type:'string'},
-    compare:{type:'boolean'},'compare-traces':{type:'boolean'},'require-identical':{type:'boolean'},selection:{type:'string'},
+    compare:{type:'boolean'},'compare-traces':{type:'boolean'},'require-identical':{type:'boolean'},'compare-versions':{type:'boolean'},selection:{type:'string'},
     case:{type:'string'},sample:{type:'string'},events:{type:'string'},'path-mode':{type:'string'}
   }});
   const read = (p: string): unknown => JSON.parse(fs.readFileSync(p,'utf8').replace(/^\uFEFF/,''));
   let result: unknown;
   let strict: { reports: ScanReport[]; comparison: ReturnType<typeof compareScans> } | undefined;
+  if(values['compare-versions'] && (!values.compare || values['compare-traces']))
+    throw Error('--compare-versions requires --compare');
   if(values['require-identical'] && (!values.compare || values['compare-traces']))
     throw Error('--require-identical requires --compare');
   if(values.compare||values['compare-traces']) {
     if (values['path-mode'] !== undefined) throw Error('Comparison reads path mode from reports');
     const reports = positionals.map(read) as ScanReport[];
     if (values.compare) {
-      const comparison = compareScans(reports);
+      const comparison = compareScans(reports, {crossVersion:values['compare-versions']});
       result = comparison;
-      if (values['require-identical']) strict = { reports, comparison };
+      if (values['require-identical'] || values['compare-versions']) strict = { reports, comparison };
     } else result = compareTraces(reports);
   } else {
     const selectedReport=values.selection?read(values.selection) as { selected: SelectedWave[]; pathMode?: BattlePathMode }:null;

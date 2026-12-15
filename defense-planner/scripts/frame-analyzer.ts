@@ -159,7 +159,7 @@ function viewport(rgb: Pixels, w: number, h: number): Viewport | null {
     let n=0,count=0;
     for(let y=y0;y<y1;y+=Math.max(1,Math.floor((y1-y0)/256)))
       for(let x=x0;x<x1;x+=Math.max(1,Math.floor((x1-x0)/512))){
-        count+=white(x,y);n++;
+        count+=Number(white(x,y));n++;
       }
     return n?count/n:0;
   };

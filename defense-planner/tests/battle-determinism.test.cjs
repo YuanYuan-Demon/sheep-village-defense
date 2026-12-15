@@ -93,3 +93,27 @@ test('strict comparison CLI fails on differences but preserves the diagnostic re
     assert.equal(run().status,0,'cross-environment diagnostic comparison remains non-gating');
   } finally {fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('cross-version gate preserves commit provenance and rejects changed inputs or results',()=>{
+  const environment={platform:'win32',arch:'x64',node:'v24.22.3',v8:'fixed'};
+  const rows=[['26-01','randomBoss',128],['26-02','ordinary',512]].flatMap(([id,mode,count])=>
+    Array.from({length:count},(_,sample)=>{
+      const result=snapshotResult({leaks:0,pending:0,frames:100});
+      return {id,mode,sample,input:'input-'+id+'-'+sample,result,resultHash:hash(result),outcome:outcome(result)};
+    }));
+  const a={...report('win',rows),commit:'a'.repeat(40),environment};
+  const b={...structuredClone(a),commit:'b'.repeat(40)};
+  assert.throws(()=>compareScans([a,b]),/provenance/);
+  const check=(x,y)=>requireIdenticalScans([x,y],compareScans([x,y],{crossVersion:true}));
+  const comparison=compareScans([a,b],{crossVersion:true});
+  assert.equal(comparison.baseCommit,a.commit);assert.equal(comparison.candidateCommit,b.commit);
+  assert.doesNotThrow(()=>check(a,b));
+  assert.throws(()=>check(a,a),/distinct commit/);
+  assert.throws(()=>check(a,{...b,dirty:true}),/provenance/);
+  assert.throws(()=>check(a,{...b,environment:{...environment,node:'v22'}}),/matching platform/);
+  const wrong=structuredClone(b);wrong.rows[0].input='changed';
+  assert.throws(()=>check(a,wrong),/inputs/);
+  const changed=structuredClone(b);changed.rows[0].result.frames++;
+  changed.rows[0].resultHash=hash(changed.rows[0].result);
+  assert.throws(()=>check(a,changed),/determinism failed/);
+});
