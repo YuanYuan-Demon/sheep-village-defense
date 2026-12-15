@@ -1,6 +1,6 @@
 const Battle = require('../src/simulation/battle.ts');
 const Stability = require('../src/evaluation/stability.ts');
-const LayoutSolver = require('../src/optimizer/solver.js');
+const LayoutSolver = require('../src/optimizer/solver.ts');
 const SolverEvaluation = require('../src/optimizer/solver-evaluation.ts');
 const SolverNeighborhoods = require('../src/optimizer/solver-neighborhoods.ts');
 const SolverSeeds = require('../src/optimizer/solver-seeds.ts');

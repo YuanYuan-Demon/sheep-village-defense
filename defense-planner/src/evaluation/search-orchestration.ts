@@ -1,6 +1,6 @@
 import B from '../simulation/battle.ts';
 import TerrainData from '../data/terrain-data.js';
-import LayoutSolver from '../optimizer/solver.js';
+import LayoutSolver from '../optimizer/solver.ts';
 import SolverEvaluation from '../optimizer/solver-evaluation.ts';
 import SolverNeighborhoods from '../optimizer/solver-neighborhoods.ts';
 import { budgetVariants } from '../optimizer/resource-neighborhoods.ts';
@@ -39,9 +39,9 @@ type VerifiedEntry = ReviewedEntry & { key: string };
 type RefinementOperator = { propose: (entry: ReviewedEntry & {routes: Routes; quick: QuickInspection; focus: Focus}, round: number) => Iterable<EvaluationBoard> | Promise<Iterable<EvaluationBoard>> };
 type ReviewOutcome = 'complete' | 'screened' | 'duplicate' | 'invalid' | 'interrupted';
 type ReviewTrace = { outcome: ReviewOutcome };
-type ProfileSource = { calls: number; generated: number; legal: number; trained: number; trainingWaves: number; trainingMs: number;
+export type ProfileSource = { calls: number; generated: number; legal: number; trained: number; trainingWaves: number; trainingMs: number;
   operatorMs: number; reviewCalls: number; completedReviews: number; reviewWaves: number; reviewMs: number; improvements: number };
-type SearchProfile = { searchSeed: number | null;
+export type SearchProfile = { searchSeed: number | null;
   stages: { trainingMs: number; reviewMs: number; candidatePrepMs: number; operatorMs: number };
   reviews: Record<ReviewOutcome | 'calls' | 'improved', number>;
   reviewScheduling: { priorityWaves: number; mathematicalRejected: number; statisticalRejected: number; costRejected: number };
@@ -49,7 +49,7 @@ type SearchProfile = { searchSeed: number | null;
     worst: number; total: number; modes: (WinCount | null)[]; residualRates: number[] }[];
   evaluation?: unknown; alns?: unknown;
 };
-type Counters = { rounds: number; tested: number; reviewed: number; screened: number; heuristicRejected: number; reviewWaves: number; trainingWaves: number };
+export type Counters = { rounds: number; tested: number; reviewed: number; screened: number; heuristicRejected: number; reviewWaves: number; trainingWaves: number };
 export type SearchProgress = (count: number, stage: string, detail?: Counters & { remaining: number }) => unknown;
 export type SearchResult = { board: EvaluationBoard | null; review: ReviewReport | null; tested: number; improved?: number;
   searchStats?: unknown; retainedReference?: string | null;
@@ -57,7 +57,7 @@ export type SearchResult = { board: EvaluationBoard | null; review: ReviewReport
 type FixedSearchResult = { board: EvaluationBoard | null; alternatives?: EvaluationBoard[]; tested: number; searchStats?: unknown };
 type RemoteSearch = { search: (board: SearchBoard, caps: SearchCaps, target: number, checkpoint?: Checkpoint,
   progress?: SearchProgress, signal?: AbortSignal) => Promise<SearchResult> };
-type SearchRules = { canUseRoutes: CanUseRoutes; withinBudget: typeof withinBudget; validateCandidate: typeof validateCandidate;
+export type SearchRules = { canUseRoutes: CanUseRoutes; withinBudget: typeof withinBudget; validateCandidate: typeof validateCandidate;
   compareCandidates: typeof compareCandidates; defenseObjective: typeof defenseObjective; target: number;
   sampleWaves: typeof sampleWaves; sampleBossWaves: typeof sampleBossWaves; sampleRandomBossWaves: typeof sampleRandomBossWaves;
   prepareEvaluator: typeof prepareEvaluator; random: typeof random; layoutKey: typeof layoutKey;

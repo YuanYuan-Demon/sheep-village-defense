@@ -117,3 +117,5 @@ Chamfer 默认启用分P内位置缓存，每帧仍验证形状与颜色，定�
 资源类邻域算子迁入 `resource-neighborhoods.ts`，与空间/复合邻域分离；原 `SolverNeighborhoods` 公开入口保留相同函数引用。
 
 空间与复合邻域 `solver-neighborhoods.ts` 使用统一候选条目、火力覆盖、破坏策略及区分普通/联合算子输出的契约；原算子名称、顺序及候选预算不变。
+
+固定搜索与限时 ALNS 主流程 `solver.ts` 统一使用候选、训练统计、复测和算子契约；原浏览器 URL 保持不变。

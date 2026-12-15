@@ -32,7 +32,9 @@ type Adjust = (value: number, tower: TowerGeometry) => number;
 type SiteOptions = { airOnly?: boolean; groundOnly?: boolean; shared?: boolean; accept?: (key: GridKey) => boolean; gem?: string; measure?: Measure; adjust?: Adjust };
 type TowerLevel = number | 'budget';
 type Edits = Record<GridKey, Building | null>;
-const supportEntries = Object.entries(Battle.supports).filter((entry): entry is [SupportType, SupportStat] => entry[1] !== undefined);
+function supportEntries(): [SupportType, SupportStat][] {
+  return Object.entries(Battle.supports).filter((entry): entry is [SupportType, SupportStat] => entry[1] !== undefined);
+}
 function isRoute(path: Route | null): path is Route { return path !== null; }
 function isTower(cell: Building): cell is TowerCell { return Object.hasOwn(Battle.towers, cell.type); }
 function present<T>(value: T | null | undefined): value is T { return value != null; }
@@ -436,7 +438,7 @@ const api = (() => {
     function reinforce(entry: NeighborhoodEntry): EvaluationBoard[] {
       const { board, quick } = entry;
       const towers = towerEntries(board);
-      const supports = supportEntries.filter(([, support]) => support.kind && support.price <= caps.silver);
+      const supports = supportEntries().filter(([, support]) => support.kind && support.price <= caps.silver);
       const installed = Object.entries(board.cells).filter(([, cell]) => Object.hasOwn(B.supports, cell.type));
       const proposals: EvaluationBoard[] = [];
       for (const [type, support] of supports) {
@@ -614,7 +616,7 @@ const api = (() => {
       { propose: (entry, round) => round % 2 ? frostAndCannons(entry) : rebuildMaze(entry, round) },
       ...(caps.supports ? [{ propose: reinforce }] : []),
     ];
-    const composite: CompositeOperator[] = [
+    const composite: NeighborhoodOperator[] = [
       { name: '迷宫重构', propose: rebuildMaze },
       { name: '集火调位', propose: concentrate },
       { name: '前群后单补火力', propose: addFirepower },
