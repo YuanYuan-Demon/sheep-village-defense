@@ -105,3 +105,5 @@ npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK-p1 --extract 
 Chamfer 默认启用分P内位置缓存，每帧仍验证形状与颜色，定期或失配后重新全搜索。`--no-flag-cache` 可禁用；输出缓存命中、完整搜索次数及检测耗时，详见录像校准说明。缓存结果不保证与完整搜索逐帧完全相同，需通过对照验收。
 
 战斗实例中的真实单位与索引槽位分离：静态无路漏出只占用索引，不进入攻击/移动/状态遍历；集火通过索引槽位查找，事件编号与随机种子沿用原索引。
+
+评价系统：普通、随机 BOSS 混合及关底 BOSS 波次采样、种子随机数生成和回放配置迁入 `src/evaluation/wave-sampling.ts`；原 `Stability` 采样入口及默认样本数保留。模块仅依赖生成游戏数据，不加载战斗核心或求解器。专项测试：`node --test tests/wave-sampling.test.cjs`（规划器目录）。

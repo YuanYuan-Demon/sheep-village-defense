@@ -4,6 +4,7 @@ import TerrainData from '../data/terrain-data.js';
 import LayoutSolver from '../optimizer/solver.js';
 import SolverEvaluation from '../optimizer/solver-evaluation.js';
 import SolverNeighborhoods from '../optimizer/solver-neighborhoods.js';
+import { random, sampleWaves, sampleBossWaves, sampleRandomBossWaves, describeBossWave, waveConfig, replayConfig } from './wave-sampling.ts';
 const api = (() => {
   'use strict';
 
@@ -103,77 +104,6 @@ const api = (() => {
     return warnings;
   }
 
-  function random(seed) {
-    let value = seed >>> 0;
-    return () => {
-      value = (value + 0x6D2B79F5) >>> 0;
-      let number = Math.imul(value ^ (value >>> 15), 1 | value);
-      number ^= number + Math.imul(number ^ (number >>> 7), 61 | number);
-      return ((number ^ (number >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-
-  function sampleWaves(map, count, seed) {
-    const next = random(seed);
-    const nextEffect = random(seed ^ 0x1572b941);
-    const pool = map.proportions.map(([threshold, id], index) => ({
-      id, weight: threshold - (map.proportions[index - 1]?.[0] ?? 0), population: B.wolves[id]?.pop,
-    })).filter((wolf) => wolf.weight > 0);
-    if (pool.some((wolf) => !Number.isInteger(wolf.population) || wolf.population < 1)) {
-      throw new Error('狼池缺少人口或战斗配置。');
-    }
-    if (!pool.some((wolf) => wolf.population < 99 && wolf.population <= map.population)) {
-      throw new Error('这个关卡无可计算的普通狼队。');
-    }
-    return Array.from({ length: count }, () => {
-      let remaining = map.population;
-      const order = [];
-      while (remaining > 0) {
-        const available = pool.filter((wolf) => wolf.population < 99 && wolf.population <= remaining);
-        if (!available.length) break;
-        let roll = next() * goal(available.map((wolf) => wolf.weight));
-        const selected = available.find((wolf) => (roll -= wolf.weight) < 0) ?? available.at(-1);
-        order.push(selected.id);
-        remaining -= selected.population;
-      }
-      for (let index = order.length - 1; index > 0; index--) {
-        const other = Math.floor(next() * (index + 1));
-        [order[index], order[other]] = [order[other], order[index]];
-      }
-      return { order, entranceRolls: order.map(() => next()), combatSeed: Math.floor(nextEffect() * 4294967296) };
-    });
-  }
-
-  function describeBossWave(map) {
-    const order = map.boss;
-    const missing = [...new Set(order.filter((id) => !Object.hasOwn(B.wolves, id)))];
-    return { order, missing, score: map.scoreMax, bosses: order.filter((id) => B.wolves[id]?.pop >= 100) };
-  }
-
-  function sampleBossWaves(map, count, seed) {
-    const { order, missing } = describeBossWave(map);
-    if (!order.length || missing.length) return [];
-    const next = random(seed);
-    return Array.from({ length: count }, () => ({
-      order, bossWave: true,
-      entranceRolls: map.entranceRule < 0 ? order.map(() => next()) : [],
-      combatSeed: Math.floor(next() * 4294967296),
-    }));
-  }
-
-  function sampleRandomBossWaves(map, count, seed) {
-    const list = map.randomBoss;
-    if (!list.length || !count) return [];
-    const next = random(seed ^ 0x79cc20a1);
-    return sampleWaves(map, count, seed).map(({ order, entranceRolls, combatSeed }) => {
-      const roll = next();
-      const [, id, difficulty] = list.find(([threshold]) => roll < threshold) ?? list.at(-1);
-      const randomBossIndex = Math.floor(next() * (order.length + 1));
-      order.splice(randomBossIndex, 0, id);
-      entranceRolls.splice(randomBossIndex, 0, next());
-      return { order, entranceRolls, combatSeed, randomBossIndex, difficulty };
-    });
-  }
 
   function routeRequirements(map) {
     const ids = mapWolfIds(map);
@@ -234,20 +164,6 @@ const api = (() => {
     return [Math.max(0, mid - radius), Math.min(1, mid + radius)];
   }
 
-  function waveConfig(board, map) {
-    return {
-      score: board.scenario.score, difficulty: 1.3, spacing: map.spacing,
-      baseLevel: map.baseLevel, scoreScale: map.scoreScale, entranceRule: map.entranceRule, intervalMs: map.intervalMs,
-    };
-  }
-
-  function replayConfig(config, map, wave) {
-    const { entranceRolls, combatSeed, bossWave, randomBossIndex,
-      difficulty = config.difficulty, density, soloEntrance } = wave;
-    const score = bossWave ? map.scoreMax : randomBossIndex !== undefined
-      ? Math.min(config.score, map.scoreMax - 1) : config.score;
-    return { ...config, score, entranceRolls, combatSeed, bossWave, randomBossIndex, difficulty, density, soloEntrance };
-  }
 
   // Use the very same sampler, route validation and wave configuration as formal review.
   function prepareTraceReview(board, mode, count, { terminationPolicy = 'adaptive' } = {}) {
