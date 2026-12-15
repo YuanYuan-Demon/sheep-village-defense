@@ -2,15 +2,13 @@ import BattleData from '../data/data.js';
 import FlashAStar from './flash-astar.js';
 import PathReservations from './path-reservations.js';
 import FlashAirborneGeometry from './flash-airborne-geometry.js';
+import { directions, terrainDirections, manualDirections, cellKey, position, distance, inside, faces, outside } from './grid-geometry.js';
 const api = (() => {
   'use strict';
 
   const { towers, wolves, maps, gemColors, gemSkills, projectiles } = BattleData;
   const supports = Object.assign(Object.create(null), BattleData.supports);
   const towerTypes = ['shaota', 'paota', 'sandanta', 'xiangqianta', 'bodongta'];
-  const directions = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] };
-  const terrainDirections = Object.values(directions);
-  const manualDirections = ['east', 'south', 'west', 'north'].map((direction) => directions[direction]);
   const { terrainTypes, conveyerSpeed } = BattleData;
   const conveyerDirections = {71:[1,0],72:[-1,0],73:[0,-1],74:[0,1]};
   const conveyerStep = (conveyerSpeed > 0 ? conveyerSpeed : 10) / 1000;
@@ -36,12 +34,8 @@ const api = (() => {
   const toFrames = (seconds) => Math.round(seconds * framesPerSecond);
   const statusFrame = (frame, seconds) => Math.ceil((frame + toFrames(seconds)) / statusInterval) * statusInterval;
 
-  const cellKey = (x, y) => String.fromCharCode(65 + x) + (y + 1);
-  const position = (key) => [key.charCodeAt(0) - 65, Number(key.slice(1)) - 1];
   const poly = ({ a, b, c }, level) => a + b * level + c * level * level;
-  const distance = (ax, ay, bx, by) => Math.hypot(ax - bx, ay - by);
   const terrainAt = (board, x, y) => board.terrain?.[y]?.[x];
-  const inside = (board, x, y) => x >= 0 && y >= 0 && x < board.width && y < board.height;
   const terrainAllows = (board, x, y, flag) => inside(board, x, y)
     && (!board.terrain || terrainTypes[terrainAt(board, x, y)]?.[flag] === true);
   // Site eligibility, not vacancy: the editor and candidate validator also
@@ -53,19 +47,6 @@ const api = (() => {
     && !isBarrier(cellKey(x, y)) && !board.cells?.[cellKey(x, y)];
   const canWalk = (board, x, y) => groundOpen(board, x, y, key => board.barrierCells?.includes(key));
   const canFly = (board, x, y) => terrainAllows(board, x, y, 'canFly');
-
-  function faces(x, y, width, height) {
-    return Object.keys(directions).filter((direction) => {
-      const [dx, dy] = directions[direction];
-      return x + dx < 0 || x + dx >= width || y + dy < 0 || y + dy >= height;
-    });
-  }
-
-  function outside(endpoint, length = endpoint.length) {
-    const [x, y] = position(endpoint.cell);
-    const [dx, dy] = directions[endpoint.dir];
-    return [x + dx * length, y + dy * length];
-  }
 
   function terrainLandmarks({ terrain, width, height }) {
     const entrances = [];
