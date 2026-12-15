@@ -292,3 +292,61 @@ test('pathfinding implementation changes remain conservative',()=>{
   assert.equal(mixed.strategy,'shadow-fallback');
   assert.deepEqual(mixed.selected,mixed.shadowSelected);
 });
+
+test('evaluation metrics test-only changes select exactly the two independent files',()=>{
+  const expected=[
+    'defense-planner/tests/defense-objective.test.cjs',
+    'defense-planner/tests/evaluation-stats.test.cjs'
+  ];
+  assert.deepEqual([...suites.evaluationMetrics.tests].sort(),expected);
+  assert.deepEqual(suites.evaluationMetrics.inputs,suites.optimizer.inputs);
+  for(const file of expected) {
+    assert.ok(!suites.optimizer.tests.includes(file),file);
+    const p=plan([file],'staged');
+    assert.equal(p.stagedApplied,true,file);
+    assert.equal(p.strategy,'staged-low-risk',file);
+    assert.deepEqual(p.candidate,['evaluationMetrics'],file);
+    assert.deepEqual(p.selected,['evaluationMetrics'],file);
+    assert.deepEqual(p.shadowSelected,Object.keys(suites).sort(),file);
+    assert.equal(p.selectedRegressionCount,2,file);
+    assert.equal(p.quick,true,file);
+    assert.equal(p.regression,true,file);
+    for(const job of ['data','audit','client','determinism','build']) assert.equal(p[job],false,job);
+    assert.deepEqual(p.matrix.include,[{id:'node-1',ffmpeg:false,files:expected}],file);
+    assert.deepEqual(plan([file],'shadow').selected,p.shadowSelected,file);
+  }
+  const both=plan(expected,'staged');
+  assert.deepEqual(both.selected,['evaluationMetrics']);
+  assert.equal(both.selectedRegressionCount,2);
+});
+
+test('evaluation metrics retain production input coverage and mixed/full fallback',()=>{
+  for(const file of [
+    'defense-planner/src/evaluation/evaluation-stats.ts',
+    'defense-planner/src/evaluation/defense-objective.ts',
+    'defense-planner/src/simulation/battle.ts',
+    'defense-planner/src/data/data.js',
+    'defense-planner/src/optimizer/solver.ts',
+    'defense-planner/tsconfig.json'
+  ]) {
+    const p=plan([file],'staged');
+    assert.ok(p.candidate.includes('evaluationMetrics'),file);
+    assert.ok(p.candidate.includes('optimizer'),file);
+    assert.equal(p.stagedApplied,false,file);
+    assert.deepEqual(p.selected,Object.keys(suites).sort(),file);
+  }
+  for(const files of [
+    [suites.evaluationMetrics.tests[0],suites.optimizer.tests[0]],
+    [suites.evaluationMetrics.tests[0],'defense-planner/src/evaluation/evaluation-stats.ts'],
+    [suites.evaluationMetrics.tests[1],'.github/config/test-suites.json']
+  ]) {
+    const p=plan(files,'staged');
+    assert.equal(p.stagedApplied,false,files.join(','));
+    assert.deepEqual(p.selected,p.shadowSelected,files.join(','));
+    assert.deepEqual(p.selected,Object.keys(suites).sort());
+  }
+  const full=plan([],'staged',true);
+  assert.equal(full.stagedApplied,false);
+  assert.deepEqual(full.selected,Object.keys(suites).sort());
+  assert.deepEqual(full.matrix.include.flatMap(b=>b.files).filter(f=>suites.evaluationMetrics.tests.includes(f)).sort(),[...suites.evaluationMetrics.tests].sort());
+});
