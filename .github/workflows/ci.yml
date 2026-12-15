@@ -223,6 +223,43 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  migration-review:
+    name: Cross-version fixed-workload benchmark
+    needs: [scope, quick]
+    if: needs.scope.outputs.determinism == 'true' && contains(github.event.pull_request.labels.*.name, 'verify-equivalence')
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: .
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - name: Run paired original-sample reviews on one runner
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          baseline="$(cygpath -u "$RUNNER_TEMP")/sheep-review-base"
+          out="$(cygpath -u "$RUNNER_TEMP")/migration-review"
+          git worktree add --detach "$baseline" "$BASE_SHA"
+          trap 'git worktree remove --force "$baseline"' EXIT
+          node defense-planner/scripts/migration-review.ts "$(cygpath -w "$baseline")" "$(cygpath -w "$PWD")" "$(cygpath -w "$out")"
+      - name: Archive paired benchmark measurements
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: migration-review
+          path: ${{ runner.temp }}/migration-review/
+          if-no-files-found: warn
+          retention-days: 14
+
   audit:
     name: Flash audit checks
     needs: scope
@@ -279,7 +316,7 @@ jobs:
   gate:
     name: PR quality gate
     if: ${{ always() && github.event_name != 'push' }}
-    needs: [scope, quick, data, regression, determinism, build, audit, client]
+    needs: [scope, quick, data, regression, determinism, build, audit, client, migration-review]
     runs-on: windows-latest
     timeout-minutes: 5
     steps:
@@ -294,6 +331,8 @@ jobs:
           BUILD_REQUIRED: ${{ needs.scope.outputs.build }}
           AUDIT_REQUIRED: ${{ needs.scope.outputs.audit }}
           CLIENT_REQUIRED: ${{ needs.scope.outputs.client }}
+          MIGRATION_REQUIRED: ${{ needs.scope.outputs.determinism == 'true' && contains(github.event.pull_request.labels.*.name, 'verify-equivalence') }}
+          MIGRATION: ${{ needs.migration-review.result }}
           QUICK: ${{ needs.quick.result }}
           DATA: ${{ needs.data.result }}
           REGRESSION: ${{ needs.regression.result }}
@@ -318,6 +357,7 @@ jobs:
           verify "$BUILD_REQUIRED" "$BUILD" "Build site"
           verify "$AUDIT_REQUIRED" "$AUDIT" "Flash audit checks"
           verify "$CLIENT_REQUIRED" "$CLIENT" "HTML5 client checks"
+          verify "$MIGRATION_REQUIRED" "$MIGRATION" "Cross-version fixed-workload benchmark"
 
   build:
     name: Build site

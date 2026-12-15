@@ -64,6 +64,7 @@
   ],
   "benchmark": [
     "defense-planner/scripts/benchmark.ts",
+    "defense-planner/scripts/migration-review.ts",
     "defense-planner/scripts/benchmark-output.ts",
     "defense-planner/scripts/benchmark-parallel.ts",
     "defense-planner/scripts/benchmark-worker.ts"
