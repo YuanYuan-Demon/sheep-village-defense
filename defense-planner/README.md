@@ -107,3 +107,5 @@ Chamfer 默认启用分P内位置缓存，每帧仍验证形状与颜色，定�
 战斗实例中的真实单位与索引槽位分离：静态无路漏出只占用索引，不进入攻击/移动/状态遍历；集火通过索引槽位查找，事件编号与随机种子沿用原索引。
 
 评价系统：普通、随机 BOSS 混合及关底 BOSS 波次采样、种子随机数生成和回放配置迁入 `src/evaluation/wave-sampling.ts`；原 `Stability` 采样入口及默认样本数保留。模块仅依赖生成游戏数据，不加载战斗核心或求解器。专项测试：`node --test tests/wave-sampling.test.cjs`（规划器目录）。
+
+评价系统职责拆分：`board-constraints.ts` 负责地图和候选阵容硬约束；`evaluation-stats.ts` 负责统计聚合；`formal-review.ts` 负责三类正式复测及渐进式复测；`defense-objective.ts` 由训练与正式评价共用，提供残余威胁、目标排序与提前筛选。`stability.js` 暂保留搜索和精修编排。专项回归与原测试同在 optimizer 套件。

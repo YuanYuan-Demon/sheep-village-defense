@@ -110,7 +110,11 @@
       "defense-planner/tests/solver-alns-pairs.test.cjs",
       "defense-planner/tests/solver-topology.test.cjs",
       "defense-planner/tests/solver-training-evaluation.test.cjs",
-      "defense-planner/tests/wave-sampling.test.cjs"
+      "defense-planner/tests/wave-sampling.test.cjs",
+      "defense-planner/tests/evaluation-stats.test.cjs",
+      "defense-planner/tests/board-constraints.test.cjs",
+      "defense-planner/tests/formal-review.test.cjs",
+      "defense-planner/tests/defense-objective.test.cjs"
     ]
   },
   "app": {

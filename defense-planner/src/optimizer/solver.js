@@ -5,6 +5,7 @@ import SolverTopology from './solver-topology.js';
 import SolverSeeds from './solver-seeds.js';
 import SolverAlns from './solver-alns.ts';
 import SolverAlnsPolicy from './solver-alns-policy.ts';
+import { passed, residualThreat, compareKeys, residualRates, defenseKey, compareDefense } from '../evaluation/defense-objective.ts';
 const api = (() => {
   'use strict';
 
@@ -12,44 +13,6 @@ const api = (() => {
   const { runAlns } = SolverAlns;
   const { createController } = SolverAlnsPolicy;
 
-  const passed = (stats) => stats.wins / stats.waves;
-  const margin = (stats) => stats.wins ? stats.margin : 0;
-
-  // A leaked unit and an unresolved unit are both surviving threats.
-  // Legacy or mocked statistics lack pendingUnits; pending (unfinished wave
-  // count) is then only a conservative lower bound, never known HP.
-  function residualThreat(stats) {
-    return [
-      (stats.bossLeaks ?? 0) + (stats.pendingBosses ?? 0),
-      (stats.leaks ?? 0) + (stats.pendingUnits ?? stats.pending ?? 0),
-      (stats.leakHP ?? 0) + (stats.pendingHP ?? 0),
-    ];
-  }
-
-  function compareKeys(a, b) {
-    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
-    return 0;
-  }
-
-  function residualRates(stats) {
-    const rates = [0, 0, 0];
-    for (const wave of stats) if (wave?.waves) residualThreat(wave).forEach((v, i) => { rates[i] += v / wave.waves; });
-    return rates;
-  }
-
-  function defenseKey(stats, target, cost, defenseObjective, economy = false) {
-    const { worst, total } = defenseObjective(stats, target);
-    const losses = stats.filter(w => w?.waves).reduce((sum, w) => sum + 1 - passed(w), 0);
-    const detail = residualRates(stats);
-    // Deficits precede all other objectives. Only a formally feasible
-    // economy candidate may put cost ahead of residual defense.
-    return [worst, total, ...(economy && !worst ? [cost, losses, ...detail] : [losses, ...detail, cost])];
-  }
-
-  function compareDefense(a, b) {
-    return passed(b) - passed(a) || compareKeys(residualThreat(a), residualThreat(b))
-      || (margin(a) < margin(b) ? 1 : margin(a) > margin(b) ? -1 : 0);
-  }
 
   function modes(entry, stage) {
     return [entry[stage], entry[stage + 'Mixed'] ?? entry.trainingMixed, entry[stage + 'Boss'] ?? entry.trainingBoss];

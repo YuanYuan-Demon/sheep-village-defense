@@ -18,7 +18,7 @@ const staticFiles = new Map([
     'src/simulation/path-reservations.js', 'src/simulation/flash-airborne-geometry.js', 'src/simulation/grid-geometry.js', 'src/simulation/terrain.js', 'src/simulation/route-graph.js', 'src/simulation/tower-attributes.js', 'src/simulation/simulation-math.js', 'src/simulation/dynamic-paths.js', 'src/simulation/damage-status.js', 'src/simulation/wolf-lifecycle.js', 'src/simulation/wolf-skills.js', 'src/simulation/tower-combat.js', 'src/simulation/projectiles.js', 'src/simulation/battle-path-helpers.js', 'src/simulation/battle-progress.js', 'src/simulation/battle.js',
     'src/optimizer/solver-topology.js', 'src/optimizer/solver-evaluation.js', 'src/optimizer/solver-seeds.js',
     'src/optimizer/solver-neighborhoods.js', 'src/optimizer/solver-alns.js', 'src/optimizer/solver-alns-policy.js',
-    'src/optimizer/solver.js', 'src/evaluation/wave-sampling.js', 'src/evaluation/stability.js'].map(name => [name, name]),
+    'src/optimizer/solver.js', 'src/evaluation/wave-sampling.js', 'src/evaluation/board-constraints.js', 'src/evaluation/evaluation-stats.js', 'src/evaluation/formal-review.js', 'src/evaluation/defense-objective.js', 'src/evaluation/stability.js'].map(name => [name, name]),
 ]);
 
 const BattleData = require('../src/data/data.js');
