@@ -45,7 +45,8 @@ async function main() {
   assert.deepEqual(sorted(Object.values(discoverTests(tracked)).flat()),registered,'Test discovery differs from registry');
   const changed=full?[]:gitPaths(['diff','--name-only','-z','--no-renames',base,'HEAD','--']);
   const read=file=>fs.readFileSync(path.join(root,file),'utf8');
-  const entries=tracked.filter(file=>analyzable(file)&&/\\.[cm]?[jt]sx?$/.test(file));
+  const entries=tracked.filter(file=>analyzable(file)&&/\.[cm]?[jt]sx?$/.test(file));
+  assert.ok(entries.length>0&&registered.every(file=>entries.includes(file)),'Missing analysis entry roots');
   const start=process.hrtime.bigint();
   const cruiseModules=await cruiseTracked(tracked,root,entries);
   const graph=analyzeGraph(tracked,read,{cruiseModules});
