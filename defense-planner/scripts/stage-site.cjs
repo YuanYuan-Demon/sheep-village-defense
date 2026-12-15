@@ -8,7 +8,7 @@ const dist = path.resolve(process.argv[2] || root, 'dist');
 const assets = [
   'web/style.css', 'web/app.js', 'web/site-search.js', 'web/site-search-worker.js',
   'src/data/data.js', 'src/data/terrain-data.js', 'src/simulation/flash-astar.js',
-  'src/simulation/path-reservations.js', 'src/simulation/flash-airborne-geometry.js', 'src/simulation/grid-geometry.js', 'src/simulation/terrain.js', 'src/simulation/route-graph.js', 'src/simulation/tower-attributes.js', 'src/simulation/simulation-math.js', 'src/simulation/dynamic-paths.js', 'src/simulation/damage-status.js', 'src/simulation/battle.js',
+  'src/simulation/path-reservations.js', 'src/simulation/flash-airborne-geometry.js', 'src/simulation/grid-geometry.js', 'src/simulation/terrain.js', 'src/simulation/route-graph.js', 'src/simulation/tower-attributes.js', 'src/simulation/simulation-math.js', 'src/simulation/dynamic-paths.js', 'src/simulation/damage-status.js', 'src/simulation/wolf-lifecycle.js', 'src/simulation/battle.js',
   'src/optimizer/solver-topology.js', 'src/optimizer/solver-evaluation.js',
   'src/optimizer/solver-seeds.js', 'src/optimizer/solver-neighborhoods.js',
   'src/optimizer/solver-alns.js', 'src/optimizer/solver-alns-policy.js', 'src/optimizer/solver.js', 'src/evaluation/stability.js',

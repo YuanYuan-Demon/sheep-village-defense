@@ -4,7 +4,8 @@ import { directions, cellKey, position, distance, faces, outside } from './grid-
 import { terrainAt, canBuild, canWalk, canFly, terrainLandmarks } from './terrain.ts';
 import { routeLayer, shortestRoute, manualRoute, groundGraph, routeGraph, findRoutes, findRoute, walkSegments } from './route-graph.ts';
 import { towers, supports, towerTypes, wallCost, towerCost, budget, inAura, gemEffects, availableGems, piercingLanes, prepareTowerRoster } from './tower-attributes.ts';
-import { framesPerSecond, toFrames, poly, statusInterval, statusFrame } from './simulation-math.ts';
+import { framesPerSecond, toFrames, poly, statusInterval } from './simulation-math.ts';
+import { createWolfLifecycle } from './wolf-lifecycle.ts';
 import { createDamageSystem, interruptCasting, shieldAt, addShield, inFriendlySkillRange, liveLink, frostSlow } from './damage-status.ts';
 const api = (() => {
   'use strict';
@@ -122,7 +123,6 @@ const api = (() => {
       ? activeTowers.concat(inactiveTowers.map((tower) => ({ ...tower, cloudUntil: 0 }))) : activeTowers;
     const minimumAbility = cloudTargets.reduce((total, tower) => total + tower.ability, 0) / (2 * Math.max(1, cloudTargets.length));
     const activeWolves = [];
-    const dying = [];
     const bullets = [];
     let projectileId = 0;
     const piercingBullets = [];
@@ -163,6 +163,17 @@ const api = (() => {
     }
     let groundLayer, airLayer;
     const auraWolves = [];
+    const { dying, die, discardClone, clearDependents, sealTower, settleDeaths } = createWolfLifecycle({
+      cloudTargets, paths, onEvent,
+      removeAlive: () => { alive--; },
+      recordDefeat(wolf) {
+        defeated++;
+        minMargin = Math.min(minMargin, wolf.finish - wolf.progress);
+      },
+      spawnReborn(wolf, frame) {
+        spawnNear(wolf, wolf.data.reborn, wolf.multiplier, frame, false, undefined, true);
+      },
+    });
     const { attack, takeDamage, settleWolfStatuses } = createDamageSystem({
       activeWolves, roll, die, interrupt, locate, paths, onEvent,
     });
@@ -346,96 +357,6 @@ const api = (() => {
       interruptCasting(wolf, frame, onEvent);
     }
 
-    function defeat(wolf, frame) {
-      alive--;
-      defeated++;
-      minMargin = Math.min(minMargin, wolf.finish - wolf.progress);
-      onEvent?.({ frame, type: 'defeat', wolf: wolf.index, id: wolf.id, boss: wolf.boss, progress: wolf.progress, finish: wolf.finish });
-    }
-
-    function discardClone(wolf, frame) {
-      paths?.clear(wolf, frame, 'clone-end');
-      wolf.hp = 0;
-      alive--;
-      onEvent?.({ frame, type: 'clone-end', wolf: wolf.index });
-    }
-
-    function clearDependents(wolf, frame) {
-      wolf.linkGeneration = (wolf.linkGeneration ?? 0) + 1;
-      for (const clone of wolf.clones ?? []) if (clone.hp > 0) discardClone(clone, frame);
-    }
-
-    function die(wolf, frame) {
-      if (wolf.cloneOf) {
-        discardClone(wolf, frame);
-        return;
-      }
-      paths?.clear(wolf, frame, 'death');
-      clearDependents(wolf, frame);
-      const { burst, reborn, revive } = wolf.data;
-      if (!burst && !reborn && !wolf.revives) {
-        defeat(wolf, frame);
-        return;
-      }
-      wolf.awaitingRevive = Boolean(revive && wolf.revives && !reborn);
-      dying.push({ wolf, burstAt: burst ? statusFrame(frame, .5) : Infinity,
-        rebornAt: reborn ? statusFrame(frame, 5) : Infinity,
-        reviveAt: revive && wolf.revives ? statusFrame(frame, 8) : Infinity });
-      onEvent?.({ frame, type: 'death', wolf: wolf.index, x: wolf.x, y: wolf.y });
-    }
-
-    function sealTower(tower, wolf, frame, duration) {
-      tower.cloudUntil = Math.max(tower.cloudUntil, frame + toFrames(duration));
-      // BaseUnit.addStatus(CLOUD) calls Tower.rest, which clears castEvent.
-      tower.combo = null;
-      onEvent?.({ frame, type: 'cloud', wolf: wolf.index, tower: tower.key, until: tower.cloudUntil });
-    }
-
-    function settleDeaths(frame) {
-      for (let index = 0; index < dying.length;) {
-        const state = dying[index];
-        const { wolf, rebornAt, reviveAt } = state;
-        if (frame === state.burstAt) {
-          const [radius, duration] = wolf.data.burst;
-          onEvent?.({ frame, type: 'burst', wolf: wolf.index });
-          for (const tower of cloudTargets) {
-            if (distance(wolf.x, wolf.y, tower.x, tower.y) <= radius / 1000) sealTower(tower, wolf, frame, duration);
-          }
-          state.burstAt = Infinity;
-          if (rebornAt === Infinity && reviveAt === Infinity) {
-            defeat(wolf, frame);
-            dying.splice(index, 1);
-            continue;
-          }
-        }
-        if (frame === rebornAt) {
-          onEvent?.({ frame, type: 'reborn', wolf: wolf.index });
-          defeat(wolf, frame);
-          spawnNear(wolf, wolf.data.reborn, wolf.multiplier, frame, false, undefined, true);
-        } else if (frame === reviveAt) {
-          wolf.revives--;
-          wolf.awaitingRevive = false;
-          wolf.hp = Math.max(1, Math.floor(wolf.maxHP * wolf.data.revive[1]));
-          wolf.speed = wolf.speedSub = 0;
-          wolf.poison.length = 0;
-          wolf.burn = 0;
-          wolf.curse = null;
-          wolf.stopped = 0;
-          wolf.stunnedUntil = wolf.silencedUntil = wolf.frightenedUntil = 0;
-          wolf.castAt = -1;
-          wolf.casting = null;
-          wolf.castStatusTime = 0;
-          wolf.invisibleUntil = wolf.sprintUntil = wolf.tauntUntil = 0;
-          wolf.shields = wolf.soulLink = null;
-          paths?.plan(wolf, frame, 'revive');
-          onEvent?.({ frame, type: 'revive', wolf: wolf.index, hp: wolf.hp });
-        } else {
-          index++;
-          continue;
-        }
-        dying.splice(index, 1);
-      }
-    }
 
 
     function blink(wolf, amount, frame) {
