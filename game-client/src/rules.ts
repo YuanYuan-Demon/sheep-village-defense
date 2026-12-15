@@ -1,4 +1,4 @@
-import BattleModule, { type BattleFrame, type BattlePoint, type BattleResult, type BattleTarget } from '../../defense-planner/src/simulation/battle.js'
+import BattleModule, { type BattleFrame, type BattlePoint, type BattleResult, type BattleTarget } from '../../defense-planner/src/simulation/battle.ts'
 import TerrainDataModule from '../../defense-planner/src/data/terrain-data.js'
 
 export type Kind = 'shaota' | 'sandanta' | 'paota'

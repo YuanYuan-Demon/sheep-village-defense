@@ -1,9 +1,9 @@
 'use strict';
-const Battle = require('../src/simulation/battle.js');
+const Battle = require('../src/simulation/battle.ts');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
-require('../src/simulation/battle.js');
+require('../src/simulation/battle.ts');
 const B = Battle;
 const skill = { kind: 'invisible', warmup: 0, cooldown: 100, chance: 1, duration: 1,
   health: [1, 2, 3, 4], params: [] };
@@ -62,7 +62,7 @@ test('有路闪烁仍正常触发，静态和动态均结算', () => {
 
 test('原版血量颜色常量、闪烁路径资格与普通阻塞计时字节码', () => {
   const fs = require('node:fs');
-  const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.cjs');
+  const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.ts');
   const raw = fs.readFileSync(defaultSwf);
   const method = (cls, name) => inspect(raw, cls, name);
   const op = (result, offset, name, ...args) => assert.deepEqual(

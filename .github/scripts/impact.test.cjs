@@ -17,13 +17,13 @@ test('every registered file is covered exactly once in a full plan',()=>{
 });
 test('CSS, standalone video and client changes exclude unrelated suites',()=>{
   assert.deepEqual(plan(['defense-planner/web/style.css']).selected,['assets','build']);
-  assert.deepEqual(plan(['defense-planner/scripts/video-collector.cjs']).selected,['frames','video']);
+  assert.deepEqual(plan(['defense-planner/scripts/video-collector.ts']).selected,['frames','video']);
   assert.deepEqual(plan(['game-client/src/style.css']).selected,['client']);
   assert.equal(plan(['game-client/src/style.css']).regression,false);
   assert.deepEqual(plan(['docs/寻路规则_完整版.md']).selected,[]);
 });
 test('web app entry and document changes select embedded artwork checks',()=>{
-  const p=plan(['defense-planner/web/app.js']);
+  const p=plan(['defense-planner/web/app.ts']);
   for(const id of ['app','assets','build']) assert.ok(p.selected.includes(id),id);
   assert.ok(suites.app.tests.includes('defense-planner/tests/gem-budget.test.cjs'));
   assert.ok(!suites.optimizer.tests.includes('defense-planner/tests/gem-budget.test.cjs'));
@@ -31,17 +31,17 @@ test('web app entry and document changes select embedded artwork checks',()=>{
   assert.deepEqual(html.selected,['app','assets','build']);
 });
 test('shared battle engine and runtime data select downstream consumers',()=>{
-  const p=plan(['defense-planner/src/simulation/battle.js']);
+  const p=plan(['defense-planner/src/simulation/battle.ts']);
   for(const id of ['simulation','optimizer','app','calibration','benchmark','client','determinism','build']) assert.ok(p.selected.includes(id),id);
   for(const id of ['data','audit','evidence','video','frames']) assert.ok(!p.selected.includes(id),id);
   assert.ok(plan(['defense-planner/src/data/data.js']).selected.includes('frames'));
 });
 test('optimizer remains a conservative determinism dependency until decoupled',()=>{
-  const p=plan(['defense-planner/src/optimizer/solver-alns.js']);
+  const p=plan(['defense-planner/src/optimizer/solver-alns.ts']);
   assert.ok(p.determinism); assert.ok(p.selected.includes('optimizer')); assert.ok(!p.client);
 });
 test('mixed changes union, test-only changes, media setup and index routing',()=>{
-  assert.deepEqual(plan(['game-client/src/main.ts','defense-planner/scripts/video-collector.cjs']).selected,['client','frames','video']);
+  assert.deepEqual(plan(['game-client/src/main.ts','defense-planner/scripts/video-collector.ts']).selected,['client','frames','video']);
   const p=plan(['defense-planner/tests/frame-extractor.test.cjs']);
   assert.deepEqual(p.selected,['frames']);
   assert.equal(p.matrix.include[0].ffmpeg,true);
@@ -175,20 +175,20 @@ test('staged mode enforces only allowlisted low-risk changes and keeps shadow re
 
 test('staged mode falls back to shadow for core, unknown and mixed changes',()=>{
   for(const files of [
-    ['defense-planner/src/simulation/battle.js'],
-    ['defense-planner/scripts/video-collector.cjs'],
-    ['defense-planner/scripts/frame-extractor.cjs'],
-    ['defense-planner/scripts/frame-analyzer.cjs'],
+    ['defense-planner/src/simulation/battle.ts'],
+    ['defense-planner/scripts/video-collector.ts'],
+    ['defense-planner/scripts/frame-extractor.ts'],
+    ['defense-planner/scripts/frame-analyzer.ts'],
     ['defense-planner/scripts/flash-combat-evidence.cjs'],
-    ['defense-planner/scripts/flash-airborne-geometry.cjs'],
-    ['defense-planner/web/app.js'],
-    ['defense-planner/server/serve.cjs'],
-    ['defense-planner/scripts/stage-site.cjs'],
+    ['defense-planner/src/simulation/flash-airborne-geometry.ts'],
+    ['defense-planner/web/app.ts'],
+    ['defense-planner/server/serve.ts'],
+    ['defense-planner/scripts/stage-site.ts'],
     ['archive/flash-original/MainClass.swf'],
     ['docs/validation/video-index.jsonl'],
     ['data/maps/terrain.jsonl'],
     ['new-component/source.js'],
-    ['defense-planner/web/style.css','defense-planner/src/simulation/battle.js']
+    ['defense-planner/web/style.css','defense-planner/src/simulation/battle.ts']
   ]) {
     const p=plan(files,'staged');
     assert.equal(p.stagedApplied,false,files.join(','));
@@ -221,8 +221,8 @@ test('staged ALNS unit test changes run both independent files and preserve the 
 });
 test('ALNS production inputs and integrated optimizer tests retain conservative staged coverage',()=>{
   for(const source of [
-    'defense-planner/src/optimizer/solver-alns.js',
-    'defense-planner/src/optimizer/solver-alns-policy.js'
+    'defense-planner/src/optimizer/solver-alns.ts',
+    'defense-planner/src/optimizer/solver-alns-policy.ts'
   ]) {
     const p=plan([source],'staged');
     for(const id of ['alns','optimizer','determinism','build']) assert.ok(p.candidate.includes(id),id);
@@ -232,7 +232,7 @@ test('ALNS production inputs and integrated optimizer tests retain conservative 
   for(const files of [
     ['defense-planner/tests/solver-alns-pairs.test.cjs'],
     ['defense-planner/tests/solver-training-evaluation.test.cjs'],
-    ['defense-planner/tests/solver-alns.test.cjs','defense-planner/src/simulation/battle.js'],
+    ['defense-planner/tests/solver-alns.test.cjs','defense-planner/src/simulation/battle.ts'],
     ['defense-planner/tests/solver-alns-policy.test.cjs','defense-planner/tests/search.test.cjs'],
     ['defense-planner/tests/solver-alns-policy.test.cjs','.github/config/test-suites.json']
   ]) {
@@ -271,7 +271,7 @@ test('pathfinding regression files select the complete independent suite in stag
 });
 
 test('pathfinding implementation changes remain conservative',()=>{
-  const source='defense-planner/src/simulation/flash-airborne-geometry.js';
+  const source='defense-planner/src/simulation/flash-airborne-geometry.ts';
   assert.ok(modules.pathfinding.includes(source));
   const p=plan([source],'staged');
   assert.ok(p.candidate.includes('simulation'));
@@ -280,7 +280,7 @@ test('pathfinding implementation changes remain conservative',()=>{
   assert.equal(p.strategy,'shadow-fallback');
   assert.deepEqual(p.selected,p.shadowSelected);
 
-  const wrapper='defense-planner/scripts/flash-airborne-geometry.cjs';
+  const wrapper='defense-planner/src/simulation/flash-airborne-geometry.ts';
   const w=plan([wrapper],'staged');
   assert.ok(w.candidate.includes('pathfinding'));
   assert.ok(w.candidate.includes('evidence'));

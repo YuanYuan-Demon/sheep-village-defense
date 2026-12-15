@@ -41,9 +41,9 @@ STRSMOOTH 的配置见 data/wolves/skills/other.jsonl：Invincible_Z1=[0.99,2500
 真实玩家阵同种子隔离运行对比 main 与本修改：烈焰熔炉随机样本0/3/7漏狼4/8/3、漏血1029086/782132/996577，关底25939帧零漏；香树关底漏2、漏血223823；呼噜噜全阵32/63/8、去冰32/49/8、去黄0/0/0，样本量32/64/8。上述两个版本这些观测值均一致，未结算0。未因此推断所有含黄宝石的阵容不变。新增4项模型测试和1项字节码测试；完整原生 CI、正式全地图复测、组合 #51/#52、同机性能与原版运行级校准待验证。
 
 ```sh
-node defense-planner/scripts/flash-combat-evidence.cjs --class Monster --method hit
-node defense-planner/scripts/flash-combat-evidence.cjs --class Monster --method injured
-node defense-planner/scripts/flash-combat-evidence.cjs --class CritSkill --method damageEffectRate
+node defense-planner/scripts/flash-combat-evidence.ts --class Monster --method hit
+node defense-planner/scripts/flash-combat-evidence.ts --class Monster --method injured
+node defense-planner/scripts/flash-combat-evidence.ts --class CritSkill --method damageEffectRate
 node --test defense-planner/tests/flash-critical-damage.test.cjs
 ```
 

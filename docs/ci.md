@@ -2,7 +2,7 @@
 
 ## 验收策略
 
-Windows 原生环境是主要开发及验收环境，性能对照优先保持硬件、Node 版本、种子、样本、预算和并发一致。规划器最低运行版本声明为 Node.js 22.16.0；主要开发、正式验收及常规 CI 固定使用 Windows + Node.js 24.22.3（常规 CI 版本已通过 #73 本机验收），规划器无需 npm install；HTML5 客户端使用其锁定依赖。升级具体版本须记录 Node/V8 并重新验证，不自动追逐最新补丁。不配置跨 Node 版本或 Linux 兼容性 CI。不减少测试用例、样本数或断言，不将 V8 模拟执行视为原生验收。
+Windows 原生环境是主要开发及验收环境，性能对照优先保持硬件、Node 版本、种子、样本、预算和并发一致。规划器最低运行版本声明为 Node.js 24.0.0；主要开发、正式验收及常规 CI 固定使用 Windows + Node.js 24.22.3（常规 CI 版本已通过 #73 本机验收），规划器运行无需 npm install；Quick checks 安装锁定依赖并严格检查 TypeScript；HTML5 客户端使用其锁定依赖。升级具体版本须记录 Node/V8 并重新验证，不自动追逐最新补丁。不配置跨 Node 版本或 Linux 兼容性 CI。不减少测试用例、样本数或断言，不将 V8 模拟执行视为原生验收。
 
 取消全仓库 LF 规范化专项，不批量转换历史文件、不批量修改现有 .gitattributes 规则。仅对 archive/flash-original/** 增加 -text，禁止 Windows checkout 将原始 XML 的 LF 转换为 CRLF，保持归档 Git blob 的原始字节与 manifest 哈希一致。已有生成数据（data 下的 JSON/JSONL 和规划器 data.js、terrain-data.js）继续执行 LF 与原始字节校验；原版 Flash 归档保留原始字节，禁止为统一换行符而重写原始资源。
 
@@ -18,7 +18,7 @@ Windows 原生环境是主要开发及验收环境，性能对照优先保持硬
 范围判定 Job 单独使用 `fetch-depth: 0`，确保即使 PR 分支落后 main 多个提交，事件中的确切 base SHA 仍存在于本地对象库。仅取最近两次提交会在旧 base SHA 不在浅克隆范围时触发 `bad object`，导致范围判定失败并跳过全部验证；其他 Job 仍保持浅克隆。
 
 - `tools/flash-audit/` 和 `docs/validation/flash-client/`：Flash 归档完整性及现有审计测试。
-- `game-client/`：锁定依赖安装、FFmpeg、Playwright Chromium、规则、合成资源、构建、浏览器测试；构建额外执行 `typecheck:airborne-geometry`，通过独立 `tsconfig.airborne-geometry.json` 对 `flash-airborne-geometry.js` 及其类型测试进行严格检查，不扩大基础客户端 TS 项目的 JS 检查范围。
+- `game-client/`：锁定依赖安装、FFmpeg、Playwright Chromium、规则、合成资源、构建、浏览器测试；构建额外执行规划器统一 `tsconfig.json` 的严格类型检查，覆盖已迁移的四个仿真 TS 模块及其类型契约测试。
 - 根 README 与普通 Markdown 文档、规划器 Web CSS、单独修改的已列入 staged 白名单的隔离套件测试文件属于第一批低风险 staged 范围；具体执行策略见下文。
 - 其他路径（含规划器业务源码、核心战斗测试、原始归档、数据、子模块、CI、自身测试及未知文件）：继续使用旧策略与候选计划的并集。混合变更只要包含一个非白名单路径，就回退到该保守策略。删除整个组件后不调用已不存在的套件。独立组件自动测试统一纳入同一 workflow，不再各自配置 push/PR 工作流。
 
@@ -44,6 +44,10 @@ Windows 原生环境是主要开发及验收环境，性能对照优先保持硬
 - 同版本确定性针对当前检出提交（不是历史固定引擎），静态、动态模式各由独立 Node 进程重复 640 个固定样本（随机 BOSS 128、普通 512），共 2560 场；逐波核对输入、完整结果哈希、结算及环境身份。`--require-identical` 出现差异、覆盖缺失或证据错误时失败，保留扫描及差异报告 14 天。报告中的非有限数保留为规范化 `{nonfinite: ...}` 标记，避免 JSON 把 Infinity 静默写成 null 而无法复核结果哈希；旧报告仍可使用非门禁的普通比较。确定性不等于原版准确性或零漏达标。
 - 每次规划器相关完整 CI 运行一次正式站点构建（独立构建测试仍保留）；main push 上传正式产物，不重复全量回归。相同 ref 的旧 CI 自动取消。
 
+- 对明确要求行为保持的 PR，添加 `verify-equivalence` 标签后，在下一次完整 determinism Job 中额外使用同一 runner 和 Node 版本、独立干净 main 基线工作树运行静态、动态各 640 波，与当前合并预览的第一次扫描逐波严格比较。保留两份提交身份、完整结果及差异证据，差异阻止门禁；不替代原来的 2560 场重复验证。故意修改游戏规则的 PR 不应使用此标签。仅覆盖固定样本，不能证明性能或全局求解结果一致。
+- 同一标签启用固定工作量性能对照：卡西村 `kaxi-22k` 和呼噜噜村 `hululu-70k`，各 3 对、交替执行顺序、单进程、seed 12345，保留原 512/128/64 样本，不使用搜索截止时间。校验版本、环境、预算及完整复测摘要一致，保存 12 份 JSONL 和墙钟比值/CPU 时间。未规定性能阈值，速度变化由实测报告评审，不把固定复测速度等同于 ALNS 限时搜索质量。
+- 同一标签在 HTML5 客户端 Job 中追加规划器真实 Chromium 冒烟：本地 HTTP 服务和实际静态构建分别测试建塔、编辑等级和宝石、持久化、评估、JSON 导入导出、真实 NDJSON/浏览器 Worker 搜索传输。该冒烟仅验证交互与传输，不以短时搜索结果证明求解质量。
+
 ## 本机主要验收
 
 在独立、干净的 Windows 工作树中针对待合并的固定提交或合并预览执行。新引入功能和缺陷修复必须补充相应回归；普通功能 PR 默认完整功能回归，纯文档/配置变更按影响范围选择验证，说明未执行事项。大规模战斗采样按实际引擎影响决定，不无条件重复已经验证的相同输入/引擎。
@@ -57,7 +61,7 @@ $env:FRAME_EXTRACTOR_REQUIRE_FFMPEG = "1"
 node --test data/tests/*.test.cjs
 node data/scripts/extract-wolf-growth.cjs
 node data/scripts/extract-extra-config.cjs
-node defense-planner/scripts/build-data.cjs
+node defense-planner/scripts/build-data.ts
 git diff --exit-code -- data/ defense-planner/src/data/
 git status --short
 npm --prefix defense-planner test
@@ -69,7 +73,7 @@ npm --prefix defense-planner run build:site
 ```powershell
 $out = Join-Path ([IO.Path]::GetTempPath()) ("sheep-determinism-" + [Guid]::NewGuid())
 New-Item -ItemType Directory -Path $out | Out-Null
-$script = 'defense-planner/scripts/battle-determinism.cjs'
+$script = 'defense-planner/scripts/battle-determinism.ts'
 foreach ($mode in @('static', 'dynamic')) {
     $a = Join-Path $out "$mode-scan-1.json"
     $b = Join-Path $out "$mode-scan-2.json"

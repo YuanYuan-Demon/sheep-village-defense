@@ -1,4 +1,4 @@
-import Battle from '../../defense-planner/src/simulation/battle.js'
+import Battle from '../../defense-planner/src/simulation/battle.ts'
 
 // Shared by the Node and browser halves of the simulation-versus-playback audit.
 export function runWave() {

@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),test=require('node:test');
 const fs=require('node:fs'),path=require('node:path');
-const {find,bestExit}=require('../src/simulation/flash-astar.cjs');
+const {find,bestExit}=require('../src/simulation/flash-astar.ts');
 const graph=()=>new Map([
   ['A1',['A2','B1']],['B1',['B2','C1','A1']],['C1',['C2','B1']],
   ['A2',['A1','B2']],['B2',['B1','A2','C2']],['C2',['C1','B2']],
@@ -42,7 +42,7 @@ test('a map with teleport disables the heuristic for the entire search',()=>{
   assert.equal(find(new Map([['A1',[]],['B1',[]]]),'A1','B1'),null);
 });
 test('original SWF confirms global teleport heuristic, int cost, early goal and heap strictness',()=>{
-  const {defaultSwf,inspect}=require('../scripts/flash-combat-evidence.cjs');
+  const {defaultSwf,inspect}=require('../scripts/flash-combat-evidence.ts');
   const raw=fs.readFileSync(defaultSwf);
   const method=name=>inspect(raw,'OptimizeAStar',name);
   const exact=(m,offset,op,...args)=>assert.deepEqual(m.instructions.find(x=>x.offset===offset),{offset,op,args});

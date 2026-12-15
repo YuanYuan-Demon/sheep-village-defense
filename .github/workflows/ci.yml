@@ -70,6 +70,8 @@ jobs:
           package-manager-cache: false
       - name: Check JavaScript syntax
         run: git ls-files -z -- '*.js' '*.cjs' '*.mjs' | xargs -0 -r -n 1 node --check
+      - run: npm ci
+      - run: npm run typecheck
 
 
   data:
@@ -129,7 +131,7 @@ jobs:
           verify_generated_bytes
           node data/scripts/extract-wolf-growth.cjs
           node data/scripts/extract-extra-config.cjs
-          node defense-planner/scripts/build-data.cjs
+          node defense-planner/scripts/build-data.ts
           verify_generated_bytes
           git diff --exit-code -- data/ defense-planner/src/data/
           test -z "$(git status --porcelain --untracked-files=all -- data/ defense-planner/src/data/)"
@@ -186,6 +188,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -196,15 +199,64 @@ jobs:
           out="$(cygpath -u "$RUNNER_TEMP")/battle-determinism"
           mkdir -p "$out"
           mode="${{ matrix.mode }}"
-          node defense-planner/scripts/battle-determinism.cjs --path-mode "$mode" --output "$out/$mode-scan-1.json"
-          node defense-planner/scripts/battle-determinism.cjs --path-mode "$mode" --output "$out/$mode-scan-2.json"
-          node defense-planner/scripts/battle-determinism.cjs --compare "$out/$mode-scan-1.json" "$out/$mode-scan-2.json" --require-identical --output "$out/$mode-comparison.json"
+          node defense-planner/scripts/battle-determinism.ts --path-mode "$mode" --output "$out/$mode-scan-1.json"
+          node defense-planner/scripts/battle-determinism.ts --path-mode "$mode" --output "$out/$mode-scan-2.json"
+          node defense-planner/scripts/battle-determinism.ts --compare "$out/$mode-scan-1.json" "$out/$mode-scan-2.json" --require-identical --output "$out/$mode-comparison.json"
+      - name: Compare base and candidate fixed battle inputs
+        if: contains(github.event.pull_request.labels.*.name, 'verify-equivalence')
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          out="$(cygpath -u "$RUNNER_TEMP")/battle-determinism"
+          baseline="$(cygpath -u "$RUNNER_TEMP")/sheep-base"
+          mode="${{ matrix.mode }}"
+          git worktree add --detach "$baseline" "$BASE_SHA"
+          trap 'git worktree remove --force "$baseline"' EXIT
+          node defense-planner/scripts/battle-determinism.ts --engine-root "$(cygpath -w "$baseline")" --path-mode "$mode" --output "$out/$mode-base.json"
+          node defense-planner/scripts/battle-determinism.ts --compare "$out/$mode-base.json" "$out/$mode-scan-1.json" --compare-versions --output "$out/$mode-migration.json"
       - name: Archive determinism evidence
         if: always()
         uses: actions/upload-artifact@v7
         with:
           name: battle-determinism-${{ matrix.mode }}
           path: ${{ runner.temp }}/battle-determinism/
+          if-no-files-found: warn
+          retention-days: 14
+
+  migration-review:
+    name: Cross-version fixed-workload benchmark
+    needs: [scope, quick]
+    if: needs.scope.outputs.determinism == 'true' && contains(github.event.pull_request.labels.*.name, 'verify-equivalence')
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: .
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - name: Run paired original-sample reviews on one runner
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          baseline="$(cygpath -u "$RUNNER_TEMP")/sheep-review-base"
+          out="$(cygpath -u "$RUNNER_TEMP")/migration-review"
+          git worktree add --detach "$baseline" "$BASE_SHA"
+          trap 'git worktree remove --force "$baseline"' EXIT
+          node defense-planner/scripts/migration-review.ts "$(cygpath -w "$baseline")" "$(cygpath -w "$PWD")" "$(cygpath -w "$out")"
+      - name: Archive paired benchmark measurements
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: migration-review
+          path: ${{ runner.temp }}/migration-review/
           if-no-files-found: warn
           retention-days: 14
 
@@ -260,11 +312,14 @@ jobs:
       - run: node tools/test-art.mjs
       - run: npm run build
       - run: npm test
+      - name: Verify actual planner pages in Chromium
+        if: contains(github.event.pull_request.labels.*.name, 'verify-equivalence')
+        run: node tools/planner-browser-test.mjs
 
   gate:
     name: PR quality gate
     if: ${{ always() && github.event_name != 'push' }}
-    needs: [scope, quick, data, regression, determinism, build, audit, client]
+    needs: [scope, quick, data, regression, determinism, build, audit, client, migration-review]
     runs-on: windows-latest
     timeout-minutes: 5
     steps:
@@ -279,6 +334,8 @@ jobs:
           BUILD_REQUIRED: ${{ needs.scope.outputs.build }}
           AUDIT_REQUIRED: ${{ needs.scope.outputs.audit }}
           CLIENT_REQUIRED: ${{ needs.scope.outputs.client }}
+          MIGRATION_REQUIRED: ${{ needs.scope.outputs.determinism == 'true' && contains(github.event.pull_request.labels.*.name, 'verify-equivalence') }}
+          MIGRATION: ${{ needs.migration-review.result }}
           QUICK: ${{ needs.quick.result }}
           DATA: ${{ needs.data.result }}
           REGRESSION: ${{ needs.regression.result }}
@@ -303,6 +360,7 @@ jobs:
           verify "$BUILD_REQUIRED" "$BUILD" "Build site"
           verify "$AUDIT_REQUIRED" "$AUDIT" "Flash audit checks"
           verify "$CLIENT_REQUIRED" "$CLIENT" "HTML5 client checks"
+          verify "$MIGRATION_REQUIRED" "$MIGRATION" "Cross-version fixed-workload benchmark"
 
   build:
     name: Build site

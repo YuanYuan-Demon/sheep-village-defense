@@ -1,9 +1,9 @@
 'use strict';
-const Battle = require('../src/simulation/battle.js');
+const Battle = require('../src/simulation/battle.ts');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
-require('../src/simulation/battle.js');
+require('../src/simulation/battle.ts');
 const B = Battle;
 
 // Real wolf species with deterministic event-skill fixtures; override only
@@ -92,7 +92,7 @@ test('组合回归：特殊减伤先于灵魂链接，最低伤害在两次 inju
 });
 test('原版灵魂链接技能选取、分摊顺序与状态清理字节码', () => {
   const fs = require('node:fs');
-  const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.cjs');
+  const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.ts');
   const raw = fs.readFileSync(defaultSwf);
   const method = (cls, name) => inspect(raw, cls, name);
   const op = (result, offset, name, ...args) => assert.deepEqual(

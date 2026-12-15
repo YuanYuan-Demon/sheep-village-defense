@@ -1,8 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { hash } = require('../scripts/battle-determinism.cjs');
-const { chunks, selectEntries, evaluateChunk, validateChunk, summarize, target, reportFor } = require('../scripts/paired-calibration.cjs');
+const { hash } = require('../scripts/battle-determinism.ts');
+const { chunks, selectEntries, evaluateChunk, validateChunk, summarize, target, reportFor } = require('../scripts/paired-calibration.ts');
 
 test('fixed 16-pair intervals cover every sample exactly once', () => {
   for (const n of [0, 64, 128, 512, 17]) {

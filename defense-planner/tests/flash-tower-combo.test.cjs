@@ -1,9 +1,9 @@
 'use strict';
-const Battle = require('../src/simulation/battle.js');
+const Battle = require('../src/simulation/battle.ts');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
-require('../src/simulation/battle.js');
+require('../src/simulation/battle.ts');
 const B = Battle;
 
 const skill = { kind: 'invisible', warmup: 0, cooldown: 100, chance: 1, health: [1, 2, 3, 4], duration: 1, params: [] };
@@ -59,7 +59,7 @@ test('无连击普通冷却在乌云期间同样暂停', () => {
 
 test('原版连击延时、目标引用、同帧冷却及乌云打断字节码', () => {
   const fs = require('node:fs');
-  const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.cjs');
+  const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.ts');
   const raw = fs.readFileSync(defaultSwf);
   const method = (cls, name) => inspect(raw, cls, name);
   const op = (result, offset, name, ...args) => assert.deepEqual(

@@ -1,9 +1,9 @@
 'use strict';
-const Battle = require('../src/simulation/battle.js');
+const Battle = require('../src/simulation/battle.ts');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
-require('../src/simulation/battle.js');
+require('../src/simulation/battle.ts');
 const B=Battle;
 const skill={health:[1,2,3,4],warmup:0,cooldown:100,chance:1,duration:10,params:[]};
 function run({mode='combo',pathMode='static'}={}) {
@@ -83,7 +83,7 @@ test('回调时目标进入同格则放弃该发',()=>{
   assert.ok(!shots.some(e=>e.frame===2||e.frame===4));
 });
 test('原版负射程格索敌、严格方向半径和回调实际目标字节码',()=>{
-  const fs=require('node:fs'),{defaultSwf,inspect}=require('../scripts/flash-combat-evidence.cjs');
+  const fs=require('node:fs'),{defaultSwf,inspect}=require('../scripts/flash-combat-evidence.ts');
   const raw=fs.readFileSync(defaultSwf),cache=new Map();
   const op=(cls,method,offset,name,...args)=>{
     const key=cls+'.'+method;

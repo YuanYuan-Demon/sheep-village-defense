@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { parseIndex, selectRows, validateAction, downloaderArgs, verifyMedia, collect, parsePages, fetchPages, expandParts, verifyIdentity } = require('../scripts/video-collector.cjs');
+const { parseIndex, selectRows, validateAction, downloaderArgs, verifyMedia, collect, parsePages, fetchPages, expandParts, verifyIdentity } = require('../scripts/video-collector.ts');
 
 const bv = 'BV1TEad6nErK', other = 'BV1Kph66BEwL';
 const make = (id, part, fields = {}) => ({

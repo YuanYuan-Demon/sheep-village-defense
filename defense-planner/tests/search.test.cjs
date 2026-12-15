@@ -1,16 +1,16 @@
-const Battle = require('../src/simulation/battle.js');
-const Stability = require('../src/evaluation/stability.js');
-const LayoutSolver = require('../src/optimizer/solver.js');
-const SolverEvaluation = require('../src/optimizer/solver-evaluation.js');
-const SolverNeighborhoods = require('../src/optimizer/solver-neighborhoods.js');
-const SolverSeeds = require('../src/optimizer/solver-seeds.js');
+const Battle = require('../src/simulation/battle.ts');
+const Stability = require('../src/evaluation/stability.ts');
+const LayoutSolver = require('../src/optimizer/solver.ts');
+const SolverEvaluation = require('../src/optimizer/solver-evaluation.ts');
+const SolverNeighborhoods = require('../src/optimizer/solver-neighborhoods.ts');
+const SolverSeeds = require('../src/optimizer/solver-seeds.ts');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
 require('../src/data/data.js');
 require('../src/data/terrain-data.js');
-require('../src/simulation/battle.js');
-require('../src/evaluation/stability.js');
+require('../src/simulation/battle.ts');
+require('../src/evaluation/stability.ts');
 
 const B = Battle;
 const S = Stability;
@@ -1053,4 +1053,40 @@ test('通用冰控种子为主力分配升级预算，不升级预留一级控�
   } finally {
     await iterator.return();
   }
+});
+
+test('typed heuristic inspection preserves path and field cache identities',()=>{
+  const board=Stability.loadBoard('m1');
+  const routes=B.findRoutes(board);
+  const evaluation=SolverEvaluation.create(board,B.maps.m1);
+  const walks=evaluation.paths(board,routes);
+  assert.equal(evaluation.paths(board,routes),walks);
+  const fields=evaluation.fields(board,routes);
+  assert.equal(evaluation.fields(board,routes),fields);
+  const quick=evaluation.inspect(board,routes);
+  assert.equal(quick.paths,walks);
+  assert.equal(quick.power.length,walks.length);
+  assert.equal(quick.score,0);
+  for(let i=0;i<walks.length;i++){
+    assert.equal(fields[i].output.length,walks[i].steps.length);
+    assert.ok(fields[i].output.every(value=>value===0));
+    assert.ok(fields[i].poison.every(value=>value===0));
+  }
+  assert.deepEqual(evaluation.inspect(board,routes),quick);
+});
+
+test('typed seed generator preserves deterministic candidates, budget and input identity',async()=>{
+  const board=S.loadBoard('m1'), original=structuredClone(board),caps={silver:1200,gems:{}};
+  const positions=[];
+  for(let y=0;y<board.height;y++)for(let x=0;x<board.width;x++)if(B.canBuild(board,x,y))positions.push([B.cellKey(x,y),x,y]);
+  async function first(){
+    const evaluation=SolverEvaluation.create(board,B.maps.m1);
+    let seed=123;
+    const iterator=SolverSeeds.generate(board,caps,{positions,evaluation,canUseRoutes:r=>r.ground.every(Boolean)&&r.air.every(Boolean),next:()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/2**32),topologySeeds:[]});
+    try {const result=await iterator.next();assert.equal(result.done,false);return result.value;}
+    finally {await iterator.return();}
+  }
+  const a=await first(),b=await first();
+  assert.deepEqual(a,b);assert.deepEqual(board,original);
+  assert.ok(S.validateCandidate(a,caps,r=>r.ground.every(Boolean)&&r.air.every(Boolean)));
 });

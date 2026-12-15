@@ -1,9 +1,9 @@
 'use strict';
-const Battle = require('../src/simulation/battle.js');
+const Battle = require('../src/simulation/battle.ts');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
-require('../src/simulation/battle.js');
+require('../src/simulation/battle.ts');
 const B = Battle;
 
 // Synthetic one-hit tower isolates the rounding stages from flight and RNG.
@@ -46,7 +46,7 @@ test('非暴击仍仅对基础伤害向零截断', () => {
 
 test('原版 Monster.hit 暴击取整、抗暴击倍率、独立状态倍率和 injured 最低伤害', () => {
   const fs = require('node:fs');
-  const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.cjs');
+  const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.ts');
   const raw = fs.readFileSync(defaultSwf);
   const method = (className, name) => inspect(raw, className, name);
   function op(result, offset, name, ...args) {

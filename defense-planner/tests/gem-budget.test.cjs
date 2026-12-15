@@ -1,16 +1,12 @@
 'use strict';
 const BattleData = require('../src/data/data.js');
 
-const fs = require('node:fs');
-const path = require('node:path');
+const { createGemUi } = require('../web/gem-ui.ts');
 const test = require('node:test');
 require('../src/data/data.js');
 
-function regression(source, gemNames, gemColors) {
+function regression(gemNames) {
   const check = (value, message) => { if (!value) throw new Error(message); };
-  const begin = source.indexOf('  function createGemIcon(id) {');
-  const end = source.indexOf('  function renderScenario() {', begin);
-  check(begin >= 0 && end > begin, 'gem budget implementation not found');
   class Element {
     constructor(tag) { this.tagName=tag; this.children=[]; this.dataset={}; this.attributes={}; this.events={}; this.hidden=false; this.disabled=false; this.textContent=''; }
     append(...children) { this.children.push(...children); }
@@ -23,24 +19,30 @@ function regression(source, gemNames, gemColors) {
   }
   const nodes=new Map();
   const $=id=>{if(!nodes.has(id)) nodes.set(id,new Element('div')); return nodes.get(id);};
-  const document={createElement:tag=>new Element(tag),activeElement:null};
+  const document={createElement:tag=>new Element(tag),activeElement:null,getElementById:$};
   $('gem-picker').hidden=true;
-  const state={limits:{gems:{hong2:2,lan2:99}}};
+  let state={limits:{gems:{hong2:2,lan2:99}}};
   let invalidations=0, saves=0;
-  const ui=new Function('$','document','state','gemNames','gemColors','gemColor','invalidate','save',source.slice(begin,end)+'\ninitGemBudget(); return { renderGemBudget, gemBudgetRows, gemCatalogButtons, changeGemBudget };')($,document,state,gemNames,gemColors,id=>id.slice(0,-1),()=>invalidations++,()=>saves++);
-  const row=id=>ui.gemBudgetRows.get(id);
-  const add=id=>ui.gemCatalogButtons.get(id);
-  check(ui.gemBudgetRows.size===30 && ui.gemCatalogButtons.size===30,'all 30 gem types');
-  check([...ui.gemBudgetRows.values()].filter(r=>!r.element.hidden).length===2,'only nonzero budgets visible');
-  check(row('hong2').quantity.textContent===2 && row('lan2').quantity.textContent===99,'existing quantities restored');
+  const ui=createGemUi({document,getPlan:()=>state,getSelected:()=>'',invalidate:()=>invalidations++,save:()=>saves++,updateBoard:()=>{}});
+  ui.initGemBudget();
+  const ids=Object.keys(gemNames);
+  const rows=$('gem-budgets').children, adds=$('gem-catalog').children;
+  const row=id=>{const element=rows[ids.indexOf(id)];const [minus,quantity,plus]=element.children[1].children;return {element,quantity,minus,plus};};
+  const add=id=>adds[ids.indexOf(id)];
+  check(rows.length===30 && adds.length===30,'all 30 gem types');
+  check(rows.filter(r=>!r.hidden).length===2,'only nonzero budgets visible');
+  check(row('hong2').quantity.textContent==='2' && row('lan2').quantity.textContent==='99','existing quantities restored');
   check($('gem-budget-total').textContent==='共 101 颗','total count restored');
   check(row('lan2').plus.disabled && add('lan2').disabled,'99 cap enforced in both controls');
   ui.changeGemBudget('lan2',1);
+  ui.changeGemBudget('invalid-gem',1);
+  ui.changeGemBudget('hong2',2);
+  check(!Object.hasOwn(state.limits.gems,'invalid-gem') && state.limits.gems.hong2===2,'unknown inventory id and invalid delta rejected');
   check(state.limits.gems.lan2===99 && invalidations===0 && saves===0,'overflow is no-op');
   $('gem-add-toggle').click();
   check(!$('gem-picker').hidden && $('gem-add-toggle').attributes['aria-expanded']==='true','picker expands');
   $('gem-color-filters').children.find(e=>e.dataset.color==='lv').click();
-  check([...ui.gemCatalogButtons].filter(([,e])=>!e.hidden).every(([id])=>id.startsWith('lv')) && [...ui.gemCatalogButtons.values()].filter(e=>!e.hidden).length===5,'color filter shows five tiers');
+  check(ids.filter(id=>!add(id).hidden).every(id=>id.startsWith('lv')) && adds.filter(e=>!e.hidden).length===5,'color filter shows five tiers');
   check(add('lv2').children[0].className.includes('gem-tier-2'),'tier and color icon');
   check(add('lv2').type==='button' && row('lv2').plus.type==='button','controls do not submit form');
   add('lv2').click();
@@ -55,26 +57,25 @@ function regression(source, gemNames, gemColors) {
   check(invalidations===4 && saves===4,'only actual changes invalidate and save');
   state.limits.gems={zi5:3};
   ui.renderGemBudget();
-  check(!row('zi5').element.hidden && row('zi5').quantity.textContent===3 && row('hong2').element.hidden,'import refreshes rows');
-  state.limits.gems={};
+  check(!row('zi5').element.hidden && row('zi5').quantity.textContent==='3' && row('hong2').element.hidden,'import refreshes rows');
+  const previous=state;
+  state={limits:{gems:{}}};
   ui.renderGemBudget();
   check(!$('gem-budget-empty').hidden && $('gem-budget-total').textContent==='共 0 颗','empty state restored');
+  add('zi5').click();
+  check(state.limits.gems.zi5===1 && previous.limits.gems.zi5===3,'updates use replacement plan, not captured state');
   $('gem-add-toggle').click();
   check($('gem-picker').hidden && $('gem-add-toggle').attributes['aria-expanded']==='false','picker collapses');
 }
 
 test('compact gem budget: add, remove, cap, filter, restore and empty state', () => {
-  const app = fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8');
-  regression(app, BattleData.gems, BattleData.gemColors);
+  regression(BattleData.gems);
 });
 
 
 
-function pickerRegression(source, gemNames) {
+function pickerRegression(gemNames) {
   const assert=(v,m)=>{if(!v)throw Error(m)};
-  const start=source.indexOf('  const cellGemOptions = new Map();'), end=source.indexOf('  function renderScenario() {',start);
-  const iconStart=source.indexOf('  function createGemIcon(id) {'), iconEnd=source.indexOf('  function gemButton(',iconStart);
-  assert(start>=0 && end>start && iconStart>=0 && iconEnd>iconStart,'picker source');
   const nodes=new Map();
   const doc={activeElement:null,events:{},createElement:t=>new El(t),addEventListener(n,f){this.events[n]=f}};
   class El {
@@ -88,16 +89,19 @@ function pickerRegression(source, gemNames) {
     fire(k,e={}){if(!this.disabled)this.events[k]?.(e)}
   }
   const $=id=>{if(!nodes.has(id))nodes.set(id,new El('div'));return nodes.get(id)};
+  doc.getElementById=$;
   $('cell-gem-picker').append($('cell-gem'),$('cell-gem-menu'));
   $('cell-gem').append($('cell-gem-value'));
   $('cell-gem-menu').hidden=true;
-  const state={cells:{D3:{type:'shaota',gem:'lv2'},D4:{type:'shaota',gem:'lan3'},D5:{type:'wall'}}};
-  let updates=0, ui;
-  const update=()=>{updates++;const cell=state.cells[ui.selected()];ui.renderCellGemPicker(cell.type==='shaota',cell.gem)};
-  ui=new Function('$','document','state','B','gemNames','gemColor','updateBoard',source.slice(iconStart,iconEnd)+source.slice(start,end)+"\nlet selected='D3'; initCellGemPicker(); return {renderCellGemPicker,cellGemOptions,chooseCellGem,select:key=>{selected=key;},selected:()=>selected};")($,doc,state,{towerTypes:['shaota']},gemNames,id=>id.slice(0,-1),update);
-  const trigger=$('cell-gem'),menu=$('cell-gem-menu'),value=$('cell-gem-value'),option=id=>ui.cellGemOptions.get(id);
+  const state={cells:{D3:{type:'shaota',level:1,gem:'lv2'},D4:{type:'shaota',level:1,gem:'lan3'},D5:{type:'wall'}}};
+  let updates=0, selected='D3';
+  const update=()=>{updates++;const cell=state.cells[selected];ui.renderCellGemPicker(cell.type==='shaota',cell.gem)};
+  const ui=createGemUi({document:doc,getPlan:()=>state,getSelected:()=>selected,invalidate:()=>{},save:()=>{},updateBoard:update});
+  ui.initCellGemPicker();
+  const trigger=$('cell-gem'),menu=$('cell-gem-menu'),value=$('cell-gem-value');
+  const ids=['',...Object.keys(gemNames)],option=id=>menu.children[ids.indexOf(id)];
   ui.renderCellGemPicker(true,'lv2');
-  assert(ui.cellGemOptions.size===31,'all 30 gems plus none');
+  assert(menu.children.length===31,'all 30 gems plus none');
   assert(value.children[0].className==='gem-icon gem-lv gem-tier-2'&&value.children[1]===gemNames.lv2,'current icon and name');
   assert(option('lan3').children[0].className==='gem-icon gem-lan gem-tier-3','option uses game icon class');
   assert(option('').children[0]==='无','none option');
@@ -111,6 +115,8 @@ function pickerRegression(source, gemNames) {
   assert(option('lan3').attributes['aria-pressed']==='true','selected option synchronized');
   trigger.fire('click'); option('lan3').fire('click');
   assert(updates===1,'same gem does not invalidate');
+  ui.chooseCellGem('invalid-gem');
+  assert(state.cells.D3.gem==='lan3'&&updates===1,'unknown gem rejected');
   trigger.fire('click'); option('').fire('click');
   assert(state.cells.D3.gem===''&&value.children[0]==='无'&&updates===2,'clear gem');
   trigger.fire('click'); $('cell-gem-picker').fire('keydown',{key:'Escape',preventDefault(){}});
@@ -119,15 +125,12 @@ function pickerRegression(source, gemNames) {
   assert(menu.hidden,'outside closes');
   trigger.fire('click'); doc.events.focusin({target:new El('outside')});
   assert(menu.hidden,'focus leaving closes');
-  ui.select('D4');ui.renderCellGemPicker(true,'lan3');
+  selected='D4';ui.renderCellGemPicker(true,'lan3');
   assert(value.children[1]===gemNames.lan3,'different tower restores value');
-  trigger.fire('click');ui.select('D5');ui.renderCellGemPicker(false,'');ui.chooseCellGem('hong1');
+  trigger.fire('click');selected='D5';ui.renderCellGemPicker(false,'');ui.chooseCellGem('hong1');
   assert(trigger.disabled&&menu.hidden&&!state.cells.D5.gem&&updates===2,'non-tower disabled and guarded');
 }
 
 test('cell gem picker: game icons, select, clear, keyboard and non-tower guard', () => {
-  pickerRegression(fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8'), BattleData.gems);
+  pickerRegression(BattleData.gems);
 });
-
-
-

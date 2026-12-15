@@ -1,9 +1,9 @@
 'use strict';
-const Battle = require('../src/simulation/battle.js');
+const Battle = require('../src/simulation/battle.ts');
 const BattleData = require('../src/data/data.js');
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { review, traceWave } = require('../src/simulation/battle-trace.cjs');
+const { review, traceWave } = require('../src/simulation/battle-trace.ts');
 const B = Battle;
 const board = (terrain, extra) => ({ width: terrain[0].length, height: terrain.length, terrain, cells: {}, ...extra });
 const line = () => board([[31,10,10,10,10,32],[10,10,10,10,10,10]]);

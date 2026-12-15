@@ -1,10 +1,10 @@
 'use strict';
-const Battle = require('../src/simulation/battle.js');
-const Stability = require('../src/evaluation/stability.js');
+const Battle = require('../src/simulation/battle.ts');
+const Stability = require('../src/evaluation/stability.ts');
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path');
 require('../src/data/data.js');require('../src/data/terrain-data.js');
-require('../src/simulation/battle.js');require('../src/evaluation/stability.js');
+require('../src/simulation/battle.ts');require('../src/evaluation/stability.ts');
 const B=Battle,S=Stability;
 const board=()=>({width:3,height:2,terrain:[[31,10,32],[10,10,10]],cells:{}});
 test('explicit fixed barrier blocks building and ground only, not air or budget',()=>{

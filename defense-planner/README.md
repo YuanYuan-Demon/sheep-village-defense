@@ -4,7 +4,7 @@
 
 ## 使用
 
-最低运行版本声明为 Node.js 20+，主要开发和验收使用 Windows + Node.js 24.x（CI 固定 24.22.3）；跨版本/跨平台兼容性按需诊断。无需安装 npm 依赖。在本目录运行：
+最低运行版本声明为 Node.js 24+，主要开发和验收使用 Windows + Node.js 24.x（CI 固定 24.22.3）；跨版本/跨平台兼容性按需诊断。运行和站点构建无需安装 npm 依赖；开发类型检查前执行 `npm ci`。在本目录运行：
 
 ```sh
 npm start
@@ -34,7 +34,7 @@ npm run benchmark -- --case hululu-70k --seconds 60 --repeat 3 --seed 12345
 npm run benchmark -- --case kaxi-22k-large --mode review --repeat 3
 ```
 
-从仓库根目录运行时使用 `npm --prefix defense-planner run benchmark -- ...`。默认输出 JSONL：第一行是环境、Git 提交（及工作区是否有未提交修改）与参数，后续每次运行一行。要保存纯 JSONL，可直接使用 `node defense-planner/scripts/benchmark.cjs ...` 重定向。case 固定地图、预算、宝石和正式样本数；kaxi 从空阵开始，hululu 从已有玩家阵开始。review 模式使用已有合法阵容固定工作量，不进行搜索（必要时抬高评估预算以覆盖该阵造价）。
+从仓库根目录运行时使用 `npm --prefix defense-planner run benchmark -- ...`。默认输出 JSONL：第一行是环境、Git 提交（及工作区是否有未提交修改）与参数，后续每次运行一行。要保存纯 JSONL，可直接使用 `node defense-planner/scripts/benchmark.ts ...` 重定向。case 固定地图、预算、宝石和正式样本数；kaxi 从空阵开始，hululu 从已有玩家阵开始。review 模式使用已有合法阵容固定工作量，不进行搜索（必要时抬高评估预算以覆盖该阵造价）。
 
 限时模式的 `searchSeed` 固定 ALNS 随机序列，但墙钟截止时完成的迭代数受机器负载影响，不能保证完全复现；固定阵复测用于比较单波仿真吞吐量（reviewWavesPerSecond）。建议同机、相同 Node 版本、同一参数运行至少 3 次，并记录 Git 提交；不以单次耗时作为性能断言。
 
@@ -53,6 +53,8 @@ npm run benchmark -- --case kaxi-22k-large --mode review --repeat 3
 | scripts | 数据及构建脚本 |
 | tests | 回归测试 |
 | layouts | 可导入阵容 |
+
+`src/simulation/grid-geometry.ts` 独立提供坐标转换、方向顺序、距离、边界和出入口外延；`battle.ts` 保留原有公开接口。专项回归：`node --test defense-planner/tests/grid-geometry.test.cjs`（仓库根目录），不加载战斗或游戏数据。严格类型检查：安装规划器锁定依赖后执行 `npm --prefix defense-planner run typecheck`，客户端构建也会检查同一配置。Node 24 直接加载 TS，浏览器统一使用擦除类型并改写相对导入后的 JS。已迁移网格几何、A*、空降几何、路径预留、地形、静态路径图及两个独立 ALNS 模块；战斗核心已迁移并通过完整 CI；评价、优化器与 Web 入口均已迁为 TS 源码，服务端使用单独的 Node 类型检查配置；规划器辅助脚本也已迁为 TS 源码，生成数据保留 JavaScript；原 CJS 回归测试保持原有测试语义。最终 CI、跨版本对照和性能验收以实际报告为准。防御塔属性、升级造价、宝石效果和光环计算已迁入 `tower-attributes.ts`；共享帧率及二次多项式计算见 `simulation-math.ts`。独立测试：`node --test tests/tower-attributes.test.cjs`。动态寻路和狼位移状态迁入 `dynamic-paths.ts`，每场战斗独立持有地空共享路径预留、传送计数及随机状态；独立测试：`node --test tests/dynamic-paths.test.cjs`。命中、护盾、灵魂链接、持续伤害及控制状态迁入 `damage-status.ts`，保留死亡/召唤等主循环回调和原随机序列；独立测试：`node --test tests/damage-status.test.cjs`。死亡、分身清理、爆发、转生与复活迁入 `wolf-lifecycle.ts`，每场战斗独立管理待结算死亡队列；主循环仍持有存活/击败计数及转生调用，保留原火山诊断插桩边界。独立测试：`node --test tests/wolf-lifecycle.test.cjs`。事件技能、预热冷却、施法调度与旧版小狼召唤迁入 `wolf-skills.ts`，技能参数按 kind 建立类型契约，保留每只狼的随机序列。独立测试：`node --test tests/wolf-skills.test.cjs`。目标选择、集火、攻击冷却、连击、散射、闪电及波动塔发射调度迁入 `tower-combat.ts`；普通与波动弹道由回调交给战斗主循环。独立测试：`node --test tests/tower-combat.test.cjs`。普通及波动弹道的发射、追踪、运动、命中、溅射和销毁迁入 `projectiles.ts`，保留两类弹道的独立队列、共同追踪编号、反序更新及每帧结算次序；独立测试：`node --test tests/projectiles.test.cjs`。静态落点搜索、子单位路径及停滞判定迁入 `battle-path-helpers.ts` / `battle-progress.ts`，统一 `battle-contracts.ts` 的配置、实体、事件和结果类型，战斗主循环迁入 `battle.ts`，删除手写 `battle.d.ts`；删除 Node 旧入口 `battle.js`，Node 和客户端直接加载 `battle.ts`；浏览器资源仍为 `battle.js` 并由 TS 类型擦除产生。独立测试：`node --test tests/battle-path-helpers.test.cjs tests/battle-progress.test.cjs`。地形与路径图专项测试：`node --test tests/terrain.test.cjs tests/route-graph.test.cjs`（规划器目录），直接加载 TS 模块与生成数据，不加载 Battle。此阶段不修改地形、路径及战斗规则，不改变 CI staged 白名单。
 
 核心脚本供 Node 服务和浏览器 Worker 共同使用。当前支持范围、兼容接口及模型限制见[算法架构](../docs/当前算法架构.md)和[战斗模拟设计](../docs/战斗模拟设计.md)。历史实验与旧修复说明见[归档](../archive/algorithm-history/README.md)。
 
@@ -82,7 +84,7 @@ mode-summary 的 status=complete 表示指定抽样已执行；all 模式中不�
 
 ## Frame Extractor（本地录像抽帧）
 
-复用仓库根目录的 Video Collector 缓存，不联网，不下载媒体，不改变战斗仿真。默认离线预览；显式选择已采集的 BV/分P 后才写入原分辨率图片和带 PTS 的 JSONL 帧索引。默认 PNG；可选 JPEG、WebP 有损及无损。需要 Node.js 20+；实际抽帧需要 FFmpeg 5.1+（含 ffprobe）。详细用法、输出规范与限制见[录像校准说明](../docs/validation/README.md#本地-frame-extractor)。
+复用仓库根目录的 Video Collector 缓存，不联网，不下载媒体，不改变战斗仿真。默认离线预览；显式选择已采集的 BV/分P 后才写入原分辨率图片和带 PTS 的 JSONL 帧索引。默认 PNG；可选 JPEG、WebP 有损及无损。需要 Node.js 24+；实际抽帧需要 FFmpeg 5.1+（含 ffprobe）。详细用法、输出规范与限制见[录像校准说明](../docs/validation/README.md#本地-frame-extractor)。
 
 ```powershell
 npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK
@@ -101,3 +103,35 @@ npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK-p1 --extract 
 使用 `--frames DIR --profile FILE --export-templates` 导出一次人工核验的 schema 2 形状/颜色模板库，使用 `--frames OTHER_DIR --analyze --template-library FILE --timeline` 跨签名分析并输出连续观察段及开战/胜败观察候选。人工 Profile 和便携旗帜统一采用独立多尺度 Chamfer 形状定位及颜色状态分类（Node.js，无额外依赖）。已导出的 schema 2 库可继续使用；schema 1 须重新导出。RGB 旗帜定位已移除，独立胜败状态模板保留。仍依赖窗口定位及局部 ROI，不保证任意录屏布局泛化。详见[录像校准说明](../docs/validation/README.md#frame-analyzer-v11可复用模板库与候选时间轴)。
 
 Chamfer 默认启用分P内位置缓存，每帧仍验证形状与颜色，定期或失配后重新全搜索。`--no-flag-cache` 可禁用；输出缓存命中、完整搜索次数及检测耗时，详见录像校准说明。缓存结果不保证与完整搜索逐帧完全相同，需通过对照验收。
+
+战斗实例中的真实单位与索引槽位分离：静态无路漏出只占用索引，不进入攻击/移动/状态遍历；集火通过索引槽位查找，事件编号与随机种子沿用原索引。
+
+评价系统：普通、随机 BOSS 混合及关底 BOSS 波次采样、种子随机数生成和回放配置迁入 `src/evaluation/wave-sampling.ts`；原 `Stability` 采样入口及默认样本数保留。模块仅依赖生成游戏数据，不加载战斗核心或求解器。专项测试：`node --test tests/wave-sampling.test.cjs`（规划器目录）。
+
+评价系统职责拆分：`board-constraints.ts` 负责地图和候选阵容硬约束；`evaluation-stats.ts` 负责统计聚合；`formal-review.ts` 负责三类正式复测及渐进式复测；`defense-objective.ts` 由训练与正式评价共用，提供残余威胁、目标排序与提前筛选。搜索、精修、预算压缩及限时复测编排迁入 `search-orchestration.ts`；`stability.ts` 聚合公开 API，浏览器 URL 继续为 `stability.js`。专项回归与原测试同在 optimizer 套件。
+
+求解器拓扑割集/廊道种子 `solver-topology.ts` 与路线火力启发式 `solver-evaluation.ts` 已迁入严格类型模块，保留算法及浏览器资源 URL。
+
+种子生成 `solver-seeds.ts` 使用共享阵容、路由和火力评价类型；攻略种子、通用角色模板及随机选择顺序保持原逻辑。
+
+资源类邻域算子迁入 `resource-neighborhoods.ts`，与空间/复合邻域分离；原 `SolverNeighborhoods` 公开入口保留相同函数引用。
+
+空间与复合邻域 `solver-neighborhoods.ts` 使用统一候选条目、火力覆盖、破坏策略及区分普通/联合算子输出的契约；原算子名称、顺序及候选预算不变。
+
+固定搜索与限时 ALNS 主流程 `solver.ts` 统一使用候选、训练统计、复测和算子契约；原浏览器 URL 保持不变。
+
+Web 搜索传输层：本地 NDJSON 请求、静态站点 Worker 与 worker 入口迁入 TypeScript，共享 SearchRequest/SearchMessage 契约；浏览器资源地址仍为原 .js，站点构建与本地服务使用原有类型擦除机制。
+
+Web 主界面中的方案数据校验、默认选择、存储历史及棋盘编辑操作迁入 `plan-state.ts`、`plan-storage.ts` 与 `board-editor.ts`。现由 `app.ts` 调用共享逻辑并负责 DOM 交互，保留原存储键、历史容量、页面资源 URL 和用户阵容格式。
+
+地图分组、菜单键盘交互与聚焦由 `map-picker.ts` 负责；评估总览、零漏率、置信区间、预算及残余威胁展示由 `report-view.ts` 负责。原 DOM 结构、地图顺序和结果文案保持不变。
+
+BOSS 预览由 `boss-playback.ts` 管理帧、集火、播放与重置；`search-controller.ts` 管理评估/搜索任务、取消、报告提交与保存。求解器返回候选只替换阵容格子，原编辑器地形、场景与预算保持不变。
+
+### 重构前后固定样本对照
+
+PR 可通过 `verify-equivalence` 标签启用上述对照的 CI 门禁（下一次完整 determinism Job 生效）。
+
+使用 Windows + Node.js 24.22.3，在同一运行器上准备 main 与候选分支两个 clean worktree。用候选分支的 `scripts/battle-determinism.ts --engine-root <worktree> --path-mode static|dynamic --output <worktree 外的报告文件>` 分别生成扫描报告，再用 `--compare <main.json> <candidate.json> --compare-versions --output <comparison.json>` 严格比较。跨版本模式必须是两个不同的提交、同一运行环境、相同的 640 条固定输入和全部结果哈希；默认同提交确定性检查仍拒绝不同提交。对照仅覆盖选定样本，不能代替完整回归、性能或真实浏览器验收。
+
+编辑器的方案校验、建造操作、棋盘展示及 HTTP 请求校验直接依赖网格、地形、路线、建筑属性与共享评估上限；不初始化战斗主循环或优化器。地形输入校验与评估/搜索上限分别统一至 `terrain.ts` 和 `evaluation/limits.ts`，原公开 API 保留。独立进程模块加载回归见 `tests/build.test.cjs`。

@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { configuration, selectCache, receiptFor, decoderArgs, parseShowinfo, extract, main } = require('../scripts/frame-extractor.cjs');
+const { configuration, selectCache, receiptFor, decoderArgs, parseShowinfo, extract, main } = require('../scripts/frame-extractor.ts');
 
 const bv = 'BV1TEad6nErK', key = bv + '-p2';
 const url = 'https://www.bilibili.com/video/' + bv + '/?p=2';
@@ -250,3 +250,8 @@ test('native FFmpeg: all formats keep identical VFR PTS and dimensions, lossless
       }
     }
   });
+
+test('typed extractor preserves legacy PNG signature field order and quality only for lossy formats',()=>{
+  assert.deepEqual(Object.keys(configuration({})),['start','end','interval','maxFrames','format','timestampOrigin']);
+  assert.deepEqual(Object.keys(configuration({format:'jpg'})),['start','end','interval','maxFrames','format','quality','timestampOrigin']);
+});

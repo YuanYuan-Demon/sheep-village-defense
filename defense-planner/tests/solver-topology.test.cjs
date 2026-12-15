@@ -1,13 +1,13 @@
-const Battle = require('../src/simulation/battle.js');
+const Battle = require('../src/simulation/battle.ts');
 const TerrainData = require('../src/data/terrain-data.js');
-const SolverTopology = require('../src/optimizer/solver-topology.js');
+const SolverTopology = require('../src/optimizer/solver-topology.ts');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
 require('../src/data/data.js');
 require('../src/data/terrain-data.js');
-require('../src/simulation/battle.js');
-require('../src/optimizer/solver-topology.js');
+require('../src/simulation/battle.ts');
+require('../src/optimizer/solver-topology.ts');
 
 const B = Battle;
 const { cuts } = SolverTopology;
@@ -81,4 +81,22 @@ test('割集搜索传递取消检查', async () => {
   await assert.rejects(cuts(board, 4, roll, valid, () => {
     throw new Error('已取消');
   }), /已取消/);
+});
+
+test('corridor seeds preserve original board and all required routes', async () => {
+  const board=boardFor(TerrainData.m1), original=structuredClone(board);
+  const seeds=await SolverTopology.corridorSeeds(board,4,valid);
+  assert.ok(seeds.length>0);
+  const signatures=new Set();
+  for(const seed of seeds){
+    assert.ok(Object.keys(seed.cells).length<=4);
+    const routes=B.findRoutes({...board,cells:seed.cells});
+    assert.deepEqual(seed.routes,routes);
+    assert.ok(valid(routes));
+    const lengths=routes.ground.map(route=>B.walkSegments(route).length);
+    assert.equal(seed.merit,Math.min(...lengths)+lengths.reduce((a,b)=>a+b,0));
+    const signature=JSON.stringify(routes.ground);
+    assert.ok(!signatures.has(signature));signatures.add(signature);
+  }
+  assert.deepEqual(board,original);
 });

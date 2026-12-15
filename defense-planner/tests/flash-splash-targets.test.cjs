@@ -1,9 +1,9 @@
 'use strict';
-const Battle = require('../src/simulation/battle.js');
+const Battle = require('../src/simulation/battle.ts');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
-require('../src/simulation/battle.js');
+require('../src/simulation/battle.ts');
 const B = Battle;
 
 function trace(order, overrides = {}) {
@@ -55,7 +55,7 @@ test('溅射半径严格排除相等的整数距离，落地高度零包含在�
 
 test('原版溅射使用 getMonsterList、高度区间、严格水平半径与命中列表', () => {
   const fs = require('node:fs');
-  const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.cjs');
+  const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.ts');
   const raw = fs.readFileSync(defaultSwf);
   const method = (className, name) => inspect(raw, className, name);
   function op(result, offset, name, ...args) {

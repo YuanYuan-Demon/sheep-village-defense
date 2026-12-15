@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.cjs');
+const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.ts');
 const raw = fs.readFileSync(defaultSwf);
 
 function check(method, ...rows) {

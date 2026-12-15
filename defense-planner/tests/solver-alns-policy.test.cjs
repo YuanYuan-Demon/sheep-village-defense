@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { createController } = require('../src/optimizer/solver-alns-policy.js');
+const { createController } = require('../src/optimizer/solver-alns-policy.ts');
 const base = { signature: 'a', value: 1 };
 const info = { generated: 1, legal: 1, trained: 1, duplicates: 0, elapsedMs: 5, work: 1 };
 test('未使用动作优先、无效动作零奖励、历史衰减并隔离阶段', () => {

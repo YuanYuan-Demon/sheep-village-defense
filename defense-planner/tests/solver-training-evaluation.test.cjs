@@ -1,16 +1,16 @@
 'use strict';
-const Battle = require('../src/simulation/battle.js');
-const LayoutSolver = require('../src/optimizer/solver.js');
-const Stability = require('../src/evaluation/stability.js');
+const Battle = require('../src/simulation/battle.ts');
+const LayoutSolver = require('../src/optimizer/solver.ts');
+const Stability = require('../src/evaluation/stability.ts');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 require('../src/data/data.js');
 require('../src/data/terrain-data.js');
-require('../src/simulation/battle.js');
-require('../src/evaluation/stability.js');
+require('../src/simulation/battle.ts');
+require('../src/evaluation/stability.ts');
 const S = Stability;
 const { trainingState, compareTrainingStates } = LayoutSolver;
-const { createController } = require('../src/optimizer/solver-alns-policy.js');
+const { createController } = require('../src/optimizer/solver-alns-policy.ts');
 const deficit = (m, target) => { const d = m.map((w, i) => w?.waves ? Math.max(0, (i ? 1 : target) - w.wins / w.waves) : 0); return { worst: Math.max(...d), total: d.reduce((a,b)=>a+b,0) }; };
 const stats = (wins, leaks = 0, leakHP = 0) => ({ wins, waves: 10, pending: 0, leaks, leakHP });
 const state = (entry, met = false) => trainingState(entry, .99, 1000, deficit, true, met);
@@ -64,4 +64,15 @@ test('真实限时流程仅在正式复测达标后才进入省钱阶段', async
   assert.equal(good.timed.profile.evaluation.stage, 'economy');
   assert.ok(good.timed.profile.convergence.some(x => x.metTarget));
   assert.ok(good.timed.profile.sources['省钱压缩']?.trained > 0);
+});
+
+test('solver entry and neighborhood entry have only typed implementations',()=>{
+  const fs=require('node:fs'),path=require('node:path');
+  for(const name of ['solver','solver-neighborhoods']){
+    assert.equal(fs.existsSync(path.resolve(__dirname,'../src/optimizer/'+name+'.js')),false);
+    assert.equal(fs.existsSync(path.resolve(__dirname,'../src/optimizer/'+name+'.ts')),true);
+  }
+  const objective=require('../src/evaluation/defense-objective.ts');
+  assert.equal(LayoutSolver.defenseKey,objective.defenseKey);
+  assert.equal(LayoutSolver.residualThreat,objective.residualThreat);
 });

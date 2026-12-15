@@ -1,9 +1,9 @@
 'use strict';
-const Battle = require('../src/simulation/battle.js');
-const Stability = require('../src/evaluation/stability.js');
+const Battle = require('../src/simulation/battle.ts');
+const Stability = require('../src/evaluation/stability.ts');
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { parse, workload, selectCases } = require('../scripts/benchmark.cjs');
+const { parse, workload, selectCases } = require('../scripts/benchmark.ts');
 const B = Battle;
 const S = Stability;
 
@@ -69,4 +69,25 @@ test('校准套件固定 13 个不同地图玩家阵，旧终止策略仅允许�
   assert.throws(() => parse(['--case', 'calibration']), /require --mode review/);
   assert.throws(() => parse(['--termination', 'legacy']), /require --mode review/);
   assert.throws(() => parse(['--termination', 'bad']), /Invalid --termination/);
+});
+
+test('migration benchmark rejects different workloads and review evidence without inventing a speed threshold',()=>{
+  const {compareMeasurements}=require('../scripts/migration-review.ts');
+  const environment={type:'environment',schema:2,gitCommit:'a'.repeat(40),gitDirty:false,node:'v24.22.3',
+    platform:'win32',arch:'x64',cpu:'test',logicalCpus:4,jobs:1,options:{seed:12345}};
+  const run={type:'run',case:'kaxi-22k',mode:'review',caps:{samples:512,randomBossSamples:128,bossSamples:64},
+    target:.99,map:'m2A',fixture:'fixture',initialCost:100,cost:100,panelCost:100,completeReview:true,
+    report:{ordinary:{waves:512,simulatedFrames:123},randomBoss:{waves:128},boss:{waves:64}},
+    elapsedMs:100,cpuMs:90,cpuScope:'process',reviewWavesPerSecond:7040};
+  const a={environment,run},b=structuredClone(a);
+  b.environment.gitCommit='b'.repeat(40);b.run.elapsedMs=120;
+  assert.equal(compareMeasurements(a,b,run.case).wallRatio,1.2);
+  const changed=structuredClone(b);changed.run.report.ordinary.simulatedFrames++;
+  assert.throws(()=>compareMeasurements(a,changed,run.case),/Fixed review differs/);
+  const short=structuredClone(b);short.run.report.boss.waves=1;
+  assert.throws(()=>compareMeasurements(a,short,run.case));
+  const dirty=structuredClone(b);dirty.environment.gitDirty=true;
+  assert.throws(()=>compareMeasurements(a,dirty,run.case));
+  const otherSeed=structuredClone(b);otherSeed.environment.options.seed=7;
+  assert.throws(()=>compareMeasurements(a,otherSeed,run.case),/options differ/);
 });

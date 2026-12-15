@@ -122,7 +122,7 @@
 
 工具与索引分离，不修改游戏规则、布局或 Battle Trace。默认离线预览，不访问网络或写入文件；需要实际采集时，仅在获得作者授权或具备合法下载权且符合平台规则的范围内操作。不会自动读取浏览器 cookies、凭据或绕过平台限制。合集批量采集只在用户显式选择索引中对应 collectionId 的记录后进行。没有分P的链接默认仅取 P1，合集导航入口排除；需要全部分P时使用 --discover 或 --all-parts。用户提供的待核验链接可显式选择进行元数据探测。
 
-依赖 Node.js 20+、yt-dlp、FFmpeg（含 ffprobe），工具均须在 PATH。Windows 可使用：
+依赖 Node.js 24+、yt-dlp、FFmpeg（含 ffprobe），工具均须在 PATH。Windows 可使用：
 
 ```powershell
 winget install yt-dlp.yt-dlp
@@ -176,7 +176,7 @@ npm --prefix defense-planner run video:collect -- --collection 8670291 --all-par
 
 ## 本地 Frame Extractor
 
-将已获授权且完成下载的本地录像解码为原始分辨率图片和机器可读时间索引（默认 PNG，可选 JPEG、WebP 有损及无损）。Frame Extractor 不下载视频、不访问网络、不执行 OCR，不识别狼、技能、血条或阵容，也不把抽帧结果直接作为原版规则真值。使用 Node.js 20+、FFmpeg 5.1+ 和 ffprobe（均在 PATH）；不增加 npm 依赖。
+将已获授权且完成下载的本地录像解码为原始分辨率图片和机器可读时间索引（默认 PNG，可选 JPEG、WebP 有损及无损）。Frame Extractor 不下载视频、不访问网络、不执行 OCR，不识别狼、技能、血条或阵容，也不把抽帧结果直接作为原版规则真值。使用 Node.js 24+、FFmpeg 5.1+ 和 ffprobe（均在 PATH）；不增加 npm 依赖。
 
 从仓库根目录执行：
 
@@ -395,7 +395,7 @@ v1.0 用户控制台反馈：烈焰熔炉 P1 参考帧4（黄旗）、6（灰旗
 
 ### 形状优先原型（PR #41 架构调整）
 
-新增独立 scripts/vision/icon-detector.cjs，无额外 npm/Python 运行时依赖；继续使用 FFmpeg 解码并沿用 Node 证据验证。该模块是传统视觉 Chamfer 原型，不依赖 OpenCV；不是 Directional Chamfer、全图目标检测或训练模型。形状定位不使用阶段颜色标签，定位后才计算颜色状态。人工 profile 与便携模板库统一使用 Chamfer；历史 RGB 局部搜索已移除，不存在静默兜底。胜败模板仍为 RGB，暂不扩大本次范围。
+新增独立 scripts/vision/icon-detector.ts，无额外 npm/Python 运行时依赖；继续使用 FFmpeg 解码并沿用 Node 证据验证。该模块是传统视觉 Chamfer 原型，不依赖 OpenCV；不是 Directional Chamfer、全图目标检测或训练模型。形状定位不使用阶段颜色标签，定位后才计算颜色状态。人工 profile 与便携模板库统一使用 Chamfer；历史 RGB 局部搜索已移除，不存在静默兜底。胜败模板仍为 RGB，暂不扩大本次范围。
 
 - 从原始已校验参考帧提取 64×32 双线性采样图、亮度 Sobel 梯度/非极大抑制边缘（阈值 max(9,0.14×峰值)）、内部颜色统计。边缘索引必须合法、唯一且有足够内部边缘；拒绝平坦或无效参考图。内部近似矩形边缘权重4、外部1（不是精确前景分割）。不把旧16×8 RGB 均值当作原始形状。
 - 局部区域由归一化参考 ROI 扩展，候选宽度倍率0.85/1/1.15、高度0.75/0.85/1/1.15。基于截断为5的距离变换和单向加权 Chamfer 粗筛，最多12个非近重复候选加原始矩形，在规范网格以双向平均距离精排，并微调位置。保留最佳矩形、正向/反向距离、不同位置的备选及评估数。搜索区域规范像素上限10万，ROI 宽高不超过窗口25%；不支持任意旋转或非刚性变形。

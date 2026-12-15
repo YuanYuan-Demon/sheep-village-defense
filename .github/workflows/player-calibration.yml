@@ -38,7 +38,7 @@ jobs:
         run: |
           set -o pipefail
           temp_dir=$(cygpath -u "$RUNNER_TEMP")
-          node defense-planner/scripts/player-calibration.cjs --shard "$SHARD/9" | tee "$temp_dir/player-calibration-$SHARD.jsonl"
+          node defense-planner/scripts/player-calibration.ts --shard "$SHARD/9" | tee "$temp_dir/player-calibration-$SHARD.jsonl"
       - name: Archive layout results
         if: always()
         uses: actions/upload-artifact@v7

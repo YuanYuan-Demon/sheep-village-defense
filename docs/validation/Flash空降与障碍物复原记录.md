@@ -25,7 +25,7 @@
 
 ## 诊断实验
 
-`node defense-planner/scripts/furnace-airborne-diagnostic.cjs --samples 16`
+`node defense-planner/scripts/furnace-airborne-diagnostic.ts --samples 16`
 
 脚本只读，四个隔离 VM，正式复测采样器不变。使用相同144w阵、进度1799、固定波次与战斗种子。每组16普通+16随机BOSS。圆环选点用现有独立落点LCG，非 Flash Math.random 同序列；每轴0.4格扰动用于排序，实际移动仍从格中心开始（未模拟连续子坐标）、BFS及技能调度未修改。失败兜底为现行静态路线近似（本轮196次圆环选点每组均未触发），未复原 MAP_CHECK A*；仅支持该单出口地图。没有引入火山伤害/封塔或手动集火。不要用于正式验收。
 
@@ -42,11 +42,11 @@
 
 ## 第三阶段：单独可测的几何模块与补充证据
 
-- 新增 scripts/flash-airborne-geometry.cjs：纯几何圆环、独立轴扰动、最近可走格及连续子坐标修正。通过回调接收有效地形、通行及传送阵判定，不含地图硬编码、狼占位或象限配额；同距排序采用 JS 稳定 x-major 枚举，原版完全相等时的排序未确认。诊断继续按格中心模拟，不声称已实现原版连续移动或多出口调度。
+- 新增 src/simulation/flash-airborne-geometry.ts：纯几何圆环、独立轴扰动、最近可走格及连续子坐标修正。通过回调接收有效地形、通行及传送阵判定，不含地图硬编码、狼占位或象限配额；同距排序采用 JS 稳定 x-major 枚举，原版完全相等时的排序未确认。诊断继续按格中心模拟，不声称已实现原版连续移动或多出口调度。
 - 重新读取用户上传的 BV1TEad6nErK-p1-frame-000005.webp（1920×1080），SHA-256 f070e8253b98cb992f4d313bd7b57d1da49be244f453e50bf949e27ffc8ae34e 与 portable analysis 第5帧一致；截图能看见一大两小三座火山，与原始地形块和配置尺寸吻合，未验证 barrierLib 注册。未向 GitHub 上传用户截图。
 - 主仓库、固定子模块和归档来源 Jefflier/baowei-yangcun 的指定提交均未找到 m0E.swf；原始资源域名在本次执行环境 DNS 解析失败。地图实例仍需原文件或原版会话数据。
 - PR 原先两处失败：第二次 random 调用偏移为77而非75；Monster.checkShift 存在 return 后不可达 jump 到方法结尾。只允许无入边/异常入口且紧跟终止指令的无条件尾部跳转，其他非法分支仍拒绝，补充反例。
-- 单独扩展复测可运行 `node defense-planner/scripts/furnace-airborne-diagnostic.cjs --variant euclidean+barrier --mode ordinary --samples 512` 和 `--mode randomBoss --samples 128`。均为诊断，不等于正式评估。
+- 单独扩展复测可运行 `node defense-planner/scripts/furnace-airborne-diagnostic.ts --variant euclidean+barrier --mode ordinary --samples 512` 和 `--mode randomBoss --samples 128`。均为诊断，不等于正式评估。
 
 本轮隔离 JS 几何单测4项通过，复跑前三个样本共24战，各组漏狼数与原诊断一致。正式引擎未改。Node 原生 CI 状态需单独查看。
 

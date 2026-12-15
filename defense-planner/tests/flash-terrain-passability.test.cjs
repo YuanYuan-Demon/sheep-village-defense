@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),test=require('node:test'),fs=require('node:fs');
 const {types}=require('../../data/maps/terrain-types.json');
-const {defaultSwf,inspect}=require('../scripts/flash-combat-evidence.cjs');
+const {defaultSwf,inspect}=require('../scripts/flash-combat-evidence.ts');
 const raw=fs.readFileSync(defaultSwf);
 function exact(cls,method,...rows){
   const {instructions}=inspect(raw,cls,method);
