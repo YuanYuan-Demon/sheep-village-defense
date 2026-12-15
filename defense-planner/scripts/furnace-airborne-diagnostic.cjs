@@ -79,7 +79,7 @@ async function run(samples = 16, emit = () => {}, {variant: selected, mode: sele
             point=path[idx];
           }`);
     }
-      if(instrument) code=instrument(code,g);
+      if(instrument) code=instrument(code,g,tempSrc);
       fs.writeFileSync(path.join(tempSrc, 'simulation/battle.js'), code);
       const [battleModule, stabilityModule] = await Promise.all([
         import(pathToFileURL(path.join(tempSrc, 'simulation/battle.js')).href),

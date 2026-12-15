@@ -59,11 +59,14 @@ function instrumentBattle(code,g,volcanoes,{burn,cloud,reborn}) {
         }
       }
       moveBullets(frame);`);
-    if(cloud)code=replaceOnce(code,
-      '        if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;',
-      '        if(frame < (tower.volcanicCloudUntil??0)){if(frame>0&&frame-1<tower.ready)tower.ready++;return;}\n        if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;');
   }
   return code;
+}
+// Only the diagnostic's temporary combat module receives the hypothetical cloud lock.
+function instrumentTowerCombat(code) {
+  return replaceOnce(code.replace(/\r\n/g,'\n'),
+    "      if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;",
+    "      if(frame < (tower.volcanicCloudUntil??0)){if(frame>0&&frame-1<tower.ready)tower.ready++;return;}\n      if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;");
 }
 async function run(samples=16, emit=()=>{}, {variant:selected}={}) {
   if(selected&&!cases.some(([name])=>name===selected))throw Error('Unknown diagnostic variant');
@@ -75,7 +78,13 @@ async function run(samples=16, emit=()=>{}, {variant:selected}={}) {
     await airborneDiagnostic(samples,row=>{
       const result={name,...row,groups,pulse,leakTypes};rows.push(result);emit(result);
     },{variant:'euclidean+barrier',mode:'randomBoss',
-      instrument:(code,g)=>instrumentBattle(code,g,volcanoes,{burn,cloud,reborn}),
+      instrument:(code,g,tempSrc)=>{
+        if(cloud){
+          const file=path.join(tempSrc,'simulation/tower-combat.ts');
+          fs.writeFileSync(file,instrumentTowerCombat(fs.readFileSync(file,'utf8')));
+        }
+        return instrumentBattle(code,g,volcanoes,{burn,cloud,reborn});
+      },
       observe({event:e,order,config,result}){
         if(e){
           if(e.type==='spawn'){
@@ -101,7 +110,7 @@ async function run(samples=16, emit=()=>{}, {variant:selected}={}) {
   }
   return rows;
 }
-module.exports={deriveVolcanoes,instrumentBattle,run};
+module.exports={deriveVolcanoes,instrumentBattle,instrumentTowerCombat,run};
 if(require.main===module){
   const {values}=parseArgs({options:{samples:{type:'string',default:'16'},variant:{type:'string'}}});
   run(Number(values.samples),row=>console.log(JSON.stringify(row)),{variant:values.variant})

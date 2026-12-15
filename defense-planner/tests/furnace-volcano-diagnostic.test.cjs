@@ -45,3 +45,14 @@ test('障碍诊断只修改路径图副本且保持 LF/CRLF 和严格唯一标�
   assert.throws(()=>instrumentRouteGraph(source.replace(marker,'/* missing marker */')),/Diagnostic source marker changed/);
   assert.throws(()=>instrumentRouteGraph(source+'\n'+marker),/Diagnostic source marker changed/);
 });
+
+test('火山封塔插桩只修改临时攻击模块并保持唯一标记检查',()=>{
+  const {instrumentTowerCombat}=require('../scripts/furnace-volcano-diagnostic.cjs');
+  const source=fs.readFileSync(path.resolve(__dirname,'../src/simulation/tower-combat.ts'),'utf8').replace(/\r\n/g,'\n');
+  const marker="      if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;";
+  const patched=instrumentTowerCombat(source);
+  assert.equal(patched,source.replace(marker,"      if(frame < (tower.volcanicCloudUntil??0)){if(frame>0&&frame-1<tower.ready)tower.ready++;return;}\n      if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;"));
+  assert.equal(instrumentTowerCombat(source.replace(/\n/g,'\r\n')),patched);
+  assert.throws(()=>instrumentTowerCombat(source.replace(marker,'/* missing marker */')),/Diagnostic source marker changed/);
+  assert.throws(()=>instrumentTowerCombat(source+'\n'+marker),/Diagnostic source marker changed/);
+});
