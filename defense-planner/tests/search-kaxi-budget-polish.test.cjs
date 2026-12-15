@@ -1,7 +1,7 @@
 const Battle = require('../src/simulation/battle.ts');
 const Stability = require('../src/evaluation/stability.ts');
-const SolverNeighborhoods = require('../src/optimizer/solver-neighborhoods.js');
-const LayoutSolver = require('../src/optimizer/solver.js');
+const SolverNeighborhoods = require('../src/optimizer/solver-neighborhoods.ts');
+const LayoutSolver = require('../src/optimizer/solver.ts');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 

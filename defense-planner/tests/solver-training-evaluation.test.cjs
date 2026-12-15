@@ -65,3 +65,14 @@ test('真实限时流程仅在正式复测达标后才进入省钱阶段', async
   assert.ok(good.timed.profile.convergence.some(x => x.metTarget));
   assert.ok(good.timed.profile.sources['省钱压缩']?.trained > 0);
 });
+
+test('solver entry and neighborhood entry have only typed implementations',()=>{
+  const fs=require('node:fs'),path=require('node:path');
+  for(const name of ['solver','solver-neighborhoods']){
+    assert.equal(fs.existsSync(path.resolve(__dirname,'../src/optimizer/'+name+'.js')),false);
+    assert.equal(fs.existsSync(path.resolve(__dirname,'../src/optimizer/'+name+'.ts')),true);
+  }
+  const objective=require('../src/evaluation/defense-objective.ts');
+  assert.equal(LayoutSolver.defenseKey,objective.defenseKey);
+  assert.equal(LayoutSolver.residualThreat,objective.residualThreat);
+});

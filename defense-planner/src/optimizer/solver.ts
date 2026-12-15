@@ -16,7 +16,7 @@ import type { Routes } from '../simulation/route-graph.ts';
 import type { Building, Buildings, TowerCell } from '../simulation/tower-attributes.ts';
 import type { GridKey } from '../simulation/grid-geometry.ts';
 import type { QuickInspection } from './solver-evaluation.ts';
-import type { NeighborhoodEntry, Focus, CompositeOperator } from './solver-neighborhoods.ts';
+import type { NeighborhoodEntry, Focus } from './solver-neighborhoods.ts';
 import type { SeedContext } from './solver-seeds.ts';
 import type { AlnsLayout } from './solver-alns.ts';
 import type { PolicyState, Phase } from './solver-alns-policy.ts';
@@ -303,7 +303,7 @@ const api = (() => {
       }
       await step();
       return preferred ?? state(current, prioritizeDefense);
-    }, async () => { await checkpoint?.(); });
+    }, checkpoint ? async () => { await checkpoint(); } : undefined);
 
     // Promote both inexpensive contenders and robust defenses. The narrow L2
     // differences are easy to overfit, so only independent L3 waves pick the winner.
@@ -791,7 +791,9 @@ const api = (() => {
         const started = profile ? performance.now() : 0;
         if (source) source.calls++;
         try {
-          for (const candidate of await (operators[operator] as CompositeOperator).propose(current, round)) {
+          const selected = operators[operator];
+          if (selected.joint) throw Error('Joint operator selected in legacy search');
+          for (const candidate of await selected.propose(current, round)) {
             if (source) source.generated++;
             const entry = proposal(candidate, origin);
             if (entry) {
