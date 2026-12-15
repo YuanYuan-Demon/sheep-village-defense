@@ -29,14 +29,14 @@ type Failures = Map<string, Failure[]>;
 type Focus = Map<number, Map<boolean, number>>;
 type QuickInspection = { score: number; power: number[]; paths: { entrance: number; group: { air: boolean } }[] };
 type FocusInput = { board: EvaluationBoard; routes?: Routes; quick: QuickInspection; failures: readonly Failure[] };
-type SearchEvaluation = ReturnType<typeof SolverEvaluation.create> & { inspect: (board: EvaluationBoard, routes: Routes) => QuickInspection };
+type SearchEvaluation = Omit<ReturnType<typeof SolverEvaluation.create>, 'inspect'> & { inspect: (board: EvaluationBoard, routes: Routes) => QuickInspection };
 type LegalEntry = { board: EvaluationBoard; routes: Routes; cost: number; quick?: number };
 type ScreenedEntry = LegalEntry & { trial: EvaluationStats };
 type ReviewedEntry = { board: EvaluationBoard; routes?: Routes; cost: number; review: ReviewReport; failures: Failure[];
   source?: string; quick?: QuickInspection | number; focus?: Focus; trial?: EvaluationStats };
 type VerifiedEntry = ReviewedEntry & { key: string };
 type BudgetVariants = (entry: { board: EvaluationBoard; cost: number }, caps: SearchCaps, upgradesOnly?: boolean) => Iterable<EvaluationBoard>;
-type RefinementOperator = { propose: (entry: ReviewedEntry & {quick: QuickInspection; focus: Focus}, round: number) => Iterable<EvaluationBoard> | Promise<Iterable<EvaluationBoard>> };
+type RefinementOperator = { propose: (entry: ReviewedEntry & {routes: Routes; quick: QuickInspection; focus: Focus}, round: number) => Iterable<EvaluationBoard> | Promise<Iterable<EvaluationBoard>> };
 type ReviewOutcome = 'complete' | 'screened' | 'duplicate' | 'invalid' | 'interrupted';
 type ReviewTrace = { outcome: ReviewOutcome };
 type ProfileSource = { calls: number; generated: number; legal: number; trained: number; trainingWaves: number; trainingMs: number;
@@ -156,7 +156,7 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
   ];
   const seen = new Set([layoutKey(initial.board.cells)]);
   const screened: ScreenedEntry[] = [];
-  
+
   const rank = (a: ScreenedEntry, b: ScreenedEntry) => b.trial.wins - a.trial.wins
     || compareKeys(residualThreat(a.trial), residualThreat(b.trial)) || a.cost - b.cost;
   async function gather(candidates: Iterable<EvaluationBoard>, limit: number, waves: readonly WaveSample[] = control, output: ScreenedEntry[] = screened, visited = seen): Promise<void> {
@@ -284,7 +284,7 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
   best = polished.best;
   let tested = polished.tested;
   let improved = best !== initial ? 1 : 0;
-  
+
   const compare = (a: EvaluationStats, b: EvaluationStats) => b.wins - a.wins || compareKeys(residualThreat(a), residualThreat(b))
     || (a.margin === b.margin ? 0 : b.margin > a.margin ? 1 : -1);
   for (let round = 1; round <= 3; round++) {
@@ -292,7 +292,7 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
     const quick = evaluation.inspect(best.board, best.routes!);
     best.quick = quick;
     const focus = await focusRoutes({ ...best, quick }, checkpoint);
-    const focused = Object.assign(best, { quick, focus });
+    const focused = Object.assign(best, { quick, focus, routes: best.routes! });
     const seen = new Set([layoutKey(best.board.cells)]);
     const cases = [...best.failures.map(({ wave }) => wave), ...control];
     const previous = await prepareEvaluator(best.board, best.routes)(cases, checkpoint);
@@ -334,8 +334,6 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
   }
   return { board: best.board, review: best.review, tested, improved };
 }
-
-// Upper bound on the final sample win count if every unplayed wave succeeds.
 
 async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: number, rules: SearchRules, checkpoint?: Checkpoint, progress?: SearchProgress, signal?: AbortSignal): Promise<SearchResult> {
   caps = { ...caps, gems: caps.gems ?? {} };
