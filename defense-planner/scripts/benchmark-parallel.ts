@@ -1,7 +1,6 @@
-'use strict';
-const { Worker } = require('node:worker_threads');
+import { Worker } from 'node:worker_threads';
 
-function resolveJobs(requested, total, available) {
+export function resolveJobs(requested: number | 'auto', total: number, available: number) {
   if (!Number.isSafeInteger(total) || total < 1) throw new Error('No benchmark tasks');
   const limit = requested === 'auto' ? Math.max(1, available) : requested;
   if (!Number.isSafeInteger(limit) || limit < 1) throw new Error('Invalid jobs');
@@ -10,9 +9,10 @@ function resolveJobs(requested, total, available) {
 
 // Fixed concurrency, no new tasks after a failure; already running tasks
 // finish and are archived before the caller receives the first error.
-async function runJobs(tasks, limit, execute, { onStart, onComplete, onError } = {}) {
+type Callbacks<T, R> = { onStart?: (task: T) => void; onComplete?: (task: T, result: R) => void; onError?: (task: T, error: unknown) => void };
+export async function runJobs<T, R>(tasks: readonly T[], limit: number, execute: (task: T) => Promise<R>, { onStart, onComplete, onError }: Callbacks<T, R> = {}) {
   if (!Number.isSafeInteger(limit) || limit < 1) throw new Error('Invalid jobs');
-  let next = 0, firstError = null;
+  let next = 0, firstError: unknown = null;
   async function lane() {
     while (!firstError && next < tasks.length) {
       const task = tasks[next++];
@@ -32,10 +32,10 @@ async function runJobs(tasks, limit, execute, { onStart, onComplete, onError } =
 
 // A fresh worker per task keeps caches and global solver state isolated.
 // Wait for exit, not just a message, before freeing a concurrency slot.
-function runWorker(filename, workerData) {
+export function runWorker<R extends { record: unknown }>(filename: string, workerData: unknown): Promise<R> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(filename, { workerData });
-    let result, failure;
+    let result: R | undefined, failure: unknown;
     worker.on('message', value => { result = value; });
     worker.on('messageerror', error => { failure ??= error; });
     worker.on('error', error => { failure ??= error; });
@@ -47,4 +47,3 @@ function runWorker(filename, workerData) {
     });
   });
 }
-module.exports = { resolveJobs, runJobs, runWorker };

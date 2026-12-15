@@ -3,7 +3,7 @@ const Battle = require('../src/simulation/battle.ts');
 const Stability = require('../src/evaluation/stability.ts');
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { parse, workload, selectCases } = require('../scripts/benchmark.cjs');
+const { parse, workload, selectCases } = require('../scripts/benchmark.ts');
 const B = Battle;
 const S = Stability;
 

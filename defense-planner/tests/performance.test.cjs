@@ -4,7 +4,7 @@ const LayoutSolver = require('../src/optimizer/solver.ts');
 const Stability = require('../src/evaluation/stability.ts');
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { parse, workload } = require('../scripts/benchmark.cjs');
+const { parse, workload } = require('../scripts/benchmark.ts');
 const B = Battle;
 const S = Stability;
 

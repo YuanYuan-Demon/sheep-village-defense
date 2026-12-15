@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { parse, consoleLine } = require('../scripts/benchmark.cjs');
+const { parse, consoleLine } = require('../scripts/benchmark.ts');
 
 test('默认控制台只显示摘要，可选原始 JSONL', () => {
   assert.equal(parse([]).jsonl, false);

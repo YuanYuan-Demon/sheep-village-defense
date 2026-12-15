@@ -62,10 +62,10 @@
     "defense-planner/scripts/player-calibration.cjs"
   ],
   "benchmark": [
-    "defense-planner/scripts/benchmark.cjs",
-    "defense-planner/scripts/benchmark-output.cjs",
-    "defense-planner/scripts/benchmark-parallel.cjs",
-    "defense-planner/scripts/benchmark-worker.cjs"
+    "defense-planner/scripts/benchmark.ts",
+    "defense-planner/scripts/benchmark-output.ts",
+    "defense-planner/scripts/benchmark-parallel.ts",
+    "defense-planner/scripts/benchmark-worker.ts"
   ],
   "video": [
     "defense-planner/scripts/video-collector.cjs",

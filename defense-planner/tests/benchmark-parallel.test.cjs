@@ -5,8 +5,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
-const { parse } = require('../scripts/benchmark.cjs');
-const { resolveJobs, runJobs } = require('../scripts/benchmark-parallel.cjs');
+const { parse } = require('../scripts/benchmark.ts');
+const { resolveJobs, runJobs } = require('../scripts/benchmark-parallel.ts');
 
 test('并发参数默认串行、支持 auto 并限制实际任务数', () => {
   assert.equal(parse([]).jobs, 1);
@@ -43,7 +43,7 @@ test('调度限制并发、按完成顺序回调，任务异常后停止领取�
 test('真实 Node worker 并行复测独立归档，结果与串行一致', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'sheep-bench-parallel-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  const cli = path.join(__dirname, '../scripts/benchmark.cjs');
+  const cli = path.join(__dirname, '../scripts/benchmark.ts');
   function invoke(jobs) {
     const stdout = execFileSync(process.execPath, [cli, '--case', 'group1', '--mode', 'review',
       '--samples', '1', '--random-boss-samples', '1', '--boss-samples', '1', '--jobs', String(jobs),

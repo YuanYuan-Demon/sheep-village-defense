@@ -1,17 +1,42 @@
-'use strict';
-const { parseArgs } = require('node:util');
-const os = require('node:os');
-const { execFileSync } = require('node:child_process');
-const path = require('node:path');
-const assert = require('node:assert/strict');
-const { createOutput } = require('./benchmark-output.cjs');
-const { isMainThread } = require('node:worker_threads');
-const { runJobs, runWorker, resolveJobs } = require('./benchmark-parallel.cjs');
+import { parseArgs } from 'node:util';
+import os from 'node:os';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { createOutput } from './benchmark-output.ts';
+import { isMainThread } from 'node:worker_threads';
+import { runJobs, runWorker, resolveJobs } from './benchmark-parallel.ts';
+import B from '../src/simulation/battle.ts';
+import S from '../src/evaluation/stability.ts';
+import type { EvaluationBoard } from '../src/evaluation/board-constraints.ts';
+import type { SearchBoard, SearchCaps, SearchResult } from '../src/evaluation/search-orchestration.ts';
+import type { ReviewReport } from '../src/evaluation/formal-review.ts';
+import type { EvaluationStats } from '../src/evaluation/evaluation-stats.ts';
+import type { TerminationPolicy } from '../src/simulation/battle-contracts.ts';
 
-const B = require('../src/simulation/battle.ts');
-const S = require('../src/evaluation/stability.ts');
+const filename = fileURLToPath(import.meta.url);
+const directory = path.dirname(filename);
+const requireFixture = createRequire(import.meta.url);
+type Mode = 'timed' | 'economy' | 'review';
+type RequiredCaps = SearchCaps & { samples: number; randomBossSamples: number; bossSamples: number };
+type CaseSpec = { map: string; fixture: string; useFixture?: boolean; caps: RequiredCaps };
+type LayoutFixture = EvaluationBoard & { limits: RequiredCaps };
+export type BenchmarkOptions = {
+  help?: false; case: string; seconds: number; repeat: number; jobs: number | 'auto'; seed: number;
+  mode: Mode; termination: TerminationPolicy; strategy: 'adaptive' | 'legacy'; cost: 'time' | 'work';
+  samples?: number; 'random-boss-samples'?: number; 'boss-samples'?: number;
+  'disable-ucb': boolean; 'disable-time-reward': boolean; 'disable-dynamic-destroy': boolean; 'disable-escape': boolean;
+  'no-profile': boolean; 'output-dir': string; 'no-save': boolean; jsonl: boolean;
+};
+type LayoutStatus = 'verified-target' | 'verified-below-target' | 'unverified' | 'none';
+type Output = { saveLayout: (name: string, repetition: number, layout: unknown) => string | null };
+type Task = { name: string; repetition: number; index: number };
+export type BenchmarkWorkerRequest = { task: Task; options: BenchmarkOptions };
+export type BenchmarkWorkerResult = { record: Awaited<ReturnType<typeof run>>; layout: unknown };
 
-const cases = {
+const cases: Record<string, CaseSpec> = {
   'aiyier-32w': { map: 'm5', fixture: '../layouts/艾伊尔村-玩家-稳定挂机-32w.json', useFixture: true,
     caps: { silver: 378716, supports: true, samples: 512, randomBossSamples: 128, bossSamples: 64 } },
   'andiya-10w': { map: 'm3', fixture: '../layouts/安蒂亚村-玩家-严谨挂机-10w.json', useFixture: true,
@@ -52,7 +77,7 @@ const groups = {
   group3: ['hook-factory-90w', 'life-forest-398w'],
   group4: ['fengwei-20w', 'xiangshu-914w'],
 };
-const suites = {
+const suites: Record<string, string[]> = {
   ...groups,
   core: Object.values(groups).flat(),
   historical: ['aiyier-32w', 'andiya-10w', 'kaxi-22k', 'kaxi-22k-large', 'hululu-70k'],
@@ -61,13 +86,13 @@ const suites = {
   calibration: Object.keys(cases).filter(name => name !== 'kaxi-22k-large'),
 };
 
-function selectCases(name) {
+export function selectCases(name: string) {
   if (Object.hasOwn(suites, name)) return [...suites[name]];
   if (Object.hasOwn(cases, name)) return [name];
   throw new Error('Unknown --case');
 }
 
-function parse(argv) {
+export function parse(argv: string[]) {
   const { values } = parseArgs({ args: argv, options: {
     case: { type: 'string', default: 'kaxi-22k' },
     seconds: { type: 'string', default: '60' },
@@ -86,47 +111,47 @@ function parse(argv) {
     'disable-dynamic-destroy': { type: 'boolean', default: false },
     'disable-escape': { type: 'boolean', default: false },
     'no-profile': { type: 'boolean', default: false },
-    'output-dir': { type: 'string', default: path.join(__dirname, '..', 'benchmark-results') },
+    'output-dir': { type: 'string', default: path.join(directory, '..', 'benchmark-results') },
     'no-save': { type: 'boolean', default: false },
     jsonl: { type: 'boolean', default: false },
     help: { type: 'boolean', short: 'h' },
   } });
-  if (values.help) return values;
-  for (const [key, min, max] of [['seconds', 1, S.maxSearchSeconds], ['repeat', 1, 100], ['seed', 0, 0xffffffff]]) {
-    if (!/^\d+$/.test(values[key])) throw new Error('Invalid --' + key);
-    values[key] = Number(values[key]);
-    if (!Number.isInteger(values[key]) || values[key] < min || values[key] > max) throw new Error('Invalid --' + key);
-  }
-  if (values.jobs !== 'auto') {
-    if (!/^\d+$/.test(values.jobs) || Number(values.jobs) < 1 || Number(values.jobs) > 256)
-      throw new Error('Invalid --jobs (1–256 or auto)');
-    values.jobs = Number(values.jobs);
-  }
+  if (values.help) return { ...values, help: true as const };
+  const integer = (key: string, value: string | undefined, min: number, max: number): number => {
+    if (value === undefined || !/^\d+$/.test(value) || !Number.isInteger(Number(value)) || Number(value) < min || Number(value) > max)
+      throw Error('Invalid --' + key);
+    return Number(value);
+  };
+  const seconds = integer('seconds', values.seconds, 1, S.maxSearchSeconds);
+  const repeat = integer('repeat', values.repeat, 1, 100);
+  const seed = integer('seed', values.seed, 0, 0xffffffff);
+  const jobs = values.jobs === 'auto' ? 'auto' : integer('jobs (1–256 or auto)', values.jobs, 1, 256);
+  const { mode, termination, strategy, cost } = values;
   selectCases(values.case);
-  if (!['timed', 'economy', 'review'].includes(values.mode)) throw new Error('Invalid --mode');
-  if (!['adaptive', 'legacy'].includes(values.termination)) throw new Error('Invalid --termination');
-  if ((values.case === 'calibration' || values.termination === 'legacy') && values.mode !== 'review')
+  if (mode !== 'timed' && mode !== 'economy' && mode !== 'review') throw new Error('Invalid --mode');
+  if (termination !== 'adaptive' && termination !== 'legacy') throw new Error('Invalid --termination');
+  if ((values.case === 'calibration' || termination === 'legacy') && mode !== 'review')
     throw new Error('Calibration and legacy termination require --mode review');
-  if (!['adaptive', 'legacy'].includes(values.strategy) || !['time', 'work'].includes(values.cost)) throw new Error('Invalid ALNS strategy/cost');
-  for (const [key, min] of [['samples', 1], ['random-boss-samples', 0], ['boss-samples', 0]]) {
-    if (values[key] === undefined) continue;
-    if (!/^\d+$/.test(values[key]) || Number(values[key]) < min || Number(values[key]) > S.maxSamples) throw new Error('Invalid --' + key);
-    values[key] = Number(values[key]);
-  }
-  return values;
+  if ((strategy !== 'adaptive' && strategy !== 'legacy') || (cost !== 'time' && cost !== 'work')) throw new Error('Invalid ALNS strategy/cost');
+  const sampleCount = (key: 'samples' | 'random-boss-samples' | 'boss-samples') =>
+    values[key] === undefined ? undefined : integer(key, values[key], key === 'samples' ? 1 : 0, S.maxSamples);
+  const options: BenchmarkOptions = { ...values, seconds, repeat, seed, jobs, mode, termination, strategy, cost,
+    help: values.help, samples: sampleCount('samples'), 'random-boss-samples': sampleCount('random-boss-samples'),
+    'boss-samples': sampleCount('boss-samples') };
+  return options;
 }
 
-function workload(name, mode) {
+export function workload(name: string, mode: Mode) {
   const spec = cases[name];
-  const fixture = structuredClone(require(spec.fixture));
+  const fixture = structuredClone(requireFixture(spec.fixture) as LayoutFixture);
   const board = mode === 'review' || spec.useFixture ? fixture : S.loadBoard(spec.map);
-  const caps = { ...spec.caps, gems: spec.caps.gems ?? fixture.limits.gems };
+  const caps: RequiredCaps = { ...spec.caps, gems: spec.caps.gems ?? fixture.limits.gems };
   if (mode === 'review') caps.silver = Math.max(caps.silver, B.budget(board.cells).total);
   return { board: { ...board, limits: caps }, caps };
 }
 
-function summary(report) {
-  const mode = stats => stats && { waves: stats.waves, wins: stats.wins, leaks: stats.leaks,
+export function summary(report: ReviewReport | null) {
+  const mode = (stats: EvaluationStats | null) => stats && { waves: stats.waves, wins: stats.wins, leaks: stats.leaks,
     pending: stats.pending, bossLeaks: stats.bossLeaks, leakHP: stats.leakHP,
     pendingUnits: stats.pendingUnits, pendingBosses: stats.pendingBosses, pendingHP: stats.pendingHP,
     pendingProgress: stats.pendingProgress, frameLimitWaves: stats.frameLimitWaves,
@@ -136,11 +161,12 @@ function summary(report) {
   return report ? { ordinary: mode(report.stats), randomBoss: mode(report.randomBoss.stats), boss: mode(report.boss.stats) } : null;
 }
 
-async function run(name, options, repetition, output) {
+export async function run(name: string, options: BenchmarkOptions, repetition: number, output?: Output | null) {
   const { board, caps } = workload(name, options.mode);
   const target = .99;
-  for (const [option, key] of [['samples', 'samples'], ['random-boss-samples', 'randomBossSamples'], ['boss-samples', 'bossSamples']]) {
-    if (options[option] !== undefined) caps[key] = options[option];
+  for (const [option, key] of [['samples', 'samples'], ['random-boss-samples', 'randomBossSamples'], ['boss-samples', 'bossSamples']] as const) {
+    const value = options[option];
+    if (value !== undefined) caps[key] = value;
   }
   Object.assign(caps, { searchSeconds: options.seconds, searchSeed: options.seed, profile: !options['no-profile'],
     alnsStrategy: options.strategy, alnsCost: options.cost,
@@ -156,7 +182,7 @@ async function run(name, options, repetition, output) {
   const cpuScope = isMainThread ? 'process' : cpuUsage ? 'thread' : 'unavailable';
   const startedAt = new Date().toISOString();
   const started = performance.now();
-  const result = options.mode === 'review'
+  const result: Omit<SearchResult, 'tested'> & { tested?: number } = options.mode === 'review'
     ? { board, review: await S.evaluateLayout(board, undefined, { terminationPolicy: options.termination }) }
     : await S.search({ ...board, searchMode: options.mode }, caps, target);
   const elapsedMs = performance.now() - started;
@@ -166,16 +192,17 @@ async function run(name, options, repetition, output) {
   if (result.board) assert.ok(S.withinBudget(B.budget(result.board.cells), caps), 'over budget');
   const report = summary(result.review);
   if (report) {
-    assert.equal(report.ordinary.waves, caps.samples);
+    assert.ok(report.ordinary);
+    assert.equal(report.ordinary!.waves, caps.samples);
     assert.equal(report.randomBoss?.waves ?? 0, caps.randomBossSamples);
     assert.equal(report.boss?.waves ?? 0, caps.bossSamples);
   }
   const timed = result.timed ?? null;
-  const metTarget = report ? report.ordinary.wins / report.ordinary.waves >= target
+  const metTarget = report ? report.ordinary!.wins / report.ordinary!.waves >= target
     && [report.randomBoss, report.boss].every(stats => !stats || stats.wins === stats.waves) : null;
-  let layoutFile = null;
+  let layoutFile: string | null = null;
   if (output && result.board) {
-    const { searchMode, searchReference, report: oldReport, ...layout } = result.board;
+    const { searchMode, searchReference, report: oldReport, ...layout } = result.board as SearchBoard & { report?: unknown };
     const exported = { ...layout, schema: 2, limits: { ...caps, target: target * 100 },
       report: result.review ? { map: layout.scenario.map, score: layout.scenario.score, difficulty: 1.3,
         ...result.review, terminationPolicy: options.termination ?? 'adaptive',
@@ -183,20 +210,22 @@ async function run(name, options, repetition, output) {
         budget: B.budget(layout.cells, layout.baseline), ground: S.routeMetrics(layout) } : null };
     layoutFile = output.saveLayout(name, repetition, exported);
   }
-  return { type: 'run', case: name, repetition, mode: options.mode, target, caps,
+  return { type: 'run' as const, case: name, repetition, mode: options.mode, target, caps,
     map: board.scenario.map, fixture: cases[name].fixture, terminationPolicy: options.termination ?? 'adaptive',
     initialCost: B.budget(board.cells).total, startedAt, elapsedMs,
     cpuMs: cpuTime ? (cpuTime.user + cpuTime.system) / 1000 : null, cpuScope,
     cost, panelCost: budget?.panelCost ?? null, report, timed, completeReview: Boolean(report), metTarget,
-    layoutStatus: !result.board ? 'none' : !report ? 'unverified' : metTarget ? 'verified-target' : 'verified-below-target', layoutFile,
+    layoutStatus: (!result.board ? 'none' : !report ? 'unverified' : metTarget ? 'verified-target' : 'verified-below-target') as LayoutStatus, layoutFile,
     reviewWavesPerSecond: (timed ? timed.reviewWaves : report ?
-      report.ordinary.waves + (report.randomBoss?.waves ?? 0) + (report.boss?.waves ?? 0) : 0) / (elapsedMs / 1000),
+      report.ordinary!.waves + (report.randomBoss?.waves ?? 0) + (report.boss?.waves ?? 0) : 0) / (elapsedMs / 1000),
     completeReviewsPerMinute: timed ? timed.reviewed / (elapsedMs / 60000) : null };
 }
 
 // Default console output is human-readable and deliberately excludes profile
 // details; the same complete record is still written to the JSONL archive.
-function consoleLine(record) {
+type ConsoleRecord = { type: 'environment' } | { type: 'error'; case: string; message: string } |
+  { type: 'run'; case: string; elapsedMs: number; layoutStatus: LayoutStatus; cost: number | null };
+export function consoleLine(record: ConsoleRecord) {
   if (record.type === 'environment') return null;
   if (record.type === 'error') return record.case + ' 失败：' + record.message;
   if (record.type !== 'run') return null;
@@ -214,10 +243,10 @@ async function main(argv = process.argv.slice(2)) {
     for (const [name, selected] of Object.entries(suites)) console.log(name + ': ' + selected.join(', '));
     return;
   }
-  let gitCommit = null, gitDirty = null;
+  let gitCommit: string | null = null, gitDirty: boolean | null = null;
   try {
-    const git = args => execFileSync('git', args, {
-      cwd: path.join(__dirname, '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
+    const git = (args: string[]) => execFileSync('git', args, {
+      cwd: path.join(directory, '..'), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
     gitCommit = git(['rev-parse', 'HEAD']);
     gitDirty = Boolean(git(['status', '--porcelain']));
@@ -228,7 +257,7 @@ async function main(argv = process.argv.slice(2)) {
   const availableParallelism = os.availableParallelism();
   const jobs = resolveJobs(options.jobs, tasks.length, availableParallelism);
   const output = options['no-save'] ? null : createOutput(path.resolve(options['output-dir']), options);
-  const emit = record => {
+  const emit = (record: ConsoleRecord & Record<string, unknown>) => {
     output?.append(record);
     const line = options.jsonl ? JSON.stringify(record) : consoleLine(record);
     if (line !== null) console.log(line);
@@ -241,7 +270,7 @@ async function main(argv = process.argv.slice(2)) {
   let completed = 0;
   await runJobs(tasks, jobs, async task => {
     if (jobs === 1) return { record: await run(task.name, options, task.repetition, output), layout: null };
-    return runWorker(path.join(__dirname, 'benchmark-worker.cjs'), { task, options });
+    return runWorker<BenchmarkWorkerResult>(path.join(directory, 'benchmark-worker.ts'), { task, options } satisfies BenchmarkWorkerRequest);
   }, {
     onStart(task) {
       if (!options.jsonl) console.log('[' + task.index + '/' + tasks.length + '] ' + task.name
@@ -255,11 +284,10 @@ async function main(argv = process.argv.slice(2)) {
       completed++;
     },
     onError(task, error) {
-      emit({ type: 'error', case: task.name, repetition: task.repetition, taskIndex: task.index, jobs, message: error.message });
+      emit({ type: 'error', case: task.name, repetition: task.repetition, taskIndex: task.index, jobs, message: error instanceof Error ? error.message : String(error) });
     },
   });
   if (!options.jsonl) console.log('全部完成：' + completed + '/' + tasks.length + ' 个用例。');
 }
 
-if (require.main === module) main().catch(error => { console.error(error); process.exitCode = 1; });
-module.exports = { parse, workload, run, summary, consoleLine, selectCases };
+if (process.argv[1] && path.resolve(process.argv[1]) === filename) main().catch(error => { console.error(error); process.exitCode = 1; });
