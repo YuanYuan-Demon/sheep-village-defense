@@ -1,18 +1,27 @@
-'use strict';
 // Diagnostic only. The m0E obstacle footprint, pulse centers, status timeline,
 // BFS routes and solo multiplier are approximations; do not use for acceptance.
-const fs = require('node:fs');
-const path = require('node:path');
-const { parseArgs } = require('node:util');
-const { run: airborneDiagnostic } = require('./furnace-airborne-diagnostic.cjs');
-const configs = path.resolve(__dirname, '../../data/maps/barriers.json');
+import fs from 'node:fs';
+import path from 'node:path';
+import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { run as airborneDiagnostic } from './furnace-airborne-diagnostic.ts';
+import type { DiagnosticGlobals, DiagnosticRow } from './furnace-airborne-diagnostic.ts';
+import type { BattleEvent } from '../src/simulation/battle-contracts.ts';
+
+const filename = fileURLToPath(import.meta.url);
+const configs = path.resolve(path.dirname(filename), '../../data/maps/barriers.json');
+type VolcanoConfig = { kindId: string; rate: number; range: number; value: number[] };
+type Volcano = { id: string; x: number; y: number; range: number; period: number; ratio: number; cap: number; cloud: number };
+type Effects = { burn: boolean; cloud: boolean; reborn: boolean };
+type Group = { samples: number; passed: number; bossLeaks: number; bossLeakHP: number; children: number; childHPMin: number | null; childHPMax: number };
+type VolcanoRow = DiagnosticRow & { name: string; groups: Record<string, Group>; pulse: {burn: number; cloud: number}; leakTypes: Record<string, number> };
 const cases = [
   ['baseline',false,false,false], ['reborn-rate',false,false,true],
   ['burn-only',true,false,false], ['burn+cloud',true,true,false],
   ['burn+cloud+reborn-rate',true,true,true],
-];
-function deriveVolcanoes(data) {
-  return [['zhangai_huoshan2',6,3],['zhangai_huoshan1',3.5,6.5],['zhangai_huoshan1',8.5,6.5]]
+] as const;
+export function deriveVolcanoes(data: Record<string, VolcanoConfig>): Volcano[] {
+  return ([['zhangai_huoshan2',6,3],['zhangai_huoshan1',3.5,6.5],['zhangai_huoshan1',8.5,6.5]] as const)
     .map(([id,x,y])=>{
       const q=data[id];
       if(!q || q.kindId!=='1' || !Number.isFinite(q.rate) || q.rate<=0 ||
@@ -23,11 +32,11 @@ function deriveVolcanoes(data) {
         ratio:q.value[0],cap:q.value[1],cloud:q.value[2]};
     });
 }
-function replaceOnce(source, from, to) {
+function replaceOnce(source: string, from: string, to: string) {
   if (source.split(from).length!==2) throw Error('Diagnostic source marker changed: '+from);
   return source.replace(from,to);
 }
-function instrumentBattle(code,g,volcanoes,{burn,cloud,reborn}) {
+export function instrumentBattle(code: string,g: DiagnosticGlobals,volcanoes: readonly Volcano[],{burn,cloud,reborn}: Effects) {
   // Git checkout may use CRLF on Windows; keep exact markers in canonical LF form.
   code=code.replace(/\r\n/g,'\n');
   g.diagnosticVolcanoes=volcanoes;g.diagnosticEffects={burn,cloud};
@@ -63,18 +72,18 @@ function instrumentBattle(code,g,volcanoes,{burn,cloud,reborn}) {
   return code;
 }
 // Only the diagnostic's temporary combat module receives the hypothetical cloud lock.
-function instrumentTowerCombat(code) {
+export function instrumentTowerCombat(code: string) {
   return replaceOnce(code.replace(/\r\n/g,'\n'),
     "      if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;",
     "      if(frame < (tower.volcanicCloudUntil??0)){if(frame>0&&frame-1<tower.ready)tower.ready++;return;}\n      if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;");
 }
-async function run(samples=16, emit=()=>{}, {variant:selected}={}) {
+export async function run(samples=16, emit: (row: VolcanoRow) => void =()=>{}, {variant:selected}: {variant?: string}={}): Promise<VolcanoRow[]> {
   if(selected&&!cases.some(([name])=>name===selected))throw Error('Unknown diagnostic variant');
   const volcanoes=deriveVolcanoes(JSON.parse(fs.readFileSync(configs,'utf8')).barrier.data);
   const rows=[];
   for(const [name,burn,cloud,reborn] of cases.filter(([n])=>!selected||n===selected)){
-    const wolves=new Map(), groups={}, pulse={burn:0,cloud:0}, leakTypes={};
-    const group=k=>groups[k]??={samples:0,passed:0,bossLeaks:0,bossLeakHP:0,children:0,childHPMin:null,childHPMax:0};
+    const wolves=new Map<number, Extract<BattleEvent, {type:'spawn'}>>(), groups: Record<string, Group>={}, pulse={burn:0,cloud:0}, leakTypes: Record<string, number>={};
+    const group=(k: string)=>groups[k]??={samples:0,passed:0,bossLeaks:0,bossLeakHP:0,children:0,childHPMin:null,childHPMax:0};
     await airborneDiagnostic(samples,row=>{
       const result={name,...row,groups,pulse,leakTypes};rows.push(result);emit(result);
     },{variant:'euclidean+barrier',mode:'randomBoss',
@@ -98,11 +107,11 @@ async function run(samples=16, emit=()=>{}, {variant:selected}={}) {
           }else if(e.type==='leak'){
             const id=wolves.get(e.wolf)?.id??'unknown';
             leakTypes[id]=(leakTypes[id]??0)+1;
-            if(e.boss){const g=group(order[config.randomBossIndex]);g.bossLeaks++;g.bossLeakHP+=e.hp;}
+            if(e.boss){const g=group(order[config.randomBossIndex!]);g.bossLeaks++;g.bossLeakHP+=e.hp;}
           }else if(e.type==='diagnostic-volcano-burn')pulse.burn++;
           else if(e.type==='diagnostic-volcano-cloud')pulse.cloud++;
         }else if(result){
-          const g=group(order[config.randomBossIndex]);g.samples++;
+          const g=group(order[config.randomBossIndex!]);g.samples++;
           g.passed+=!result.leaks&&!result.pending?1:0;wolves.clear();
         }
       }
@@ -110,8 +119,7 @@ async function run(samples=16, emit=()=>{}, {variant:selected}={}) {
   }
   return rows;
 }
-module.exports={deriveVolcanoes,instrumentBattle,instrumentTowerCombat,run};
-if(require.main===module){
+if (process.argv[1] && path.resolve(process.argv[1]) === filename) {
   const {values}=parseArgs({options:{samples:{type:'string',default:'16'},variant:{type:'string'}}});
   run(Number(values.samples),row=>console.log(JSON.stringify(row)),{variant:values.variant})
     .catch(error => { console.error(error); process.exitCode = 1; });

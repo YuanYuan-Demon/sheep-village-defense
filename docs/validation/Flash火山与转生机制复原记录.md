@@ -17,7 +17,7 @@ Barrier.checkFire (1522 字节) 先扣除 buildingData.rate，冷却 <=0 后按 
 Monster.dead 785–788 使用 ReincarnateSkill.REINCARNATE_TIME=5，构造转生状态；BaseUnit.removeStatus 681 到期调用 startReincarnate。startReincarnate 248–258 只向 Monster 构造传 ID 和父级 level；其默认参数 [1,1,0,null,null]，第三参数 hpRate 默认1（构造 165–166）。refreshLevel 14–53 的成长多项式再乘 hpRate 和地图 unkennelSoloDifficulty。当前模型 spawnNear 继承父 multiplier；在本轮样本中用 waveHP 近似原版单口倍率，不能从该公式推断所有服务端难度规则。转生子单位 index=父index+i，沿当前方向的横向偏移调用 getShiftSubPos，MirrorSkill.DEFAULT_DISTANCE=750。父能飞且子不能飞时 initMonsterSkills 后 jostle；jostle 31 获取最近子坐标，若无合法点则 injured(hp)，否则向目标位置添加 shift 事件，时间=位移长度/1000。原版 initMonster 初始化 hp=hpMax 和 startMove；当前 pathFromPoint 是格级近似，未实现持续挤出和原版 A*，不能因调整倍率就称转生复原。
 
 ## 隔离实验
-`node defense-planner/scripts/furnace-volcano-diagnostic.cjs --samples 16`
+`node defense-planner/scripts/furnace-volcano-diagnostic.ts --samples 16`
 
 固定 #46 联合方案、同一16个正式随机BOSS波（10天空萝莉、6盗墓老大）。每组仅追加表中机制，共80次。障碍物中心为已推定3个矩形的中心；火山周期从模型 frame=0 开始计，严格距离使用整数截断近似；按现有仿真冰火结算，封塔暂停冷却并取消 extraShots，固定帧期限而非完整原版状态调度；未模拟传送中的免疫、连续坐标/移动、STATUS_DARK的表现或原版塔就绪动画。未改正式引擎，也未加入 #44/#45。火山实例注册仍缺直接地图文件证据。
 

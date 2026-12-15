@@ -56,8 +56,8 @@
   "calibration": [
     "defense-planner/scripts/battle-determinism.ts",
     "defense-planner/scripts/battle-trace.ts",
-    "defense-planner/scripts/furnace-airborne-diagnostic.cjs",
-    "defense-planner/scripts/furnace-volcano-diagnostic.cjs",
+    "defense-planner/scripts/furnace-airborne-diagnostic.ts",
+    "defense-planner/scripts/furnace-volcano-diagnostic.ts",
     "defense-planner/scripts/paired-calibration.ts",
     "defense-planner/scripts/player-calibration.ts"
   ],

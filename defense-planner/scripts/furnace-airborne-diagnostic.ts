@@ -1,14 +1,32 @@
-'use strict';
 // Diagnostic-only source instrumentation. Never use as a formal evaluator.
 // Explicitly scoped to the 144w furnace board, single exit, original sample seeds.
 // The hypothesized barrier footprint is not verified map-instance data.
-const fs = require('node:fs');
-const path = require('node:path');
-const os = require('node:os');
-const { pathToFileURL } = require('node:url');
-const { parseArgs } = require('node:util');
-const geometry = require('../src/simulation/flash-airborne-geometry.ts');
-const root = path.resolve(__dirname, '..');
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import geometry from '../src/simulation/flash-airborne-geometry.ts';
+import type { EvaluationBoard } from '../src/evaluation/board-constraints.ts';
+import type { TerrainBoard } from '../src/simulation/terrain.ts';
+import type { BattleEvent, BattleConfig, BattleResult } from '../src/simulation/battle-contracts.ts';
+
+const filename = fileURLToPath(import.meta.url);
+const root = path.resolve(path.dirname(filename), '..');
+type Mode = 'ordinary' | 'randomBoss';
+type DiagnosticBoard = EvaluationBoard & TerrainBoard;
+export type DiagnosticGlobals = Record<string, unknown>;
+export type DiagnosticEvent = BattleEvent | { type: 'diagnostic-volcano-burn'; frame: number; wolf: number } |
+  { type: 'diagnostic-volcano-cloud'; frame: number; tower: string };
+type Observation = { mode: Mode; i: number; order: readonly string[]; config: BattleConfig;
+  event?: DiagnosticEvent; result?: BattleResult };
+type LandingStats = { attempts: number; shifted: number; fallback: number };
+type FirstSample = { i: number; leaks: number; airLeaks: number; pending: number; bossLeaks: number };
+export type DiagnosticRow = { case: string; mode: Mode; samples: number; groundSteps: number; wins: number;
+  leaks: number; pending: number; bossLeaks: number; airLeaks: number; airCount: number; leftBottom: number;
+  routeMin: number; routeMax: number; routeSum: number; meanAirSteps: number | null; stats: LandingStats; first: FirstSample[] };
+type RunOptions = { variant?: string; mode?: string;
+  instrument?: (code: string, globals: DiagnosticGlobals, tempSrc: string) => string; observe?: (observation: Observation) => void };
 const footprints = 'F3 G3 H3 F4 G4 H4 F5 G5 H5 D7 E7 I7 J7 D8 E8 I8 J8'.split(' ');
 const cases = [
   { name: 'baseline', ring: false, barrier: false },
@@ -16,27 +34,27 @@ const cases = [
   { name: 'euclidean-only', ring: true, barrier: false },
   { name: 'euclidean+barrier', ring: true, barrier: true },
 ];
-function replaceOnce(source, from, to) {
+function replaceOnce(source: string, from: string, to: string) {
   if (source.split(from).length !== 2) throw Error('Diagnostic source marker changed: ' + from);
   return source.replace(from, to);
 }
 // Instrument only the temporary path-graph module, never the formal map data.
-function instrumentRouteGraph(source) {
+export function instrumentRouteGraph(source: string) {
   return replaceOnce(source.replace(/\r\n/g, '\n'),
     "const isOpen = (x: number, y: number) => flying ? canFly(board, x, y) : groundOpen(board, x, y, key => barriers.has(key));",
     "const isOpen = (x: number, y: number) => flying ? canFly(board, x, y) : groundOpen(board, x, y, key => barriers.has(key) || globalThis.diagnosticBlocked.has(key));");
 }
-async function run(samples = 16, emit = () => {}, {variant: selected, mode: selectedMode, instrument, observe} = {}) {
+export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () => {}, {variant: selected, mode: selectedMode, instrument, observe}: RunOptions = {}): Promise<DiagnosticRow[]> {
   if (!Number.isInteger(samples) || samples < 1 || samples > 10000) throw Error('samples must be 1..10000');
   if (selected && !cases.some(c=>c.name===selected)) throw Error('Unknown variant');
   if (selectedMode && !['ordinary','randomBoss'].includes(selectedMode)) throw Error('Unknown mode');
   const battleSource = fs.readFileSync(path.join(root, 'src/simulation/battle.ts'), 'utf8');
-  const board = JSON.parse(fs.readFileSync(path.join(root, 'layouts/烈焰熔炉-玩家-严谨挂机-144w.json'), 'utf8'));
+  const board = JSON.parse(fs.readFileSync(path.join(root, 'layouts/烈焰熔炉-玩家-严谨挂机-144w.json'), 'utf8')) as DiagnosticBoard;
   if (board.scenario.map !== 'm0E' || board.scenario.score !== 1799 || board.width !== 13 || board.height !== 10 ||
       Object.keys(board.cells).length !== 42) throw Error('Unexpected diagnostic board');
   const rows = [];
   for (const variant of cases.filter(c=>!selected||c.name===selected)) {
-    const g = globalThis;
+    const g = globalThis as unknown as DiagnosticGlobals;
     const globalKeys = ['diagnosticBlocked', 'diagnosticStats', 'diagnosticGeometry', 'diagnosticRing',
       'diagnosticVolcanoes', 'diagnosticEffects'];
     const previous = new Map(globalKeys.map(key => [key, { had: Object.hasOwn(g, key), value: g[key] }]));
@@ -85,29 +103,31 @@ async function run(samples = 16, emit = () => {}, {variant: selected, mode: sele
         import(pathToFileURL(path.join(tempSrc, 'simulation/battle.ts')).href),
         import(pathToFileURL(path.join(tempSrc, 'evaluation/stability.ts')).href),
       ]);
-      const B=battleModule.default,S=stabilityModule.default;
+      const B = battleModule.default as typeof import('../src/simulation/battle.ts').default;
+      const S = stabilityModule.default as typeof import('../src/evaluation/stability.ts').default;
     const graph=B.groundGraph(board);
     if (graph.exits.length!==1||graph.exits[0]!=='M6'||footprints.some(k=>{const [x,y]=B.position(k);return board.terrain[y][x]!==12||board.cells[k];}))
       throw Error('Diagnostic footprint or exit changed');
-    g.diagnosticRing=(board,mi,ma)=>geometry.ringCandidates({
+    g.diagnosticRing=(board: DiagnosticBoard,mi: number,ma: number)=>geometry.ringCandidates({
       width:board.width,height:board.height,center:B.position('M6'),minimum:mi,maximum:ma,
       isEffective:(x,y)=>board.terrain[y][x]!==20
     });
-    for(const mode of ['ordinary','randomBoss'].filter(m=>!selectedMode||m===selectedMode)){
+    for(const mode of (['ordinary','randomBoss'] as const).filter(m=>!selectedMode||m===selectedMode)){
       const {plan,waves}=S.prepareTraceReview(board,mode,samples);
       const sums={wins:0,leaks:0,pending:0,bossLeaks:0,airLeaks:0,airCount:0,leftBottom:0,routeMin:Infinity,routeMax:0,routeSum:0};
-      const first=[];
-      g.diagnosticStats={attempts:0,shifted:0,fallback:0};
+      const first: FirstSample[]=[];
+      const stats: LandingStats = {attempts:0,shifted:0,fallback:0};
+      g.diagnosticStats=stats;
       for(let i=0;i<waves.length;i++){
-        const {order,config}=waves[i],spawn=new Map();let airLeaks=0;
-        const result=B.simulate(plan,order,{...config,onEvent(e){
+        const {order,config}=waves[i],spawn=new Map<number, Extract<BattleEvent, {type:'spawn'}>>();let airLeaks=0;
+        const result=B.simulate(plan,order,{...config,onEvent(e: DiagnosticEvent){
           observe?.({mode,i,order,config,event:e});
           if(e.type==='spawn'){
             spawn.set(e.wolf,e);
             if(e.id==='sujiangl'&&Number.isInteger(e.queueIndex)){
               sums.airCount++;
-              if(e.x<board.width/2&&e.y>=board.height/2)sums.leftBottom++;
-              if(e.route){const n=e.route.length-1;sums.routeMin=Math.min(sums.routeMin,n);sums.routeMax=Math.max(sums.routeMax,n);sums.routeSum+=n;}
+              if('x' in e && e.x<board.width/2&&e.y>=board.height/2)sums.leftBottom++;
+              if('route' in e && e.route){const n=e.route.length-1;sums.routeMin=Math.min(sums.routeMin,n);sums.routeMax=Math.max(sums.routeMax,n);sums.routeSum+=n;}
             }
           }
           if(e.type==='leak'&&spawn.get(e.wolf)?.id==='sujiangl')airLeaks++;
@@ -118,8 +138,8 @@ async function run(samples = 16, emit = () => {}, {variant: selected, mode: sele
         sums.bossLeaks+=result.bossLeaks??0;sums.airLeaks+=airLeaks;
         if(i<3)first.push({i,leaks:result.leaks,airLeaks,pending:result.pending,bossLeaks:result.bossLeaks??0});
       }
-      const row={case:variant.name,mode,samples:waves.length,groundSteps:plan.routes.ground[0].length-1,...sums,
-        meanAirSteps:sums.airCount?sums.routeSum/sums.airCount:null,stats:{...g.diagnosticStats},first};
+      const row={case:variant.name,mode,samples:waves.length,groundSteps:plan.routes.ground[0]!.length-1,...sums,
+        meanAirSteps:sums.airCount?sums.routeSum/sums.airCount:null,stats:{...stats},first};
       rows.push(row);emit(row);
     }
     } finally {
@@ -132,8 +152,7 @@ async function run(samples = 16, emit = () => {}, {variant: selected, mode: sele
   }
   return rows;
 }
-module.exports={run,instrumentRouteGraph};
-if(require.main===module){
+if (process.argv[1] && path.resolve(process.argv[1]) === filename) {
   const {values}=parseArgs({options:{samples:{type:'string',default:'16'},variant:{type:'string'},mode:{type:'string'}}});
   run(Number(values.samples),row=>console.log(JSON.stringify(row)),{variant:values.variant,mode:values.mode})
     .catch(error => { console.error(error); process.exitCode = 1; });

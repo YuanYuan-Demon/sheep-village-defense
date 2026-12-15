@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const test=require('node:test');
-const {deriveVolcanoes,instrumentBattle,run}=require('../scripts/furnace-volcano-diagnostic.cjs');
+const {deriveVolcanoes,instrumentBattle,run}=require('../scripts/furnace-volcano-diagnostic.ts');
 test('原配置火山周期、范围与状态参数',()=>{
   const data=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../data/maps/barriers.json'),'utf8')).barrier.data;
   const v=deriveVolcanoes(data);
@@ -36,7 +36,7 @@ test('火山插桩对 LF/CRLF 源码一致且保持严格唯一标记检查',()=
 });
 
 test('障碍诊断只修改路径图副本且保持 LF/CRLF 和严格唯一标记检查',()=>{
-  const {instrumentRouteGraph}=require('../scripts/furnace-airborne-diagnostic.cjs');
+  const {instrumentRouteGraph}=require('../scripts/furnace-airborne-diagnostic.ts');
   const source=fs.readFileSync(path.resolve(__dirname,'../src/simulation/route-graph.ts'),'utf8').replace(/\r\n/g,'\n');
   const marker="const isOpen = (x: number, y: number) => flying ? canFly(board, x, y) : groundOpen(board, x, y, key => barriers.has(key));";
   const patched=instrumentRouteGraph(source);
@@ -47,7 +47,7 @@ test('障碍诊断只修改路径图副本且保持 LF/CRLF 和严格唯一标�
 });
 
 test('火山封塔插桩只修改临时攻击模块并保持唯一标记检查',()=>{
-  const {instrumentTowerCombat}=require('../scripts/furnace-volcano-diagnostic.cjs');
+  const {instrumentTowerCombat}=require('../scripts/furnace-volcano-diagnostic.ts');
   const source=fs.readFileSync(path.resolve(__dirname,'../src/simulation/tower-combat.ts'),'utf8').replace(/\r\n/g,'\n');
   const marker="      if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;";
   const patched=instrumentTowerCombat(source);

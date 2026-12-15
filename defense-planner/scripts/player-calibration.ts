@@ -15,7 +15,7 @@ type BattleApi = Pick<typeof import('../src/simulation/battle.ts').default, 'bud
 type StabilityApi = Pick<typeof import('../src/evaluation/stability.ts').default, 'canEvaluate' | 'validateCandidate' | 'evaluateLayout'>;
 export const counts = Object.freeze({ samples: 512, randomBossSamples: 128, bossSamples: 64 });
 export function parseIndex(markdown: string): PlayerEntry[] {
-  const entries = [];
+  const entries: PlayerEntry[] = [];
   const ids = new Set(), files = new Set();
   for (const line of markdown.split(/\r?\n/)) {
     const cols = line.split('|').map(s => s.trim());
@@ -28,7 +28,7 @@ export function parseIndex(markdown: string): PlayerEntry[] {
       throw new Error('Invalid or duplicate official layout entry: ' + id);
     }
     ids.add(id); files.add(file);
-    const scope = /此为 boss 波阵型|关底专用阵/.test(title + ' ' + remark) ? 'boss-only'
+    const scope: PlayerEntry['scope'] = /此为 boss 波阵型|关底专用阵/.test(title + ' ' + remark) ? 'boss-only'
       : /手操/.test(title) ? 'manual'
       : /极限阵/.test(title) ? 'extreme'
       : /挂机|可挂/.test(title) ? 'reported-idle' : 'unknown';

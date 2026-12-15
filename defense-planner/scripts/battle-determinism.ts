@@ -190,7 +190,7 @@ function main() {
     const pathMode=values['path-mode'] ?? (selectedReport ? reportPathMode(selectedReport) : 'static');
     if (selectedReport && pathMode !== reportPathMode(selectedReport))
       throw Error('Selection path mode does not match --path-mode');
-    if (!['static','dynamic'].includes(pathMode)) throw Error('Invalid --path-mode');
+    if (pathMode !== 'static' && pathMode !== 'dynamic') throw Error('Invalid --path-mode');
     const fd=values.events?fs.openSync(values.events,'w'):null;
     try{result=run(path.resolve(values['engine-root']),selection,Boolean(selection),fd===null?undefined:e=>fs.writeSync(fd,JSON.stringify(e)+'\n'),pathMode);}
     finally{if(fd!==null)fs.closeSync(fd);}
