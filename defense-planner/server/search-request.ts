@@ -1,7 +1,10 @@
 import BattleData from '../src/data/data.js';
-import B from '../src/simulation/battle.ts';
-import S from '../src/evaluation/stability.ts';
-import { maps } from '../src/evaluation/board-constraints.ts';
+import { position, faces } from '../src/simulation/grid-geometry.ts';
+import { canBuild, validateTerrain } from '../src/simulation/terrain.ts';
+import { supports, towers } from '../src/simulation/tower-attributes.ts';
+import { maxSamples, maxSearchSeconds } from '../src/evaluation/limits.ts';
+import type { EvaluationMap } from '../src/evaluation/board-constraints.ts';
+const maps: Readonly<Record<string, EvaluationMap>> = BattleData.maps;
 import { isRecord as record, isTowerType, isSupportType } from '../web/plan-state.ts';
 import type { GridKey, Endpoint } from '../src/simulation/grid-geometry.ts';
 import type { GridBoard } from '../src/simulation/terrain.ts';
@@ -24,7 +27,7 @@ export function validateSearch(input: unknown): SearchRequest {
   const bounds = { width, height };
   function contains(key: unknown): key is GridKey {
     if (typeof key !== 'string' || !/^[A-X](?:[1-9]|1[0-9]|2[0-4])$/.test(key)) return false;
-    const [x, y] = B.position(key);
+    const [x, y] = position(key);
     return x < bounds.width && y < bounds.height;
   }
   const barriers = board.barrierCells;
@@ -33,13 +36,13 @@ export function validateSearch(input: unknown): SearchRequest {
   const common = { width, height, cells: {}, barrierCells: barriers as GridKey[] | undefined };
   let grid: GridBoard;
   if (board.terrain != null) {
-    const terrain = S.validateTerrain(board.terrain);
+    const terrain = validateTerrain(board.terrain);
     if (terrain.length !== height || terrain[0].length !== width) throw new Error('地形尺寸与棋盘不一致。');
     grid = { ...common, terrain, entry: null, exit: null };
   } else {
     if (scenario.map !== 'm2') throw new Error('请先录入该关的地形。');
     const validEnd = (end: unknown): end is Endpoint => record(end) && contains(end.cell)
-      && B.faces(...B.position(end.cell), width, height).some(dir => dir === end.dir) && integer(end.length, 1, 4);
+      && faces(...position(end.cell), width, height).some(dir => dir === end.dir) && integer(end.length, 1, 4);
     if (!validEnd(entry) || !validEnd(exit) || entry.cell === exit.cell) throw new Error('出入口设置无效。');
     grid = { ...common, terrain: null, entry, exit };
   }
@@ -48,18 +51,18 @@ export function validateSearch(input: unknown): SearchRequest {
     if (!record(layout)) throw new Error('阵型格子数据无效。');
     const supports = new Map<string, number>();
     return Object.fromEntries(Object.entries(layout).map(([key, cell]): [GridKey, Building] => {
-      if (!record(cell) || !contains(key) || !B.canBuild(grid, ...B.position(key))) {
+      if (!record(cell) || !contains(key) || !canBuild(grid, ...position(key))) {
         throw new Error('阵型含不可建造的格子。');
       }
       if (cell.type === 'wall') return [key, { ...cell, type: 'wall' }];
       if (isSupportType(cell.type)) {
         const count = (supports.get(cell.type) ?? 0) + 1;
-        const limit = B.supports[cell.type]!.limit;
+        const limit = supports[cell.type]!.limit;
         if (limit !== null && count > limit) throw new Error('节日建筑超过数量限制。');
         supports.set(cell.type, count);
         return [key, { ...cell, type: cell.type }];
       }
-      if (!isTowerType(cell.type) || !integer(cell.level, 1, B.towers[cell.type].lev_max)
+      if (!isTowerType(cell.type) || !integer(cell.level, 1, towers[cell.type].lev_max)
           || (cell.gem != null && cell.gem !== '' && (typeof cell.gem !== 'string' || !Object.hasOwn(gemTypes, cell.gem)))) {
         throw new Error('阵型含无效的塔等级或宝石。');
       }
@@ -77,12 +80,12 @@ export function validateSearch(input: unknown): SearchRequest {
   if (typeof target !== 'number' || !Number.isFinite(target) || target < 0 || target > 1)
     throw new Error('目标稳定率须在 0% 至 100% 之间。');
   if (board.searchMode !== undefined && typeof board.searchMode !== 'string') throw new Error('搜索模式无效。');
-  if (caps.searchSeconds != null && !integer(caps.searchSeconds, 1, S.maxSearchSeconds)) throw new Error('搜索时长无效。');
+  if (caps.searchSeconds != null && !integer(caps.searchSeconds, 1, maxSearchSeconds)) throw new Error('搜索时长无效。');
   if (caps.searchSeed !== undefined && !integer(caps.searchSeed, 0, 0xffffffff)) throw new Error('搜索种子无效。');
   if (caps.profile !== undefined && typeof caps.profile !== 'boolean') throw new Error('性能统计开关无效。');
   function validateSamples(source: Record<string, unknown>): void {
     for (const key of ['samples', 'randomBossSamples', 'bossSamples'] as const) {
-      if (source[key] !== undefined && !integer(source[key], key === 'samples' ? 1 : 0, S.maxSamples))
+      if (source[key] !== undefined && !integer(source[key], key === 'samples' ? 1 : 0, maxSamples))
         throw Error('波次样本数无效。');
     }
   }

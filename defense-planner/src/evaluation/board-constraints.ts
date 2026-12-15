@@ -1,6 +1,8 @@
 import BattleData from '../data/data.js';
 import TerrainData from '../data/terrain-data.js';
 import B from '../simulation/battle.ts';
+import { validateTerrain } from '../simulation/terrain.ts';
+export { validateTerrain, parseTerrain } from '../simulation/terrain.ts';
 import type { BattleBoard } from '../simulation/battle-contracts.ts';
 import type { Routes } from '../simulation/route-graph.ts';
 import type { Budget, Building, TowerCell, Buildings } from '../simulation/tower-attributes.ts';
@@ -22,33 +24,6 @@ export const maps: Readonly<Record<string, EvaluationMap>> = B.maps;
 const terrainData: Readonly<Record<string, number[][] | undefined>> = TerrainData;
 function isTowerCell(cell: Building): cell is TowerCell {
   return B.towerTypes.some(type => type === cell.type);
-}
-
-const knownTiles = new Set([10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 31, 32,
-  41, 42, 43, 44, 45, 46, 50, 51, 52, 60, 61, 71, 72, 73, 74]);
-
-export function validateTerrain(input: unknown): number[][] {
-  if (!Array.isArray(input) || input.length < 3 || input.length > 24
-      || !Array.isArray(input[0]) || input[0].length < 3 || input[0].length > 24) {
-    throw new Error('地形须为 3 至 24 行、3 至 24 列的方格。');
-  }
-  const width = input[0].length;
-  const valid = input.every((row) => Array.isArray(row) && row.length === width
-    && row.every((tile: unknown) => typeof tile === 'number' && knownTiles.has(tile)));
-  if (!valid) throw new Error('地形各行须等宽，并使用支持的地形编号。');
-  const tiles = input.flat();
-  if (!tiles.includes(31) || !tiles.includes(32)) throw new Error('地形须包含入口和出口。');
-  for (const entry of [41, 43, 45]) {
-    if (tiles.includes(entry) && !tiles.includes(entry + 1)) throw new Error('传送入口缺少对应出口。');
-  }
-  return input.map((row: number[]) => [...row]);
-}
-
-export function parseTerrain(text: string): number[][] {
-  if (text.trim().startsWith('[')) return validateTerrain(JSON.parse(text));
-  const symbols: Record<string, number | undefined> = { '.': 10, '#': 20, S: 31, E: 32, '~': 14, '^': 17 };
-  return validateTerrain(text.trim().split(/\r?\n/).map((row) =>
-    [...row.replace(/\s/g, '').toUpperCase()].map((symbol) => symbols[symbol])));
 }
 
 export function loadBoard(mapId: string, customTerrain?: unknown): EvaluationBoard {

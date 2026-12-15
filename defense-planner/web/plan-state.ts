@@ -1,7 +1,10 @@
-import B from '../src/simulation/battle.ts';
-import S from '../src/evaluation/stability.ts';
+import { cellKey, position, faces } from '../src/simulation/grid-geometry.ts';
+import { towers, supports, towerTypes } from '../src/simulation/tower-attributes.ts';
+import { canBuild, validateTerrain } from '../src/simulation/terrain.ts';
+import { sampleDefaults, maxSamples, defaultSearchSeconds, maxSearchSeconds } from '../src/evaluation/limits.ts';
 import BattleData from '../src/data/data.js';
-import { maps } from '../src/evaluation/board-constraints.ts';
+import type { EvaluationMap } from '../src/evaluation/board-constraints.ts';
+const maps: Readonly<Record<string, EvaluationMap>> = BattleData.maps;
 import type { Endpoint, GridKey } from '../src/simulation/grid-geometry.ts';
 import type { GridBoard } from '../src/simulation/terrain.ts';
 import type { Building, SupportType, TowerType, SupportStat } from '../src/simulation/tower-attributes.ts';
@@ -14,17 +17,17 @@ export type Plan = ({ terrain: null; entry: Endpoint; exit: Endpoint } |
   scenario: { map: string; score: number }; limits: PlanLimits;
 };
 export const sampleFields = ['samples', 'randomBossSamples', 'bossSamples'] as const;
-const defaultLimits = { silver: 10000, target: 99, ...S.sampleDefaults, gems: {}, supports: false };
+const defaultLimits = { silver: 10000, target: 99, ...sampleDefaults, gems: {}, supports: false };
 const gemNames = BattleData.gems;
 export const supportLimit = ({ name, limit }: Pick<SupportStat, 'name' | 'limit'>): string =>
   name + '每图最多 ' + limit + ' 个。';
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 export function isTowerType(type: unknown): type is TowerType {
-  return typeof type === 'string' && B.towerTypes.some(t => t === type);
+  return typeof type === 'string' && towerTypes.some(t => t === type);
 }
 export function isSupportType(type: unknown): type is SupportType {
-  return typeof type === 'string' && Object.hasOwn(B.supports, type);
+  return typeof type === 'string' && Object.hasOwn(supports, type);
 }
 export const helpers = {
   integer(value: unknown, min: number, max: number, label: string): number {
@@ -34,7 +37,7 @@ export const helpers = {
   },
   contains(key: unknown, width: number, height: number): key is GridKey {
     if (typeof key !== 'string' || !/^[A-X](?:[1-9]|1[0-9]|2[0-4])$/.test(key)) return false;
-    const [x, y] = B.position(key);
+    const [x, y] = position(key);
     return x < width && y < height;
   },
 };
@@ -45,12 +48,12 @@ export function validatePlan(input: unknown): Plan {
   const { integer, contains } = helpers;
   const width = integer(input.width, 3, 24, '列数');
   const height = integer(input.height, 3, 24, '行数');
-  const terrain = input.terrain ? S.validateTerrain(input.terrain) : null;
+  const terrain = input.terrain ? validateTerrain(input.terrain) : null;
   if (terrain && (terrain.length !== height || terrain[0].length !== width)) throw new Error('地形大小与棋盘不一致。');
   function validateEnd(end: unknown): Endpoint {
     if (!isRecord(end) || !contains(end.cell, width, height))
       throw new Error('出入口需要在棋盘边缘并朝外。');
-    const dir = B.faces(...B.position(end.cell), width, height).find(d => d === end.dir);
+    const dir = faces(...position(end.cell), width, height).find(d => d === end.dir);
     if (!dir) throw new Error('出入口需要在棋盘边缘并朝外。');
     return { cell: end.cell, dir, length: integer(end.length, 1, 4, '引道长度') };
   }
@@ -65,11 +68,11 @@ export function validatePlan(input: unknown): Plan {
     const counts = new Map<SupportType, number>();
     return Object.fromEntries(Object.entries(source).map(([key, cell]): [GridKey, Building] => {
       if (!contains(key, width, height) || !isRecord(cell)) throw new Error('格子数据超出棋盘。');
-      if (!B.canBuild(grid, ...B.position(key))) throw new Error(key + ' 无法建造。');
+      if (!canBuild(grid, ...position(key))) throw new Error(key + ' 无法建造。');
       const { type } = cell;
       if (type === 'wall') return [key, { type: 'wall' }];
       if (isSupportType(type)) {
-        const support = B.supports[type]!;
+        const support = supports[type]!;
         const count = (counts.get(type) ?? 0) + 1;
         if (support.limit !== null && support.limit > 0 && count > support.limit) throw new Error(supportLimit(support));
         counts.set(type, count);
@@ -77,7 +80,7 @@ export function validatePlan(input: unknown): Plan {
       }
       if (!isTowerType(type) || (cell.gem && (typeof cell.gem !== 'string' || !Object.hasOwn(gemNames, cell.gem))))
         throw new Error(key + ' 的塔或宝石尚不支持。');
-      return [key, { type, level: integer(cell.level, 1, B.towers[type].lev_max, '塔等级'),
+      return [key, { type, level: integer(cell.level, 1, towers[type].lev_max, '塔等级'),
         gem: typeof cell.gem === 'string' ? cell.gem : '' }];
     }));
   }
@@ -99,20 +102,20 @@ export function validatePlan(input: unknown): Plan {
     scenario: { map: scenario.map, score: integer(scenario.score, 0, maps[scenario.map].scoreMax - 1, '积分') },
     limits: {
       silver: integer(limits.silver, 0, 20000000, '银币预算'), target: limits.target,
-      samples: integer(limits.samples, 1, S.maxSamples, '普通波样本数'),
-      randomBossSamples: integer(limits.randomBossSamples ?? defaultLimits.randomBossSamples, 0, S.maxSamples, '随机 BOSS 混合波样本数'),
-      bossSamples: integer(limits.bossSamples ?? defaultLimits.bossSamples, 0, S.maxSamples, '关底 BOSS 样本数'),
-      searchSeconds: integer(limits.searchSeconds ?? S.defaultSearchSeconds, 1, S.maxSearchSeconds, '持续搜索时长'),
+      samples: integer(limits.samples, 1, maxSamples, '普通波样本数'),
+      randomBossSamples: integer(limits.randomBossSamples ?? defaultLimits.randomBossSamples, 0, maxSamples, '随机 BOSS 混合波样本数'),
+      bossSamples: integer(limits.bossSamples ?? defaultLimits.bossSamples, 0, maxSamples, '关底 BOSS 样本数'),
+      searchSeconds: integer(limits.searchSeconds ?? defaultSearchSeconds, 1, maxSearchSeconds, '持续搜索时长'),
       gems, supports: limits.supports ?? false,
     },
   };
 }
 
 export function initialSelection(board: GridBoard): GridKey {
-  if (B.canBuild(board, 1, 1)) return 'B2';
+  if (canBuild(board, 1, 1)) return 'B2';
   for (let y = 0; y < board.height; y++) {
     for (let x = 0; x < board.width; x++) {
-      if (B.canBuild(board, x, y)) return B.cellKey(x, y);
+      if (canBuild(board, x, y)) return cellKey(x, y);
     }
   }
   return 'A1';

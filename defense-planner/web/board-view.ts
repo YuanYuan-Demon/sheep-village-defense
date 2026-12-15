@@ -1,6 +1,9 @@
-import B from '../src/simulation/battle.ts';
+import { outside, cellKey, faces, position } from '../src/simulation/grid-geometry.ts';
+import { findRoutes, walkSegments } from '../src/simulation/route-graph.ts';
+import { supports, budget as buildingBudget } from '../src/simulation/tower-attributes.ts';
 import BattleData from '../src/data/data.js';
-import { maps } from '../src/evaluation/board-constraints.ts';
+import type { EvaluationMap } from '../src/evaluation/board-constraints.ts';
+const maps: Readonly<Record<string, EvaluationMap>> = BattleData.maps;
 import type { Direction, Endpoint, GridKey } from '../src/simulation/grid-geometry.ts';
 import type { Route } from '../src/simulation/route-graph.ts';
 import type { Building, SupportStat } from '../src/simulation/tower-attributes.ts';
@@ -29,7 +32,7 @@ const formatNumber = (value: number) => format.format(value);
 
 export function boardBounds(state: Plan): BoardBounds {
   if (state.terrain) return { left: 0, top: 0, cols: state.width, rows: state.height };
-  const endpoints = [B.outside(state.entry), B.outside(state.exit)];
+  const endpoints = [outside(state.entry), outside(state.exit)];
   const left = Math.min(0, ...endpoints.map(([x]) => x));
   const top = Math.min(0, ...endpoints.map(([, y]) => y));
   return {
@@ -73,7 +76,7 @@ export function renderBoard({ document, state, selected, buildingName, createBui
   let hasSupport = false;
   for (let y = 0; y < state.height; y++) {
     for (let x = 0; x < state.width; x++) {
-      const key = B.cellKey(x, y);
+      const key = cellKey(x, y);
       const cell = state.cells[key];
       const button = document.createElement('button');
       button.type = 'button';
@@ -84,7 +87,7 @@ export function renderBoard({ document, state, selected, buildingName, createBui
       const tile = state.terrain?.[y]?.[x];
       if (cell) {
         const wall = cell.type === 'wall';
-        const support = B.supports[cell.type];
+        const support = supports[cell.type];
         const name = document.createElement('span');
         name.className = 'tile-name';
         caption = buildingName(cell.type);
@@ -147,30 +150,30 @@ export function renderBoard({ document, state, selected, buildingName, createBui
     for (let step = 1; step <= endpoint.length; step++) {
       const approach = document.createElement('span');
       approach.className = 'approach';
-      place(approach, ...B.outside(endpoint, step));
+      place(approach, ...outside(endpoint, step));
       grid.append(approach);
     }
     const gate = document.createElement('span');
     gate.className = 'gate';
     gate.textContent = label;
-    place(gate, ...B.outside(endpoint));
+    place(gate, ...outside(endpoint));
     grid.append(gate);
   }
   $('board').replaceChildren(grid);
 
-  const routeSets = B.findRoutes(state);
+  const routeSets = findRoutes(state);
   const routes = routeSets.ground.filter((route): route is Route => route !== null);
   renderRoutes($('route'), routes, bounds);
   $('route-legend').hidden = !routes.length;
   $('upgrade-legend').hidden = !addedLevel;
   $('support-legend').hidden = !hasSupport;
-  const lengths = routes.map((path) => B.walkSegments(path).length);
+  const lengths = routes.map((path) => walkSegments(path).length);
   const shortest = Math.min(...lengths);
   const longest = Math.max(...lengths);
   $('route-length').textContent = !needsTerrain && lengths.length && lengths.length === routeSets.ground.length
     ? (shortest === longest ? String(shortest) : shortest + '–' + longest) : '—';
 
-  const budget = B.budget(state.cells, state.baseline);
+  const budget = buildingBudget(state.cells, state.baseline);
   $('full-cost').textContent = formatNumber(budget.total);
   $('panel-cost').textContent = formatNumber(budget.panelCost);
   $('extra-cost').textContent = formatNumber(budget.incremental);
@@ -181,7 +184,7 @@ export function renderBoard({ document, state, selected, buildingName, createBui
     return item;
   });
   $('gem-counts').replaceChildren(...(gems.length ? gems : ['无']));
-  $('base-label').textContent = '底阵造价 ' + formatNumber(B.budget(state.baseline).total) + ' 银币 · 原址复用';
+  $('base-label').textContent = '底阵造价 ' + formatNumber(buildingBudget(state.baseline).total) + ' 银币 · 原址复用';
   ($('width') as HTMLInputElement).value = String(state.width);
   ($('height') as HTMLInputElement).value = String(state.height);
   $('manual-ends').hidden = needsTerrain || Boolean(state.terrain);
@@ -193,7 +196,7 @@ export function renderBoard({ document, state, selected, buildingName, createBui
     document.querySelector<HTMLElement>('[data-tool="' + key + '"]')!.hidden = Boolean(state.terrain);
     if (state.terrain) continue;
     const end = state[key];
-    const available = B.faces(...B.position(end.cell), state.width, state.height);
+    const available = faces(...position(end.cell), state.width, state.height);
     const select = $(key + '-dir') as HTMLSelectElement;
     select.replaceChildren(...available.map(direction => {
       const option = document.createElement('option');

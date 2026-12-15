@@ -1,4 +1,6 @@
 import B from '../simulation/battle.ts';
+import { sampleDefaults, maxSamples } from './limits.ts';
+export { sampleDefaults, maxSamples } from './limits.ts';
 import type { BattleConfig, BattleResult, TerminationPolicy } from '../simulation/battle-contracts.ts';
 import type { Routes } from '../simulation/route-graph.ts';
 import { sampleWaves, sampleBossWaves, sampleRandomBossWaves, describeBossWave, waveConfig, replayConfig } from './wave-sampling.ts';
@@ -9,8 +11,6 @@ import { stats, addResult } from './evaluation-stats.ts';
 import type { EvaluationStats, WinCount } from './evaluation-stats.ts';
 
 export const reviewSeeds = { ordinary: 0x0cb715e1, randomBoss: 0x7efb2dac, boss: 0x9f418f35 };
-export const sampleDefaults = { samples: 512, randomBossSamples: 128, bossSamples: 64 };
-export const maxSamples = 10000;
 const sampleKeys = ['samples', 'randomBossSamples', 'bossSamples'] as const;
 const goal = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 export type ReviewMode = keyof typeof reviewSeeds;

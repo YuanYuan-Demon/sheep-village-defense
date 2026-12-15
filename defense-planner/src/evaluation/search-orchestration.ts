@@ -1,4 +1,6 @@
 import B from '../simulation/battle.ts';
+import { defaultSearchSeconds, maxSearchSeconds } from './limits.ts';
+export { defaultSearchSeconds, maxSearchSeconds } from './limits.ts';
 import TerrainData from '../data/terrain-data.js';
 import LayoutSolver from '../optimizer/solver.ts';
 import SolverEvaluation from '../optimizer/solver-evaluation.ts';
@@ -65,8 +67,6 @@ export type SearchRules = { canUseRoutes: CanUseRoutes; withinBudget: typeof wit
   references: Reference[]; referenceSeed: Buildings | null; economy?: boolean };
 const terrainData: Readonly<Record<string, number[][] | undefined>> = TerrainData;
 
-export const defaultSearchSeconds = 60;
-export const maxSearchSeconds = 3600;
 // The 23,738-silver Kaxi layout also ships as a portable plan in layouts/.
 const kaxiReference: Buildings = Object.fromEntries([
   ...'F1 J1 D2 D3 G4 E5 J5 H6 F7 E6 I4 J7'.split(' ').map((key): [string, Building] => [key, { type: 'wall' }]),

@@ -1,4 +1,6 @@
-import B from '../src/simulation/battle.ts';
+import { position } from '../src/simulation/grid-geometry.ts';
+import { canBuild } from '../src/simulation/terrain.ts';
+import { towers, supports, towerTypes } from '../src/simulation/tower-attributes.ts';
 import { isTowerType, isSupportType, supportLimit } from './plan-state.ts';
 import type { Plan } from './plan-state.ts';
 import type { GridKey } from '../src/simulation/grid-geometry.ts';
@@ -36,9 +38,9 @@ export function createBuildingUi({ document, getPlan, getSelected, updateBoard, 
   function buildingName(id: string): string {
     if (id === 'wall') return '墙';
     if (!id) return '空地';
-    const support = B.supports[id];
+    const support = supports[id];
     if (support) return support.name;
-    if (isTowerType(id)) return B.towers[id].name;
+    if (isTowerType(id)) return towers[id].name;
     throw Error('Unknown building: ' + id);
   }
 
@@ -67,7 +69,7 @@ export function createBuildingUi({ document, getPlan, getSelected, updateBoard, 
     const trigger = $('cell-type') as HTMLButtonElement;
     const menu = $('cell-type-menu');
     const picker = $('cell-type-picker');
-    const groups: [string, string[]][] = [['', ['']], ['防御塔', B.towerTypes], ['辅助建筑', ['wall', ...Object.keys(B.supports)]]];
+    const groups: [string, string[]][] = [['', ['']], ['防御塔', towerTypes], ['辅助建筑', ['wall', ...Object.keys(supports)]]];
     for (const [title, types] of groups) {
       if (title) {
         const heading = document.createElement('div');
@@ -134,14 +136,14 @@ export function createBuildingUi({ document, getPlan, getSelected, updateBoard, 
 
   function chooseCellBuilding(type: string) {
     const state = getPlan(), selected = getSelected();
-    const [x, y] = B.position(selected);
+    const [x, y] = position(selected);
     if (($('cell-type') as HTMLButtonElement).disabled ||
         x < 0 || y < 0 || x >= state.width || y >= state.height ||
-        !B.canBuild(state, x, y)) return;
+        !canBuild(state, x, y)) return;
     if (type && type !== 'wall' && !isTowerType(type) && !isSupportType(type)) return;
     if ((state.cells[selected]?.type || '') === type) return;
     if (isSupportType(type)) {
-      const support = B.supports[type]!;
+      const support = supports[type]!;
       const count = Object.entries(state.cells).filter(([key, cell]) => key !== selected && cell.type === type).length;
       if (support.limit !== null && support.limit > 0 && count >= support.limit) {
         renderEditor();
@@ -152,7 +154,7 @@ export function createBuildingUi({ document, getPlan, getSelected, updateBoard, 
     } else if (isTowerType(type)) {
       const old = state.cells[selected];
       const previousTower = old && 'level' in old ? old : undefined;
-      state.cells[selected] = { type, level: Math.min(previousTower?.level ?? 1, B.towers[type].lev_max), gem: previousTower?.gem ?? '' };
+      state.cells[selected] = { type, level: Math.min(previousTower?.level ?? 1, towers[type].lev_max), gem: previousTower?.gem ?? '' };
     } else if (type === 'wall') state.cells[selected] = { type };
     else delete state.cells[selected];
     updateBoard();
@@ -165,7 +167,7 @@ export function createBuildingUi({ document, getPlan, getSelected, updateBoard, 
   }
 
   function initBuildTools() {
-    for (const type of B.towerTypes) {
+    for (const type of towerTypes) {
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.tool = 'build';

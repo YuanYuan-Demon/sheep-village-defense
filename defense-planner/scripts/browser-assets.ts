@@ -44,6 +44,7 @@ const coreAssets = [
   "src/optimizer/solver-alns.js",
   "src/optimizer/solver-alns-policy.js",
   "src/optimizer/solver.js",
+  "src/evaluation/limits.js",
   "src/evaluation/wave-sampling.js",
   "src/evaluation/board-constraints.js",
   "src/evaluation/evaluation-stats.js",
