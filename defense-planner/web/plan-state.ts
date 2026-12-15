@@ -4,11 +4,11 @@ import { canBuild, validateTerrain } from '../src/simulation/terrain.ts';
 import { sampleDefaults, maxSamples, defaultSearchSeconds, maxSearchSeconds } from '../src/evaluation/limits.ts';
 import BattleData from '../src/data/data.js';
 import type { EvaluationMap } from '../src/evaluation/board-constraints.ts';
-const maps: Readonly<Record<string, EvaluationMap>> = BattleData.maps;
 import type { Endpoint, GridKey } from '../src/simulation/grid-geometry.ts';
 import type { GridBoard } from '../src/simulation/terrain.ts';
 import type { Building, SupportType, TowerType, SupportStat } from '../src/simulation/tower-attributes.ts';
 
+const maps: Readonly<Record<string, EvaluationMap>> = BattleData.maps;
 export type PlanLimits = { silver: number; target: number; samples: number; randomBossSamples: number;
   bossSamples: number; searchSeconds: number; gems: Record<string, number>; supports: boolean };
 export type Plan = ({ terrain: null; entry: Endpoint; exit: Endpoint } |

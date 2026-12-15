@@ -3,13 +3,13 @@ import { findRoutes, walkSegments } from '../src/simulation/route-graph.ts';
 import { supports, budget as buildingBudget } from '../src/simulation/tower-attributes.ts';
 import BattleData from '../src/data/data.js';
 import type { EvaluationMap } from '../src/evaluation/board-constraints.ts';
-const maps: Readonly<Record<string, EvaluationMap>> = BattleData.maps;
 import type { Direction, Endpoint, GridKey } from '../src/simulation/grid-geometry.ts';
 import type { Route } from '../src/simulation/route-graph.ts';
 import type { Building, SupportStat } from '../src/simulation/tower-attributes.ts';
 import type { Plan } from './plan-state.ts';
 import { gemColor } from './gem-ui.ts';
 
+const maps: Readonly<Record<string, EvaluationMap>> = BattleData.maps;
 export type BoardBounds = { left: number; top: number; cols: number; rows: number };
 type BoardViewOptions = {
   document: Document; state: Plan; selected: GridKey;

@@ -30,7 +30,7 @@ git submodule sync --recursive
 git submodule update --init --recursive
 ```
 
-新克隆也可使用 `git clone --recurse-submodules https://github.com/YuanYuan-Demon/sheep-village-defense.git`。运行 `build-data.cjs` 或开发 Vue 工具前需要初始化子模块。
+新克隆也可使用 `git clone --recurse-submodules https://github.com/YuanYuan-Demon/sheep-village-defense.git`。运行 `build-data.ts` 或开发 Vue 工具前需要初始化子模块。
 
 ## 持续集成（GitHub Actions）
 

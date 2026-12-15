@@ -122,7 +122,7 @@
 
 工具与索引分离，不修改游戏规则、布局或 Battle Trace。默认离线预览，不访问网络或写入文件；需要实际采集时，仅在获得作者授权或具备合法下载权且符合平台规则的范围内操作。不会自动读取浏览器 cookies、凭据或绕过平台限制。合集批量采集只在用户显式选择索引中对应 collectionId 的记录后进行。没有分P的链接默认仅取 P1，合集导航入口排除；需要全部分P时使用 --discover 或 --all-parts。用户提供的待核验链接可显式选择进行元数据探测。
 
-依赖 Node.js 20+、yt-dlp、FFmpeg（含 ffprobe），工具均须在 PATH。Windows 可使用：
+依赖 Node.js 24+、yt-dlp、FFmpeg（含 ffprobe），工具均须在 PATH。Windows 可使用：
 
 ```powershell
 winget install yt-dlp.yt-dlp
@@ -176,7 +176,7 @@ npm --prefix defense-planner run video:collect -- --collection 8670291 --all-par
 
 ## 本地 Frame Extractor
 
-将已获授权且完成下载的本地录像解码为原始分辨率图片和机器可读时间索引（默认 PNG，可选 JPEG、WebP 有损及无损）。Frame Extractor 不下载视频、不访问网络、不执行 OCR，不识别狼、技能、血条或阵容，也不把抽帧结果直接作为原版规则真值。使用 Node.js 20+、FFmpeg 5.1+ 和 ffprobe（均在 PATH）；不增加 npm 依赖。
+将已获授权且完成下载的本地录像解码为原始分辨率图片和机器可读时间索引（默认 PNG，可选 JPEG、WebP 有损及无损）。Frame Extractor 不下载视频、不访问网络、不执行 OCR，不识别狼、技能、血条或阵容，也不把抽帧结果直接作为原版规则真值。使用 Node.js 24+、FFmpeg 5.1+ 和 ffprobe（均在 PATH）；不增加 npm 依赖。
 
 从仓库根目录执行：
 

@@ -4,7 +4,6 @@ import { canBuild, validateTerrain } from '../src/simulation/terrain.ts';
 import { supports, towers } from '../src/simulation/tower-attributes.ts';
 import { maxSamples, maxSearchSeconds } from '../src/evaluation/limits.ts';
 import type { EvaluationMap } from '../src/evaluation/board-constraints.ts';
-const maps: Readonly<Record<string, EvaluationMap>> = BattleData.maps;
 import { isRecord as record, isTowerType, isSupportType } from '../web/plan-state.ts';
 import type { GridKey, Endpoint } from '../src/simulation/grid-geometry.ts';
 import type { GridBoard } from '../src/simulation/terrain.ts';
@@ -12,6 +11,7 @@ import type { Building } from '../src/simulation/tower-attributes.ts';
 import type { SearchBoard, SearchCaps } from '../src/evaluation/search-orchestration.ts';
 import type { SearchRequest } from '../web/search-protocol.ts';
 
+const maps: Readonly<Record<string, EvaluationMap>> = BattleData.maps;
 const gemTypes = BattleData.gems;
 const integer = (value: unknown, min: number, max: number): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max;
@@ -49,17 +49,17 @@ export function validateSearch(input: unknown): SearchRequest {
 
   function validateLayout(layout: unknown): Record<GridKey, Building> {
     if (!record(layout)) throw new Error('阵型格子数据无效。');
-    const supports = new Map<string, number>();
+    const supportCounts = new Map<string, number>();
     return Object.fromEntries(Object.entries(layout).map(([key, cell]): [GridKey, Building] => {
       if (!record(cell) || !contains(key) || !canBuild(grid, ...position(key))) {
         throw new Error('阵型含不可建造的格子。');
       }
       if (cell.type === 'wall') return [key, { ...cell, type: 'wall' }];
       if (isSupportType(cell.type)) {
-        const count = (supports.get(cell.type) ?? 0) + 1;
+        const count = (supportCounts.get(cell.type) ?? 0) + 1;
         const limit = supports[cell.type]!.limit;
         if (limit !== null && count > limit) throw new Error('节日建筑超过数量限制。');
-        supports.set(cell.type, count);
+        supportCounts.set(cell.type, count);
         return [key, { ...cell, type: cell.type }];
       }
       if (!isTowerType(cell.type) || !integer(cell.level, 1, towers[cell.type].lev_max)
