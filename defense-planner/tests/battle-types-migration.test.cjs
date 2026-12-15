@@ -14,7 +14,7 @@ test('compatibility entry exposes the same engine object and the browser emits t
   assert.doesNotMatch(source,/from ['"][^'"]+\.ts['"]/);
 });
 test('static absent route preserves event index and the next live actor remains focusable',()=>{
-  const board={width:5,height:3,terrain:[[31,20,20,20,32],[20,20,20,20,20],[31,10,10,10,32]],cells:{B3:{type:'shaota',level:1}}};
+  const board={width:5,height:4,terrain:[[31,20,20,20,32],[20,20,20,20,20],[31,10,10,10,32],[20,10,20,20,20]],cells:{B4:{type:'shaota',level:1}}};
   const plan=Battle.prepare(board);
   assert.equal(plan.routes.ground[0],null);
   assert.ok(plan.routes.ground[1]);
@@ -25,6 +25,6 @@ test('static absent route preserves event index and the next live actor remains 
   const spawns=events.filter(e=>e.type==='spawn');
   assert.deepEqual(spawns.map(e=>e.wolf),[0,1]);
   assert.equal(events.find(e=>e.type==='leak'&&e.wolf===0).reason,'no-route');
-  assert.ok(events.some(e=>e.type==='focus'&&e.wolf===1&&e.towers.includes('B3')));
+  assert.ok(events.some(e=>e.type==='focus'&&e.wolf===1&&e.towers.includes('B4')));
   assert.equal(result.pending,0);
 });
