@@ -44,6 +44,8 @@ Windows 原生环境是主要开发及验收环境，性能对照优先保持硬
 - 同版本确定性针对当前检出提交（不是历史固定引擎），静态、动态模式各由独立 Node 进程重复 640 个固定样本（随机 BOSS 128、普通 512），共 2560 场；逐波核对输入、完整结果哈希、结算及环境身份。`--require-identical` 出现差异、覆盖缺失或证据错误时失败，保留扫描及差异报告 14 天。报告中的非有限数保留为规范化 `{nonfinite: ...}` 标记，避免 JSON 把 Infinity 静默写成 null 而无法复核结果哈希；旧报告仍可使用非门禁的普通比较。确定性不等于原版准确性或零漏达标。
 - 每次规划器相关完整 CI 运行一次正式站点构建（独立构建测试仍保留）；main push 上传正式产物，不重复全量回归。相同 ref 的旧 CI 自动取消。
 
+- 对明确要求行为保持的 PR，添加 `verify-equivalence` 标签后，在下一次完整 determinism Job 中额外使用同一 runner 和 Node 版本、独立干净 main 基线工作树运行静态、动态各 640 波，与当前合并预览的第一次扫描逐波严格比较。保留两份提交身份、完整结果及差异证据，差异阻止门禁；不替代原来的 2560 场重复验证。故意修改游戏规则的 PR 不应使用此标签。仅覆盖固定样本，不能证明性能或全局求解结果一致。
+
 ## 本机主要验收
 
 在独立、干净的 Windows 工作树中针对待合并的固定提交或合并预览执行。新引入功能和缺陷修复必须补充相应回归；普通功能 PR 默认完整功能回归，纯文档/配置变更按影响范围选择验证，说明未执行事项。大规模战斗采样按实际引擎影响决定，不无条件重复已经验证的相同输入/引擎。
@@ -57,7 +59,7 @@ $env:FRAME_EXTRACTOR_REQUIRE_FFMPEG = "1"
 node --test data/tests/*.test.cjs
 node data/scripts/extract-wolf-growth.cjs
 node data/scripts/extract-extra-config.cjs
-node defense-planner/scripts/build-data.cjs
+node defense-planner/scripts/build-data.ts
 git diff --exit-code -- data/ defense-planner/src/data/
 git status --short
 npm --prefix defense-planner test

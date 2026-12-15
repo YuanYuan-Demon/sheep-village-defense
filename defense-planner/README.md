@@ -84,7 +84,7 @@ mode-summary 的 status=complete 表示指定抽样已执行；all 模式中不�
 
 ## Frame Extractor（本地录像抽帧）
 
-复用仓库根目录的 Video Collector 缓存，不联网，不下载媒体，不改变战斗仿真。默认离线预览；显式选择已采集的 BV/分P 后才写入原分辨率图片和带 PTS 的 JSONL 帧索引。默认 PNG；可选 JPEG、WebP 有损及无损。需要 Node.js 20+；实际抽帧需要 FFmpeg 5.1+（含 ffprobe）。详细用法、输出规范与限制见[录像校准说明](../docs/validation/README.md#本地-frame-extractor)。
+复用仓库根目录的 Video Collector 缓存，不联网，不下载媒体，不改变战斗仿真。默认离线预览；显式选择已采集的 BV/分P 后才写入原分辨率图片和带 PTS 的 JSONL 帧索引。默认 PNG；可选 JPEG、WebP 有损及无损。需要 Node.js 24+；实际抽帧需要 FFmpeg 5.1+（含 ffprobe）。详细用法、输出规范与限制见[录像校准说明](../docs/validation/README.md#本地-frame-extractor)。
 
 ```powershell
 npm --prefix defense-planner run video:frames -- --id BV1TEad6nErK
@@ -122,12 +122,14 @@ Chamfer 默认启用分P内位置缓存，每帧仍验证形状与颜色，定�
 
 Web 搜索传输层：本地 NDJSON 请求、静态站点 Worker 与 worker 入口迁入 TypeScript，共享 SearchRequest/SearchMessage 契约；浏览器资源地址仍为原 .js，站点构建与本地服务使用原有类型擦除机制。
 
-Web 主界面中的方案数据校验、默认选择、存储历史及棋盘编辑操作迁入 `plan-state.ts`、`plan-storage.ts` 与 `board-editor.ts`。原 `app.js` 只调用共享逻辑并负责 DOM 交互，保留原存储键、历史容量、页面资源 URL 和用户阵容格式。
+Web 主界面中的方案数据校验、默认选择、存储历史及棋盘编辑操作迁入 `plan-state.ts`、`plan-storage.ts` 与 `board-editor.ts`。现由 `app.ts` 调用共享逻辑并负责 DOM 交互，保留原存储键、历史容量、页面资源 URL 和用户阵容格式。
 
 地图分组、菜单键盘交互与聚焦由 `map-picker.ts` 负责；评估总览、零漏率、置信区间、预算及残余威胁展示由 `report-view.ts` 负责。原 DOM 结构、地图顺序和结果文案保持不变。
 
 BOSS 预览由 `boss-playback.ts` 管理帧、集火、播放与重置；`search-controller.ts` 管理评估/搜索任务、取消、报告提交与保存。求解器返回候选只替换阵容格子，原编辑器地形、场景与预算保持不变。
 
 ### 重构前后固定样本对照
+
+PR 可通过 `verify-equivalence` 标签启用上述对照的 CI 门禁（下一次完整 determinism Job 生效）。
 
 使用 Windows + Node.js 24.22.3，在同一运行器上准备 main 与候选分支两个 clean worktree。用候选分支的 `scripts/battle-determinism.ts --engine-root <worktree> --path-mode static|dynamic --output <worktree 外的报告文件>` 分别生成扫描报告，再用 `--compare <main.json> <candidate.json> --compare-versions --output <comparison.json>` 严格比较。跨版本模式必须是两个不同的提交、同一运行环境、相同的 640 条固定输入和全部结果哈希；默认同提交确定性检查仍拒绝不同提交。对照仅覆盖选定样本，不能代替完整回归、性能或真实浏览器验收。

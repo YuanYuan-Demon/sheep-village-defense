@@ -188,6 +188,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
@@ -201,6 +202,18 @@ jobs:
           node defense-planner/scripts/battle-determinism.ts --path-mode "$mode" --output "$out/$mode-scan-1.json"
           node defense-planner/scripts/battle-determinism.ts --path-mode "$mode" --output "$out/$mode-scan-2.json"
           node defense-planner/scripts/battle-determinism.ts --compare "$out/$mode-scan-1.json" "$out/$mode-scan-2.json" --require-identical --output "$out/$mode-comparison.json"
+      - name: Compare base and candidate fixed battle inputs
+        if: contains(github.event.pull_request.labels.*.name, 'verify-equivalence')
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          out="$(cygpath -u "$RUNNER_TEMP")/battle-determinism"
+          baseline="$(cygpath -u "$RUNNER_TEMP")/sheep-base"
+          mode="${{ matrix.mode }}"
+          git worktree add --detach "$baseline" "$BASE_SHA"
+          trap 'git worktree remove --force "$baseline"' EXIT
+          node defense-planner/scripts/battle-determinism.ts --engine-root "$(cygpath -w "$baseline")" --path-mode "$mode" --output "$out/$mode-base.json"
+          node defense-planner/scripts/battle-determinism.ts --compare "$out/$mode-base.json" "$out/$mode-scan-1.json" --compare-versions --output "$out/$mode-migration.json"
       - name: Archive determinism evidence
         if: always()
         uses: actions/upload-artifact@v7
