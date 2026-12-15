@@ -86,6 +86,7 @@ export function createSearchController({ getPlan, setPlan, valid, clearOutput, r
         const source: SearchBoard = refining ? { ...board, searchMode: 'refine' }
           : { ...board, searchMode: economy ? 'economy' : timing ? 'timed' : undefined, searchReference: savedReference(board) };
         const found = await S.search(source, board.limits, board.limits.target / 100, checkpoint, async (count, stage, detail) => {
+          task.signal.throwIfAborted();
           if (timing && detail) {
             showStatus('剩余 ' + detail.remaining + ' 秒 · 已迭代 ' + formatNumber(detail.rounds)
               + ' 轮 · ' + formatNumber(detail.reviewed) + ' 阵完成复测'
@@ -121,6 +122,7 @@ export function createSearchController({ getPlan, setPlan, valid, clearOutput, r
           : '时间到，未找到完成复测的合法阵容；当前棋盘不满足搜索约束，未作为结果返回。', !selectedBoard);
         return;
       }
+      if (task.signal.aborted) return;
       if (!selectedBoard) throw Error('没有可评估的合法阵容。');
       review ??= await S.evaluateLayout(selectedBoard, waveProgress);
       if (task.signal.aborted) return;

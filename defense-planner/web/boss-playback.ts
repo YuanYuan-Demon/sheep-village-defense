@@ -158,6 +158,7 @@ export function createBossPlayback({ document, getPlan, boardBounds, showStatus 
       });
       plot.append(grid, routes, layer);
       $('boss-board').replaceChildren(plot);
+      if (bossSession?.timer != null) setBossRunning(false);
       bossSession = { ...setup, bounds, layer, routes, markers: new Map(), timer: null, done: false, bossEscapes: [] };
       $('boss-title').textContent = maps[state.scenario.map].name + ' · 关底 BOSS';
       resetBoss();
