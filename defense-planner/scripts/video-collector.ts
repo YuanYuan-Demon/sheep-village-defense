@@ -187,7 +187,7 @@ function run(exe: string, args: string[], capture = false, spawn: typeof spawnSy
   const result = spawn(exe, args, { shell: false, windowsHide: true,
     stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     ...(capture ? { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 } : {}) });
-  if (result.error?.code === 'ENOENT') throw new Error('缺少依赖 ' + exe + '，请安装并确认已加入 PATH（Windows: winget install --id ' + (exe === 'yt-dlp' ? 'yt-dlp.yt-dlp' : 'Gyan.FFmpeg') + ' -e）');
+  if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') throw new Error('缺少依赖 ' + exe + '，请安装并确认已加入 PATH（Windows: winget install --id ' + (exe === 'yt-dlp' ? 'yt-dlp.yt-dlp' : 'Gyan.FFmpeg') + ' -e）');
   if (result.error) throw result.error;
   if (result.status !== 0) throw new Error(exe + ' exited with ' + (result.signal || result.status));
   return result.stdout;

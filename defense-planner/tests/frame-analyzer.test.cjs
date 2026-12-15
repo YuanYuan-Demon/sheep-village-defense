@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createHash}=require('node:crypto'),{spawnSync}=require('node:child_process');
-const {loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath,createTemplateLibrary,prepareLibrary,buildTimeline}=require('../scripts/frame-analyzer.cjs');
+const {loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath,createTemplateLibrary,prepareLibrary,buildTimeline}=require('../scripts/frame-analyzer.ts');
 const {describeIcon,detectIcon,classifyIconState,validIconFeature,createIconTracker,CACHE_POLICY}=require('../scripts/vision/icon-detector.ts');
 const sha=x=>createHash('sha256').update(x).digest('hex');
 function fixture(t,format='png',images=[Buffer.from('fake1'),Buffer.from('fake2')]){
@@ -134,7 +134,7 @@ test('CLI resolves both paths under a real npm --prefix invocation and direct No
   const profile=path.join(caller,'profile 测试.json');
   const profileData={schemaVersion:1,signature:m.signature,templates:[]};
   fs.writeFileSync(profile,JSON.stringify(profileData));
-  const script=path.resolve(__dirname,'../scripts/frame-analyzer.cjs');
+  const script=path.resolve(__dirname,'../scripts/frame-analyzer.ts');
   fs.writeFileSync(path.join(pkg,'run.cjs'),'const {main}=require('+JSON.stringify(script)+'); try{process.exitCode=main();}catch(e){console.error(e.message);process.exitCode=1;}');
   fs.writeFileSync(path.join(pkg,'package.json'),JSON.stringify({private:true,scripts:{analyze:'node run.cjs'}}));
   const env={...process.env};delete env.npm_lifecycle_event;delete env.INIT_CWD;

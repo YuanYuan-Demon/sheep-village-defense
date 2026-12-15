@@ -14,7 +14,7 @@
     "video:collect": "node scripts/video-collector.ts",
     "battle:trace": "node scripts/battle-trace.ts",
     "video:frames": "node scripts/frame-extractor.ts",
-    "video:analyze": "node scripts/frame-analyzer.cjs",
+    "video:analyze": "node scripts/frame-analyzer.ts",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json"
   },
   "type": "module",
