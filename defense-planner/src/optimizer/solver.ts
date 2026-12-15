@@ -16,7 +16,7 @@ import type { Routes } from '../simulation/route-graph.ts';
 import type { Building, Buildings, TowerCell } from '../simulation/tower-attributes.ts';
 import type { GridKey } from '../simulation/grid-geometry.ts';
 import type { QuickInspection } from './solver-evaluation.ts';
-import type { NeighborhoodEntry, Focus } from './solver-neighborhoods.ts';
+import type { NeighborhoodEntry, NeighborhoodContext, Focus } from './solver-neighborhoods.ts';
 import type { SeedContext } from './solver-seeds.ts';
 import type { AlnsLayout } from './solver-alns.ts';
 import type { PolicyState, Phase } from './solver-alns-policy.ts';
@@ -401,7 +401,7 @@ const api = (() => {
     const sourceStats = (name: string) => rules.profileSource?.(name);
     if (profile) profile.searchSeed = searchSeed;
     const adaptive = caps.alnsStrategy !== 'legacy';
-    const context: SeedContext & {adaptive: boolean; topologySeeds: SeedContext['topologySeeds']} = { caps, next, checkpoint, positions, evaluation, canUseRoutes, topologySeeds: [], adaptive };
+    const context: SeedContext & NeighborhoodContext & { refining?: false; adaptive: boolean } = { caps, next, checkpoint, positions, evaluation, canUseRoutes, topologySeeds: [], adaptive };
     const operators = SolverNeighborhoods.create(context);
     if (!rules.economy || adaptive) operators.push({
       name: '剩余预算精调',

@@ -611,9 +611,9 @@ const api = (() => {
       { propose: reinforceWeakPath },
       { propose: redistribute },
       { propose: gemCoverage },
-      { propose: (entry) => entry.quick.paths.some(({ entrance, group }) => group.air && entry.focus!.get(entrance)?.has(true))
+      { propose: (entry: NeighborhoodEntry) => entry.quick.paths.some(({ entrance, group }) => group.air && entry.focus!.get(entrance)?.has(true))
         ? reinforceAir(entry) : concentrate(entry) },
-      { propose: (entry, round) => round % 2 ? frostAndCannons(entry) : rebuildMaze(entry, round) },
+      { propose: (entry: NeighborhoodEntry, round: number) => round % 2 ? frostAndCannons(entry) : rebuildMaze(entry, round) },
       ...(caps.supports ? [{ propose: reinforce }] : []),
     ];
     const composite: NeighborhoodOperator[] = [
