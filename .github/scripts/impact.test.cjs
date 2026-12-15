@@ -37,7 +37,7 @@ test('shared battle engine and runtime data select downstream consumers',()=>{
   assert.ok(plan(['defense-planner/src/data/data.js']).selected.includes('frames'));
 });
 test('optimizer remains a conservative determinism dependency until decoupled',()=>{
-  const p=plan(['defense-planner/src/optimizer/solver-alns.js']);
+  const p=plan(['defense-planner/src/optimizer/solver-alns.ts']);
   assert.ok(p.determinism); assert.ok(p.selected.includes('optimizer')); assert.ok(!p.client);
 });
 test('mixed changes union, test-only changes, media setup and index routing',()=>{
@@ -221,8 +221,8 @@ test('staged ALNS unit test changes run both independent files and preserve the 
 });
 test('ALNS production inputs and integrated optimizer tests retain conservative staged coverage',()=>{
   for(const source of [
-    'defense-planner/src/optimizer/solver-alns.js',
-    'defense-planner/src/optimizer/solver-alns-policy.js'
+    'defense-planner/src/optimizer/solver-alns.ts',
+    'defense-planner/src/optimizer/solver-alns-policy.ts'
   ]) {
     const p=plan([source],'staged');
     for(const id of ['alns','optimizer','determinism','build']) assert.ok(p.candidate.includes(id),id);

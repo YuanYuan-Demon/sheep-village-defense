@@ -10,7 +10,7 @@ require('../src/simulation/battle.js');
 require('../src/evaluation/stability.js');
 const S = Stability;
 const { trainingState, compareTrainingStates } = LayoutSolver;
-const { createController } = require('../src/optimizer/solver-alns-policy.js');
+const { createController } = require('../src/optimizer/solver-alns-policy.ts');
 const deficit = (m, target) => { const d = m.map((w, i) => w?.waves ? Math.max(0, (i ? 1 : target) - w.wins / w.waves) : 0); return { worst: Math.max(...d), total: d.reduce((a,b)=>a+b,0) }; };
 const stats = (wins, leaks = 0, leakHP = 0) => ({ wins, waves: 10, pending: 0, leaks, leakHP });
 const state = (entry, met = false) => trainingState(entry, .99, 1000, deficit, true, met);

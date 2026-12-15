@@ -1,3 +1,21 @@
+export type Phase = 'intensify' | 'explore' | 'escape';
+export type PolicyState = { value: number; signature?: string; key?: readonly number[] };
+export type PolicyOptions = {
+  deterministic?: boolean;
+  timeReward?: boolean;
+  dynamicDestroy?: boolean;
+  escape?: boolean;
+  ucb?: boolean;
+  compare?: (a: PolicyState, b: PolicyState) => number;
+};
+export type Observation = {
+  work: number; elapsedMs: number; generated: number; legal: number;
+  trained: number; duplicates: number; novel?: boolean; topologyRevisit?: boolean;
+  removedWalls?: number; removedTowers?: number;
+};
+type PhaseRecord = { n: number; sum: number };
+type RecentOutcome = { accepted: boolean; changed: boolean; duplicate: boolean };
+
 const api = (() => {
   'use strict';
 
@@ -6,24 +24,24 @@ const api = (() => {
     explore:   { exploration: .45, wall: .25, tower: .15, candidates: 20, trials: 9, temperature: .35, train: 3 },
     escape:    { exploration: .75, wall: .45, tower: .30, candidates: 24, trials: 12, temperature: .75, train: 3 },
   };
-  const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
-  const median = values => values.length ? [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] : .1;
+  const clamp = (n: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, n));
+  const median = (values: number[]) => values.length ? [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)] : .1;
 
   // The controller operates only on outcome metadata, not battle/layout objects.
-  function createController(names, { deterministic = false, timeReward = true, dynamicDestroy = true,
-    escape = true, ucb = true, compare = (a, b) => a.value - b.value } = {}) {
+  function createController(names: string[], { deterministic = false, timeReward = true, dynamicDestroy = true,
+    escape = true, ucb = true, compare = (a, b) => a.value - b.value }: PolicyOptions = {}) {
     if (!names.length || new Set(names).size !== names.length) throw new TypeError('ALNS 动作有误');
     const arms = names.map(name => ({ name, calls: 0, generated: 0, legal: 0, trained: 0, noOps: 0,
       accepted: 0, improvements: 0, reviewImprovements: 0, reviewCalls: 0, reviewMs: 0, reviewWork: 0, reward: 0, elapsedMs: 0,
-      phases: Object.fromEntries(Object.keys(phases).map(p => [p, { n: 0, sum: 0 }])) }));
-    const stats = { phase: 'intensify', rounds: 0, stagnation: 0, longestStagnation: 0,
+      phases: Object.fromEntries(Object.keys(phases).map(p => [p, { n: 0, sum: 0 }])) as Record<Phase, PhaseRecord> }));
+    const stats = { phase: 'intensify' as Phase, rounds: 0, stagnation: 0, longestStagnation: 0,
       restarts: 0, transitions: 0, escapeEpisodes: 0, escapeSuccesses: 0,
       acceptedUphill: 0, duplicateOffers: 0, topologyRevisits: 0, removedWalls: 0, removedTowers: 0,
       formalStagnation: 0, longestFormalStagnation: 0, formalImprovements: 0, formalEscapeImprovements: 0, rebases: 0,
-      firstImprovementRound: null, phaseRounds: { intensify: 0, explore: 0, escape: 0 },
-      operators: arms, bestValue: null };
-    let best = Infinity, bestState = null, sinceRestart = 0, window = [], deltas = [], costs = [], phaseAge = 0;
-    function observeBest(input) {
+      firstImprovementRound: null as number | null, phaseRounds: { intensify: 0, explore: 0, escape: 0 },
+      operators: arms, bestValue: null as number | null };
+    let best = Infinity, bestState: PolicyState | null = null, sinceRestart = 0, window: RecentOutcome[] = [], deltas: number[] = [], costs: number[] = [], phaseAge = 0;
+    function observeBest(input: number | PolicyState) {
       const state = typeof input === 'number' ? { value: input } : input;
       if (bestState && compare(state, bestState) >= 0) return false;
       const { value } = state;
@@ -36,7 +54,7 @@ const api = (() => {
       if (stats.phase !== 'intensify') changePhase('intensify');
       return true;
     }
-    function changePhase(next) {
+    function changePhase(next: Phase) {
       if (next === stats.phase) return;
       stats.phase = next;
       stats.transitions++;
@@ -49,7 +67,7 @@ const api = (() => {
         tower: dynamicDestroy ? p.tower : phases.intensify.tower,
         trials: dynamicDestroy ? p.trials : phases.intensify.trials };
     }
-    function select(eligible, random) {
+    function select(eligible: number[], random: () => number) {
       if (!eligible.length) throw new Error('没有可用 ALNS 动作');
       const phase = stats.phase;
       if (!ucb) return eligible[Math.floor(random() * eligible.length)];
@@ -64,15 +82,15 @@ const api = (() => {
       }
       return winner;
     }
-    function accept(current, candidate, random) {
+    function accept(current: PolicyState, candidate: PolicyState | null | undefined, random: () => number) {
       if (!candidate || candidate.signature === current.signature) return false;
       if (compare(candidate, current) <= 0) return true;
       const delta = Math.max(.000001, Math.abs(candidate.value - current.value));
       const temperature = clamp(median(deltas) * settings().temperature, .000001, 1.5);
       return random() < Math.exp(-delta / temperature);
     }
-    function observe(index, current, candidate, accepted, info) {
-      const phase = stats.phase, arm = arms[index], changed = Boolean(candidate && candidate.signature !== current.signature);
+    function observe(index: number, current: PolicyState, candidate: PolicyState | null | undefined, accepted: boolean, info: Observation) {
+      const phase = stats.phase, arm = arms[index], changed = !!candidate && candidate.signature !== current.signature;
       const improved = changed && compare(candidate, current) < 0;
       const global = changed && (!bestState || compare(candidate, bestState) < 0);
       const delta = changed ? Math.abs(candidate.value - current.value) : 0;
@@ -93,7 +111,7 @@ const api = (() => {
       stats.duplicateOffers += info.duplicates;
       stats.topologyRevisits += Number(Boolean(info.topologyRevisit));
       stats.removedWalls += info.removedWalls ?? 0; stats.removedTowers += info.removedTowers ?? 0;
-      if (accepted && compare(candidate, current) > 0) stats.acceptedUphill++;
+      if (accepted && compare(candidate!, current) > 0) stats.acceptedUphill++;
       stats.formalStagnation++;
       stats.longestFormalStagnation = Math.max(stats.longestFormalStagnation, stats.formalStagnation);
       if (delta > 0) { deltas.push(delta); if (deltas.length > 16) deltas.shift(); }
@@ -113,14 +131,14 @@ const api = (() => {
       if (phaseAge >= 4 && stats.phase === 'intensify' && (sinceRestart >= 6 || frozen || cycling)) changePhase('explore');
       if (phaseAge >= 4 && stats.phase === 'explore' && (sinceRestart >= 14 || frozen || cycling)) changePhase('escape');
     }
-    function shouldRestart(currentValue) {
+    function shouldRestart(currentValue: number) {
       return escape && stats.phase === 'escape' && phaseAge >= 6 &&
         (sinceRestart >= 26 || currentValue - best > 4 * Math.max(.000001, median(deltas)));
     }
     function restart() {
       stats.restarts++; sinceRestart = 0; window = []; changePhase('explore');
     }
-    function reviewImproved(index, phase) {
+    function reviewImproved(index: number | null | undefined, phase: Phase) {
       if (index == null) return;
       const arm = arms[index];
       arm.reviewImprovements++;
@@ -128,9 +146,9 @@ const api = (() => {
       const p = arm.phases[phase];
       p.sum += .15 * Math.min(1, p.n);
     }
-    function reviewOutcome(index, phase, improved, elapsedMs, work) {
+    function reviewOutcome(index: number | null | undefined, phase: Phase | undefined, improved: boolean, elapsedMs: number, work: number) {
       if (index != null) {
-        const arm = arms[index], record = arm.phases[phase];
+        const arm = arms[index], record = arm.phases[phase!];
         arm.reviewCalls++; arm.reviewMs += elapsedMs; arm.reviewWork += work;
         // Treat a delayed review as a separate discounted observation. Failed
         // reviews earn zero; successes are more informative than training gain.
@@ -150,7 +168,7 @@ const api = (() => {
         changePhase('intensify');
       }
     }
-    function rebase(state) {
+    function rebase(state: PolicyState) {
       bestState = state; best = state.value; stats.bestValue = best;
       stats.stagnation = 0; sinceRestart = 0; phaseAge = 0; window = []; deltas = [];
       stats.rebases++;

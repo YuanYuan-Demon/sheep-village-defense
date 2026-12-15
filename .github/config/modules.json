@@ -90,7 +90,7 @@
     "defense-planner/web/style.css"
   ],
   "alns": [
-    "defense-planner/src/optimizer/solver-alns.js",
-    "defense-planner/src/optimizer/solver-alns-policy.js"
+    "defense-planner/src/optimizer/solver-alns.ts",
+    "defense-planner/src/optimizer/solver-alns-policy.ts"
   ]
 }

@@ -1,7 +1,14 @@
+export type AlnsLayout = { id: number; value: number };
+export type AlnsRun = AlnsLayout & { iterations: number };
+export type AlnsConfig = { operators: string[]; runs: AlnsRun[]; seed: number; operatorWeights?: number[] };
+export type AlnsProposal = { operator: number; id: number; run: number; iteration: number };
+export type Propose = (proposal: AlnsProposal) => AlnsLayout | Promise<AlnsLayout>;
+export type Checkpoint = () => void | Promise<void>;
+
 const api = (() => {
   'use strict';
 
-  function randomForSolver(seed) {
+  function randomForSolver(seed: number): () => number {
     if (!Number.isSafeInteger(seed) || seed < 0) throw new RangeError('求解器随机种子有误。');
     // Keep the historic stream for the default seed; use SplitMix64 for other seeds.
     if (seed !== 0x5c3de452) {
@@ -27,7 +34,7 @@ const api = (() => {
     };
   }
 
-  function chooseOperator(weights, random) {
+  function chooseOperator(weights: number[], random: () => number): number {
     const total = weights.reduce((sum, weight) => sum + weight, 0);
     const draw = random();
     let cumulative = 0;
@@ -38,8 +45,8 @@ const api = (() => {
     return weights.length - 1;
   }
 
-  async function runAlns({ operators, runs, seed, operatorWeights }, propose, checkpoint) {
-    const validLayout = (layout) => layout && Number.isSafeInteger(layout.id) && Number.isFinite(layout.value);
+  async function runAlns({ operators, runs, seed, operatorWeights }: AlnsConfig, propose: Propose, checkpoint?: Checkpoint): Promise<AlnsLayout[]> {
+    const validLayout = (layout: AlnsLayout) => layout && Number.isSafeInteger(layout.id) && Number.isFinite(layout.value);
     if (!Array.isArray(operators) || !Array.isArray(runs) || typeof propose !== 'function'
         || operators.some((name) => typeof name !== 'string' || !name)
         || new Set(operators).size !== operators.length
@@ -52,7 +59,7 @@ const api = (() => {
       throw new TypeError('ALNS 算子权重有误。');
     }
     const random = randomForSolver(seed);
-    const results = [];
+    const results: AlnsLayout[] = [];
     for (const [run, { id, value, iterations }] of runs.entries()) {
       let current = { id, value };
       let best = current;

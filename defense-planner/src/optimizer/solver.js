@@ -3,8 +3,8 @@ import SolverEvaluation from './solver-evaluation.js';
 import SolverNeighborhoods from './solver-neighborhoods.js';
 import SolverTopology from './solver-topology.js';
 import SolverSeeds from './solver-seeds.js';
-import SolverAlns from './solver-alns.js';
-import SolverAlnsPolicy from './solver-alns-policy.js';
+import SolverAlns from './solver-alns.ts';
+import SolverAlnsPolicy from './solver-alns-policy.ts';
 const api = (() => {
   'use strict';
 
