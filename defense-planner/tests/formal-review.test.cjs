@@ -6,10 +6,12 @@ const B=require('../src/simulation/battle.ts');
 test('priority probes replay in canonical order and match ordinary full review exactly',async()=>{
   const board=loadBoard('m1');
   const review=prepareReview(board,{samples:3,randomBossSamples:0,bossSamples:2});
-  const expected=await review(board);
-  let seen=0;
-  const progressive=await review.progressive(board,[1,2,0],()=>{seen++});
-  assert.deepEqual(progressive,expected);assert.equal(seen,5);
+  const failures=[];
+  const expected=await review(board,undefined,(_label,wave)=>failures.push(wave));
+  assert.ok(failures.length);
+  let seen=0, priority=0;
+  const progressive=await review.progressive(board,[1,2,0],()=>{seen++},undefined,{priorityWaves:[failures[0]],onPriority:()=>{priority++}});
+  assert.deepEqual(progressive,expected);assert.equal(seen,5);assert.equal(priority,1);
   assert.equal(progressive.randomBoss.stats,null);
 });
 test('evaluator incorporates cached results without repeating simulation callbacks',async()=>{
