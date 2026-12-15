@@ -72,7 +72,7 @@
     "docs/validation/video-index.jsonl"
   ],
   "frames": [
-    "defense-planner/scripts/frame-extractor.cjs",
+    "defense-planner/scripts/frame-extractor.ts",
     "defense-planner/scripts/frame-analyzer.cjs",
     "defense-planner/scripts/vision/"
   ],

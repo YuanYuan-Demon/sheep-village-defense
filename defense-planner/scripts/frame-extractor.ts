@@ -1,28 +1,53 @@
-'use strict';
-
 // Local-only decoding of completed Video Collector downloads.
-const fs = require('node:fs');
-const path = require('node:path');
-const { createHash } = require('node:crypto');
-const { spawnSync } = require('node:child_process');
-const { parseArgs } = require('node:util');
-const { verifyMedia } = require('./video-collector.ts');
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { verifyMedia } from './video-collector.ts';
+import type { Command } from './video-collector.ts';
 
-const CACHE = path.resolve(__dirname, '..', '..', 'video-cache');
+const filename = fileURLToPath(import.meta.url);
+type Format = 'png' | 'jpg' | 'webp' | 'webp-lossless';
+type Options = {
+  start?: string | number; end?: string | number; interval?: string | number;
+  'every-frame'?: boolean; 'max-frames'?: string | number;
+  format?: string; quality?: string | number; id?: string[]; all?: boolean; extract?: boolean;
+};
+export type FrameConfig = {
+  start: number; end: number | null; interval: number | null; maxFrames: number;
+  timestampOrigin: 'first-decoded-video-frame';
+} & ({format: 'png' | 'webp-lossless'; quality?: never} | {format: 'jpg' | 'webp'; quality: number});
+export type TimeBase = { numerator: number; denominator: number };
+export type DecodedFrame = { index: number; file: string; pts: number; timestampSeconds: number; width: number; height: number };
+export type FrameRow = DecodedFrame & { bytes: number; sha256: string };
+type Receipt = { status: string; key: string; url: string; file: string; bytes: number; extractorId: string; seconds?: number };
+export type FrameManifest = {
+  schemaVersion: number; signature: string; config: FrameConfig;
+  source: { key: string; url: string; file: string; bytes: number; sha256: string; durationSeconds: number;
+    width: number; height: number; extractorId: string; title: string | null; uploader: string | null };
+  ffmpegVersion: string; timeBase: TimeBase; coverage: string; frameCount: number;
+  firstTimestampSeconds: number; lastTimestampSeconds: number; indexSha256: string; createdAt: string;
+};
+type Decoder = (file: string, dir: string, config: FrameConfig) => string;
+const message = (error: unknown) => error instanceof Error ? error.message : String(error);
+
+const CACHE = path.resolve(path.dirname(filename), '..', '..', 'video-cache');
 const KEY = /^BV[A-Za-z0-9]{10}-p[1-9]\d*$/;
 const SCHEMA = 1;
-const FORMATS = new Map([
+const FORMATS = new Map<string, { extension: string; encoder: string; lossy?: boolean }>([
   ['png', { extension: 'png', encoder: 'png' }],
   ['jpg', { extension: 'jpg', encoder: 'mjpeg', lossy: true }],
   ['webp', { extension: 'webp', encoder: 'libwebp', lossy: true }],
   ['webp-lossless', { extension: 'webp', encoder: 'libwebp' }],
 ]);
-function formatSpec(format) {
+function formatSpec(format: string) {
   const spec = FORMATS.get(format);
   if (!spec) throw Error('Invalid --format (choose png, jpg, webp, webp-lossless)');
   return spec;
 }
-function encoderArgs(config) {
+function encoderArgs(config: FrameConfig) {
   const spec = formatSpec(config.format);
   const args = ['-c:v', spec.encoder];
   if (config.format === 'jpg') {
@@ -35,9 +60,9 @@ function encoderArgs(config) {
   }
   return args;
 }
-const readJson = file => JSON.parse(fs.readFileSync(file, 'utf8'));
-const sha = value => createHash('sha256').update(value).digest('hex');
-function hashFile(file) {
+const readJson = <T>(file: string): T => JSON.parse(fs.readFileSync(file, 'utf8')) as T;
+const sha = (value: string | Buffer) => createHash('sha256').update(value).digest('hex');
+function hashFile(file: string) {
   const hash = createHash('sha256'), buffer = Buffer.allocUnsafe(1024 * 1024);
   const fd = fs.openSync(file, 'r');
   try {
@@ -46,7 +71,7 @@ function hashFile(file) {
   return hash.digest('hex');
 }
 
-function numberOption(value, name, fallback, positive = false) {
+function numberOption<T extends number | null>(value: string | number | undefined, name: string, fallback: T, positive = false): number | T {
   if (value === undefined) return fallback;
   if (!/^(?:\d+)(?:\.\d+)?$/.test(String(value))) throw Error('Invalid --' + name);
   const n = Number(value);
@@ -54,7 +79,7 @@ function numberOption(value, name, fallback, positive = false) {
   return n;
 }
 
-function configuration(options) {
+function configuration(options: Options): FrameConfig {
   const start = numberOption(options.start, 'start', 0);
   const end = numberOption(options.end, 'end', null);
   if (end !== null && end <= start) throw Error('--end must exceed --start');
@@ -66,19 +91,24 @@ function configuration(options) {
   const spec = formatSpec(format);
   if (!spec.lossy && options.quality !== undefined) throw Error('--quality is only supported for jpg and webp');
   const quality = spec.lossy ? numberOption(options.quality, 'quality', 95, true) : undefined;
-  if (spec.lossy && (!Number.isSafeInteger(quality) || quality > 100)) throw Error('--quality must be an integer from 1 to 100');
+  if (spec.lossy && (quality === undefined || !Number.isSafeInteger(quality) || quality > 100)) throw Error('--quality must be an integer from 1 to 100');
   // Preserve the original PNG config object and signature; existing PNG caches remain valid.
-  return { start, end, interval, maxFrames, format, ...(spec.lossy ? { quality } : {}),
-    timestampOrigin: 'first-decoded-video-frame' };
+  // formatSpec has rejected any unknown format; preserve property order for signature compatibility.
+  const base = { start, end, interval, maxFrames };
+  if (format === 'jpg' || format === 'webp') {
+    if (quality === undefined) throw Error('Missing image quality');
+    return { ...base, format, quality, timestampOrigin: 'first-decoded-video-frame' };
+  }
+  return { ...base, format: format as 'png' | 'webp-lossless', timestampOrigin: 'first-decoded-video-frame' };
 }
 
-function selectCache(cache, options) {
+function selectCache(cache: string, options: Options) {
   const ids = options.id ?? [];
   if (options.all && ids.length) throw Error('Choose --all or --id');
   if (options.extract && !options.all && !ids.length) throw Error('--extract requires --id or --all');
-  let entries;
+  let entries: fs.Dirent[];
   try { entries = fs.readdirSync(cache, { withFileTypes: true }); }
-  catch (e) { if (e.code !== 'ENOENT') throw e; entries = []; }
+  catch (e) { if (!(e instanceof Error) || !('code' in e) || e.code !== 'ENOENT') throw e; entries = []; }
   const keys = entries.filter(e => e.isDirectory() && KEY.test(e.name)).map(e => e.name).sort();
   for (const id of ids) {
     if (!keys.some(key => key === id || key.split('-p')[0] === id)) throw Error('Unknown cached video --id: ' + id);
@@ -86,10 +116,10 @@ function selectCache(cache, options) {
   return keys.filter(key => !ids.length || ids.some(id => key === id || key.split('-p')[0] === id));
 }
 
-function receiptFor(cache, key) {
+function receiptFor(cache: string, key: string) {
   if (!KEY.test(key)) throw Error('Invalid cache key');
   const dir = path.join(cache, key);
-  const receipt = readJson(path.join(dir, 'result.json'));
+  const receipt = readJson<Receipt>(path.join(dir, 'result.json'));
   const [bvid, partText] = key.split('-p'), part = Number(partText);
   const url = 'https://www.bilibili.com/video/' + bvid + '/?p=' + partText;
   if (!Number.isSafeInteger(part) || receipt.status !== 'complete' || receipt.key !== key || receipt.url !== url
@@ -99,16 +129,16 @@ function receiptFor(cache, key) {
   return { dir, receipt, row: { key, bvid, part, url } };
 }
 
-function capture(exe, args) {
+function capture(exe: string, args: string[]): string {
   const result = spawnSync(exe, args, { shell: false, windowsHide: true, encoding: 'utf8',
     maxBuffer: 4 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
-  if (result.error?.code === 'ENOENT') throw Error('Missing dependency ' + exe + ' (install FFmpeg and add to PATH)');
+  if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT') throw Error('Missing dependency ' + exe + ' (install FFmpeg and add to PATH)');
   if (result.error) throw result.error;
   if (result.status !== 0) throw Error(exe + ' exited with ' + (result.signal || result.status) + ': ' + result.stderr.slice(-1500));
   return result.stdout;
 }
 
-function filterFor(config) {
+function filterFor(config: FrameConfig) {
   const tests = ['gte(t,' + config.start + ')'];
   if (config.end !== null) tests.push('lt(t,' + config.end + ')');
   // Select original decoded frames, never synthesize frames with the fps filter.
@@ -116,7 +146,7 @@ function filterFor(config) {
   return "setpts=PTS-STARTPTS,select='lt(selected_n," + config.maxFrames + ")*if(isnan(t),1," + tests.join('*') + ")',showinfo";
 }
 
-function decoderArgs(file, dir, config) {
+function decoderArgs(file: string, dir: string, config: FrameConfig) {
   return ['-hide_banner', '-nostdin', '-nostats', '-loglevel', 'info', '-xerror',
     '-protocol_whitelist', 'file', '-i', file, '-map', '0:V:0', '-an', '-sn', '-dn',
     '-filter_threads', '1', '-vf', filterFor(config), '-fps_mode', 'passthrough',
@@ -124,7 +154,7 @@ function decoderArgs(file, dir, config) {
     path.join(dir, 'frame-%06d.' + formatSpec(config.format).extension)];
 }
 
-function decode(file, dir, config) {
+function decode(file: string, dir: string, config: FrameConfig) {
   const log = path.join(dir, 'decode.log');
   const fd = fs.openSync(log, 'wx');
   let result;
@@ -146,16 +176,16 @@ function decode(file, dir, config) {
   return text;
 }
 
-function frameName(index, format = 'png') {
+function frameName(index: number, format = 'png') {
   return 'frame-' + String(index).padStart(6, '0') + '.' + formatSpec(format).extension;
 }
-function imageNames(dir) {
+function imageNames(dir: string) {
   return fs.readdirSync(dir).filter(name => /^frame-\d+\.(png|jpg|jpeg|webp)$/i.test(name));
 }
 
-function parseShowinfo(log, format = 'png') {
-  let timeBase = null;
-  const frames = [];
+function parseShowinfo(log: string, format = 'png'): { timeBase: TimeBase; frames: DecodedFrame[] } {
+  let timeBase: TimeBase | null = null;
+  const frames: DecodedFrame[] = [];
   for (const line of log.split(/\r?\n/)) {
     if (!/\[Parsed_showinfo_\d+ @ /.test(line)) continue;
     const base = /config in time_base:\s*(\d+)\/(\d+)/.exec(line);
@@ -171,28 +201,28 @@ function parseShowinfo(log, format = 'png') {
     if (!match || !timeBase) throw Error('Missing decoded frame PTS or dimensions');
     const index = Number(match[1]), pts = Number(match[2]), width = Number(match[3]), height = Number(match[4]);
     if (index !== frames.length || !Number.isSafeInteger(pts) || pts < 0
-        || (frames.length && pts < frames.at(-1).pts) || width <= 0 || height <= 0) throw Error('Invalid frame order, PTS or size');
+        || (frames.length && pts < frames.at(-1)!.pts) || width <= 0 || height <= 0) throw Error('Invalid frame order, PTS or size');
     frames.push({ index, file: frameName(index, format), pts,
       timestampSeconds: pts * timeBase.numerator / timeBase.denominator, width, height });
   }
-  if (!frames.length) throw Error('No selected decoded frames; check the time range');
+  if (!frames.length || !timeBase) throw Error('No selected decoded frames; check the time range');
   return { timeBase, frames };
 }
 
-function fileEvidence(dir, name) {
+function fileEvidence(dir: string, name: string) {
   const file = path.join(dir, name), stat = fs.lstatSync(file);
   if (!stat.isFile() || stat.size <= 0) throw Error('Missing or empty frame: ' + name);
   return { bytes: stat.size, sha256: hashFile(file) };
 }
 
-function verifyOutput(dir, signature, config) {
-  const manifest = readJson(path.join(dir, 'manifest.json'));
+function verifyOutput(dir: string, signature: string, config: FrameConfig): FrameManifest {
+  const manifest = readJson<FrameManifest>(path.join(dir, 'manifest.json'));
   if (manifest.schemaVersion !== SCHEMA || manifest.signature !== signature
       || JSON.stringify(manifest.config) !== JSON.stringify(config)
       || !['complete', 'limit-reached'].includes(manifest.coverage)) throw Error('Existing output manifest mismatch');
   const indexPath = path.join(dir, 'frames.jsonl');
   if (hashFile(indexPath) !== manifest.indexSha256) throw Error('Existing frame index checksum mismatch');
-  const rows = fs.readFileSync(indexPath, 'utf8').trim().split('\n').map(line => JSON.parse(line));
+  const rows = fs.readFileSync(indexPath, 'utf8').trim().split('\n').map(line => JSON.parse(line) as FrameRow);
   if (rows.length !== manifest.frameCount || rows.length === 0) throw Error('Existing frame count mismatch');
   const names = imageNames(dir);
   if (names.length !== rows.length) throw Error('Existing image count mismatch');
@@ -204,7 +234,7 @@ function verifyOutput(dir, signature, config) {
   return manifest;
 }
 
-function extract(cache, key, config, version, { command = capture, decoder = decode } = {}) {
+function extract(cache: string, key: string, config: FrameConfig, version: string, { command = capture, decoder = decode }: { command?: Command; decoder?: Decoder } = {}) {
   const { dir, receipt, row } = receiptFor(cache, key);
   const media = verifyMedia(dir, fs, command, row);
   if (media.file !== receipt.file || media.bytes !== receipt.bytes || media.extractorId !== receipt.extractorId) {
@@ -217,7 +247,7 @@ function extract(cache, key, config, version, { command = capture, decoder = dec
     title: media.title, uploader: media.uploader };
   const signature = sha(JSON.stringify({ schemaVersion: SCHEMA, key, sourceSha256: source.sha256, config, ffmpegVersion: version }));
   const parent = path.join(dir, 'frames'), target = path.join(parent, 'v' + SCHEMA + '-' + signature);
-  const result = (status, m) => ({ key, status, coverage: m.coverage, frameCount: m.frameCount, output: target });
+  const result = (status: string, m: FrameManifest) => ({ key, status, coverage: m.coverage, frameCount: m.frameCount, output: target });
   if (fs.existsSync(target)) return result('skipped-verified', verifyOutput(target, signature, config));
   fs.mkdirSync(parent, { recursive: true });
   const stage = fs.mkdtempSync(path.join(parent, '.extract-'));
@@ -236,10 +266,10 @@ function extract(cache, key, config, version, { command = capture, decoder = dec
     const rows = frames.map(frame => ({ ...frame, ...fileEvidence(stage, frame.file) }));
     const index = rows.map(frame => JSON.stringify(frame)).join('\n') + '\n';
     if (hashFile(file) !== source.sha256) throw Error('Source video changed during extraction');
-    const manifest = { schemaVersion: SCHEMA, signature, source, config, ffmpegVersion: version, timeBase,
+    const manifest: FrameManifest = { schemaVersion: SCHEMA, signature, source, config, ffmpegVersion: version, timeBase,
       coverage: rows.length === config.maxFrames ? 'limit-reached' : 'complete',
       frameCount: rows.length, firstTimestampSeconds: rows[0].timestampSeconds,
-      lastTimestampSeconds: rows.at(-1).timestampSeconds, indexSha256: sha(index),
+      lastTimestampSeconds: rows.at(-1)!.timestampSeconds, indexSha256: sha(index),
       createdAt: new Date().toISOString() };
     fs.writeFileSync(path.join(stage, 'frames.jsonl'), index, 'utf8');
     fs.writeFileSync(path.join(stage, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
@@ -280,7 +310,7 @@ function main(argv = process.argv.slice(2)) {
   const keys = selectCache(cache, options), mode = options.extract ? 'extract' : 'dry-run';
   console.log(JSON.stringify({ type: 'plan', mode, cache, selected: keys.length, config }));
   if (options.extract && !keys.length) throw Error('No cached videos selected; run Video Collector first');
-  let version;
+  let version = '';
   if (options.extract) {
     version = capture('ffmpeg', ['-version']).split(/\r?\n/)[0];
     capture('ffprobe', ['-version']);
@@ -294,15 +324,15 @@ function main(argv = process.argv.slice(2)) {
       console.log(JSON.stringify({ type: 'result', ...result }));
     } catch (error) {
       failures++;
-      console.log(JSON.stringify({ type: 'result', key, status: 'failed', error: String(error.message || error) }));
+      console.log(JSON.stringify({ type: 'result', key, status: 'failed', error: message(error) }));
     }
   }
   console.log(JSON.stringify({ type: 'summary', mode, selected: keys.length, failures }));
   return failures ? 1 : 0;
 }
 
-module.exports = { configuration, selectCache, receiptFor, filterFor, decoderArgs, parseShowinfo, extract, main, encoderArgs };
-if (require.main === module) {
+export { configuration, selectCache, receiptFor, filterFor, decoderArgs, parseShowinfo, extract, main, encoderArgs };
+if (process.argv[1] && path.resolve(process.argv[1]) === filename) {
   try { process.exitCode = main(); }
-  catch (error) { console.error(error.message); process.exitCode = 1; }
+  catch (error) { console.error(message(error)); process.exitCode = 1; }
 }

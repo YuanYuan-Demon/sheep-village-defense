@@ -13,7 +13,7 @@
     "benchmark": "node scripts/benchmark.ts",
     "video:collect": "node scripts/video-collector.ts",
     "battle:trace": "node scripts/battle-trace.ts",
-    "video:frames": "node scripts/frame-extractor.cjs",
+    "video:frames": "node scripts/frame-extractor.ts",
     "video:analyze": "node scripts/frame-analyzer.cjs",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json"
   },

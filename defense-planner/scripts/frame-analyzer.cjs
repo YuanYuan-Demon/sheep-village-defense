@@ -6,7 +6,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { parseArgs } = require('node:util');
-const {VERSION:ICON_VERSION,describeIcon,validIconFeature,detectIcon,classifyIconState,createIconTracker,CACHE_POLICY}=require('./vision/icon-detector.cjs');
+const {VERSION:ICON_VERSION,describeIcon,validIconFeature,detectIcon,classifyIconState,createIconTracker,CACHE_POLICY}=require('./vision/icon-detector.ts');
 const {performance}=require('node:perf_hooks');
 const sha = value => createHash('sha256').update(value).digest('hex');
 const hex = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);

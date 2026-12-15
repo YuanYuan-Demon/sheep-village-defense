@@ -2,7 +2,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {createHash}=require('node:crypto'),{spawnSync}=require('node:child_process');
 const {loadBundle,decodeRgb,viewport,prepareProfile,analyzeFrame,main,mapData,resolveInputPath,createTemplateLibrary,prepareLibrary,buildTimeline}=require('../scripts/frame-analyzer.cjs');
-const {describeIcon,detectIcon,classifyIconState,validIconFeature,createIconTracker,CACHE_POLICY}=require('../scripts/vision/icon-detector.cjs');
+const {describeIcon,detectIcon,classifyIconState,validIconFeature,createIconTracker,CACHE_POLICY}=require('../scripts/vision/icon-detector.ts');
 const sha=x=>createHash('sha256').update(x).digest('hex');
 function fixture(t,format='png',images=[Buffer.from('fake1'),Buffer.from('fake2')]){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'analyzer 测试-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));

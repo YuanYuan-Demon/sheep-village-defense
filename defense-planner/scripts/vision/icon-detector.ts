@@ -1,14 +1,28 @@
-'use strict';
+export type Rect = { x: number; y: number; width: number; height: number };
+type Pixels = ArrayLike<number>;
+type Dimensions = { width: number; height: number };
+type Frame = Dimensions & { index: number; timestampSeconds: number };
+type Color = { saturation: number; warmFraction: number; luminance: number };
+export type IconFeature = { edges: number[]; color: Color };
+type Phase = 'setup' | 'started';
+export type IconReference = { phase: Phase; frameIndex: number; icon: IconFeature };
+type Shape = { frameIndex: number; points: number[]; dt: Float32Array };
+type Candidate = { rect: Rect; forward: number; reverse: number; score: number; referenceFrameIndex: number };
+type Detection = ({ matched: false; reason: string } | ({ matched: boolean; reason: string; alternative: Candidate | null; evaluated: number } & Candidate));
+type ColorScore = { phase: Phase; referenceFrameIndex: number; distance: number; lightRatio: number };
+type ColorResult = { value: Phase | 'unknown'; reason: string; color?: Color; scores?: ColorScore[] };
+type Anchor = Dimensions & { index: number; sourceSignature: string | null; box: Rect; rect: Rect };
+type Last = { index: number; timestampSeconds: number; phase: Phase };
 
 // Experimental shape-first detector. All coordinates use half-open rectangles.
 // The canonical grid is independent of the original recording resolution.
 const W=64,H=32,N=W*H;
 const VERSION='chamfer-icon-64x32-v1';
 const LIMITS=Object.freeze({forward:.70,symmetric:.75,ambiguity:.12,color:.18,colorMargin:.10,minLightRatio:.68});
-const phases=['setup','started'];
-const inside=(x,y)=>x>=.17*W&&x<.84*W&&y>=.13*H&&y<.88*H;
-const weight=(x,y)=>inside(x,y)?4:1;
-function patch(rgb,width,height,r,w=W,h=H){
+const phases: Phase[]=['setup','started'];
+const inside=(x: number,y: number)=>x>=.17*W&&x<.84*W&&y>=.13*H&&y<.88*H;
+const weight=(x: number,y: number)=>inside(x,y)?4:1;
+function patch(rgb: Pixels,width: number,height: number,r: Rect | null,w=W,h=H){
   if(!r||r.x<0||r.y<0||r.x+r.width>width||r.y+r.height>height||r.width<16||r.height<8)return null;
   const out=new Float32Array(w*h*3);
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -19,7 +33,7 @@ function patch(rgb,width,height,r,w=W,h=H){
   }
   return out;
 }
-function edges(p,w,h){
+function edges(p: Float32Array,w: number,h: number){
   const g=new Float32Array(w*h),mag=new Float32Array(w*h),dir=new Uint8Array(w*h),out=new Uint8Array(w*h);
   for(let i=0;i<g.length;i++)g[i]=.299*p[3*i]+.587*p[3*i+1]+.114*p[3*i+2];
   let peak=0;
@@ -37,7 +51,7 @@ function edges(p,w,h){
   }
   return out;
 }
-function transform(edge,w,h){
+function transform(edge: Uint8Array,w: number,h: number){
   const d=new Float32Array(w*h);for(let i=0;i<d.length;i++)d[i]=edge[i]?0:1e4;
   const q=Math.SQRT2;
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -52,43 +66,46 @@ function transform(edge,w,h){
   }
   return d;
 }
-function colorStats(p){
+function colorStats(p: Float32Array): Color{
   let sat=0,warm=0,light=0,n=0;
   for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(inside(x,y)){
     const i=(y*W+x)*3,r=p[i],g=p[i+1],b=p[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);
     const s=mx?(mx-mn)/mx:0;
-    sat+=s;warm+=s>.28&&r>=g*.9&&g>b*1.20&&r>b*1.35;light+=(.299*r+.587*g+.114*b)/255;n++;
+    sat+=s;warm+=Number(s>.28&&r>=g*.9&&g>b*1.20&&r>b*1.35);light+=(.299*r+.587*g+.114*b)/255;n++;
   }
   return {saturation:sat/n,warmFraction:warm/n,luminance:light/n};
 }
-function validIconFeature(f){
-  return !!(f&&Array.isArray(f.edges)&&f.edges.length>=24&&f.edges.length<=N
+function validIconFeature(value: unknown): value is IconFeature {
+  if (!value || typeof value !== 'object') return false;
+  const f = value as Partial<IconFeature>;
+  const color = f.color;
+  return !!(Array.isArray(f.edges)&&f.edges.length>=24&&f.edges.length<=N
     &&f.edges.every(i=>Number.isInteger(i)&&i>=0&&i<N)&&new Set(f.edges).size===f.edges.length
     &&f.edges.filter(i=>inside(i%W,Math.floor(i/W))).length>=12
-    &&f.color&&['saturation','warmFraction','luminance'].every(k=>Number.isFinite(f.color[k])&&f.color[k]>=0&&f.color[k]<=1));
+    &&color&&(['saturation','warmFraction','luminance'] as const).every(k=>Number.isFinite(color[k])&&color[k]>=0&&color[k]<=1));
 }
-function describeIcon(rgb,width,height,rect){
+function describeIcon(rgb: Pixels,width: number,height: number,rect: Rect): IconFeature | null{
   const p=patch(rgb,width,height,rect);if(!p)return null;
   const e=edges(p,W,H),indices=[];for(let i=0;i<N;i++)if(e[i])indices.push(i);
   const feature={edges:indices,color:colorStats(p)};
   return validIconFeature(feature)?feature:null;
 }
-function iou(a,b){
+function iou(a: Rect,b: Rect){
   const w=Math.max(0,Math.min(a.x+a.width,b.x+b.width)-Math.max(a.x,b.x));
   const h=Math.max(0,Math.min(a.y+a.height,b.y+b.height)-Math.max(a.y,b.y));
   return w*h/(a.width*a.height+b.width*b.height-w*h);
 }
-function directed(points,dist){let total=0,n=0;for(const i of points){const a=weight(i%W,Math.floor(i/W));total+=a*Math.min(5,dist[i]);n+=a;}return n?total/n:5;}
-function prepareShapes(features){
+function directed(points: readonly number[],dist: Float32Array){let total=0,n=0;for(const i of points){const a=weight(i%W,Math.floor(i/W));total+=a*Math.min(5,dist[i]);n+=a;}return n?total/n:5;}
+function prepareShapes(features: readonly IconReference[]): Shape[]{
   return features.filter(t=>validIconFeature(t.icon)).map(t=>{
     const e=new Uint8Array(N);for(const i of t.icon.edges)e[i]=1;
     return {frameIndex:t.frameIndex,points:t.icon.edges,dt:transform(e,W,H)};
   });
 }
-function scoreRect(rgb,row,rect,refs){
+function scoreRect(rgb: Pixels,row: Dimensions,rect: Rect,refs: readonly Shape[]): Candidate | null{
   const f=describeIcon(rgb,row.width,row.height,rect);if(!f)return null;
   const e=new Uint8Array(N);for(const i of f.edges)e[i]=1;const dist=transform(e,W,H);
-  let best=null;
+  let best: Omit<Candidate, 'rect'> | null=null;
   for(const ref of refs){
     const forward=directed(ref.points,dist),reverse=directed(f.edges,ref.dt),score=(forward+reverse)/2;
     if(!best||score<best.score)best={forward,reverse,score,referenceFrameIndex:ref.frameIndex};
@@ -97,12 +114,12 @@ function scoreRect(rgb,row,rect,refs){
 }
 // Search a bounded neighbourhood at canonical resolution. Coarse one-way
 // Chamfer proposes geometries, then weighted symmetric Chamfer verifies them.
-function detectIcon(rgb,row,box,expected,features,preparedShapes=null){
+function detectIcon(rgb: Pixels,row: Dimensions,box: Rect,expected: Rect | null,features: readonly IconReference[],preparedShapes: readonly Shape[] | null=null): Detection{
   if(!expected||expected.width<16||expected.height<8||expected.width>box.width*.25||expected.height>box.height*.25)return {matched:false,reason:'unsupported-icon-size'};
   const refs=preparedShapes??prepareShapes(features);
   if(!refs.length)return {matched:false,reason:'no-shape-reference'};
   const sx=expected.width/W,sy=expected.height/H;
-  const region={x:Math.max(box.x,expected.x-box.width*.035-expected.width*.16),y:Math.max(box.y,expected.y-box.height*.055-expected.height*.16)};
+  const region: Rect={width:0,height:0,x:Math.max(box.x,expected.x-box.width*.035-expected.width*.16),y:Math.max(box.y,expected.y-box.height*.055-expected.height*.16)};
   region.width=Math.min(box.x+box.width,expected.x+expected.width*1.16+box.width*.035)-region.x;
   region.height=Math.min(box.y+box.height,expected.y+expected.height*1.16+box.height*.035)-region.y;
   const rw=Math.ceil(region.width/sx),rh=Math.ceil(region.height/sy);
@@ -122,12 +139,12 @@ function detectIcon(rgb,row,box,expected,features,preparedShapes=null){
     }
   }
   coarse.sort((a,b)=>a.score-b.score);
-  const seeds=[];
+  const seeds: Rect[]=[];
   for(const c of coarse){const rect={x:region.x+c.x*rx,y:region.y+c.y*ry,width:c.tw*rx,height:c.th*ry};
     if(seeds.every(s=>iou(s,rect)<.86)){seeds.push(rect);if(seeds.length===12)break;}}
   // Also retain the original geometry; do not privilege its colour match.
   seeds.push(expected);
-  let candidates=[];const seen=new Set();
+  const candidates: Candidate[]=[];const seen=new Set();
   for(const seed of seeds)for(const dx of [-1,0,1])for(const dy of [-1,0,1]){
     const rect={...seed,x:seed.x+dx*rx,y:seed.y+dy*ry};
     if(rect.x<box.x||rect.y<box.y||rect.x+rect.width>box.x+box.width||rect.y+rect.height>box.y+box.height)continue;
@@ -140,11 +157,11 @@ function detectIcon(rgb,row,box,expected,features,preparedShapes=null){
   const matched=best.forward<=LIMITS.forward&&best.score<=LIMITS.symmetric&&(!distinct||distinct.score-best.score>=LIMITS.ambiguity);
   return {matched,reason:matched?'shape-match':distinct&&distinct.score-best.score<LIMITS.ambiguity?'ambiguous-icon-location':'shape-mismatch',...best,alternative:distinct??null,evaluated:candidates.length};
 }
-function classifyIconState(rgb,row,rect,features){
+function classifyIconState(rgb: Pixels,row: Dimensions,rect: Rect,features: readonly IconReference[]): ColorResult{
   const p=patch(rgb,row.width,row.height,rect);if(!p)return {value:'unknown',reason:'invalid-icon-region'};
   const color=colorStats(p),scores=phases.map(phase=>features.filter(t=>t.phase===phase&&validIconFeature(t.icon)).map(t=>{
     const c=t.icon.color;return {phase,referenceFrameIndex:t.frameIndex,distance:.65*Math.abs(c.warmFraction-color.warmFraction)+.35*Math.abs(c.saturation-color.saturation),lightRatio:c.luminance?color.luminance/c.luminance:0};
-  }).sort((a,b)=>a.distance-b.distance)[0]).filter(Boolean).sort((a,b)=>a.distance-b.distance);
+  }).sort((a,b)=>a.distance-b.distance)[0]).filter((s): s is ColorScore => Boolean(s)).sort((a,b)=>a.distance-b.distance);
   if(scores.length!==2)return {value:'unknown',reason:'missing-color-reference',color,scores};
   const [a,b]=scores;
   if(a.distance>LIMITS.color||b.distance-a.distance<LIMITS.colorMargin||a.lightRatio<LIMITS.minLightRatio)return {value:'unknown',reason:'ambiguous-or-dark-icon-color',color,scores};
@@ -155,17 +172,17 @@ function classifyIconState(rgb,row,rect,features){
 // Cache acceptance is stricter than full search; ambiguous colour and any phase
 // change trigger full search, including a possible new battle.
 const CACHE_POLICY=Object.freeze({maxAgeFrames:15,maxGapSeconds:2,maxViewportDelta:5,forward:.55,symmetric:.60});
-function createIconTracker(features,{enabled=true}={}){
+function createIconTracker(features: readonly IconReference[],{enabled=true}: {enabled?: boolean}={}){
   const refs=prepareShapes(features);
-  let anchor=null,last=null;
+  let anchor: Anchor | null=null,last: Last | null=null;
   function reset(){anchor=null;last=null;}
-  function observe(rgb,row,box,expected,sourceSignature){
+  function observe(rgb: Pixels,row: Frame,box: Rect,expected: Rect | null,sourceSignature: string | null){
     let reason=enabled?'no-anchor':'disabled';
     if(enabled&&anchor&&last){
       const contiguous=sourceSignature===anchor.sourceSignature&&row.index===last.index+1
         &&row.timestampSeconds>last.timestampSeconds&&row.timestampSeconds-last.timestampSeconds<=CACHE_POLICY.maxGapSeconds;
       const sameGeometry=row.width===anchor.width&&row.height===anchor.height
-        &&['x','y','width','height'].every(k=>Math.abs(box[k]-anchor.box[k])<=CACHE_POLICY.maxViewportDelta);
+        &&(['x','y','width','height'] as const).every(k=>Math.abs(box[k]-anchor!.box[k])<=CACHE_POLICY.maxViewportDelta);
       if(!contiguous)reason='sequence-discontinuity';
       else if(!sameGeometry)reason='viewport-change';
       else if(row.index-anchor.index>=CACHE_POLICY.maxAgeFrames)reason='periodic-refresh';
@@ -186,9 +203,9 @@ function createIconTracker(features,{enabled=true}={}){
     }
     const hit=detectIcon(rgb,row,box,expected,features,refs);
     const detection={...hit,searchMode:'full',searchReason:reason,locationAmbiguityChecked:true};
-    const color=hit.matched?classifyIconState(rgb,row,hit.rect,features):null;
+    const color=hit.matched && 'rect' in hit?classifyIconState(rgb,row,hit.rect,features):null;
     // Unknown/dark states and misses never seed an anchor.
-    if(enabled&&hit.matched&&color.value!=='unknown'){
+    if(enabled&&hit.matched&&'rect' in hit&&color&&color.value!=='unknown'){
       anchor={sourceSignature,index:row.index,width:row.width,height:row.height,box:{...box},rect:{...hit.rect}};
       last={index:row.index,timestampSeconds:row.timestampSeconds,phase:color.value};
     }else reset();
@@ -196,4 +213,4 @@ function createIconTracker(features,{enabled=true}={}){
   }
   return {observe,reset};
 }
-module.exports={VERSION,LIMITS,CACHE_POLICY,describeIcon,validIconFeature,detectIcon,classifyIconState,createIconTracker};
+export {VERSION,LIMITS,CACHE_POLICY,describeIcon,validIconFeature,detectIcon,classifyIconState,createIconTracker};

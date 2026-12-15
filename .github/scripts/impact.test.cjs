@@ -177,7 +177,7 @@ test('staged mode falls back to shadow for core, unknown and mixed changes',()=>
   for(const files of [
     ['defense-planner/src/simulation/battle.ts'],
     ['defense-planner/scripts/video-collector.ts'],
-    ['defense-planner/scripts/frame-extractor.cjs'],
+    ['defense-planner/scripts/frame-extractor.ts'],
     ['defense-planner/scripts/frame-analyzer.cjs'],
     ['defense-planner/scripts/flash-combat-evidence.cjs'],
     ['defense-planner/src/simulation/flash-airborne-geometry.ts'],
