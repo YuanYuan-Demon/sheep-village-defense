@@ -131,7 +131,7 @@ jobs:
           verify_generated_bytes
           node data/scripts/extract-wolf-growth.cjs
           node data/scripts/extract-extra-config.cjs
-          node defense-planner/scripts/build-data.cjs
+          node defense-planner/scripts/build-data.ts
           verify_generated_bytes
           git diff --exit-code -- data/ defense-planner/src/data/
           test -z "$(git status --porcelain --untracked-files=all -- data/ defense-planner/src/data/)"

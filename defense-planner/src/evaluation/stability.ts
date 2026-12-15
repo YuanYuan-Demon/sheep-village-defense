@@ -7,8 +7,9 @@ import { confidence } from './evaluation-stats.ts';
 import { sampleDefaults, maxSamples, prepareTraceReview, evaluate, evaluateBoss, prepareBossBattle, evaluateRandomBoss, evaluateLayout } from './formal-review.ts';
 import { compareCandidates, compareEconomy } from './defense-objective.ts';
 import { search, defaultSearchSeconds, maxSearchSeconds } from './search-orchestration.ts';
+const terrainData: Readonly<Record<string, number[][] | undefined>> = TerrainData;
 const api = {
-  terrainData: TerrainData, validateTerrain, parseTerrain, loadBoard, mapWarnings, canEvaluate, prepareBossBattle, prepareTraceReview,
+  terrainData, validateTerrain, parseTerrain, loadBoard, mapWarnings, canEvaluate, prepareBossBattle, prepareTraceReview,
   sampleWaves, sampleBossWaves, sampleRandomBossWaves, evaluate, evaluateBoss, evaluateRandomBoss, evaluateLayout,
   confidence, search, withinBudget, validateCandidate, compareCandidates, compareEconomy, sampleDefaults, maxSamples, defaultSearchSeconds, maxSearchSeconds,
   routeMetrics: SolverEvaluation.routeMetrics,

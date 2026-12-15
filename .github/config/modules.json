@@ -12,7 +12,7 @@
   "data": [
     "data/",
     "tdsheepvillage-view",
-    "defense-planner/scripts/build-data.cjs"
+    "defense-planner/scripts/build-data.ts"
   ],
   "runtimeData": [
     "defense-planner/src/data/"
