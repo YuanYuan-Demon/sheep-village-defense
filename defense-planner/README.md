@@ -111,3 +111,5 @@ Chamfer 默认启用分P内位置缓存，每帧仍验证形状与颜色，定�
 评价系统职责拆分：`board-constraints.ts` 负责地图和候选阵容硬约束；`evaluation-stats.ts` 负责统计聚合；`formal-review.ts` 负责三类正式复测及渐进式复测；`defense-objective.ts` 由训练与正式评价共用，提供残余威胁、目标排序与提前筛选。搜索、精修、预算压缩及限时复测编排迁入 `search-orchestration.ts`；`stability.ts` 聚合公开 API，浏览器 URL 继续为 `stability.js`。专项回归与原测试同在 optimizer 套件。
 
 求解器拓扑割集/廊道种子 `solver-topology.ts` 与路线火力启发式 `solver-evaluation.ts` 已迁入严格类型模块，保留算法及浏览器资源 URL。
+
+种子生成 `solver-seeds.ts` 使用共享阵容、路由和火力评价类型；攻略种子、通用角色模板及随机选择顺序保持原逻辑。

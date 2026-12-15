@@ -2,7 +2,7 @@ import Battle from '../simulation/battle.ts';
 import SolverEvaluation from './solver-evaluation.ts';
 import SolverNeighborhoods from './solver-neighborhoods.js';
 import SolverTopology from './solver-topology.ts';
-import SolverSeeds from './solver-seeds.js';
+import SolverSeeds from './solver-seeds.ts';
 import SolverAlns from './solver-alns.ts';
 import SolverAlnsPolicy from './solver-alns-policy.ts';
 import { passed, residualThreat, compareKeys, residualRates, defenseKey, compareDefense } from '../evaluation/defense-objective.ts';

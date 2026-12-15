@@ -201,7 +201,7 @@ const api = (() => {
       trials.sort((a, b) => b.merit - a.merit);
       beam = trials.slice(0, 6);
       if (depth >= 3 && (depth % 3 === 0 || depth === maxWalls)) {
-        for (const trial of beam.slice(0, 2)) {
+        for (const trial of trials.slice(0, 2)) {
           const signature = JSON.stringify(trial.routes.ground);
           if (!corridors.has(signature)) corridors.set(signature, trial);
         }

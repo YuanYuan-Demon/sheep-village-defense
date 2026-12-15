@@ -3,7 +3,7 @@ const Stability = require('../src/evaluation/stability.ts');
 const LayoutSolver = require('../src/optimizer/solver.js');
 const SolverEvaluation = require('../src/optimizer/solver-evaluation.ts');
 const SolverNeighborhoods = require('../src/optimizer/solver-neighborhoods.js');
-const SolverSeeds = require('../src/optimizer/solver-seeds.js');
+const SolverSeeds = require('../src/optimizer/solver-seeds.ts');
 const assert = require('node:assert/strict');
 const test = require('node:test');
 

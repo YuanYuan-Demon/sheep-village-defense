@@ -38,7 +38,9 @@ const api = (() => {
       pierceRadius: stat.pierceRadius, lanes: stat.pierceHits ? B.piercingLanes(board, x, y) : null,
     };
   }
-  const sum = (values: NumericArray): number => values.reduce((total, value) => total + value, 0);
+  const add = (total: number, value: number): number => total + value;
+  const sum = (values: NumericArray): number => values instanceof Float64Array
+    ? values.reduce(add, 0) : values.reduce(add, 0);
 
   // A walk segment is one grid step along an axis. Each interval is clipped
   // both to the segment and to the tower's blind spot.

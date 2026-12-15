@@ -1,15 +1,43 @@
 import Battle from '../simulation/battle.ts';
 import SolverEvaluation from './solver-evaluation.ts';
 import TerrainData from '../data/terrain-data.js';
+import type { BattleBoard, BattlePlan } from '../simulation/battle-contracts.ts';
+import type { GridKey } from '../simulation/grid-geometry.ts';
+import type { Routes } from '../simulation/route-graph.ts';
+import type { Building, Buildings, TowerCell, TowerType } from '../simulation/tower-attributes.ts';
+import type { EvaluationBoard, FiringPath, TowerGeometry } from './solver-evaluation.ts';
+
+type Evaluation = ReturnType<typeof SolverEvaluation.create>;
+type MutableBuildings = Record<GridKey, Building>;
+type MutableBoard = EvaluationBoard & { cells: MutableBuildings };
+type ArmedTower = TowerCell & { gem: string };
+type UpgradeShare = { tower: ArmedTower; share: number };
+type Role = { type: TowerType; color?: string; control?: boolean };
+type Recipe = { count: number; types: TowerType[]; roles?: Role[]; focus?: boolean; support?: boolean; gemOffset?: number; dense?: boolean };
+type Seed = { cells: Buildings; routes: Routes };
+type Guide = { walls: string; cores: [GridKey, TowerType, number][] };
+type GuideSeed = Seed & Pick<Guide, 'cores'>;
+type ArmedSite = { tower: ArmedTower; type: TowerType; x: number; y: number; control?: boolean };
+type GemChoice = { unit: BattlePlan['roster'][number]; cell: TowerCell; coverage: { length: number; segments: Float64Array }[] };
+type RankedSite = { key: GridKey; x: number; y: number; old: Building | undefined; cost: number; bias: number; value: number };
+type ChosenSite = RankedSite & { trial: Routes; walks: FiringPath[] };
+export type SeedCaps = { silver: number; gems: Readonly<Record<string, number>> };
+export type SeedContext = {
+  evaluation: Evaluation; canUseRoutes: (routes: Routes) => unknown;
+  positions: readonly (readonly [GridKey, number, number])[]; next: () => number;
+  checkpoint?: () => unknown; topologySeeds: readonly Seed[];
+};
+const terrainData: Readonly<Record<string, number[][] | undefined>> = TerrainData;
+
 const api = (() => {
   'use strict';
 
   const B = Battle;
-  const sum = (values) => values.reduce((total, value) => total + value, 0);
+  const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
   // Wall lines and core sites from 全地图阵型推荐 2026.12, figures 01-01, 03-01 and 04-01.
   // Keep the marked utility sites as walls until a compatible tower can replace them.
-  const guideFormations = {
+  const guideFormations: Partial<Record<string, Guide>> = {
     m1: { walls: 'D2 F2 G2 I2 D4 F4 G4', cores: [
       ['E2', 'xiangqianta', 7], ['H2', 'shaota', 12], ['E4', 'shaota', 10], ['H4', 'shaota', 10],
     ] },
@@ -19,9 +47,9 @@ const api = (() => {
     m2B: { walls: 'L1 B3 C3 B5 J5 B6 K6 L6 D4 D5 D6 J2 J3 K3 J4', cores: [] },
   };
 
-  function distribute(entries, silver) {
+  function distribute(entries: readonly UpgradeShare[], silver: number): void {
     const totalShare = sum(entries.map(({ share }) => share));
-    function upgrade(tower, budget) {
+    function upgrade(tower: ArmedTower, budget: number): number {
       let spent = 0;
       const max = B.towers[tower.type].lev_max;
       while (tower.level < max) {
@@ -37,11 +65,16 @@ const api = (() => {
     for (const { tower } of entries) remaining -= upgrade(tower, remaining);
   }
 
-  function equip(board, routes, paths, stock, exposure) {
+  function equip(board: MutableBoard, routes: Routes, paths: readonly FiringPath[], stock: Record<string, number>, exposure: Evaluation['exposure']): void {
     if (!Object.values(stock).some((count) => count > 0)) return;
     const { damageFactor, controlFactor } = SolverEvaluation;
     const strongestPoison = paths.map(({ steps }) => new Float64Array(steps.length));
-    const choices = B.prepare(board, routes).roster.map((unit) => ({ unit, cell: board.cells[B.cellKey(unit.x, unit.y)] }))
+    const choices: GemChoice[] = B.prepare(board, routes).roster.map((unit) => {
+      const cell = board.cells[B.cellKey(unit.x, unit.y)];
+      // Every roster member corresponds to an active tower in this candidate.
+      if (!cell || !('level' in cell)) throw Error('Missing seed tower cell');
+      return { unit, cell };
+    })
       .filter(({ cell }) => !cell.gem)
       .map(({ unit, cell }) => ({ unit, cell, coverage: paths.map((path) => {
         const segments = new Float64Array(path.steps.length);
@@ -49,7 +82,7 @@ const api = (() => {
         return { length, segments };
       }) }));
     while (choices.length) {
-      let best;
+      let best: { choice: GemChoice; poison: number; gem: string; gain: number } | undefined;
       const options = B.availableGems(stock);
       const green = options.findIndex((gem) => gem.startsWith('lv'));
       if (green > 0) options.unshift(...options.splice(green, 1));
@@ -91,29 +124,29 @@ const api = (() => {
     }
   }
 
-  function guideSeed(board, caps, context) {
+  function guideSeed(board: EvaluationBoard, caps: SeedCaps, context: SeedContext): GuideSeed | null {
     const id = board.scenario.map;
     const guide = guideFormations[id];
-    if (!guide || !board.terrain || JSON.stringify(board.terrain) !== JSON.stringify(TerrainData[id])) return null;
+    if (!guide || !board.terrain || JSON.stringify(board.terrain) !== JSON.stringify(terrainData[id])) return null;
     const keys = [...guide.walls.split(' '), ...guide.cores.map(([key]) => key)];
     if (keys.length * B.wallCost > caps.silver || keys.some((key) => !B.canBuild(board, ...B.position(key)))) return null;
-    const cells = Object.fromEntries(keys.map((key) => [key, { type: 'wall' }]));
+    const cells: MutableBuildings = Object.fromEntries(keys.map((key): [GridKey, Building] => [key, { type: 'wall' }]));
     const routes = B.findRoutes({ ...board, cells });
     return context.canUseRoutes(routes) ? { cells, routes, cores: guide.cores } : null;
   }
 
-  function* guidedLayouts(board, guide, caps, { evaluation }) {
+  function* guidedLayouts(board: EvaluationBoard, guide: GuideSeed, caps: SeedCaps, { evaluation }: SeedContext): Generator<EvaluationBoard> {
     if (!guide.cores.length) return;
     const paths = evaluation.paths(board, guide.routes);
     const stock = { ...caps.gems };
     const cells = { ...guide.cells };
-    const entries = [];
+    const entries: UpgradeShare[] = [];
     let left = caps.silver - B.wallCost * Object.keys(guide.cells).length;
     for (const [key, type, level] of guide.cores) {
       const price = B.towers[type].price - B.wallCost;
       const gem = type === 'xiangqianta' ? B.availableGems(stock)[0] ?? '' : '';
       if (price > left || (type === 'xiangqianta' && !gem)) continue;
-      const tower = { type, level: 1, gem };
+      const tower: ArmedTower = { type, level: 1, gem };
       cells[key] = tower;
       entries.push({ tower, share: B.towerCost(type, 1, level) });
       if (gem) stock[gem]--;
@@ -129,11 +162,11 @@ const api = (() => {
     }
   }
 
-  function groundKeys(routes) {
+  function groundKeys(routes: Routes): Set<GridKey> {
     return new Set(routes.ground.flatMap((route) => (route ?? []).map(([x, y]) => B.cellKey(x, y))));
   }
 
-  function* reassignTower(board, routes, last, evaluation) {
+  function* reassignTower(board: EvaluationBoard, routes: Routes, last: ArmedSite, evaluation: Evaluation): Generator<EvaluationBoard> {
     const from = B.cellKey(last.x, last.y);
     const walls = Object.entries(board.cells).filter(([, cell]) => cell.type === 'wall');
     const alternatives = walls.map(([to, wall]) => {
@@ -144,18 +177,18 @@ const api = (() => {
     for (const { candidate } of alternatives.slice(0, 3)) yield candidate;
   }
 
-  async function construct(board, seed, caps, recipe, context) {
+  async function construct(board: EvaluationBoard, seed: Seed, caps: SeedCaps, recipe: Recipe, context: SeedContext) {
     const { evaluation, canUseRoutes, positions, next, checkpoint } = context;
     const { fieldScore, towerGeometry } = SolverEvaluation;
-    const candidate = { ...board, cells: { ...seed.cells } };
+    const candidate: MutableBoard = { ...board, cells: { ...seed.cells } };
     const stock = { ...caps.gems };
-    const armed = [];
+    const armed: ArmedSite[] = [];
     let left = caps.silver - B.budget(candidate.cells).total;
     let routes = seed.routes;
     let paths = evaluation.paths(candidate, routes);
     let routeKeys = groundKeys(routes);
 
-    function estimate(walks, extra) {
+    function estimate(walks: readonly FiringPath[], extra?: TowerGeometry): number[] {
       const units = armed.map(({ type, x, y, tower }) => towerGeometry(candidate, type, x, y, tower.gem));
       if (extra) units.push(extra);
       return walks.map((path) => sum(units.map((unit) => evaluation.exposure(unit, path))));
@@ -173,7 +206,7 @@ const api = (() => {
       if ((type === 'xiangqianta' || role?.control) && !gem) continue;
       const current = estimate(paths);
       const price = B.towers[type].price;
-      const ranked = [];
+      const ranked: RankedSite[] = [];
       for (const [key, x, y] of positions) {
         const old = candidate.cells[key];
         const cost = price - (old ? B.wallCost : 0);
@@ -186,8 +219,8 @@ const api = (() => {
       }
       ranked.sort((a, b) => b.value - a.value);
 
-      const tower = { type, level: 1, gem };
-      let best;
+      const tower: ArmedTower = { type, level: 1, gem };
+      let best: ChosenSite | undefined;
       for (const [index, site] of ranked.entries()) {
         if (index >= 10 && best) break;
         candidate.cells[site.key] = tower;
@@ -233,7 +266,7 @@ const api = (() => {
         if (routeKeys.has(key)) continue;
         const cost = B.towers[type].price - (candidate.cells[key] ? B.wallCost : 0);
         if (cost > left) continue;
-        const tower = { type, level: 1, gem: '' };
+        const tower: ArmedTower = { type, level: 1, gem: '' };
         candidate.cells[key] = tower;
         armed.push({ tower, type, x, y });
         left -= cost;
@@ -254,16 +287,16 @@ const api = (() => {
 
   // Generic role-based seeds: reserve inexpensive frost towers before allocating
   // upgrade money. No map coordinates or player layout are embedded here.
-  function controlRecipes(caps) {
+  function controlRecipes(caps: SeedCaps): Recipe[] {
     const blue = Object.entries(caps.gems ?? {}).reduce((n, [gem, count]) =>
       n + (gem.startsWith('lan') ? count : 0), 0);
     if (!blue || caps.silver < 3 * B.towers.shaota.price + B.towers.sandanta.price) return [];
-    const primary = { type: 'shaota', color: 'zi' };
-    const scatter = { type: 'sandanta', color: 'lan', control: true };
-    const socket = { type: 'xiangqianta', color: 'lan', control: true };
-    const yellow = B.availableGems(caps.gems).some((gem) => gem.startsWith('huang'))
+    const primary: Role = { type: 'shaota', color: 'zi' };
+    const scatter: Role = { type: 'sandanta', color: 'lan', control: true };
+    const socket: Role = { type: 'xiangqianta', color: 'lan', control: true };
+    const yellow: Role[] = B.availableGems(caps.gems).some((gem) => gem.startsWith('huang'))
       ? [{ type: 'xiangqianta', color: 'huang' }] : [];
-    const make = (roles) => ({ count: roles.length, roles, types: roles.map(({ type }) => type), focus: true });
+    const make = (roles: Role[]): Recipe => ({ count: roles.length, roles, types: roles.map(({ type }) => type), focus: true });
     // Two distinct constructions with reserved control; remaining money goes to
     // the damage roles. A scarce gem is consumed once, never duplicated.
     return [
@@ -273,7 +306,7 @@ const api = (() => {
     ];
   }
 
-  async function* generate(board, caps, context) {
+  async function* generate(board: EvaluationBoard, caps: SeedCaps, context: SeedContext): AsyncGenerator<EvaluationBoard> {
     if (!context.positions.length || caps.silver < B.towers.shaota.price) return;
     const empty = { ...board, cells: {} };
     const naturalRoutes = B.findRoutes(empty);
@@ -283,9 +316,9 @@ const api = (() => {
 
     const ground = context.evaluation.profile.some((group) => !group.air);
     const air = context.evaluation.profile.some((group) => group.air);
-    const sentry = ['shaota'];
-    const mainMix = air ? ['shaota', 'sandanta'] : ['shaota', 'paota'];
-    const recipes = [
+    const sentry: TowerType[] = ['shaota'];
+    const mainMix: TowerType[] = air ? ['shaota', 'sandanta'] : ['shaota', 'paota'];
+    const recipes: Recipe[] = [
       ...controlRecipes(caps),
       { count: 1, types: sentry }, { count: 2, types: sentry, focus: true }, { count: 4, types: sentry },
       { count: 3, types: mainMix },
@@ -308,7 +341,8 @@ const api = (() => {
       recipes.push({ count: Math.min(8, scaled), types: sentry, dense: scaled > 8 });
     }
     if (caps.silver >= 3 * maxSentryCost) recipes.push({ count: 4, types: mainMix, dense: true });
-    const initial = [{ cells: {}, routes: naturalRoutes }, guide].filter(Boolean);
+    const initial: Seed[] = [{ cells: {}, routes: naturalRoutes }];
+    if (guide) initial.push(guide);
     initial.push(...context.topologySeeds.filter(({ cells }) => Object.keys(cells).length > 0).slice(0, 4));
     for (const [index, seed] of initial.entries()) {
       const plans = index === 0 || seed === guide ? recipes : recipes.filter(({ count, types, dense }) =>
