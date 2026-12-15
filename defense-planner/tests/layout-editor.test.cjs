@@ -49,6 +49,8 @@ function editorHarness(extraMaps = {}, initial = Battle.preset()) {
     Battle: { ...Battle, maps: { ...Battle.maps, ...extraMaps } },
     Stability: Stability, BattleData: BattleData,
     ...require('../web/plan-state.ts'), ...require('../web/plan-storage.ts'), ...require('../web/board-editor.ts'),
+    ...require('../web/map-picker.ts'), ...require('../web/report-view.ts'),
+    renderReport: require('../web/report-view.ts').renderResult,
     structuredClone,
     Option: function Option(text, value) { this.text = text; this.value = value; },
     document: {

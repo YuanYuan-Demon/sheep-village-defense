@@ -31,7 +31,7 @@ export function createPlanStore(getStorage: () => StorageAccess = () => localSto
     try {
       const raw = getStorage().getItem(searchStorageKey);
       const stored: unknown = raw === null ? null : JSON.parse(raw);
-      if (Array.isArray(stored)) return stored.filter((record): record is SearchRecord =>
+      if (Array.isArray(stored)) return stored.filter((record: unknown): record is SearchRecord =>
         isRecord(record) && typeof record.key === 'string' && typeof record.silver === 'number');
     } catch { /* Keep reusing results for this page when storage is unavailable. */ }
     return searchResults;

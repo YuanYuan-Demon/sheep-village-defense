@@ -2,7 +2,7 @@ import B from '../src/simulation/battle.ts';
 import S from '../src/evaluation/stability.ts';
 import BattleData from '../src/data/data.js';
 import { maps } from '../src/evaluation/board-constraints.ts';
-import type { Direction, Endpoint, GridKey } from '../src/simulation/grid-geometry.ts';
+import type { Endpoint, GridKey } from '../src/simulation/grid-geometry.ts';
 import type { GridBoard } from '../src/simulation/terrain.ts';
 import type { Building, SupportType, TowerType, SupportStat } from '../src/simulation/tower-attributes.ts';
 
