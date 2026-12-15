@@ -55,7 +55,7 @@ export type SearchResult = { board: EvaluationBoard | null; review: ReviewReport
   searchStats?: unknown; retainedReference?: string | null;
   timed?: Counters & { seconds: number; timedOut: boolean; profile?: SearchProfile; economy?: boolean; metTarget?: boolean } };
 type FixedSearchResult = { board: EvaluationBoard | null; alternatives?: EvaluationBoard[]; tested: number; searchStats?: unknown };
-type RemoteSearch = { search: (board: SearchBoard, caps: SearchCaps, target: number, checkpoint?: Checkpoint,
+export type RemoteSearch = { search: (board: SearchBoard, caps: SearchCaps, target: number, checkpoint?: Checkpoint,
   progress?: SearchProgress, signal?: AbortSignal) => Promise<SearchResult> };
 export type SearchRules = { canUseRoutes: CanUseRoutes; withinBudget: typeof withinBudget; validateCandidate: typeof validateCandidate;
   compareCandidates: typeof compareCandidates; defenseObjective: typeof defenseObjective; target: number;

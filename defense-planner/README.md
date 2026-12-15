@@ -119,3 +119,5 @@ Chamfer 默认启用分P内位置缓存，每帧仍验证形状与颜色，定�
 空间与复合邻域 `solver-neighborhoods.ts` 使用统一候选条目、火力覆盖、破坏策略及区分普通/联合算子输出的契约；原算子名称、顺序及候选预算不变。
 
 固定搜索与限时 ALNS 主流程 `solver.ts` 统一使用候选、训练统计、复测和算子契约；原浏览器 URL 保持不变。
+
+Web 搜索传输层：本地 NDJSON 请求、静态站点 Worker 与 worker 入口迁入 TypeScript，共享 SearchRequest/SearchMessage 契约；浏览器资源地址仍为原 .js，站点构建与本地服务使用原有类型擦除机制。

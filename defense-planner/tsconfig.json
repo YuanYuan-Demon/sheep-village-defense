@@ -18,6 +18,7 @@
   },
   "include": [
     "src/**/*.ts",
+    "web/**/*.ts",
     "type-tests/**/*.ts"
   ],
   "exclude": [

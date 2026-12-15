@@ -1,14 +1,17 @@
+import type { SearchBoard, SearchCaps, SearchProgress, SearchResult, RemoteSearch } from '../src/evaluation/search-orchestration.ts';
+import type { Checkpoint } from '../src/evaluation/formal-review.ts';
+import type { SearchMessage, SearchRequest } from './search-protocol.ts';
 
-  const launchHint = '请在项目根目录运行 node defense-planner/server/serve.cjs，再打开终端显示的本地地址。';
+const launchHint = '请在项目根目录运行 node defense-planner/server/serve.cjs，再打开终端显示的本地地址。';
 
-  async function search(board, caps, target, checkpoint, progress, signal) {
+  async function search(board: SearchBoard, caps: SearchCaps, target: number, checkpoint?: Checkpoint, progress?: SearchProgress, signal?: AbortSignal): Promise<SearchResult> {
     if (globalThis.location?.protocol === 'file:') throw new Error(launchHint);
     let response;
     try {
       response = await fetch('/api/search', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ board, caps, target }),
+        body: JSON.stringify({ board, caps, target } satisfies SearchRequest),
         signal,
       });
     } catch (error) {
@@ -30,12 +33,12 @@
         if (done) break;
         pending += decoder.decode(value, { stream: true });
         const lines = pending.split('\n');
-        pending = lines.pop();
+        pending = lines.pop()!;
         for (const line of lines) {
           if (!line) continue;
           const wait = checkpoint?.();
           if (wait) await wait;
-          const message = JSON.parse(line);
+          const message: SearchMessage = JSON.parse(line);
           if (message.type === 'progress') await progress?.(message.count, message.stage, message.detail);
           if (message.type === 'error') throw new Error(message.message);
           if (message.type === 'result') return message.result;
@@ -49,4 +52,4 @@
   }
 
 
-export const RemoteLayoutSearch = { search };
+export const RemoteLayoutSearch: RemoteSearch = { search };

@@ -1,18 +1,21 @@
+import type { SearchBoard, SearchCaps, SearchProgress, SearchResult, RemoteSearch } from '../src/evaluation/search-orchestration.ts';
+import type { Checkpoint } from '../src/evaluation/formal-review.ts';
+import type { SearchMessage, SearchRequest } from './search-protocol.ts';
 
-  const workerUrl = new URL('./site-search-worker.js', import.meta.url);
+const workerUrl = new URL('./site-search-worker.js', import.meta.url);
 
-  async function search(board, caps, target, checkpoint, progress, signal) {
+  async function search(board: SearchBoard, caps: SearchCaps, target: number, checkpoint?: Checkpoint, progress?: SearchProgress, signal?: AbortSignal): Promise<SearchResult> {
     signal?.throwIfAborted();
     const worker = new Worker(workerUrl, { type: 'module' });
-    let abort;
+    let abort: (() => void) | undefined;
     try {
-      return await new Promise((resolve, reject) => {
-        abort = () => reject(signal.reason);
+      return await new Promise<SearchResult>((resolve, reject) => {
+        abort = () => reject(signal?.reason);
         signal?.addEventListener('abort', abort, { once: true });
         worker.onerror = () => reject(new Error('无法运行浏览器求解器。'));
         worker.onmessageerror = () => reject(new Error('无法读取浏览器求解结果。'));
         let pendingProgress = Promise.resolve();
-        worker.onmessage = ({ data }) => {
+        worker.onmessage = ({ data }: MessageEvent<SearchMessage>) => {
           pendingProgress = pendingProgress.then(async () => {
             signal?.throwIfAborted();
             if (data.type === 'progress') {
@@ -26,13 +29,13 @@
             }
           }).catch(reject);
         };
-        worker.postMessage({ board, caps, target });
+        worker.postMessage({ board, caps, target } satisfies SearchRequest);
       });
     } finally {
-      signal?.removeEventListener('abort', abort);
+      if (abort) signal?.removeEventListener('abort', abort);
       worker.terminate();
     }
   }
 
 
-export const RemoteLayoutSearch = { search };
+export const RemoteLayoutSearch: RemoteSearch = { search };
