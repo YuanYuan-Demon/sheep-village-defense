@@ -6,7 +6,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { parseArgs } = require('node:util');
-const { verifyMedia } = require('./video-collector.cjs');
+const { verifyMedia } = require('./video-collector.ts');
 
 const CACHE = path.resolve(__dirname, '..', '..', 'video-cache');
 const KEY = /^BV[A-Za-z0-9]{10}-p[1-9]\d*$/;

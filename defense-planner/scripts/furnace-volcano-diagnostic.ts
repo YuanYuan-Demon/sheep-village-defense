@@ -80,7 +80,7 @@ export function instrumentTowerCombat(code: string) {
 export async function run(samples=16, emit: (row: VolcanoRow) => void =()=>{}, {variant:selected}: {variant?: string}={}): Promise<VolcanoRow[]> {
   if(selected&&!cases.some(([name])=>name===selected))throw Error('Unknown diagnostic variant');
   const volcanoes=deriveVolcanoes(JSON.parse(fs.readFileSync(configs,'utf8')).barrier.data);
-  const rows=[];
+  const rows: VolcanoRow[]=[];
   for(const [name,burn,cloud,reborn] of cases.filter(([n])=>!selected||n===selected)){
     const wolves=new Map<number, Extract<BattleEvent, {type:'spawn'}>>(), groups: Record<string, Group>={}, pulse={burn:0,cloud:0}, leakTypes: Record<string, number>={};
     const group=(k: string)=>groups[k]??={samples:0,passed:0,bossLeaks:0,bossLeakHP:0,children:0,childHPMin:null,childHPMax:0};

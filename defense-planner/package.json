@@ -11,7 +11,7 @@
     "build:data": "node scripts/build-data.ts",
     "build:site": "node scripts/stage-site.ts",
     "benchmark": "node scripts/benchmark.ts",
-    "video:collect": "node scripts/video-collector.cjs",
+    "video:collect": "node scripts/video-collector.ts",
     "battle:trace": "node scripts/battle-trace.ts",
     "video:frames": "node scripts/frame-extractor.cjs",
     "video:analyze": "node scripts/frame-analyzer.cjs",

@@ -68,7 +68,7 @@
     "defense-planner/scripts/benchmark-worker.ts"
   ],
   "video": [
-    "defense-planner/scripts/video-collector.cjs",
+    "defense-planner/scripts/video-collector.ts",
     "docs/validation/video-index.jsonl"
   ],
   "frames": [

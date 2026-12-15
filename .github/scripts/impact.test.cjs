@@ -17,7 +17,7 @@ test('every registered file is covered exactly once in a full plan',()=>{
 });
 test('CSS, standalone video and client changes exclude unrelated suites',()=>{
   assert.deepEqual(plan(['defense-planner/web/style.css']).selected,['assets','build']);
-  assert.deepEqual(plan(['defense-planner/scripts/video-collector.cjs']).selected,['frames','video']);
+  assert.deepEqual(plan(['defense-planner/scripts/video-collector.ts']).selected,['frames','video']);
   assert.deepEqual(plan(['game-client/src/style.css']).selected,['client']);
   assert.equal(plan(['game-client/src/style.css']).regression,false);
   assert.deepEqual(plan(['docs/寻路规则_完整版.md']).selected,[]);
@@ -41,7 +41,7 @@ test('optimizer remains a conservative determinism dependency until decoupled',(
   assert.ok(p.determinism); assert.ok(p.selected.includes('optimizer')); assert.ok(!p.client);
 });
 test('mixed changes union, test-only changes, media setup and index routing',()=>{
-  assert.deepEqual(plan(['game-client/src/main.ts','defense-planner/scripts/video-collector.cjs']).selected,['client','frames','video']);
+  assert.deepEqual(plan(['game-client/src/main.ts','defense-planner/scripts/video-collector.ts']).selected,['client','frames','video']);
   const p=plan(['defense-planner/tests/frame-extractor.test.cjs']);
   assert.deepEqual(p.selected,['frames']);
   assert.equal(p.matrix.include[0].ffmpeg,true);
@@ -176,7 +176,7 @@ test('staged mode enforces only allowlisted low-risk changes and keeps shadow re
 test('staged mode falls back to shadow for core, unknown and mixed changes',()=>{
   for(const files of [
     ['defense-planner/src/simulation/battle.ts'],
-    ['defense-planner/scripts/video-collector.cjs'],
+    ['defense-planner/scripts/video-collector.ts'],
     ['defense-planner/scripts/frame-extractor.cjs'],
     ['defense-planner/scripts/frame-analyzer.cjs'],
     ['defense-planner/scripts/flash-combat-evidence.cjs'],

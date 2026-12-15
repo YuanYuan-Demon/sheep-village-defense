@@ -1,26 +1,42 @@
-'use strict';
-
 // Local-only collector: no npm dependencies and no network activity by default.
-const fs = require('node:fs');
-const path = require('node:path');
-const { spawnSync } = require('node:child_process');
-const { parseArgs } = require('node:util');
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { parseArgs } from 'node:util';
+import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(__dirname, '..', '..');
+const filename = fileURLToPath(import.meta.url);
+export type VideoIdentity = { bvid: string; part: number; key: string; url: string };
+export type VideoRow = VideoIdentity & { id: string; map?: string; priority?: string; status?: string; collectionId?: string;
+  version?: string; collectionUid?: string | number; sourceUrl?: string; uploader?: string; [key: string]: unknown };
+type Options = { id?: string[]; priority?: string; map?: string; collection?: string; limit?: string | number;
+  download?: boolean; probe?: boolean; discover?: boolean; authorized?: boolean; all?: boolean;
+  'all-parts'?: boolean; 'retry-failed'?: boolean };
+type Page = { page: number; cid: number; title: string; durationSeconds: number };
+type PagePayload = { code?: number; data?: { page: number; cid: number; part: string; duration: number }[] };
+type DiscoveryFailure = { bvid: string; at: string; status: 'discovery-failed'; error: string; parts?: never };
+type Discovery = DiscoveryFailure | { bvid: string; at: string; status: 'discovered'; parts: Page[]; rows: VideoRow[]; error?: never };
+type ExpansionOptions = { lookup?: (bvid: string) => Promise<Page[]>; onDiscovery?: (report: Discovery) => void; pause?: () => Promise<void> };
+type VideoInfo = { id: string; title?: string; uploader?: string };
+type ProbeInfo = { streams?: { codec_type: string; width: number; height: number }[]; format?: { duration?: string | number } };
+type IO = Pick<typeof fs, 'readFileSync' | 'writeFileSync' | 'renameSync' | 'readdirSync' | 'statSync' | 'mkdirSync'>;
+export type Command = (exe: string, args: string[], capture?: boolean) => string | Buffer | null | void;
+type Receipt = { status: string; url?: string };
+const ROOT = path.resolve(path.dirname(filename), '..', '..');
 const CACHE = path.join(ROOT, 'video-cache');
 const DEFAULT_INDEX = path.join(ROOT, 'docs', 'validation', 'video-index.jsonl');
 const MEDIA = /^video\.(mp4|mkv|webm|flv|mov|avi|m4v|ts)$/i;
 const priorities = new Map([['P0', 0], ['P1', 1], ['P2', 2]]);
 
-function parseIndex(text) {
+export function parseIndex(text: string): VideoRow[] {
   const ids = new Set();
   return text.split(/\r?\n/).flatMap((line, index) => {
     if (!line.trim()) return [];
-    let row;
-    try { row = JSON.parse(line); }
+    let row: { id: string; url: string; [key: string]: unknown };
+    try { row = JSON.parse(line) as typeof row; }
     catch { throw new Error('Invalid JSONL at line ' + (index + 1)); }
     const match = /^https:\/\/www\.bilibili\.com\/video\/(BV[A-Za-z0-9]{10})\/?(?:\?p=([1-9]\d*))?$/.exec(row?.url);
-    if (!match || row.id !== match[1] + (match[2] ? '-p' + match[2] : '') || ids.has(row.id)) {
+    if (!match || typeof row?.url !== 'string' || row.id !== match[1] + (match[2] ? '-p' + match[2] : '') || ids.has(row.id)) {
       throw new Error('Invalid or duplicate video record at line ' + (index + 1));
     }
     const part = Number(match[2] || 1);
@@ -31,7 +47,7 @@ function parseIndex(text) {
   });
 }
 
-function selectRows(rows, options = {}, failed = () => false) {
+export function selectRows(rows: readonly VideoRow[], options: Options = {}, failed: (row: VideoRow) => boolean = () => false) {
   const ids = new Set(options.id || []);
   for (const id of ids) if (!rows.some(row => row.id === id)) throw new Error('Unknown --id: ' + id);
   if (options.priority && !['P0', 'P1', 'P2', 'untriaged'].includes(options.priority)) {
@@ -50,7 +66,7 @@ function selectRows(rows, options = {}, failed = () => false) {
     && (!options.priority || row.priority === options.priority)
     && (!options.collection || row.collectionId === options.collection)
     && (!options['retry-failed'] || failed(row)));
-  chosen.sort((a, b) => (priorities.get(a.priority) ?? 99) - (priorities.get(b.priority) ?? 99)
+  chosen.sort((a, b) => (priorities.get(a.priority ?? '') ?? 99) - (priorities.get(b.priority ?? '') ?? 99)
     || a.key.localeCompare(b.key, 'en', { numeric: true }));
   const keys = new Set();
   return chosen.filter(row => {
@@ -60,7 +76,7 @@ function selectRows(rows, options = {}, failed = () => false) {
   }).slice(0, limit);
 }
 
-function validateAction(options) {
+export function validateAction(options: Options) {
   if ([options.download, options.probe, options.discover].filter(Boolean).length > 1) throw new Error('Choose either --download, --probe or --discover');
   if (options['all-parts'] && !(options.download || options.probe || options.discover)) throw new Error('--all-parts requires --download, --probe or --discover; use --discover to inspect parts without downloading');
   if (options.download && !options.authorized) throw new Error('--download requires --authorized for the selected videos');
@@ -72,7 +88,7 @@ function validateAction(options) {
 }
 
 // Bilibili's public pagelist endpoint returns pages for exactly one BV, not a creator's season.
-function parsePages(payload) {
+export function parsePages(payload: PagePayload): Page[] {
   if (payload?.code !== 0 || !Array.isArray(payload.data) || !payload.data.length) {
     throw new Error('B站分P目录不可用 (code=' + (payload?.code ?? 'unknown') + ')');
   }
@@ -89,7 +105,7 @@ function parsePages(payload) {
   return pages;
 }
 
-async function fetchPages(bvid, request = fetch) {
+export async function fetchPages(bvid: string, request: typeof fetch = fetch) {
   if (!/^BV[A-Za-z0-9]{10}$/.test(bvid)) throw new Error('Invalid BV');
   const response = await request('https://api.bilibili.com/x/player/pagelist?bvid=' + bvid, {
     headers: { Referer: 'https://www.bilibili.com/video/' + bvid + '/' },
@@ -101,13 +117,13 @@ async function fetchPages(bvid, request = fetch) {
 
 // --all-parts expands the selected BV, even if selected by an explicit part ID.
 // Keep known per-part metadata separate from newly discovered parts.
-async function expandParts(selected, index, { lookup = fetchPages, onDiscovery = () => {}, pause = () => Promise.resolve() } = {}) {
-  const groups = new Map();
+export async function expandParts(selected: readonly VideoRow[], index: readonly VideoRow[], { lookup = fetchPages, onDiscovery = () => {}, pause = () => Promise.resolve() }: ExpansionOptions = {}) {
+  const groups = new Map<string, VideoRow[]>();
   for (const row of selected) {
     if (!groups.has(row.bvid)) groups.set(row.bvid, []);
-    groups.get(row.bvid).push(row);
+    groups.get(row.bvid)!.push(row);
   }
-  const expanded = [], failures = [];
+  const expanded: VideoRow[] = [], failures: DiscoveryFailure[] = [];
   for (const [bvid, matches] of groups) {
     if (expanded.length || failures.length) await pause();
     const at = new Date().toISOString();
@@ -120,7 +136,7 @@ async function expandParts(selected, index, { lookup = fetchPages, onDiscovery =
       const base = { map: fallback.map, version: fallback.version, priority: fallback.priority,
         collectionId: fallback.collectionId, collectionUid: fallback.collectionUid,
         sourceUrl: fallback.sourceUrl, uploader: fallback.uploader };
-      const next = pages.map(p => {
+      const next = pages.map((p): VideoRow => {
         const id = bvid + '-p' + p.page;
         const explicit = known.find(row => row.id === id);
         return { ...base, ...(explicit || {}), id, bvid, part: p.page, key: id,
@@ -132,14 +148,14 @@ async function expandParts(selected, index, { lookup = fetchPages, onDiscovery =
       onDiscovery({ bvid, at, status: 'discovered', parts: pages, rows: next });
       expanded.push(...next);
     } catch (error) {
-      const report = { bvid, at, status: 'discovery-failed', error: String(error.message || error) };
+      const report: DiscoveryFailure = { bvid, at, status: 'discovery-failed', error: error instanceof Error ? (error instanceof Error ? String(error.message || error) : String(error)) : String(error) };
       failures.push(report);
       onDiscovery(report);
     }
   }
   return { rows: expanded, failures, videos: groups.size };
 }
-function verifyIdentity(info, row) {
+export function verifyIdentity(info: VideoInfo, row: VideoIdentity | null) {
   if (!row) return;
   const expected = row.bvid + '_p' + row.part;
   if (info.id !== expected && !(row.part === 1 && info.id === row.bvid)) {
@@ -147,7 +163,7 @@ function verifyIdentity(info, row) {
   }
 }
 
-function downloaderArgs(row, dir, probe = false) {
+export function downloaderArgs(row: VideoRow, dir: string, probe = false) {
   return ['--ignore-config', '--no-playlist', '--no-overwrites', '--continue',
     '--retries', '3', '--fragment-retries', '3', '--socket-timeout', '30',
     '--sleep-requests', '1', '--sleep-interval', '2', '--max-sleep-interval', '4',
@@ -157,17 +173,17 @@ function downloaderArgs(row, dir, probe = false) {
     '--', row.url];
 }
 
-function readJson(file, io = fs) {
-  try { return JSON.parse(io.readFileSync(file, 'utf8')); }
-  catch (error) { if (error.code === 'ENOENT') return null; throw error; }
+function readJson<T>(file: string, io: IO = fs): T | null {
+  try { return JSON.parse(io.readFileSync(file, 'utf8')) as T; }
+  catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error; }
 }
-function writeJson(file, value, io = fs) {
+function writeJson(file: string, value: unknown, io: IO = fs) {
   const tmp = file + '.tmp';
   io.writeFileSync(tmp, JSON.stringify(value, null, 2) + '\n', 'utf8');
   io.renameSync(tmp, file);
 }
 
-function run(exe, args, capture = false, spawn = spawnSync) {
+function run(exe: string, args: string[], capture = false, spawn: typeof spawnSync = spawnSync) {
   const result = spawn(exe, args, { shell: false, windowsHide: true,
     stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     ...(capture ? { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 } : {}) });
@@ -177,8 +193,8 @@ function run(exe, args, capture = false, spawn = spawnSync) {
   return result.stdout;
 }
 
-function verifyMedia(dir, io = fs, command = run, row = null) {
-  const info = readJson(path.join(dir, 'video.info.json'), io);
+export function verifyMedia(dir: string, io: IO = fs, command: Command = run, row: VideoIdentity | null = null) {
+  const info = readJson<VideoInfo>(path.join(dir, 'video.info.json'), io);
   if (!info || typeof info.id !== 'string' || !info.id) throw new Error('Missing or invalid video.info.json');
   verifyIdentity(info, row);
   const files = io.readdirSync(dir).filter(name => MEDIA.test(name));
@@ -186,8 +202,8 @@ function verifyMedia(dir, io = fs, command = run, row = null) {
   const name = files[0], file = path.join(dir, name);
   const bytes = io.statSync(file).size;
   if (!(bytes > 0)) throw new Error('Empty video');
-  const data = JSON.parse(command('ffprobe', ['-v', 'error', '-show_entries',
-    'stream=codec_type,width,height:format=duration', '-of', 'json', file], true));
+  const data = JSON.parse(String(command('ffprobe', ['-v', 'error', '-show_entries',
+    'stream=codec_type,width,height:format=duration', '-of', 'json', file], true))) as ProbeInfo;
   const stream = data.streams?.find(s => s.codec_type === 'video' && s.width > 0 && s.height > 0);
   const seconds = Number(data.format?.duration);
   if (!stream || !Number.isFinite(seconds) || seconds <= 0) throw new Error('No valid video stream or duration');
@@ -195,14 +211,14 @@ function verifyMedia(dir, io = fs, command = run, row = null) {
     extractorId: info.id, title: info.title ?? null, uploader: info.uploader ?? null };
 }
 
-function collect(row, dir, { probe = false, io = fs, command = run } = {}) {
+export function collect(row: VideoRow, dir: string, { probe = false, io = fs, command = run }: { probe?: boolean; io?: IO; command?: Command } = {}) {
   io.mkdirSync(dir, { recursive: true });
   const receipt = path.join(dir, probe ? 'probe.json' : 'result.json');
   const attempt = { id: row.id, key: row.key, url: row.url, at: new Date().toISOString() };
   let report;
   try {
     if (!probe) {
-      const previous = readJson(receipt, io);
+      const previous = readJson<Receipt>(receipt, io);
       if (previous?.status === 'complete' && previous.url === row.url) {
         try {
           const verified = verifyMedia(dir, io, command, row);
@@ -212,7 +228,7 @@ function collect(row, dir, { probe = false, io = fs, command = run } = {}) {
     }
     command('yt-dlp', downloaderArgs(row, dir, probe));
     if (probe) {
-      const info = readJson(path.join(dir, 'video.info.json'), io);
+      const info = readJson<VideoInfo>(path.join(dir, 'video.info.json'), io);
       if (!info || typeof info.id !== 'string' || !info.id) throw new Error('Missing or invalid video.info.json');
       verifyIdentity(info, row);
       report = { ...attempt, status: 'metadata-only', title: info.title ?? null, extractorId: info.id };
@@ -220,7 +236,7 @@ function collect(row, dir, { probe = false, io = fs, command = run } = {}) {
       report = { ...attempt, ...verifyMedia(dir, io, command, row), status: 'complete' };
     }
   } catch (error) {
-    report = { ...attempt, status: 'failed', error: String(error.message || error) };
+    report = { ...attempt, status: 'failed', error: (error instanceof Error ? String(error.message || error) : String(error)) };
   }
   writeJson(receipt, report, io);
   return report;
@@ -240,7 +256,7 @@ const help = [
   '  --help              show help',
 ].join('\n');
 
-async function main(argv = process.argv.slice(2)) {
+export async function main(argv = process.argv.slice(2)) {
   const { values: options } = parseArgs({ args: argv, options: {
     id: { type: 'string', multiple: true }, map: { type: 'string' },
     priority: { type: 'string' }, limit: { type: 'string' }, index: { type: 'string' },
@@ -252,7 +268,7 @@ async function main(argv = process.argv.slice(2)) {
   validateAction(options);
   const rows = parseIndex(fs.readFileSync(options.index ?? DEFAULT_INDEX, 'utf8'));
   const allParts = options.discover || options['all-parts'];
-  const failed = row => readJson(path.join(CACHE, row.key, 'result.json'))?.status === 'failed';
+  const failed = (row: VideoRow) => readJson<Receipt>(path.join(CACHE, row.key, 'result.json'))?.status === 'failed';
   let selected = selectRows(rows, allParts ? { ...options, 'retry-failed': false } : options, failed);
   const mode = options.download ? 'download' : options.probe ? 'probe' : options.discover ? 'discover' : 'dry-run';
   console.log(JSON.stringify({ type: 'plan', mode, selected: selected.length, cache: CACHE }));
@@ -274,7 +290,7 @@ async function main(argv = process.argv.slice(2)) {
       const dir = path.join(CACHE, 'discovery');
       fs.mkdirSync(dir, { recursive: true });
       const result = await expandParts(selected, rows, {
-        pause: () => new Promise(resolve => setTimeout(resolve, 1200)),
+        pause: () => new Promise<void>(resolve => setTimeout(resolve, 1200)),
         onDiscovery: report => {
           writeJson(path.join(dir, report.bvid + '.json'), report);
           fs.appendFileSync(path.join(CACHE, 'attempts.jsonl'), JSON.stringify({ type: 'discovery', ...report }) + '\n', 'utf8');
@@ -305,7 +321,6 @@ async function main(argv = process.argv.slice(2)) {
   }
 }
 
-module.exports = { parseIndex, selectRows, validateAction, parsePages, fetchPages, expandParts, verifyIdentity, downloaderArgs, verifyMedia, collect, main };
-if (require.main === module) {
-  main().then(code => { process.exitCode = code; }).catch(error => { console.error(error.message); process.exitCode = 1; });
+if (process.argv[1] && path.resolve(process.argv[1]) === filename) {
+  main().then(code => { process.exitCode = code; }).catch(error => { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; });
 }
