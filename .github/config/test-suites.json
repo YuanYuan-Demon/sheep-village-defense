@@ -48,7 +48,9 @@
       "defense-planner/tests/wolf-lifecycle.test.cjs",
       "defense-planner/tests/wolf-skills.test.cjs",
       "defense-planner/tests/tower-combat.test.cjs",
-      "defense-planner/tests/projectiles.test.cjs"
+      "defense-planner/tests/projectiles.test.cjs",
+      "defense-planner/tests/battle-path-helpers.test.cjs",
+      "defense-planner/tests/battle-progress.test.cjs"
     ]
   },
   "pathfinding": {

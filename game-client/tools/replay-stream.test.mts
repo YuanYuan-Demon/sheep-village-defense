@@ -4,8 +4,10 @@ import { B, board, fresh, map, order, scores } from '../src/rules.ts'
 import type { Frame, Result, Shot, ReplayBatch } from '../src/rules.ts'
 import { ReplayProducer, ReplayBuffer, BATCH_SIZE, LOW_WATER } from '../src/replay-stream.ts'
 
-const frame = (i: number): Frame => ({ frame: i, targets: [], spawned: 0, defeated: 0, leaks: 0 })
-const result: Result = { termination:'complete', pending:0, defeated:6, leaks:0 }
+const frame = (i: number): Frame => ({ frame: i, targets: [], focus: undefined, spawned: 0, defeated: 0, leaks: 0, bossLeaks: 0 })
+const result: Result = { termination:'complete', pending:0, defeated:6, leaks:0, leakHP:0,
+  pendingUnits:0, pendingBosses:0, pendingHP:0, pendingProgress:0, limitReason:null,
+  initialFrameLimit:3300, frameLimit:3300, extendedFrames:0, minMargin:1, frames:100, summoned:0 }
 
 test('batch boundaries preserve fire events from the step after yield', () => {
   const events: Shot[] = []

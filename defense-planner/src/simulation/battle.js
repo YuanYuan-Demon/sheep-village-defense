@@ -9,6 +9,8 @@ import { createWolfLifecycle } from './wolf-lifecycle.ts';
 import { createWolfSkills } from './wolf-skills.ts';
 import { createTowerCombat } from './tower-combat.ts';
 import { createProjectiles } from './projectiles.ts';
+import { pathFromPoint, landingCells } from './battle-path-helpers.ts';
+import { progressSnapshot, hasProgress } from './battle-progress.ts';
 import { createDamageSystem, interruptCasting, shieldAt, frostSlow } from './damage-status.ts';
 const api = (() => {
   'use strict';
@@ -33,60 +35,6 @@ const api = (() => {
     return { routes, roster, inactiveTowers, terrain: board.terrain, board };
   }
 
-  function pathFromPoint(board, layer, x, y) {
-    const spots = [];
-    for (let row = 0; row < board.height; row++) {
-      for (let column = 0; column < board.width; column++) {
-        if (layer.isOpen(column, row)) spots.push([column, row, distance(x, y, column, row)]);
-      }
-    }
-    spots.sort((a, b) => a[2] - b[2]);
-    for (const [column, row, gap] of spots) {
-      const route = shortestRoute([column, row], layer);
-      if (!route) continue;
-      if (!board.terrain) {
-        for (let step = 1; step <= board.exit.length; step++) route.push(outside(board.exit, step));
-      }
-      if (gap < 1e-8 || gap > 1) return { route, progress: 0 };
-      if (route.length > 1) {
-        const [nextX, nextY] = route[1];
-        if (Math.abs(gap + distance(x, y, nextX, nextY) - 1) < 1e-8) return { route, progress: gap };
-      }
-      // Start partway along a unit segment ending at the entry cell, so fractional movement keeps its speed.
-      route.unshift([column + (x - column) / gap, row + (y - row) / gap]);
-      return { route, progress: 1 - gap, approach: true };
-    }
-    return { route: null, progress: 0 };
-  }
-
-
-  function landingCells(board, minimum, maximum) {
-    const { edges, exits } = groundGraph(board);
-    const incoming = new Map([...edges.keys()].map((key) => [key, []]));
-    for (const [key, neighbors] of edges) {
-      for (const neighbor of neighbors) incoming.get(neighbor).push(key);
-    }
-    const steps = new Map(exits.map((key) => [key, 0]));
-    const queue = [...exits];
-    let bestGap = Infinity;
-    const choices = [];
-    for (let i = 0; i < queue.length; i++) {
-      const key = queue[i];
-      const distance = steps.get(key);
-      for (const previous of incoming.get(key) ?? []) {
-        if (steps.has(previous)) continue;
-        steps.set(previous, distance + 1);
-        queue.push(previous);
-      }
-      if (!distance) continue;
-      const gap = Math.max(0, minimum - distance, distance - maximum);
-      if (gap > bestGap) continue;
-      if (gap < bestGap) choices.length = 0;
-      bestGap = gap;
-      choices.push(position(key));
-    }
-    return choices;
-  }
 
   function* battleFrames(plan, order, config, interactive) {
     const { routes, roster, inactiveTowers, terrain, board } = plan;
@@ -519,34 +467,13 @@ const api = (() => {
     let frame = 0;
     let focus;
     const simultaneous = entranceRule === 0 ? entrances : 1;
-    // Only inspect live, leak-capable wolves close to the estimated limit.
-    // HP and static progress are net changes over a window. Dynamic progress
-    // is the count of newly visited forward positions, retained across replans.
-    // Replanning, retreating, and revisiting the same covered positions alone
-    // do not reset the idle-window counter.
-    function progressSnapshot() {
-      const live = new Map();
-      for (const wolf of activeWolves) if (wolf.hp > 0 && !wolf.cloneOf) {
-        live.set(wolf.index, { hp: wolf.hp,
-          progress: paths ? (wolf.forwardPositions?.size ?? 0) : wolf.progress,
-          descent: wolf.descentHeight });
-      }
-      return { live, spawned, defeated, leaks };
-    }
-
-    function hasProgress(before, after) {
-      if (after.spawned > before.spawned || after.defeated > before.defeated || after.leaks > before.leaks) return true;
-      for (const [index, wolf] of after.live) {
-        const prior = before.live.get(index);
-        if (!prior || wolf.hp < prior.hp || wolf.progress > prior.progress + .01
-            || wolf.descent < prior.descent) return true;
-      }
-      return false;
+    function snapshotProgress() {
+      return progressSnapshot(activeWolves, Boolean(paths), { spawned, defeated, leaks });
     }
 
     let previousProgress;
     for (; frame < frameLimit; frame++) {
-      if (frame === probeStart) previousProgress = progressSnapshot();
+      if (frame === probeStart) previousProgress = snapshotProgress();
       if (spawned < order.length && frame % spawnInterval === 0) {
         for (let index = 0; index < simultaneous && spawned < order.length; index++) {
           const entrance = solo ? soloEntrance : entranceRule === 0 ? index : entranceRule < 0
@@ -581,7 +508,7 @@ const api = (() => {
       }
       if (terminationPolicy === 'adaptive' && frame + 1 === frameLimit && frameLimit < hardFrameLimit
           && (alive > 0 || spawned < order.length)) {
-        const current = progressSnapshot();
+        const current = snapshotProgress();
         // Never call an explicitly scheduled future spawn/death settlement a
         // stall. Hard cap still bounds pathological spawning and skill loops.
         const nextSpawn = (Math.floor(frame / spawnInterval) + 1) * spawnInterval;
