@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { cellKey, position, distance, inside, faces, outside, directions, terrainDirections, manualDirections } = require('../src/simulation/grid-geometry.js');
+const { cellKey, position, distance, inside, faces, outside, directions, terrainDirections, manualDirections } = require('../src/simulation/grid-geometry.ts');
 
 test('grid coordinates round-trip, including legacy outside keys', () => {
   for (let x = -2; x <= 24; x++) {

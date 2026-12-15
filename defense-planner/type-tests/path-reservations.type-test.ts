@@ -1,4 +1,4 @@
-import PathReservations from '../../defense-planner/src/simulation/path-reservations.js'
+import PathReservations from '../src/simulation/path-reservations.ts'
 
 const cells = ['A1', 'B1', 'C1']
 const Ledger = PathReservations.PathReservations

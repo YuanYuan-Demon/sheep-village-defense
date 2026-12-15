@@ -70,6 +70,8 @@ jobs:
           package-manager-cache: false
       - name: Check JavaScript syntax
         run: git ls-files -z -- '*.js' '*.cjs' '*.mjs' | xargs -0 -r -n 1 node --check
+      - run: npm ci
+      - run: npm run typecheck
 
 
   data:

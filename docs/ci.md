@@ -2,7 +2,7 @@
 
 ## 验收策略
 
-Windows 原生环境是主要开发及验收环境，性能对照优先保持硬件、Node 版本、种子、样本、预算和并发一致。规划器最低运行版本声明为 Node.js 22.16.0；主要开发、正式验收及常规 CI 固定使用 Windows + Node.js 24.22.3（常规 CI 版本已通过 #73 本机验收），规划器无需 npm install；HTML5 客户端使用其锁定依赖。升级具体版本须记录 Node/V8 并重新验证，不自动追逐最新补丁。不配置跨 Node 版本或 Linux 兼容性 CI。不减少测试用例、样本数或断言，不将 V8 模拟执行视为原生验收。
+Windows 原生环境是主要开发及验收环境，性能对照优先保持硬件、Node 版本、种子、样本、预算和并发一致。规划器最低运行版本声明为 Node.js 24.0.0；主要开发、正式验收及常规 CI 固定使用 Windows + Node.js 24.22.3（常规 CI 版本已通过 #73 本机验收），规划器运行无需 npm install；Quick checks 安装锁定依赖并严格检查 TypeScript；HTML5 客户端使用其锁定依赖。升级具体版本须记录 Node/V8 并重新验证，不自动追逐最新补丁。不配置跨 Node 版本或 Linux 兼容性 CI。不减少测试用例、样本数或断言，不将 V8 模拟执行视为原生验收。
 
 取消全仓库 LF 规范化专项，不批量转换历史文件、不批量修改现有 .gitattributes 规则。仅对 archive/flash-original/** 增加 -text，禁止 Windows checkout 将原始 XML 的 LF 转换为 CRLF，保持归档 Git blob 的原始字节与 manifest 哈希一致。已有生成数据（data 下的 JSON/JSONL 和规划器 data.js、terrain-data.js）继续执行 LF 与原始字节校验；原版 Flash 归档保留原始字节，禁止为统一换行符而重写原始资源。
 
@@ -18,7 +18,7 @@ Windows 原生环境是主要开发及验收环境，性能对照优先保持硬
 范围判定 Job 单独使用 `fetch-depth: 0`，确保即使 PR 分支落后 main 多个提交，事件中的确切 base SHA 仍存在于本地对象库。仅取最近两次提交会在旧 base SHA 不在浅克隆范围时触发 `bad object`，导致范围判定失败并跳过全部验证；其他 Job 仍保持浅克隆。
 
 - `tools/flash-audit/` 和 `docs/validation/flash-client/`：Flash 归档完整性及现有审计测试。
-- `game-client/`：锁定依赖安装、FFmpeg、Playwright Chromium、规则、合成资源、构建、浏览器测试；构建额外执行 `typecheck:airborne-geometry`，通过独立 `tsconfig.airborne-geometry.json` 对 `flash-airborne-geometry.js` 及其类型测试进行严格检查，不扩大基础客户端 TS 项目的 JS 检查范围。
+- `game-client/`：锁定依赖安装、FFmpeg、Playwright Chromium、规则、合成资源、构建、浏览器测试；构建额外执行规划器统一 `tsconfig.json` 的严格类型检查，覆盖已迁移的四个仿真 TS 模块及其类型契约测试。
 - 根 README 与普通 Markdown 文档、规划器 Web CSS、单独修改的已列入 staged 白名单的隔离套件测试文件属于第一批低风险 staged 范围；具体执行策略见下文。
 - 其他路径（含规划器业务源码、核心战斗测试、原始归档、数据、子模块、CI、自身测试及未知文件）：继续使用旧策略与候选计划的并集。混合变更只要包含一个非白名单路径，就回退到该保守策略。删除整个组件后不调用已不存在的套件。独立组件自动测试统一纳入同一 workflow，不再各自配置 push/PR 工作流。
 

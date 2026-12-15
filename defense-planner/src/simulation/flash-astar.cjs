@@ -1,2 +1,2 @@
 'use strict';
-module.exports = require('./flash-astar.js');
+module.exports = require('./flash-astar.ts');

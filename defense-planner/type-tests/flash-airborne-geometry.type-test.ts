@@ -1,4 +1,4 @@
-import Geometry from '../../defense-planner/src/simulation/flash-airborne-geometry.js'
+import Geometry from '../src/simulation/flash-airborne-geometry.ts'
 
 const candidates: [number, number][] = Geometry.ringCandidates({
   width: 5,

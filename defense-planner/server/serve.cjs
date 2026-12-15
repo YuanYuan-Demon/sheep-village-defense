@@ -3,6 +3,7 @@
 const http = require('node:http');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { readBrowserModule } = require('../scripts/browser-module.cjs');
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 
 const HOST = '127.0.0.1';
@@ -267,7 +268,7 @@ function serve(port) {
       return;
     }
     try {
-      const file = await fs.readFile(path.join(projectRoot, staticFiles.get(name)));
+      const file = readBrowserModule(path.join(projectRoot, staticFiles.get(name)));
       const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
       response.writeHead(200, {
         'Content-Type': types[path.extname(name)] + '; charset=utf-8', 'Content-Length': file.length,

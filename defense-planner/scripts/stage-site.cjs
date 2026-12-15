@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { readBrowserModule } = require('./browser-module.cjs');
 const root = path.resolve(__dirname, '..');
 const dist = path.resolve(process.argv[2] || root, 'dist');
 const assets = [
@@ -15,7 +16,7 @@ const assets = [
 for (const name of assets) {
   const target = path.join(dist, name);
   fs.mkdirSync(path.dirname(target), { recursive: true });
-  fs.copyFileSync(path.join(root, name), target);
+  fs.writeFileSync(target, readBrowserModule(path.join(root, name)));
 }
 const appPath = path.join(dist, 'web/app.js');
 const app = fs.readFileSync(appPath, 'utf8');

@@ -1,8 +1,8 @@
 import BattleData from '../data/data.js';
-import FlashAStar from './flash-astar.js';
-import PathReservations from './path-reservations.js';
-import FlashAirborneGeometry from './flash-airborne-geometry.js';
-import { directions, terrainDirections, manualDirections, cellKey, position, distance, inside, faces, outside } from './grid-geometry.js';
+import FlashAStar from './flash-astar.ts';
+import PathReservations from './path-reservations.ts';
+import FlashAirborneGeometry from './flash-airborne-geometry.ts';
+import { directions, terrainDirections, manualDirections, cellKey, position, distance, inside, faces, outside } from './grid-geometry.ts';
 const api = (() => {
   'use strict';
 

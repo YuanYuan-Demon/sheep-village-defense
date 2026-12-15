@@ -34,6 +34,7 @@ test('站点构建使用 ESM 页面入口并保留模块依赖路径', t => {
   for (const file of modules) assert.ok(fs.existsSync(path.join(dist, file)), file);
   for (const file of modules) {
     const source = read(path.join(dist, file));
+    assert.doesNotMatch(source, /(?:from\s+|import\s*\()\s*['"][^'"]+\.ts['"]/, file);
     const imports = [...source.matchAll(/(?:from\s+|import\s*|new URL\()\s*['"]([^'"]+)['"]/g)]
       .map(match => match[1]).filter(specifier => specifier.startsWith('.'));
     for (const specifier of imports) {
@@ -96,7 +97,7 @@ test('核心模块可直接 ESM 导入且不发布 globalThis 模块别名', asy
     import('../src/evaluation/stability.js'),
   ]);
   assert.equal(battle.default.towers, data.default.towers);
-  const geometry = await import('../src/simulation/grid-geometry.js');
+  const geometry = await import('../src/simulation/grid-geometry.ts');
   for (const name of ['directions', 'cellKey', 'position', 'faces', 'outside']) {
     assert.equal(battle.default[name], geometry[name], name);
   }

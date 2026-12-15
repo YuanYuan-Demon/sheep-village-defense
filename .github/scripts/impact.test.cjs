@@ -271,7 +271,7 @@ test('pathfinding regression files select the complete independent suite in stag
 });
 
 test('pathfinding implementation changes remain conservative',()=>{
-  const source='defense-planner/src/simulation/flash-airborne-geometry.js';
+  const source='defense-planner/src/simulation/flash-airborne-geometry.ts';
   assert.ok(modules.pathfinding.includes(source));
   const p=plan([source],'staged');
   assert.ok(p.candidate.includes('simulation'));

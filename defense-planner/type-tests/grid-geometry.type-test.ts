@@ -1,4 +1,4 @@
-import { cellKey, position, distance, inside, faces, outside, directions, terrainDirections, manualDirections } from '../../defense-planner/src/simulation/grid-geometry.js'
+import { cellKey, position, distance, inside, faces, outside, directions, terrainDirections, manualDirections } from '../src/simulation/grid-geometry.ts'
 
 const key: string = cellKey(0, 0)
 const point: [number, number] = position(key)

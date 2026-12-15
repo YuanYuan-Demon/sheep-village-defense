@@ -1,4 +1,4 @@
-import FlashAStar from '../../defense-planner/src/simulation/flash-astar.js'
+import FlashAStar from '../src/simulation/flash-astar.ts'
 
 const edges = new Map<string, string[]>([
   ['A1', ['B1']],

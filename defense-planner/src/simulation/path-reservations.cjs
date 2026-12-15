@@ -1,2 +1,2 @@
 'use strict';
-module.exports = require('./path-reservations.js');
+module.exports = require('./path-reservations.ts');

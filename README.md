@@ -34,13 +34,13 @@ git submodule update --init --recursive
 
 ## 持续集成（GitHub Actions）
 
-统一的 [Defense planner CI](https://github.com/YuanYuan-Demon/sheep-village-defense/actions) 仅在目标为 main 的 PR、main push 或手动触发时运行；非 main push 不重复启动检查。PR 按合并预览实际变更范围选择相关测试，未知或共享路径保守执行所有现有套件；纯 Flash 审计或 HTML5 客户端变更只执行相关检查，统一由 `PR quality gate` 汇总。main push 仅构建并归档正式规划器站点；手动 CI 执行全部现有套件。所有自动及手动 Workflow 使用 Windows + Node.js 24.22.3，取消跨平台和跨 Node 版本矩阵；固定子模块、FFmpeg 原生测试及原样本数均保留。规划器无需安装 npm 依赖，HTML5 客户端使用自身锁定依赖。性能基准及玩家布局校准独立手动运行。精细影响分析现处于影子验证阶段：按测试文件注册依赖并输出候选计划，实际执行不减少旧策略所需的检查；确定性静态/动态并行，FFmpeg 仅在媒体回归批次准备。
+统一的 [Defense planner CI](https://github.com/YuanYuan-Demon/sheep-village-defense/actions) 仅在目标为 main 的 PR、main push 或手动触发时运行；非 main push 不重复启动检查。PR 按合并预览实际变更范围选择相关测试，未知或共享路径保守执行所有现有套件；纯 Flash 审计或 HTML5 客户端变更只执行相关检查，统一由 `PR quality gate` 汇总。main push 仅构建并归档正式规划器站点；手动 CI 执行全部现有套件。所有自动及手动 Workflow 使用 Windows + Node.js 24.22.3，取消跨平台和跨 Node 版本矩阵；固定子模块、FFmpeg 原生测试及原样本数均保留。规划器运行无需安装 npm 依赖，严格类型检查安装自身锁定依赖；HTML5 客户端使用自身锁定依赖。性能基准及玩家布局校准独立手动运行。精细影响分析现处于影子验证阶段：按测试文件注册依赖并输出候选计划，实际执行不减少旧策略所需的检查；确定性静态/动态并行，FFmpeg 仅在媒体回归批次准备。
 
 完整触发矩阵、PR 聚合门禁及产物说明见[自动化验证说明](docs/ci.md)。默认不自动合并 PR，共享 Runner 耗时不作为正式性能基准。
 
 ## 运行阵容规划器
 
-阵容规划器声明最低运行版本 Node.js 20+；主要开发和验收请使用 Windows + Node.js 24.x（CI 固定 24.22.3），其他版本不属于常规验收范围。无需安装 npm 依赖或 Python。在项目根目录执行：
+阵容规划器声明最低运行版本 Node.js 24+；主要开发和验收请使用 Windows + Node.js 24.x（CI 固定 24.22.3），其他版本不属于常规验收范围。运行无需安装 npm 依赖或 Python；开发类型检查运行 `npm --prefix defense-planner ci` 后执行 `npm --prefix defense-planner run typecheck`。在项目根目录执行：
 
 ```powershell
 npm --prefix defense-planner start
