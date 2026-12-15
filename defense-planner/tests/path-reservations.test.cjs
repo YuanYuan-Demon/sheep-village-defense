@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { PathReservations } = require('../src/simulation/path-reservations.cjs');
+const { PathReservations } = require('../src/simulation/path-reservations.ts');
 require('../src/data/data.js');
 const cells = ['A1','B1','C1','A2','B2','C2'];
 const make = () => new PathReservations(cells);

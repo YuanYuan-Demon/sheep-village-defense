@@ -1,10 +1,11 @@
-'use strict';
-const fs = require('node:fs');
-const assert = require('node:assert/strict');
-const { parseArgs } = require('node:util');
-const { traceWave, review } = require('../src/simulation/battle-trace.cjs');
-const B = require('../src/simulation/battle.ts');
-const S = require('../src/evaluation/stability.ts');
+import fs from 'node:fs';
+import assert from 'node:assert/strict';
+import { parseArgs } from 'node:util';
+import { traceWave, review } from '../src/simulation/battle-trace.ts';
+import B from '../src/simulation/battle.ts';
+import S from '../src/evaluation/stability.ts';
+import type { EvaluationBoard } from '../src/evaluation/board-constraints.ts';
+import type { ReviewMode } from '../src/evaluation/formal-review.ts';
 
 function main() {
   const { values: args } = parseArgs({ options: {
@@ -15,24 +16,25 @@ function main() {
     interval: { type: 'string', default: '25' },
     'max-events': { type: 'string', default: '250000' },
   } });
-  const integer = (value, name, min, max) => {
+  const integer = (value: string | undefined, name: string, min: number, max: number) => {
     const n = Number(value);
-    if (!/^\d+$/.test(value) || !Number.isSafeInteger(n) || n < min || n > max) throw Error('Invalid --' + name);
+    if (value === undefined || !/^\d+$/.test(value) || !Number.isSafeInteger(n) || n < min || n > max) throw Error('Invalid --' + name);
     return n;
   };
   if (!args.layout) throw Error('--layout is required');
   const pathMode = args['path-mode'];
-  if (!['static', 'dynamic'].includes(pathMode)) throw Error('Invalid --path-mode');
-  const modes = args.mode === 'all' ? ['ordinary', 'randomBoss', 'boss'] : [args.mode];
-  if (modes.some(mode => !['ordinary', 'randomBoss', 'boss'].includes(mode))) throw Error('Invalid --mode');
+  if (pathMode !== 'static' && pathMode !== 'dynamic') throw Error('Invalid --path-mode');
+  const mode = args.mode;
+  if (mode !== 'all' && mode !== 'ordinary' && mode !== 'randomBoss' && mode !== 'boss') throw Error('Invalid --mode');
+  const modes: ReviewMode[] = mode === 'all' ? ['ordinary', 'randomBoss', 'boss'] : [mode];
   if (args.sample !== undefined && modes.length !== 1) throw Error('--sample requires a single --mode');
   const { samples, randomBossSamples, bossSamples } = S.sampleDefaults;
   const defaults = { ordinary: samples, randomBoss: randomBossSamples, boss: bossSamples };
   const maxTraces = integer(args['max-traces'], 'max-traces', 0, 10000);
   const interval = integer(args.interval, 'interval', 0, 100000);
   const maxEvents = integer(args['max-events'], 'max-events', 0, 10000000);
-  const board = JSON.parse(fs.readFileSync(args.layout, 'utf8'));
-  const emit = row => fs.writeSync(1, JSON.stringify(row, (_, value) =>
+  const board = JSON.parse(fs.readFileSync(args.layout, 'utf8')) as EvaluationBoard;
+  const emit = (row: unknown) => fs.writeSync(1, JSON.stringify(row, (_, value) =>
     typeof value === 'number' && !Number.isFinite(value) ? String(value) : value) + '\n');
   for (const mode of modes) {
     const count = args.samples === undefined ? defaults[mode] : integer(args.samples, 'samples', 1, S.maxSamples);
@@ -69,4 +71,4 @@ function main() {
       scanned, failed, traced, leaks, pendingWaves });
   }
 }
-try { main(); } catch (error) { console.error(error.stack); process.exitCode = 1; }
+try { main(); } catch (error) { console.error(error instanceof Error ? error.stack : error); process.exitCode = 1; }

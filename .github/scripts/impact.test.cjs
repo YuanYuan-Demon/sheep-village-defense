@@ -180,7 +180,7 @@ test('staged mode falls back to shadow for core, unknown and mixed changes',()=>
     ['defense-planner/scripts/frame-extractor.cjs'],
     ['defense-planner/scripts/frame-analyzer.cjs'],
     ['defense-planner/scripts/flash-combat-evidence.cjs'],
-    ['defense-planner/scripts/flash-airborne-geometry.cjs'],
+    ['defense-planner/src/simulation/flash-airborne-geometry.ts'],
     ['defense-planner/web/app.ts'],
     ['defense-planner/server/serve.ts'],
     ['defense-planner/scripts/stage-site.ts'],
@@ -280,7 +280,7 @@ test('pathfinding implementation changes remain conservative',()=>{
   assert.equal(p.strategy,'shadow-fallback');
   assert.deepEqual(p.selected,p.shadowSelected);
 
-  const wrapper='defense-planner/scripts/flash-airborne-geometry.cjs';
+  const wrapper='defense-planner/src/simulation/flash-airborne-geometry.ts';
   const w=plan([wrapper],'staged');
   assert.ok(w.candidate.includes('pathfinding'));
   assert.ok(w.candidate.includes('evidence'));

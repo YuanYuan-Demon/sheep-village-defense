@@ -3,7 +3,7 @@ const Battle = require('../src/simulation/battle.ts');
 const Stability = require('../src/evaluation/stability.ts');
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { traceWave, review } = require('../src/simulation/battle-trace.cjs');
+const { traceWave, review } = require('../src/simulation/battle-trace.ts');
 const B = Battle, S = Stability;
 const furnace = require('../layouts/烈焰熔炉-玩家-严谨挂机-144w.json');
 const tree = require('../layouts/香树镇-玩家-严谨挂机-914w.json');
@@ -218,7 +218,7 @@ test('不可用波型不是零漏；CLI all 明确跳过，单独请求则失败
     const unavailable = review(board, 'randomBoss', 1);
     assert.equal(unavailable.unavailableReason, 'no-random-boss');
     assert.equal(unavailable.waves.length, 0);
-    const cli = path.join(__dirname, '../scripts/battle-trace.cjs');
+    const cli = path.join(__dirname, '../scripts/battle-trace.ts');
     const run = mode => spawnSync(process.execPath, [cli, '--layout', layout, '--mode', mode,
       '--samples', '1', '--max-traces', '0'], { encoding: 'utf8' });
     const one = run('randomBoss');

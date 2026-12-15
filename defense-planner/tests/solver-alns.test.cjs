@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { readBrowserModule } = require('../scripts/browser-module.cjs');
+const { readBrowserModule } = require('../scripts/browser-module.ts');
 const { runAlns } = require('../src/optimizer/solver-alns.ts');
 const config = { operators: ['a', 'b', 'c'], runs: [{ id: 0, value: 1, iterations: 8 }, { id: 10, value: 1, iterations: 4 }], seed: 0x5c3de452 };
 async function trace(run, seed = config.seed) {

@@ -21,12 +21,9 @@
     "defense-planner/src/simulation/"
   ],
   "pathfinding": [
-    "defense-planner/src/simulation/flash-astar.cjs",
     "defense-planner/src/simulation/flash-astar.ts",
-    "defense-planner/src/simulation/path-reservations.cjs",
     "defense-planner/src/simulation/path-reservations.ts",
     "defense-planner/src/simulation/flash-airborne-geometry.ts",
-    "defense-planner/scripts/flash-airborne-geometry.cjs",
     "defense-planner/src/simulation/grid-geometry.ts"
   ],
   "evaluation": [
@@ -54,11 +51,11 @@
   ],
   "evidence": [
     "defense-planner/scripts/flash-combat-evidence.cjs",
-    "defense-planner/scripts/flash-airborne-geometry.cjs"
+    "defense-planner/src/simulation/flash-airborne-geometry.ts"
   ],
   "calibration": [
     "defense-planner/scripts/battle-determinism.cjs",
-    "defense-planner/scripts/battle-trace.cjs",
+    "defense-planner/scripts/battle-trace.ts",
     "defense-planner/scripts/furnace-airborne-diagnostic.cjs",
     "defense-planner/scripts/furnace-volcano-diagnostic.cjs",
     "defense-planner/scripts/paired-calibration.cjs",

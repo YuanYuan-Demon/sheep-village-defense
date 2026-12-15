@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict');
 const test=require('node:test');
-const {ringCandidates,nearestLanding,perturb,chooseRing,randomPathLength,fallbackIndex}=require('../scripts/flash-airborne-geometry.cjs');
+const {ringCandidates,nearestLanding,perturb,chooseRing,randomPathLength,fallbackIndex}=require('../src/simulation/flash-airborne-geometry.ts');
 
 test('圆环按欧氏距离枚举，允许建筑格，仅过滤无效地形',()=>{
   const r=ringCandidates({width:5,height:5,center:[2,2],minimum:2,maximum:2,isEffective:(x,y)=>x!==0});
