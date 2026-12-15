@@ -113,3 +113,9 @@ main 推送、规划器相关 PR 及手动 CI 运行 `npm run build:site`；仅 
 ## 分阶段拆分：evaluationMetrics
 
 仅将 `evaluation-stats.test.cjs` 和 `defense-objective.test.cjs` 从 optimizer 拆至 evaluationMetrics。两个测试使用合成评分/统计对象，目标模块只含类型导入，不初始化战斗、正式复测、优化器或外部数据。生产输入集合暂时完整继承 optimizer，不缩减原 candidate 覆盖；仅这两个测试文件的单独或组合变更进入 staged，执行两个完整测试文件。生产、混合核心、未知文件及手动运行仍采用原保守策略。注册表中的测试文件集合不变。新增选择逻辑测试覆盖单文件、同套件组合、生产输入、混合及全量回归。必须先验证本配置 PR 的完整 CI，再在配置进入 main 后用独立单文件 PR 执行真实 Canary，不能以单测或配置变更 PR 代替。
+
+`evaluationMetrics` 已完成真实 Canary：[PR #128](https://github.com/YuanYuan-Demon/sheep-village-defense/pull/128)（[CI #49590790437](https://github.com/YuanYuan-Demon/sheep-village-defense/actions/runs/49590790437)）仅修改 evaluation-stats.test.cjs，实际 staged-low-risk、candidate/selected 仅 evaluationMetrics，Shadow 85→实际 2 个文件，5/5 通过、0 失败或跳过，ffmpeg=false，Scope 26/26、Quick、Regression、Gate 成功；临时 PR 关闭未合并。#127 已 Squash Merge 至 1f3a2c0，main 构建成功。
+
+## 分阶段拆分：boardGeometry
+
+从 simulation 迁移四个独立棋盘几何/地形/路径基础测试：grid-geometry、terrain、route-graph、battle-path-helpers（共 16 个原测试用例）。传递运行时依赖限于上述模块和生成 data.js，terrain 测试另读取原始 terrain-types.json；不加载 Battle.simulate、Stability 或 optimizer，无外部 I/O、Worker、子进程。新套件完整继承 simulation 原生产输入集合，不缩减 candidate 覆盖；仅四个已注册测试文件的修改进入 staged，生产变更及非白名单混合仍回退 Shadow。与既有白名单测试混合时取套件并集。94 个注册文件、85 个规划器回归文件不变。先完成本配置 PR 完整 CI，再在合并后的 main 上运行独立单文件真实 Canary；在该 Canary 通过前不新增其他套件。

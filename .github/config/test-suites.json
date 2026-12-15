@@ -16,7 +16,6 @@
     "ffmpeg": false,
     "tests": [
       "defense-planner/tests/battle-dynamic-paths.test.cjs",
-      "defense-planner/tests/grid-geometry.test.cjs",
       "defense-planner/tests/flash-combined-calibration.test.cjs",
       "defense-planner/tests/flash-critical-damage.test.cjs",
       "defense-planner/tests/flash-friendly-skills.test.cjs",
@@ -40,8 +39,6 @@
       "defense-planner/tests/simulation-termination.test.cjs",
       "defense-planner/tests/terrain-passability.test.cjs",
       "defense-planner/tests/flash-blink-invincibility.test.cjs",
-      "defense-planner/tests/terrain.test.cjs",
-      "defense-planner/tests/route-graph.test.cjs",
       "defense-planner/tests/tower-attributes.test.cjs",
       "defense-planner/tests/dynamic-paths.test.cjs",
       "defense-planner/tests/damage-status.test.cjs",
@@ -49,7 +46,6 @@
       "defense-planner/tests/wolf-skills.test.cjs",
       "defense-planner/tests/tower-combat.test.cjs",
       "defense-planner/tests/projectiles.test.cjs",
-      "defense-planner/tests/battle-path-helpers.test.cjs",
       "defense-planner/tests/battle-progress.test.cjs",
       "defense-planner/tests/battle-types-migration.test.cjs"
     ]
@@ -323,6 +319,28 @@
     "tests": [
       "defense-planner/tests/evaluation-stats.test.cjs",
       "defense-planner/tests/defense-objective.test.cjs"
+    ]
+  },
+  "boardGeometry": {
+    "kind": "regression",
+    "inputs": [
+      "runtimeData",
+      "simulation",
+      "evaluation",
+      "optimizer",
+      "layouts",
+      "plannerConfig",
+      "archive",
+      "evidence",
+      "calibration",
+      "data"
+    ],
+    "ffmpeg": false,
+    "tests": [
+      "defense-planner/tests/grid-geometry.test.cjs",
+      "defense-planner/tests/terrain.test.cjs",
+      "defense-planner/tests/route-graph.test.cjs",
+      "defense-planner/tests/battle-path-helpers.test.cjs"
     ]
   }
 }
