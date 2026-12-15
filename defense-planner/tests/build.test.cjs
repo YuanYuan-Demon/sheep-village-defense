@@ -25,7 +25,7 @@ test('站点构建使用 ESM 页面入口并保留模块依赖路径', t => {
     'web/app.js', 'web/site-search.js', 'web/site-search-worker.js',
     'src/data/data.js', 'src/data/terrain-data.js',
     'src/simulation/flash-astar.js', 'src/simulation/path-reservations.js',
-    'src/simulation/flash-airborne-geometry.js', 'src/simulation/battle.js',
+    'src/simulation/flash-airborne-geometry.js', 'src/simulation/grid-geometry.js', 'src/simulation/battle.js',
     'src/optimizer/solver-topology.js', 'src/optimizer/solver-evaluation.js',
     'src/optimizer/solver-seeds.js', 'src/optimizer/solver-neighborhoods.js',
     'src/optimizer/solver-alns.js', 'src/optimizer/solver-alns-policy.js',
@@ -75,7 +75,7 @@ test('本地服务根入口与页面目录入口均可加载白名单资源', { 
     'web/app.js', 'web/browser-search.js',
     'src/data/data.js', 'src/data/terrain-data.js',
     'src/simulation/flash-astar.js', 'src/simulation/path-reservations.js',
-    'src/simulation/flash-airborne-geometry.js', 'src/simulation/battle.js',
+    'src/simulation/flash-airborne-geometry.js', 'src/simulation/grid-geometry.js', 'src/simulation/battle.js',
     'src/optimizer/solver-topology.js', 'src/optimizer/solver-evaluation.js',
     'src/optimizer/solver-seeds.js', 'src/optimizer/solver-neighborhoods.js',
     'src/optimizer/solver-alns.js', 'src/optimizer/solver-alns-policy.js',
@@ -96,6 +96,10 @@ test('核心模块可直接 ESM 导入且不发布 globalThis 模块别名', asy
     import('../src/evaluation/stability.js'),
   ]);
   assert.equal(battle.default.towers, data.default.towers);
+  const geometry = await import('../src/simulation/grid-geometry.js');
+  for (const name of ['directions', 'cellKey', 'position', 'faces', 'outside']) {
+    assert.equal(battle.default[name], geometry[name], name);
+  }
   assert.equal(typeof stability.default.search, 'function');
   assert.equal(globalThis.BattleData, undefined);
   assert.equal(globalThis.TerrainData, undefined);
