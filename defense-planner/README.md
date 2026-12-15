@@ -135,3 +135,5 @@ PR 可通过 `verify-equivalence` 标签启用上述对照的 CI 门禁（下一
 使用 Windows + Node.js 24.22.3，在同一运行器上准备 main 与候选分支两个 clean worktree。用候选分支的 `scripts/battle-determinism.ts --engine-root <worktree> --path-mode static|dynamic --output <worktree 外的报告文件>` 分别生成扫描报告，再用 `--compare <main.json> <candidate.json> --compare-versions --output <comparison.json>` 严格比较。跨版本模式必须是两个不同的提交、同一运行环境、相同的 640 条固定输入和全部结果哈希；默认同提交确定性检查仍拒绝不同提交。对照仅覆盖选定样本，不能代替完整回归、性能或真实浏览器验收。
 
 编辑器的方案校验、建造操作、棋盘展示及 HTTP 请求校验直接依赖网格、地形、路线、建筑属性与共享评估上限；不初始化战斗主循环或优化器。地形输入校验与评估/搜索上限分别统一至 `terrain.ts` 和 `evaluation/limits.ts`，原公开 API 保留。独立进程模块加载回归见 `tests/build.test.cjs`。
+
+战斗追踪的采集器 `src/simulation/battle-trace.ts` 只依赖战斗核心；正式采样与复测准备由 `evaluation/formal-review.ts` 的 `prepareTraceReview` 提供，命令行显式组合两者。存储、场景表单、报告展示和 BOSS 回放直接导入所需评价 API，不再通过 `Stability` 加载搜索编排或优化器。独立进程加载回归覆盖上述边界；入口与搜索控制器仍按需加载完整业务链。

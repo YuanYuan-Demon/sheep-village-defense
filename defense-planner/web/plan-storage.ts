@@ -1,4 +1,4 @@
-import S from '../src/evaluation/stability.ts';
+import { loadBoard } from '../src/evaluation/board-constraints.ts';
 import { validatePlan, sampleFields, isRecord } from './plan-state.ts';
 import type { Plan } from './plan-state.ts';
 
@@ -21,7 +21,7 @@ export function createPlanStore(getStorage: () => StorageAccess = () => localSto
     } catch {
       // The application remains usable when the browser blocks storage.
     }
-    return validatePlan(S.loadBoard('m1'));
+    return validatePlan(loadBoard('m1'));
   }
   function save(board: Plan): void {
     try { getStorage().setItem(storageKey, JSON.stringify(board)); }
