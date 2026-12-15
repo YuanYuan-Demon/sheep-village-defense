@@ -54,6 +54,8 @@ npm run benchmark -- --case kaxi-22k-large --mode review --repeat 3
 | tests | 回归测试 |
 | layouts | 可导入阵容 |
 
+`src/simulation/grid-geometry.js` 独立提供坐标转换、方向顺序、距离、边界和出入口外延；`battle.js` 保留原有公开接口。专项回归：`node --test defense-planner/tests/grid-geometry.test.cjs`（仓库根目录），不加载战斗或游戏数据。严格类型检查：安装客户端锁定依赖后执行 `npm --prefix game-client run typecheck:grid-geometry`，客户端构建也会执行该检查。此阶段不修改地形、路径及战斗规则，不改变 CI staged 白名单。
+
 核心脚本供 Node 服务和浏览器 Worker 共同使用。当前支持范围、兼容接口及模型限制见[算法架构](../docs/当前算法架构.md)和[战斗模拟设计](../docs/战斗模拟设计.md)。历史实验与旧修复说明见[归档](../archive/algorithm-history/README.md)。
 
 ## Battle Trace 战斗事件追踪（诊断）
