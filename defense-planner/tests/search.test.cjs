@@ -1,7 +1,7 @@
 const Battle = require('../src/simulation/battle.ts');
 const Stability = require('../src/evaluation/stability.ts');
 const LayoutSolver = require('../src/optimizer/solver.js');
-const SolverEvaluation = require('../src/optimizer/solver-evaluation.js');
+const SolverEvaluation = require('../src/optimizer/solver-evaluation.ts');
 const SolverNeighborhoods = require('../src/optimizer/solver-neighborhoods.js');
 const SolverSeeds = require('../src/optimizer/solver-seeds.js');
 const assert = require('node:assert/strict');
@@ -1053,4 +1053,24 @@ test('通用冰控种子为主力分配升级预算，不升级预留一级控�
   } finally {
     await iterator.return();
   }
+});
+
+test('typed heuristic inspection preserves path and field cache identities',()=>{
+  const board=Stability.loadBoard('m1');
+  const routes=B.findRoutes(board);
+  const evaluation=SolverEvaluation.create(board,B.maps.m1);
+  const walks=evaluation.paths(board,routes);
+  assert.equal(evaluation.paths(board,routes),walks);
+  const fields=evaluation.fields(board,routes);
+  assert.equal(evaluation.fields(board,routes),fields);
+  const quick=evaluation.inspect(board,routes);
+  assert.equal(quick.paths,walks);
+  assert.equal(quick.power.length,walks.length);
+  assert.equal(quick.score,0);
+  for(let i=0;i<walks.length;i++){
+    assert.equal(fields[i].output.length,walks[i].steps.length);
+    assert.ok(fields[i].output.every(value=>value===0));
+    assert.ok(fields[i].poison.every(value=>value===0));
+  }
+  assert.deepEqual(evaluation.inspect(board,routes),quick);
 });

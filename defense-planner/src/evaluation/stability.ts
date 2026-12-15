@@ -1,6 +1,6 @@
 // Public evaluation API; business logic resides in strictly typed modules.
 import TerrainData from '../data/terrain-data.js';
-import SolverEvaluation from '../optimizer/solver-evaluation.js';
+import SolverEvaluation from '../optimizer/solver-evaluation.ts';
 import { sampleWaves, sampleBossWaves, sampleRandomBossWaves } from './wave-sampling.ts';
 import { validateTerrain, parseTerrain, loadBoard, mapWarnings, canEvaluate, withinBudget, validateCandidate } from './board-constraints.ts';
 import { confidence } from './evaluation-stats.ts';

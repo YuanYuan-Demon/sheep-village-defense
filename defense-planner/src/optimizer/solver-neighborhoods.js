@@ -1,6 +1,6 @@
 import Battle from '../simulation/battle.ts';
-import SolverEvaluation from './solver-evaluation.js';
-import SolverTopology from './solver-topology.js';
+import SolverEvaluation from './solver-evaluation.ts';
+import SolverTopology from './solver-topology.ts';
 const api = (() => {
   'use strict';
 

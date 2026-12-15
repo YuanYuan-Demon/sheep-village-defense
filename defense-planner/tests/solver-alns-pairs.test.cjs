@@ -1,6 +1,6 @@
 'use strict';
 const Battle = require('../src/simulation/battle.ts');
-const SolverEvaluation = require('../src/optimizer/solver-evaluation.js');
+const SolverEvaluation = require('../src/optimizer/solver-evaluation.ts');
 const SolverNeighborhoods = require('../src/optimizer/solver-neighborhoods.js');
 const Stability = require('../src/evaluation/stability.ts');
 const assert = require('node:assert/strict');

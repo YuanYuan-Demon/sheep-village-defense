@@ -8,6 +8,7 @@ import type { OrdinaryMap, BossMap, RandomBossMap, WaveConfigMap } from './wave-
 
 export type EvaluationMap = OrdinaryMap & BossMap & RandomBossMap & WaveConfigMap & {
   name: string; wolves: readonly string[]; expectedCounts: readonly number[];
+  baseLevel: number; scoreScale: number; entranceRule: number; intervalMs: number;
 };
 export type SampleLimits = { samples?: number; randomBossSamples?: number; bossSamples?: number };
 export type EvaluationScenario = { map: string; score: number; mode?: string; difficulty?: number; spacing?: number;

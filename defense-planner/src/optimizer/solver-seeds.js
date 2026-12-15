@@ -1,5 +1,5 @@
 import Battle from '../simulation/battle.ts';
-import SolverEvaluation from './solver-evaluation.js';
+import SolverEvaluation from './solver-evaluation.ts';
 import TerrainData from '../data/terrain-data.js';
 const api = (() => {
   'use strict';

@@ -2,7 +2,7 @@
 
 // Diagnostic-only entry point. No trace allocation in the solver's normal path.
 const B = require('../simulation/battle.ts');
-const S = require('../evaluation/stability.js');
+const S = require('../evaluation/stability.ts');
 
 function traceWave(plan, order, config, { interval = 25, maxEvents = 250000, write = () => {} } = {}) {
   if (!Number.isInteger(interval) || interval < 0 || !Number.isInteger(maxEvents) || maxEvents < 0) {

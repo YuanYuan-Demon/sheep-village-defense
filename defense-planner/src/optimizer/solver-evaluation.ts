@@ -1,10 +1,35 @@
 import Battle from '../simulation/battle.ts';
+import type { BattleBoard, BattlePlan, WolfData } from '../simulation/battle-contracts.ts';
+import type { GridKey } from '../simulation/grid-geometry.ts';
+import type { Route, Routes, WalkSegment } from '../simulation/route-graph.ts';
+import type { TowerType, PiercingLane } from '../simulation/tower-attributes.ts';
+
+export type EvaluationBoard = BattleBoard & { scenario: { map: string; score: number } };
+export type ProfileMap = { baseLevel: number; scoreScale: number; wolves: readonly string[]; expectedCounts: readonly number[]; spacing: number; entranceRule: number };
+type RosterTower = BattlePlan['roster'][number];
+export type TowerGeometry = { x: number; y: number; range: number; minRange?: number; cannon: boolean; guided: boolean; pierceRadius?: number; lanes: readonly PiercingLane[] | null };
+type ProfileGroup = {
+  air: boolean; count: number; hp: number; speed: number; pressure: number; radius: number;
+  fire: number; poison: number; crit: number; frost: number; light: number; beat: number;
+  vertigo: number; electric: number; nurses: number; fastFlyers: number; train: number;
+};
+export type WeightedGroup = ProfileGroup & { weight: number };
+export type FiringStep = { segment: WalkSegment; from: number; to: number };
+export type FiringPath = { group: WeightedGroup; weight: number; entrance: number; path: Route; steps: FiringStep[]; population: number };
+export type QuickInspection = { score: number; keys: Map<GridKey, number>; paths: FiringPath[]; power: number[] };
+type Field = { output: Float64Array; cannon: Float64Array; frost: Float64Array; poison: Float64Array };
+type Interval = [number, number];
+type NumericArray = readonly number[] | Float64Array;
+type DamageFactorTower = Pick<RosterTower, 'guided' | 'cannon' | 'lanes' | 'flash' | 'fearChance' | 'lightning' | 'bounceCount' | 'bounceRate' | 'critChance' | 'critBonus' | 'comboShots' | 'comboChance' | 'scatterShots'> & { splashMultiplier?: number };
+type ControlFactorTower = Pick<RosterTower, 'cooldown'> & Partial<Pick<RosterTower, 'frostPower' | 'stunChance' | 'stunTime' | 'knockbackChance' | 'knockbackDistance'>>;
+
 const api = (() => {
   'use strict';
 
   const B = Battle;
+  const maps: Readonly<Record<string, ProfileMap & { population: number }>> = B.maps;
 
-  function towerGeometry(board, type, x, y, gem) {
+  function towerGeometry(board: BattleBoard, type: TowerType, x: number, y: number, gem?: string): TowerGeometry {
     const stat = B.towers[type];
     const effect = gem ? B.gemEffects(type, 1, gem) : null;
     return {
@@ -13,22 +38,22 @@ const api = (() => {
       pierceRadius: stat.pierceRadius, lanes: stat.pierceHits ? B.piercingLanes(board, x, y) : null,
     };
   }
-  const sum = (values) => values.reduce((total, value) => total + value, 0);
+  const sum = (values: NumericArray): number => values.reduce((total, value) => total + value, 0);
 
   // A walk segment is one grid step along an axis. Each interval is clipped
   // both to the segment and to the tower's blind spot.
-  function axisInterval(origin, delta, min, max) {
+  function axisInterval(origin: number, delta: number, min: number, max: number): Interval {
     if (delta === 0) return origin >= min && origin <= max ? [0, 1] : [1, 0];
     return delta > 0 ? [min - origin, max - origin] : [origin - max, origin - min];
   }
 
-  function rangeIntervals([x, y, dx, dy], tower, wolfRadius) {
+  function rangeIntervals([x, y, dx, dy]: WalkSegment, tower: TowerGeometry, wolfRadius: number): Interval[] {
     const tx = tower.x - x;
     const ty = tower.y - y;
     const inner = tower.minRange === 0 ? 0 : (tower.minRange ?? .35) + wolfRadius;
     if (tower.lanes) {
-      const intervals = [];
-      const width = tower.pierceRadius + wolfRadius;
+      const intervals: Interval[] = [];
+      const width = tower.pierceRadius! + wolfRadius;
       for (const lane of tower.lanes) {
         const forward = -tx * lane.dx - ty * lane.dy;
         const cross = -tx * lane.dy + ty * lane.dx;
@@ -51,13 +76,13 @@ const api = (() => {
     if (start >= end) return [];
     if (Math.abs(perpendicular) >= inner) return [[start, end]];
     const blind = Math.sqrt(inner ** 2 - perpendicular ** 2);
-    return [[start, Math.min(end, center - blind)], [Math.max(start, center + blind), end]]
+    return ([[start, Math.min(end, center - blind)], [Math.max(start, center + blind), end]] satisfies Interval[])
       .filter(([from, to]) => from < to);
   }
 
-  function routeMetrics(board, routes = B.findRoutes(board)) {
+  function routeMetrics(board: EvaluationBoard, routes: Routes = B.findRoutes(board)) {
     const { roster } = B.prepare(board, routes);
-    const map = B.maps[board.scenario.map];
+    const map = maps[board.scenario.map];
     const pool = map.wolves.map((id) => B.wolves[id]).filter((wolf) =>
       wolf && wolf.pop <= map.population && wolf.movement !== '飞行');
     const radius = pool.length ? Math.min(...pool.map((wolf) => wolf.width)) / 3000 : 0;
@@ -78,15 +103,15 @@ const api = (() => {
     });
   }
 
-  function waveProfile(map, score, entrances) {
+  function waveProfile(map: ProfileMap, score: number, entrances: number): WeightedGroup[] {
     const level = Math.sqrt(map.baseLevel + score * map.scoreScale);
-    const groups = [];
+    const groups: ProfileGroup[] = [];
     for (const air of [false, true]) {
       const members = map.wolves.map((id, index) => ({ wolf: B.wolves[id], count: map.expectedCounts[index] }))
         .filter(({ wolf, count }) => wolf && count > 0 && (wolf.movement === '飞行') === air);
       const count = sum(members.map((member) => member.count));
       if (!count) continue;
-      const mean = (fn) => sum(members.map(({ wolf, count }) => count * fn(wolf))) / count;
+      const mean = (fn: (wolf: WolfData) => number): number => sum(members.map(({ wolf, count }) => count * fn(wolf))) / count;
       const speed = mean((wolf) => wolf.speed) / 1000;
       const hp = mean(({ hp_factor: { a, b, c } }) => Math.max(1, Math.floor(1.3 * (a + b * level + c * level ** 2))));
       groups.push({
@@ -105,7 +130,7 @@ const api = (() => {
     return groups.map((group) => ({ ...group, weight: group.pressure / total }));
   }
 
-  function firingPaths(board, routes, profile) {
+  function firingPaths(board: BattleBoard, routes: Routes, profile: readonly WeightedGroup[]): FiringPath[] {
     return profile.flatMap((group) => {
       const lanes = group.air ? routes.air : routes.ground;
       const count = lanes.filter(Boolean).length;
@@ -123,9 +148,9 @@ const api = (() => {
     });
   }
 
-  function coverage(unit, { steps, group }, perStep) {
+  function coverage(unit: TowerGeometry, { steps, group }: FiringPath, perStep?: Float64Array | null): number {
     let length = 0;
-    let previousEnd;
+    let previousEnd: number | undefined;
     for (let index = 0; index < steps.length; index++) {
       const { segment, from, to } = steps[index];
       let coveredUntil = from;
@@ -144,41 +169,41 @@ const api = (() => {
     return length;
   }
 
-  function canHit(unit, group) {
+  function canHit(unit: TowerGeometry, group: ProfileGroup): boolean {
     return !group.air || (!unit.cannon && !unit.lanes);
   }
 
-  function exposure(unit, path, perStep) {
+  function exposure(unit: TowerGeometry, path: FiringPath, perStep?: Float64Array | null): number {
     if (!canHit(unit, path.group)) return 0;
     return coverage(unit, path, perStep) * (path.group.air && unit.guided ? 2 : 1);
   }
 
-  function stepCoverage(unit, path) {
+  function stepCoverage(unit: TowerGeometry, path: FiringPath): Float64Array {
     const steps = new Float64Array(path.steps.length);
     if (canHit(unit, path.group)) coverage(unit, path, steps);
     return steps;
   }
 
-  function fieldScore(paths, values) {
+  function fieldScore(paths: readonly FiringPath[], values: NumericArray): number {
     if (!paths.length) return 0;
     let mean = 0;
     let floor = 0;
-    let previous;
-    let minimum;
+    let previous: WeightedGroup | undefined;
+    let minimum: number;
     for (let index = 0; index < paths.length; index++) {
       const { group, weight } = paths[index];
       if (group !== previous) {
-        if (previous) floor += previous.weight * minimum;
+        if (previous) floor += previous.weight * minimum!;
         previous = group;
         minimum = values[index];
       }
-      minimum = Math.min(minimum, values[index]);
+      minimum = Math.min(minimum!, values[index]);
       mean += weight * values[index];
     }
-    return .6 * mean + .4 * (floor + previous.weight * minimum);
+    return .6 * mean + .4 * (floor + previous!.weight * minimum!);
   }
 
-  function applyPoison(unit, group, path, fractions, ticks, owners, owner) {
+  function applyPoison(unit: RosterTower, group: ProfileGroup, path: FiringPath, fractions: Float64Array, ticks: Float64Array, owners: Int32Array, owner: number): void {
     const damage = unit.damage * unit.poison * group.poison;
     const travel = unit.poisonTime * group.speed;
     for (let from = 0; from < fractions.length; from++) {
@@ -196,7 +221,7 @@ const api = (() => {
     }
   }
 
-  function damageFactor(unit, group, population) {
+  function damageFactor(unit: DamageFactorTower, group: ProfileGroup, population: number): number {
     const density = Math.min(2, Math.max(0, population - 1));
     const splash = unit.splashMultiplier ?? .5;
     let targets = unit.guided ? 1 + .5 * density : unit.cannon ? 1 + .7 * splash * density
@@ -215,7 +240,7 @@ const api = (() => {
     return factor;
   }
 
-  function controlFactor(unit, group) {
+  function controlFactor(unit: ControlFactorTower, group: ProfileGroup): number {
     const frost = (unit.frostPower ?? 0) ** .25 * .03 * group.frost;
     const stun = Math.min(1, (unit.stunChance ?? 0) * group.vertigo) * (unit.stunTime ?? 0) * group.vertigo;
     const knockback = Math.min(1, (unit.knockbackChance ?? 0) * group.beat)
@@ -223,7 +248,7 @@ const api = (() => {
     return Math.min(.75, frost + (stun + knockback) / unit.cooldown);
   }
 
-  function pathPower(roster, path) {
+  function pathPower(roster: readonly RosterTower[], path: FiringPath) {
     const { group, steps, population } = path;
     const requiredHP = Math.max(1, group.hp * population);
     const powerByTower = new Float64Array(roster.length);
@@ -262,18 +287,18 @@ const api = (() => {
     return { power: sum(powerByTower), powerByTower };
   }
 
-  function create(board, map) {
+  function create(board: EvaluationBoard, map: ProfileMap) {
     const endpoints = board.terrain?.flat().filter((tile) => tile === 31).length ?? 1;
     const profile = waveProfile(map, board.scenario.score, endpoints);
-    const cachedPaths = new WeakMap();
-    const cachedFields = new WeakMap();
-    function paths(candidate, routes) {
+    const cachedPaths = new WeakMap<Routes, FiringPath[]>();
+    const cachedFields = new WeakMap<BattleBoard, Field[]>();
+    function paths(candidate: BattleBoard, routes: Routes): FiringPath[] {
       if (!cachedPaths.has(routes)) cachedPaths.set(routes, firingPaths(candidate, routes, profile));
-      return cachedPaths.get(routes);
+      return cachedPaths.get(routes)!;
     }
 
-    function fields(candidate, routes, omittedPoison) {
-      if (!omittedPoison && cachedFields.has(candidate)) return cachedFields.get(candidate);
+    function fields(candidate: BattleBoard, routes: Routes, omittedPoison?: GridKey): Field[] {
+      if (!omittedPoison && cachedFields.has(candidate)) return cachedFields.get(candidate)!;
       const { roster } = B.prepare(candidate, routes);
       const result = paths(candidate, routes).map((path) => {
         const { group, population, steps } = path;
@@ -302,7 +327,7 @@ const api = (() => {
       return result;
     }
 
-    function inspect(candidate, routes, roster = B.prepare(candidate, routes).roster) {
+    function inspect(candidate: BattleBoard, routes: Routes, roster: readonly RosterTower[] = B.prepare(candidate, routes).roster): QuickInspection {
       const walks = paths(candidate, routes);
       const keys = new Map(Object.keys(candidate.cells).map((key) => [key, 0]));
       const estimates = walks.map((path) => pathPower(roster, path));
@@ -320,19 +345,19 @@ const api = (() => {
       // the same category only contributes if it is stronger than its neighbors.
       const supports = Object.entries(candidate.cells).filter(([, cell]) => B.supports[cell.type]?.kind);
       for (const [key, cell] of supports) {
-        const support = B.supports[cell.type];
+        const support = B.supports[cell.type]!;
         const point = B.position(key);
         let value = 0;
         for (const { x, y } of roster) {
           if (!B.inAura(support, ...point, x, y)) continue;
           let fallback = 1;
           for (const [otherKey, otherCell] of supports) {
-            const other = B.supports[otherCell.type];
+            const other = B.supports[otherCell.type]!;
             if (otherKey !== key && other.kind === support.kind && B.inAura(other, ...B.position(otherKey), x, y)) {
               fallback = Math.max(fallback, other.multiplier);
             }
           }
-          value += keys.get(B.cellKey(x, y)) * Math.max(0, 1 - fallback / support.multiplier);
+          value += keys.get(B.cellKey(x, y))! * Math.max(0, 1 - fallback / support.multiplier);
         }
         keys.set(key, value);
       }
