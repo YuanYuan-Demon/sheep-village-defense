@@ -42,3 +42,29 @@ test('pinned public dependency-cruiser ESM API is loadable',async()=>{
   const {cruise}=await import('../ci-deps/cruise.mjs');
   assert.equal(typeof cruise,'function');
 });
+
+test('uncertainty provenance counts unique roots at the shared originating module',()=>{
+  const {uncertaintyOrigins}=require('./dependency-shadow.cjs');
+  const A='defense-planner/tests/a.test.cjs',B='defense-planner/tests/b.test.cjs';
+  const M='defense-planner/scripts/shared.ts';
+  const sources={[A]:"require('../scripts/shared.ts')",[B]:"require('../scripts/shared.ts')",[M]:"require('node:fs'); require(name)"};
+  const graph=analyzeGraph(Object.keys(sources),file=>sources[file]);
+  const rows=uncertaintyOrigins([A,B,A],graph);
+  assert.deepEqual(rows.find(row=>row.file===M&&row.reason==='file-io'),{file:M,reason:'file-io',affectedRootCount:2,roots:[A,B]});
+  assert.ok(rows.some(row=>row.file===M&&row.reason==='dynamic-module'));
+  assert.ok(rows.every(row=>row.file===M));
+});
+
+test('suite evidence separates static core consumers from independent roots',()=>{
+  const {suiteEvidence}=require('./dependency-shadow.cjs');
+  const A='defense-planner/tests/grid-geometry.test.cjs', B='defense-planner/tests/battle-progress.test.cjs';
+  const G='defense-planner/src/simulation/grid-geometry.ts', C='defense-planner/src/simulation/battle.ts';
+  const sources={[A]:"require('../src/simulation/grid-geometry.ts')",[B]:"require('../src/simulation/battle.ts')",[G]:"export const x=1",[C]:"import './grid-geometry.ts'; require(name)"};
+  const tracked=Object.keys(sources),graph=analyzeGraph(tracked,file=>sources[file]);
+  const row=suiteEvidence(tracked,graph).find(row=>row.suite==='simulation');
+  assert.deepEqual(row.roots,[A,B]);
+  assert.deepEqual(row.battleCoreRoots,[B]);
+  assert.deepEqual(row.stabilityRoots,[]);
+  assert.deepEqual(row.uncertainRoots,[B]);
+  assert.ok(row.dependencies.includes(G));
+});
