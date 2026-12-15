@@ -312,6 +312,9 @@ jobs:
       - run: node tools/test-art.mjs
       - run: npm run build
       - run: npm test
+      - name: Verify actual planner pages in Chromium
+        if: contains(github.event.pull_request.labels.*.name, 'verify-equivalence')
+        run: node tools/planner-browser-test.mjs
 
   gate:
     name: PR quality gate

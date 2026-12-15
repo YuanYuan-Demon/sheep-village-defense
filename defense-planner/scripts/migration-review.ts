@@ -47,7 +47,7 @@ function measure(root:string,name:string,output:string):Measurement {
   const typed=path.join(planner,'scripts','benchmark.ts');
   const script=fs.existsSync(typed)?typed:path.join(planner,'scripts','benchmark.cjs');
   const raw=execFileSync(process.execPath,[script,'--case',name,'--mode','review','--repeat','1',
-    '--jobs','1','--seed',String(seed),'--no-profile','--no-save','--jsonl'],
+    '--jobs','1','--seed',String(seed),'--output-dir',path.dirname(output),'--no-profile','--no-save','--jsonl'],
     {cwd:planner,encoding:'utf8',maxBuffer:16*1024*1024});
   fs.writeFileSync(output,raw);
   const lines=raw.trim().split(/\r?\n/).map(line=>JSON.parse(line));
