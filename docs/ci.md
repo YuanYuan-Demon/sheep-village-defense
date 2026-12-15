@@ -109,3 +109,7 @@ main 推送、规划器相关 PR 及手动 CI 运行 `npm run build:site`；仅 
 ## Actions 依赖维护
 
 保留 checkout、setup-node、upload-artifact v7（Action 自身 Node.js 24），常规项目 CI Node.js 24.22.3，禁用无需使用的包管理器缓存。Dependabot 每周分组检查 Actions 依赖，最多同时打开 3 个更新 PR，不自动合并。
+
+## 自动依赖分析：独立影子审计
+
+从历史 #115 复用锁定的 dependency-cruiser 18.9.1、ts-morph 28.0.0 和补充 AST 分析器，不替换现有注册表、执行器或 staged 规则。独立 `Dependency shadow audit` 工作流仅在分析工具本身变更或手动执行时运行；常规 CI 的真实选择、回归矩阵、门禁及 FFmpeg 策略保持不变。审计校验实际 Git 跟踪测试与注册表完全一致，归档当前变更及每个已开放 staged 测试文件的单文件假想选择对照，分别报告静态推断的影响、未知根、实际计划外的推断边和不确定原因。类型引用、静态路径提示等保守边不等同于运行时依赖；假想单文件计划不替代真实 PR Canary，不能据此启用 auto/enforce。旧分析器与库增强分析器不确定率在同一工作树上重新计算，不沿用旧版本测量结果。

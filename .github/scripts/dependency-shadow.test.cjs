@@ -1,0 +1,44 @@
+'use strict';
+const assert=require('node:assert/strict');
+const test=require('node:test');
+const {compare}=require('./dependency-shadow.cjs');
+const {analyzeGraph}=require('./dependency-graph.cjs');
+const {mapCruiseOutput}=require('./cruise-adapter.cjs');
+const {discoverTests}=require('./test-discovery.cjs');
+
+test('shadow identifies static outside-selection and opaque roots separately, without changing the plan',()=>{
+  const A='defense-planner/tests/solver-alns.test.cjs';
+  const B='defense-planner/tests/solver-alns-policy.test.cjs';
+  const C='defense-planner/tests/battle-progress.test.cjs';
+  const tracked=[A,B,C];
+  const sources={[A]:"require('node:test')",[B]:"require('./solver-alns.test.cjs')",
+    [C]:"require('./solver-alns.test.cjs'); require(name)"};
+  const graph=analyzeGraph(tracked,file=>sources[file]);
+  const plan={strategy:'staged-low-risk',selected:['alns'],candidate:['alns']};
+  const before=structuredClone(plan);
+  const result=compare([A],tracked,graph,{plan});
+  assert.deepEqual(result.knownAffected,[C,B,A].sort());
+  assert.deepEqual(result.knownOutsideSelected,[C]);
+  assert.deepEqual(result.uncertaintyOutsideSelected,[C]);
+  assert.deepEqual(plan,before);
+});
+
+test('cruiser normalizes local paths and does not pretend missing entries are resolved',()=>{
+  const A='defense-planner/tests/a.test.cjs', B='defense-planner/tests/b.test.cjs';
+  const M='defense-planner/src/simulation/grid-geometry.ts';
+  const modules=mapCruiseOutput({modules:[{source:A,dependencies:[
+    {module:'../src/simulation/grid-geometry.ts',resolved:M},
+    {module:'node:test',resolved:'node:test',coreModule:true},
+    {module:'./unknown',couldNotResolve:true}
+  ]}]},[A,B,M],process.cwd(),[A,B]);
+  assert.deepEqual([...modules.get(A).deps],[M]);
+  assert.ok(modules.get(A).unknown.has('cruise-unresolved:./unknown'));
+  assert.ok(modules.get(B).unknown.has('cruise-missing-entry'));
+  assert.deepEqual(discoverTests([A,B,M]).regression,[A,B]);
+  assert.throws(()=>mapCruiseOutput({},[A],process.cwd(),[A]),/Invalid dependency-cruiser/);
+});
+
+test('pinned public dependency-cruiser ESM API is loadable',async()=>{
+  const {cruise}=await import('../ci-deps/cruise.mjs');
+  assert.equal(typeof cruise,'function');
+});
