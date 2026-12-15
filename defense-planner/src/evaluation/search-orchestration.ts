@@ -17,7 +17,7 @@ import type { EvaluationStats, WinCount } from './evaluation-stats.ts';
 import { defenseObjective, compareCandidates, compareEconomy, reviewModes, compareReviewed, noWinRegression,
   improvesReviewed, improvesRefinement, screeningModes, cannotImprove, reviewOrder, compareKeys, residualThreat, residualRates } from './defense-objective.ts';
 
-export type SearchBoard = EvaluationBoard & { searchReference?: Buildings; searchMode?: string };
+export type SearchBoard = EvaluationBoard & { searchReference?: Buildings | null; searchMode?: string };
 export type SearchCaps = BudgetCaps & SampleLimits & {
   searchSeconds?: number; searchSeed?: number; alnsStrategy?: 'legacy' | 'adaptive';
   alnsCost?: 'time' | 'work'; alnsAblation?: Partial<Record<'ucb'|'timeReward'|'dynamicDestroy'|'escape', boolean>>;
@@ -51,10 +51,11 @@ export type SearchProfile = { searchSeed: number | null;
 };
 export type Counters = { rounds: number; tested: number; reviewed: number; screened: number; heuristicRejected: number; reviewWaves: number; trainingWaves: number };
 export type SearchProgress = (count: number, stage: string, detail?: Counters & { remaining: number }) => unknown;
+export type SearchStats = { initialLayouts: number; startingRoutes: number; iterations: number };
 export type SearchResult = { board: EvaluationBoard | null; review: ReviewReport | null; tested: number; improved?: number;
-  searchStats?: unknown; retainedReference?: string | null;
+  searchStats?: SearchStats; retainedReference?: string | null;
   timed?: Counters & { seconds: number; timedOut: boolean; profile?: SearchProfile; economy?: boolean; metTarget?: boolean } };
-type FixedSearchResult = { board: EvaluationBoard | null; alternatives?: EvaluationBoard[]; tested: number; searchStats?: unknown };
+type FixedSearchResult = { board: EvaluationBoard | null; alternatives?: EvaluationBoard[]; tested: number; searchStats?: SearchStats };
 export type RemoteSearch = { search: (board: SearchBoard, caps: SearchCaps, target: number, checkpoint?: Checkpoint,
   progress?: SearchProgress, signal?: AbortSignal) => Promise<SearchResult> };
 export type SearchRules = { canUseRoutes: CanUseRoutes; withinBudget: typeof withinBudget; validateCandidate: typeof validateCandidate;

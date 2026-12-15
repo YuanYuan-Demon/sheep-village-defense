@@ -51,6 +51,7 @@ function editorHarness(extraMaps = {}, initial = Battle.preset()) {
     ...require('../web/plan-state.ts'), ...require('../web/plan-storage.ts'), ...require('../web/board-editor.ts'),
     ...require('../web/map-picker.ts'), ...require('../web/report-view.ts'),
     renderReport: require('../web/report-view.ts').renderResult,
+    ...require('../web/boss-playback.ts'), ...require('../web/search-controller.ts'), RemoteLayoutSearch: {},
     structuredClone,
     Option: function Option(text, value) { this.text = text; this.value = value; },
     document: {

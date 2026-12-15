@@ -10,7 +10,7 @@ import type { Plan } from './plan-state.ts';
 export type DisplayReport = Omit<ReviewReport, 'stats'> & {
   stats: EvaluationStats; map?: string; score: number; difficulty: number; budget: Budget;
   ground: ReturnType<typeof S.routeMetrics>; tested?: number;
-  timed?: SearchResult['timed']; searchStats?: { initialLayouts: number; startingRoutes: number; iterations: number };
+  timed?: SearchResult['timed']; searchStats?: SearchResult['searchStats'];
 };
 const format = new Intl.NumberFormat('zh-CN');
 const formatNumber = (value: number): string => format.format(value);

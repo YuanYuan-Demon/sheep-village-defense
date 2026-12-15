@@ -7,6 +7,8 @@ import { createPlanStore } from './plan-storage.js';
 import { applyCellTool, resizeManualBoard } from './board-editor.js';
 import { createMapPicker } from './map-picker.js';
 import { renderResult as renderReport } from './report-view.js';
+import { createBossPlayback } from './boss-playback.js';
+import { createSearchController } from './search-controller.js';
 
 (() => {
   'use strict';
@@ -47,8 +49,6 @@ import { renderResult as renderReport } from './report-view.js';
   let selected = initialSelection(state);
   let activeTool = 'select';
   let activeBuilding = '';
-  let activeRun = null;
-  let lastReport = null;
   const save = () => planStore.save(state);
 
   function showBoardNotice(message, error = false) {
@@ -61,16 +61,7 @@ import { renderResult as renderReport } from './report-view.js';
     $('run-status').classList.toggle('error', error);
   }
 
-  function invalidate() {
-    if (activeRun) {
-      activeRun.abort();
-      activeRun = null;
-      setRunning(false);
-    }
-    lastReport = null;
-    $('outputs').replaceChildren();
-    showStatus('条件已更新，等待运行。');
-  }
+  function invalidate() { invalidateSearch(); }
 
   function options(control, values) {
     control.replaceChildren(...values.map(([value, label]) => new Option(label, value)));
@@ -726,259 +717,17 @@ import { renderResult as renderReport } from './report-view.js';
     $('stop').hidden = !on;
   }
 
-  let bossSession;
-
-  function setBossRunning(running) {
-    clearInterval(bossSession.timer);
-    bossSession.timer = running ? setInterval(advanceBoss, 40 / Number($('boss-speed').value)) : null;
-    $('boss-run').textContent = running ? '暂停' : bossSession.view?.frame ? '继续' : '开始';
-    $('boss-step').disabled = running || bossSession.done;
-  }
-
-  function renderBossFrame(view) {
-    const { markers, layer, bounds, selected, order } = bossSession;
-    const living = new Set();
-    for (const wolf of view.targets) {
-      if (!wolf.visible) continue;
-      living.add(wolf.index);
-      let marker = markers.get(wolf.index);
-      if (!marker) {
-        const button = document.createElement('button');
-        const name = document.createElement('span');
-        const health = document.createElement('span');
-        const meter = document.createElement('span');
-        button.type = 'button';
-        button.dataset.wolf = wolf.index;
-        button.className = 'boss-wolf';
-        name.textContent = B.wolves[wolf.id].name + ' ' + (wolf.index + 1);
-        health.className = 'boss-wolf-meter';
-        health.setAttribute('aria-hidden', 'true');
-        health.append(meter);
-        button.append(name, health);
-        layer.append(button);
-        marker = { button, name: name.textContent, meter };
-        markers.set(wolf.index, marker);
-      }
-      const { button, name, meter } = marker;
-      button.classList.toggle('airborne', wolf.airborne);
-      button.classList.toggle('leader', wolf.boss);
-      button.classList.toggle('focused', wolf.focused);
-      button.classList.toggle('queued', selected === wolf.index);
-      button.style.left = 100 * (wolf.x - bounds.left + .5) / bounds.cols + '%';
-      button.style.top = 100 * (wolf.y - bounds.top + .5) / bounds.rows + '%';
-      button.title = name + ' · ' + formatNumber(Math.ceil(wolf.hp)) + ' / ' + formatNumber(wolf.maxHP) + ' 血';
-      button.setAttribute('aria-label', button.title);
-      meter.style.width = 100 * wolf.hp / wolf.maxHP + '%';
-    }
-    for (const [index, marker] of markers) {
-      if (!living.has(index)) {
-        marker.button.remove();
-        markers.delete(index);
-      }
-    }
-    $('boss-progress').textContent = (view.frame * .04).toFixed(1) + ' 秒 · 出狼 '
-      + view.spawned + ' / ' + order.length + ' · 击倒 ' + view.defeated + ' · 漏狼 ' + view.leaks;
-    if (view.focus && view.focus !== bossSession.view?.focus) {
-      const { index, towers } = view.focus;
-      $('boss-feedback').textContent = '第 ' + (index + 1) + ' 只狼 · '
-        + (towers ? towers + ' 座塔接到集火指令。' : '没有可集火的塔。');
-    }
-    bossSession.view = view;
-  }
-
-  function advanceBoss() {
-    const { runner, selected } = bossSession;
-    bossSession.selected = undefined;
-    const { done, value } = runner.next(selected);
-    if (!done) {
-      renderBossFrame(value);
-      return;
-    }
-    bossSession.done = true;
-    setBossRunning(false);
-    $('boss-run').disabled = true;
-    bossSession.layer.replaceChildren();
-    bossSession.markers.clear();
-    const { leaks, bossLeaks, pending, defeated, frames } = value;
-    $('boss-progress').textContent = (frames * .04).toFixed(1) + ' 秒 · 击倒 ' + defeated + ' · 漏狼 ' + leaks;
-    const remaining = bossSession.bossEscapes.map(({ wolf, hp }) =>
-      '第 ' + (wolf + 1) + ' 只狼剩 ' + formatNumber(Math.ceil(hp)) + ' 血').join(' · ');
-    $('boss-feedback').textContent = pending ? '战斗未结算。'
-      : leaks ? '关底失败，漏狼 ' + leaks + ' 只，其中 BOSS ' + bossLeaks + ' 只。' + remaining
-        : '关底通关，零漏狼。';
-  }
-
-  function resetBoss() {
-    const { plan, order, config, layer, markers } = bossSession;
-    bossSession.view = undefined;
-    bossSession.selected = undefined;
-    bossSession.done = false;
-    const bossIndexes = new Set();
-    const bossEscapes = [];
-    bossSession.bossEscapes = bossEscapes;
-    const pathMode = $('boss-path').value;
-    bossSession.routes.style.display = pathMode === 'dynamic' ? 'none' : '';
-    bossSession.runner = B.playBattle(plan, order, {
-      ...config, pathMode,
-      onEvent(event) {
-        if (event.type === 'spawn' && event.boss) bossIndexes.add(event.wolf);
-        if (event.type === 'leak' && bossIndexes.has(event.wolf)) bossEscapes.push(event);
-      },
-    });
-    setBossRunning(false);
-    layer.replaceChildren();
-    markers.clear();
-    $('boss-run').disabled = false;
-    $('boss-feedback').textContent = '';
-    advanceBoss();
-  }
-
-  function openBoss() {
-    try {
-      const setup = S.prepareBossBattle(state);
-      const grid = $('board').cloneNode(true);
-      const routes = $('route').cloneNode(true);
-      const plot = document.createElement('div');
-      const layer = document.createElement('div');
-      const bounds = boardBounds();
-      grid.removeAttribute('id');
-      grid.inert = true;
-      grid.setAttribute('aria-hidden', 'true');
-      routes.removeAttribute('id');
-      plot.className = 'board-plot';
-      plot.style.setProperty('--board-cols', bounds.cols);
-      plot.style.setProperty('--board-rows', bounds.rows);
-      layer.className = 'boss-targets';
-      layer.addEventListener('click', (event) => {
-        const button = event.target.closest('[data-wolf]');
-        if (!button || bossSession.done) return;
-        bossSession.selected = Number(button.dataset.wolf);
-        if (bossSession.view) renderBossFrame(bossSession.view);
-        if (!bossSession.timer) $('boss-feedback').textContent = '已选中目标，继续或单步后执行集火。';
-      });
-      plot.append(grid, routes, layer);
-      $('boss-board').replaceChildren(plot);
-      bossSession = { ...setup, bounds, layer, routes, markers: new Map() };
-      $('boss-title').textContent = B.maps[state.scenario.map].name + ' · 关底 BOSS';
-      resetBoss();
-      $('boss-dialog').showModal();
-    } catch (error) {
-      showStatus(error.message, true);
-    }
-  }
+  const bossPlayback = createBossPlayback({ document, getPlan: () => state, boardBounds, showStatus });
 
   const renderResult = (report) => renderReport(report, state);
 
-  async function run(search) {
-    if (activeRun || !$('run-form').reportValidity()) return;
-    const priorReport = lastReport;
-    $('outputs').replaceChildren();
-    lastReport = null;
-    const task = new AbortController();
-    const board = structuredClone(state);
-    const refining = search === 'refine';
-    const economy = search === 'economy';
-    const timing = search === 'timed' || economy;
-    activeRun = task;
-    setRunning(true);
-    showStatus(timing ? '正在启动持续搜索。' : refining ? '正在诊断当前阵容。'
-      : search ? '正在生成预算内的候选阵容。' : '正在抽样评估自动战斗。');
-    const yieldToPage = () => new Promise((resolve) => setTimeout(resolve, 0));
-    let then = performance.now();
-    function checkpoint() {
-      if (task.signal.aborted) throw new DOMException('已停止', 'AbortError');
-      if (performance.now() - then < 22) return undefined;
-      then = performance.now();
-      return yieldToPage();
-    }
-    function waveProgress(label, total) {
-      task.signal.throwIfAborted();
-      let completed = 0;
-      const showProgress = () => showStatus('正在评估' + label + ' · ' + formatNumber(completed) + ' / ' + formatNumber(total));
-      if (total) showProgress();
-      return () => {
-        completed++;
-        const wait = checkpoint();
-        if (wait || completed === total) showProgress();
-        return wait;
-      };
-    }
-    try {
-      await yieldToPage();
-      if (!board.terrain && board.scenario.map !== 'm2') throw new Error('打开棋盘设置并录入这张关卡的地形，或导入带地形的阵容。');
-      if (task.signal.aborted) return;
-      let selectedBoard = board;
-      let tested = 0;
-      let searchStats;
-      let review;
-      let retainedReference;
-      let improved;
-      let timed;
-      if (search) {
-        const source = refining ? { ...board, searchMode: 'refine' }
-          : { ...board, searchMode: economy ? 'economy' : timing ? 'timed' : undefined, searchReference: savedReference(board) };
-        const found = await S.search(source, board.limits, board.limits.target / 100, checkpoint, async (count, stage, detail) => {
-          if (timing) {
-            showStatus('剩余 ' + detail.remaining + ' 秒 · 已迭代 ' + formatNumber(detail.rounds)
-              + ' 轮 · ' + formatNumber(detail.reviewed) + ' 阵完成复测'
-              + (detail.screened === undefined ? '' : ' · ' + formatNumber(detail.screened) + ' 阵提前筛除'));
-          } else if (refining) {
-            showStatus(count ? '第 ' + count + ' 轮 · ' + stage : '正在诊断当前阵容。');
-            await yieldToPage();
-          } else if (stage === '复测保底阵' || stage === '复测搜索阵') {
-            showStatus('正在用同一批波次' + stage + '。');
-            await yieldToPage();
-          } else if (stage === '复核' || count % 4 === 0) {
-            if (stage === '复核') showStatus('正在复核入围阵容的普通波和 BOSS 波。');
-            else if (stage === '试配宝石') showStatus('正在复核入围阵容的宝石配法。');
-            else if (stage === '调低造价') showStatus('正在测试更低造价的方案，已比较 ' + formatNumber(count) + ' 个阵容。');
-            else if (stage === '自适应搜索') showStatus('正在改进阵容，已比较 ' + formatNumber(count) + ' 个候选。');
-            else showStatus('正在筛选初始阵容，已比较 ' + formatNumber(count) + ' 个候选。');
-            await yieldToPage();
-          }
-        }, task.signal, RemoteLayoutSearch);
-        selectedBoard = found.board;
-        tested = found.tested;
-        searchStats = found.searchStats;
-        review = found.review;
-        retainedReference = found.retainedReference;
-        improved = found.improved;
-        timed = found.timed;
-      }
-      if (timing && !review) {
-        if (task.signal.aborted) return;
-        lastReport = priorReport;
-        if (lastReport) $('outputs').replaceChildren(renderResult(lastReport));
-        showStatus(selectedBoard ? '时间到，尚无阵容完成全部复测。已保留当前阵容，未产生新结果。'
-          : '时间到，未找到完成复测的合法阵容；当前棋盘不满足搜索约束，未作为结果返回。', !selectedBoard);
-        return;
-      }
-      review ??= await S.evaluateLayout(selectedBoard, waveProgress);
-      if (task.signal.aborted) return;
-      state = selectedBoard;
-      if (search && !refining && !economy) rememberResult(state);
-      lastReport = {
-        map: state.scenario.map, score: state.scenario.score, difficulty: 1.3,
-        ...review, tested, searchStats, timed, budget: B.budget(state.cells, state.baseline),
-        ground: S.routeMetrics(state),
-      };
-      renderBoard();
-      save();
-      $('outputs').replaceChildren(renderResult(lastReport));
-      showStatus(timed?.economy ? (timed.metTarget ? '已载入本次搜索找到的最低造价达标阵（非全局最优保证）。' : '未找到全部启用波型达标的阵容，已载入最佳复测候选。')
-        : timed ? (timed.timedOut ? '时间到，已载入按目标排序的最佳复测阵容。' : '已检查预算内的起步阵并载入结果。')
-        : refining ? (improved ? '已接受 ' + improved + ' 轮补强。' : '本轮未找到更稳的改法，已保留当前阵。')
-        : retainedReference ? '同批波次复测后，保留' + retainedReference + '。'
-        : search ? '已载入搜索得到的阵容。' : '评估完成。');
-    } catch (error) {
-      if (!task.signal.aborted) showStatus(error.message, true);
-    } finally {
-      if (activeRun === task) {
-        activeRun = null;
-        setRunning(false);
-      }
-    }
-  }
+  const { run, stop, invalidate: invalidateSearch, getReport } = createSearchController({
+    getPlan: () => state, setPlan: plan => { state = plan; },
+    valid: () => $('run-form').reportValidity(), clearOutput: () => $('outputs').replaceChildren(),
+    renderReport: report => $('outputs').replaceChildren(renderResult(report)),
+    setRunning, showStatus, renderBoard: () => renderBoard(), save, savedReference, rememberResult,
+    remoteSearch: RemoteLayoutSearch,
+  });
 
   initMapPicker();
   initBuildTools();
@@ -1064,26 +813,12 @@ import { renderResult as renderReport } from './report-view.js';
     run($('search-objective').value);
   });
   $('evaluate').addEventListener('click', () => run(false));
-  $('play-boss').addEventListener('click', openBoss);
-  $('boss-run').addEventListener('click', () => setBossRunning(!bossSession.timer));
-  $('boss-step').addEventListener('click', advanceBoss);
-  $('boss-reset').addEventListener('click', resetBoss);
-  $('boss-path').addEventListener('change', resetBoss);
-  $('boss-speed').addEventListener('change', () => {
-    if (bossSession.timer) setBossRunning(true);
-  });
-  $('boss-dialog').addEventListener('close', () => {
-    if (bossSession) setBossRunning(false);
-  });
-  $('stop').addEventListener('click', () => {
-    if (!activeRun) return;
-    activeRun.abort();
-    activeRun = null;
-    setRunning(false);
-    showStatus('已停止模拟。');
-  });
+  bossPlayback.bind();
+
+  $('stop').addEventListener('click', stop);
+
   $('export').addEventListener('click', () => {
-    const file = new Blob([JSON.stringify({ schema: 2, ...state, report: lastReport }, null, 2)], { type: 'application/json' });
+    const file = new Blob([JSON.stringify({ schema: 2, ...state, report: getReport() }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(file);
     const link = document.createElement('a');
     link.href = url;
