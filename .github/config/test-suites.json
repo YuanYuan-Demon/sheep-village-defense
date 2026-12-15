@@ -16,6 +16,7 @@
     "ffmpeg": false,
     "tests": [
       "defense-planner/tests/battle-dynamic-paths.test.cjs",
+      "defense-planner/tests/grid-geometry.test.cjs",
       "defense-planner/tests/flash-combined-calibration.test.cjs",
       "defense-planner/tests/flash-critical-damage.test.cjs",
       "defense-planner/tests/flash-friendly-skills.test.cjs",
