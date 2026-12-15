@@ -2,7 +2,9 @@ import BattleData from '../data/data.js';
 import FlashAStar from './flash-astar.ts';
 import PathReservations from './path-reservations.ts';
 import FlashAirborneGeometry from './flash-airborne-geometry.ts';
-import { directions, terrainDirections, manualDirections, cellKey, position, distance, inside, faces, outside } from './grid-geometry.ts';
+import { directions, terrainDirections, cellKey, position, distance, inside, faces, outside } from './grid-geometry.ts';
+import { terrainAt, canBuild, canWalk, canFly, terrainLandmarks } from './terrain.ts';
+import { routeLayer, shortestRoute, manualRoute, groundGraph, routeGraph, findRoutes, findRoute, walkSegments } from './route-graph.ts';
 const api = (() => {
   'use strict';
 
@@ -35,152 +37,6 @@ const api = (() => {
   const statusFrame = (frame, seconds) => Math.ceil((frame + toFrames(seconds)) / statusInterval) * statusInterval;
 
   const poly = ({ a, b, c }, level) => a + b * level + c * level * level;
-  const terrainAt = (board, x, y) => board.terrain?.[y]?.[x];
-  const terrainAllows = (board, x, y, flag) => inside(board, x, y)
-    && (!board.terrain || terrainTypes[terrainAt(board, x, y)]?.[flag] === true);
-  // Site eligibility, not vacancy: the editor and candidate validator also
-  // call this for existing buildings. Original GameMap.canBuild checks both.
-  const canBuild = (board, x, y) => !board.barrierCells?.includes(cellKey(x, y))
-    && (board.terrain ? terrainTypes[terrainAt(board, x, y)]?.canBuild === true
-      : ![board.entry.cell, board.exit.cell].includes(cellKey(x, y)));
-  const groundOpen = (board, x, y, isBarrier) => terrainAllows(board, x, y, 'canWalk')
-    && !isBarrier(cellKey(x, y)) && !board.cells?.[cellKey(x, y)];
-  const canWalk = (board, x, y) => groundOpen(board, x, y, key => board.barrierCells?.includes(key));
-  const canFly = (board, x, y) => terrainAllows(board, x, y, 'canFly');
-
-  function terrainLandmarks({ terrain, width, height }) {
-    const entrances = [];
-    const exits = new Set();
-    const portals = new Map();
-    for (let x = 0; x < width; x++) {
-      for (let y = 0; y < height; y++) {
-        const tile = terrain[y][x];
-        if (tile === 31) entrances.push([x, y]);
-        if (tile === 32) exits.add(cellKey(x, y));
-        if ([42, 44, 46].includes(tile) && !portals.has(tile - 1)) portals.set(tile - 1, [x, y]);
-      }
-    }
-    return { entrances, exits, portals };
-  }
-
-  // Fixed map-instance occupancy, not a terrain code or purchased building.
-  // Only explicit data are accepted; an absent layer preserves existing behavior.
-  function fixedBarrierCells(board) {
-    if (board.barrierCells === undefined) return new Set();
-    if (!Array.isArray(board.barrierCells)) throw new Error('Invalid barrierCells');
-    const blocked = new Set();
-    for (const key of board.barrierCells) {
-      if (typeof key !== 'string' || !/^[A-Z][1-9][0-9]*$/.test(key) || blocked.has(key))
-        throw new Error('Invalid or duplicate barrier cell: ' + key);
-      const [x, y] = position(key);
-      const tile = terrainAt(board, x, y);
-      if (x < 0 || y < 0 || x >= board.width || y >= board.height ||
-          !terrainAllows(board, x, y, 'canWalk') || [31, 32, 41, 42, 43, 44, 45, 46].includes(tile) ||
-          key === board.entry?.cell || key === board.exit?.cell || board.cells[key])
-        throw new Error('Invalid or overlapping barrier cell: ' + key);
-      blocked.add(key);
-    }
-    return blocked;
-  }
-
-  function routeLayer(board, flying, landmarks) {
-    const { terrain } = board;
-    const barriers = fixedBarrierCells(board);
-    const { entrances, exits, portals } = landmarks ?? {
-      entrances: [position(board.entry.cell)], exits: new Set([board.exit.cell]),
-    };
-    const steps = terrain ? terrainDirections : manualDirections;
-    const isOpen = (x, y) => flying ? canFly(board, x, y) : groundOpen(board, x, y, key => barriers.has(key));
-    function visitNeighbors(x, y, visit) {
-      const portal = portals?.get(terrainAt(board, x, y));
-      if (portal) {
-        if (isOpen(...portal)) visit(...portal);
-        return;
-      }
-      for (const [dx, dy] of steps) {
-        if (isOpen(x + dx, y + dy)) visit(x + dx, y + dy);
-      }
-    }
-    return { entrances, exits, isOpen, visitNeighbors };
-  }
-
-  function shortestRoute(entrance, { exits, visitNeighbors }) {
-    const queue = [entrance];
-    const seen = new Map([[cellKey(...entrance), null]]);
-    for (let index = 0; index < queue.length; index++) {
-      const [x, y] = queue[index];
-      const key = cellKey(x, y);
-      if (exits.has(key)) {
-        const path = [];
-        for (let previous = key; previous !== null; previous = seen.get(previous)) path.push(position(previous));
-        return path.reverse();
-      }
-      visitNeighbors(x, y, (nx, ny) => {
-        const next = cellKey(nx, ny);
-        if (seen.has(next)) return;
-        seen.set(next, key);
-        queue.push([nx, ny]);
-      });
-    }
-    return null;
-  }
-
-  function manualRoute(board, flying = false) {
-    const { entry, exit, cells } = board;
-    if (cells[entry.cell] || cells[exit.cell]) return null;
-    const layer = routeLayer(board, flying);
-    const route = shortestRoute(layer.entrances[0], layer);
-    if (!route) return null;
-    const approach = Array.from({ length: entry.length }, (_, index) => outside(entry, entry.length - index));
-    const departure = Array.from({ length: exit.length }, (_, index) => outside(exit, index + 1));
-    return [...approach, ...route, ...departure];
-  }
-
-  function groundGraph(board) {
-    return routeGraph(board, routeLayer(board, false, board.terrain ? terrainLandmarks(board) : undefined));
-  }
-
-  function routeGraph(board, layer, traverseExits = false) {
-    const edges = new Map();
-    for (let x = 0; x < board.width; x++) {
-      for (let y = 0; y < board.height; y++) {
-        if (!layer.isOpen(x, y)) continue;
-        const key = cellKey(x, y);
-        const adjacent = [];
-        if (traverseExits || !layer.exits.has(key)) layer.visitNeighbors(x, y, (nx, ny) => adjacent.push(cellKey(nx, ny)));
-        edges.set(key, adjacent);
-      }
-    }
-    return { edges, entrances: layer.entrances.map((entry) => cellKey(...entry)), exits: [...layer.exits] };
-  }
-
-  function findRoutes(board) {
-    if (!board.terrain) return { ground: [manualRoute(board)], air: [manualRoute(board, true)] };
-    const landmarks = terrainLandmarks(board);
-    const groundLayer = routeLayer(board, false, landmarks);
-    const airLayer = routeLayer(board, true, landmarks);
-    return {
-      ground: landmarks.entrances.map((entry) => shortestRoute(entry, groundLayer)),
-      air: landmarks.entrances.map((entry) => shortestRoute(entry, airLayer)),
-    };
-  }
-
-  function findRoute(board) {
-    const { ground: routes } = findRoutes(board);
-    return routes.length && routes.every(Boolean) ? routes[0] : null;
-  }
-
-  function walkSegments(path) {
-    const result = [];
-    for (let index = 1; index < path.length; index++) {
-      const [x, y] = path[index - 1];
-      const dx = path[index][0] - x;
-      const dy = path[index][1] - y;
-      if (Math.abs(dx) + Math.abs(dy) === 1) result.push([x, y, dx, dy]);
-    }
-    return result;
-  }
-
   function piercingLanes(board, x, y, range = -towers.bodongta.range) {
     const approaches = new Set();
     if (!board.terrain) {
