@@ -78,7 +78,7 @@ async function main(argv = process.argv.slice(2)) {
     const entry = entries.find(x => x.id === values.case);
     if (!entry) throw new Error('Unknown official layout: ' + values.case);
     const B = require('../src/simulation/battle.ts');
-    const S = require('../src/evaluation/stability.js');
+    const S = require('../src/evaluation/stability.ts');
     const fixture = JSON.parse(fs.readFileSync(path.join(root, 'layouts', entry.file), 'utf8'));
     console.log(JSON.stringify(await reviewLayout(entry, fixture, B, S)));
     return;

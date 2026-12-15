@@ -9,7 +9,7 @@ const { isMainThread } = require('node:worker_threads');
 const { runJobs, runWorker, resolveJobs } = require('./benchmark-parallel.cjs');
 
 const B = require('../src/simulation/battle.ts');
-const S = require('../src/evaluation/stability.js');
+const S = require('../src/evaluation/stability.ts');
 
 const cases = {
   'aiyier-32w': { map: 'm5', fixture: '../layouts/艾伊尔村-玩家-稳定挂机-32w.json', useFixture: true,

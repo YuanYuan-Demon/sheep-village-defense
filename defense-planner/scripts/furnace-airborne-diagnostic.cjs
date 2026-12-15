@@ -83,7 +83,7 @@ async function run(samples = 16, emit = () => {}, {variant: selected, mode: sele
       fs.writeFileSync(path.join(tempSrc, 'simulation/battle.ts'), code);
       const [battleModule, stabilityModule] = await Promise.all([
         import(pathToFileURL(path.join(tempSrc, 'simulation/battle.ts')).href),
-        import(pathToFileURL(path.join(tempSrc, 'evaluation/stability.js')).href),
+        import(pathToFileURL(path.join(tempSrc, 'evaluation/stability.ts')).href),
       ]);
       const B=battleModule.default,S=stabilityModule.default;
     const graph=B.groundGraph(board);

@@ -108,4 +108,4 @@ Chamfer 默认启用分P内位置缓存，每帧仍验证形状与颜色，定�
 
 评价系统：普通、随机 BOSS 混合及关底 BOSS 波次采样、种子随机数生成和回放配置迁入 `src/evaluation/wave-sampling.ts`；原 `Stability` 采样入口及默认样本数保留。模块仅依赖生成游戏数据，不加载战斗核心或求解器。专项测试：`node --test tests/wave-sampling.test.cjs`（规划器目录）。
 
-评价系统职责拆分：`board-constraints.ts` 负责地图和候选阵容硬约束；`evaluation-stats.ts` 负责统计聚合；`formal-review.ts` 负责三类正式复测及渐进式复测；`defense-objective.ts` 由训练与正式评价共用，提供残余威胁、目标排序与提前筛选。搜索、精修、预算压缩及限时复测编排迁入 `search-orchestration.ts`；`stability.js` 只保留公开 API 聚合入口。专项回归与原测试同在 optimizer 套件。
+评价系统职责拆分：`board-constraints.ts` 负责地图和候选阵容硬约束；`evaluation-stats.ts` 负责统计聚合；`formal-review.ts` 负责三类正式复测及渐进式复测；`defense-objective.ts` 由训练与正式评价共用，提供残余威胁、目标排序与提前筛选。搜索、精修、预算压缩及限时复测编排迁入 `search-orchestration.ts`；`stability.ts` 聚合公开 API，浏览器 URL 继续为 `stability.js`。专项回归与原测试同在 optimizer 套件。

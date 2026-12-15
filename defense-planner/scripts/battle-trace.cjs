@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { parseArgs } = require('node:util');
 const { traceWave, review } = require('../src/simulation/battle-trace.cjs');
 const B = require('../src/simulation/battle.ts');
-const S = require('../src/evaluation/stability.js');
+const S = require('../src/evaluation/stability.ts');
 
 function main() {
   const { values: args } = parseArgs({ options: {

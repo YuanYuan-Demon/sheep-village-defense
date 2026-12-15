@@ -14,3 +14,8 @@ const api = {
   routeMetrics: SolverEvaluation.routeMetrics,
 };
 export { api as default, api as Stability, api as 'module.exports' };
+
+export type { EvaluationBoard, BudgetCaps, SampleLimits } from './board-constraints.ts';
+export type { EvaluationStats } from './evaluation-stats.ts';
+export type { ReviewReport, ReviewMode } from './formal-review.ts';
+export type { SearchBoard, SearchCaps, SearchResult } from './search-orchestration.ts';

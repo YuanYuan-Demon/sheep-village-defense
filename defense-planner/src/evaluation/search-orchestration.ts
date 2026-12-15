@@ -469,7 +469,7 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
         onWave: incumbent ? (partial, totals) => {
           if (cannotImprove(screeningModes(partial, totals), incumbent, target, economy)) throw rejected;
         } : undefined,
-        onStage: useHeuristic ? (partial, totals) => {
+        onStage: incumbent && useHeuristic ? (partial, totals) => {
           if (cannotImprove(screeningModes(partial, totals, true), incumbent, target, economy)) throw heuristicRejected;
         } : undefined,
       });

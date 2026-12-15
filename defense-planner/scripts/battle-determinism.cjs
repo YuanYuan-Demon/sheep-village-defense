@@ -110,7 +110,8 @@ function engine(root) {
   // Historical clean worktrees predate the source migration.
   const battle = path.join(planner, 'src/simulation/battle.ts');
   const B = require(fs.existsSync(battle) ? battle : path.join(planner, 'src/simulation/battle.js'));
-  const S = require(path.join(planner, 'src/evaluation/stability.js'));
+  const stability = path.join(planner, 'src/evaluation/stability.ts');
+  const S = require(fs.existsSync(stability) ? stability : path.join(planner, 'src/evaluation/stability.js'));
   return { planner, commit, dirty, B, S };
 }
 function run(root, selection, trace = false, emitEvent, pathMode = 'static') {

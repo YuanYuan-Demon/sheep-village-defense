@@ -1,5 +1,5 @@
 const Battle = require('../src/simulation/battle.ts');
-const Stability = require('../src/evaluation/stability.js');
+const Stability = require('../src/evaluation/stability.ts');
 const LayoutSolver = require('../src/optimizer/solver.js');
 const SolverEvaluation = require('../src/optimizer/solver-evaluation.js');
 const SolverNeighborhoods = require('../src/optimizer/solver-neighborhoods.js');
@@ -10,7 +10,7 @@ const test = require('node:test');
 require('../src/data/data.js');
 require('../src/data/terrain-data.js');
 require('../src/simulation/battle.ts');
-require('../src/evaluation/stability.js');
+require('../src/evaluation/stability.ts');
 
 const B = Battle;
 const S = Stability;

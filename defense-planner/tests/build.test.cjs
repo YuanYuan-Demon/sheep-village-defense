@@ -94,7 +94,7 @@ test('核心模块可直接 ESM 导入且不发布 globalThis 模块别名', asy
   const [data, battle, stability] = await Promise.all([
     import('../src/data/data.js'),
     import('../src/simulation/battle.ts'),
-    import('../src/evaluation/stability.js'),
+    import('../src/evaluation/stability.ts'),
   ]);
   assert.equal(battle.default.towers, data.default.towers);
   const geometry = await import('../src/simulation/grid-geometry.ts');
@@ -125,7 +125,7 @@ test('迁移后的评估入口可在独立 Node 进程加载全部求解依赖',
     "delete globalThis.SolverNeighborhoods",
     "delete globalThis.SolverTopology",
     "delete globalThis.SolverSeeds",
-    "const Stability = require('./src/evaluation/stability.js')",
+    "const Stability = require('./src/evaluation/stability.ts')",
     "assert.equal(typeof Stability.search, 'function')",
     "assert.equal(TerrainData, Stability.terrainData)",
   ].join(';');

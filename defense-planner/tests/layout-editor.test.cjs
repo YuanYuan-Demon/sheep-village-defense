@@ -1,7 +1,7 @@
 'use strict';
 const Battle = require('../src/simulation/battle.ts');
 const BattleData = require('../src/data/data.js');
-const Stability = require('../src/evaluation/stability.js');
+const Stability = require('../src/evaluation/stability.ts');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -11,7 +11,7 @@ const vm = require('node:vm');
 require('../src/data/data.js');
 require('../src/data/terrain-data.js');
 require('../src/simulation/battle.ts');
-require('../src/evaluation/stability.js');
+require('../src/evaluation/stability.ts');
 
 const app = fs.readFileSync(path.join(__dirname, '../web/app.js'), 'utf8').replace(/^import .*;\r?\n/gm, '');
 const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');

@@ -1,6 +1,6 @@
 'use strict';
 const Battle = require('../src/simulation/battle.ts');
-const Stability = require('../src/evaluation/stability.js');
+const Stability = require('../src/evaluation/stability.ts');
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { traceWave, review } = require('../src/simulation/battle-trace.cjs');

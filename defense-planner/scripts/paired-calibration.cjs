@@ -31,7 +31,8 @@ function loadEngine(root) {
   const planner = path.join(root, 'defense-planner');
   const battle = path.join(planner, 'src/simulation/battle.ts');
   const B = require(fs.existsSync(battle) ? battle : path.join(planner, 'src/simulation/battle.js'));
-  const S = require(path.join(planner, 'src/evaluation/stability.js'));
+  const stability = path.join(planner, 'src/evaluation/stability.ts');
+  const S = require(fs.existsSync(stability) ? stability : path.join(planner, 'src/evaluation/stability.js'));
   if (!B.pathModes?.includes('dynamic') || !S.prepareTraceReview) throw Error('Unsupported engine');
   const entries = parseIndex(fs.readFileSync(path.join(planner, 'layouts', '玩家布局总索引.md'), 'utf8'));
   return { root, planner, commit, B, S, entries, git };

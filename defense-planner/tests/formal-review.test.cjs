@@ -3,6 +3,14 @@ const test=require('node:test'), assert=require('node:assert/strict');
 const {loadBoard}=require('../src/evaluation/board-constraints.ts');
 const {prepareReview,prepareTraceReview,prepareEvaluator}=require('../src/evaluation/formal-review.ts');
 const B=require('../src/simulation/battle.ts');
+const fs=require('node:fs');const path=require('node:path');
+const Stability=require('../src/evaluation/stability.ts');
+const reviewApi=require('../src/evaluation/formal-review.ts');
+test('evaluation public entry has one TS source and delegates to the formal review module',()=>{
+  assert.equal(fs.existsSync(path.resolve(__dirname,'../src/evaluation/stability.js')),false);
+  assert.equal(Stability.evaluateLayout,reviewApi.evaluateLayout);
+  assert.equal(Stability.prepareTraceReview,reviewApi.prepareTraceReview);
+});
 test('priority probes replay in canonical order and match ordinary full review exactly',async()=>{
   const board=loadBoard('m1');
   const review=prepareReview(board,{samples:3,randomBossSamples:0,bossSamples:2});
