@@ -18,3 +18,12 @@ renderRoutes(svg, [[[0, 0], [1, 0]]], boardBounds(plan));
 renderRoutes(svg, [[['A1', 0]]], bounds);
 // @ts-expect-error incomplete plan is not a board
 boardBounds({ width: 7, height: 8 });
+
+import { createGemUi } from '../web/gem-ui.ts';
+declare const gems: ReturnType<typeof createGemUi>;
+gems.changeGemBudget('hong1', 1);
+gems.renderCellGemPicker(true, 'lv2');
+// @ts-expect-error inventory changes are single-step
+gems.changeGemBudget('hong1', 2);
+// @ts-expect-error gem identifiers are strings
+gems.chooseCellGem(2);

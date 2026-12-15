@@ -5,6 +5,7 @@ import type { Direction, Endpoint, GridKey } from '../src/simulation/grid-geomet
 import type { Route } from '../src/simulation/route-graph.ts';
 import type { Building, SupportStat } from '../src/simulation/tower-attributes.ts';
 import type { Plan } from './plan-state.ts';
+import { gemColor } from './gem-ui.ts';
 
 export type BoardBounds = { left: number; top: number; cols: number; rows: number };
 type BoardViewOptions = {
@@ -19,7 +20,6 @@ type BoardViewOptions = {
 const directionNames: Record<Direction, string> = { north: '上', east: '右', south: '下', west: '左' };
 const gemNames: Readonly<Record<string, string>> = BattleData.gems;
 const gemColors: Readonly<Record<string, string>> = BattleData.gemColors;
-const gemColor = (id: string) => id.slice(0, -1);
 const gemLabels = ['碎片', '晶体', '宝石', '精华', '强化'];
 const terrainNames: Partial<Record<number, string>> = { 31: '狼口', 32: '村口', 41: '传入', 42: '传出',
   43: '传入', 44: '传出', 45: '传入', 46: '传出', 50: '弹簧', 51: '落点',

@@ -48,7 +48,7 @@ function editorHarness(extraMaps = {}, initial = Battle.preset()) {
   const context = {
     Battle: { ...Battle, maps: { ...Battle.maps, ...extraMaps } },
     Stability: Stability, BattleData: BattleData,
-    ...require('../web/plan-state.ts'), ...require('../web/plan-storage.ts'), ...require('../web/board-editor.ts'),
+    ...require('../web/gem-ui.ts'), ...require('../web/plan-state.ts'), ...require('../web/plan-storage.ts'), ...require('../web/board-editor.ts'),
     ...require('../web/map-picker.ts'), ...require('../web/report-view.ts'),
     renderReport: require('../web/report-view.ts').renderResult,
     ...require('../web/boss-playback.ts'),
