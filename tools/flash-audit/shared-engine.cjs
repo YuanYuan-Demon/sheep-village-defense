@@ -6,7 +6,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
-const { readBrowserModule } = require('../../defense-planner/scripts/browser-module.cjs');
+const { readBrowserModule } = require('../../defense-planner/scripts/browser-module.ts');
 const { chromium } = require('playwright-core');
 
 const root = path.resolve(__dirname, '../..');

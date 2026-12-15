@@ -2,7 +2,8 @@ import http from 'node:http';
 import type { IncomingMessage, ServerResponse, OutgoingHttpHeaders } from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readBrowserModule } from '../scripts/browser-module.cjs';
+import { readBrowserModule } from '../scripts/browser-module.ts';
+import { localAssets } from '../scripts/browser-assets.ts';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import S from '../src/evaluation/stability.ts';
 import { validateSearch } from './search-request.ts';
@@ -17,17 +18,7 @@ const HOST = '127.0.0.1';
 const MAX_BODY_BYTES = 128 * 1024;
 const STREAM_TYPE = 'application/x-ndjson; charset=utf-8';
 const projectRoot = path.join(path.dirname(filename), '..');
-const staticFiles = new Map<string, string>([
-  ['index.html', 'web/index.html'], ['app.js', 'web/app.js'],
-  ['style.css', 'web/style.css'], ['browser-search.js', 'web/browser-search.js'],
-  ...['index.html', 'app.js', 'style.css', 'browser-search.js', 'plan-state.js', 'plan-storage.js', 'board-editor.js', 'map-picker.js', 'report-view.js', 'boss-playback.js', 'search-controller.js', 'board-view.js', 'gem-ui.js', 'building-ui.js', 'cell-editor.js', 'scenario-form.js', 'plan-io.js'].map(name => ['web/' + name, 'web/' + name] as const),
-  ...['plan-state.js', 'plan-storage.js', 'board-editor.js', 'map-picker.js', 'report-view.js', 'boss-playback.js', 'search-controller.js', 'board-view.js', 'gem-ui.js', 'building-ui.js', 'cell-editor.js', 'scenario-form.js', 'plan-io.js'].map(name => [name, 'web/' + name] as const),
-  ...['src/data/data.js', 'src/data/terrain-data.js', 'src/simulation/flash-astar.js',
-    'src/simulation/path-reservations.js', 'src/simulation/flash-airborne-geometry.js', 'src/simulation/grid-geometry.js', 'src/simulation/terrain.js', 'src/simulation/route-graph.js', 'src/simulation/tower-attributes.js', 'src/simulation/simulation-math.js', 'src/simulation/dynamic-paths.js', 'src/simulation/damage-status.js', 'src/simulation/wolf-lifecycle.js', 'src/simulation/wolf-skills.js', 'src/simulation/tower-combat.js', 'src/simulation/projectiles.js', 'src/simulation/battle-path-helpers.js', 'src/simulation/battle-progress.js', 'src/simulation/battle.js',
-    'src/optimizer/solver-topology.js', 'src/optimizer/solver-evaluation.js', 'src/optimizer/solver-seeds.js',
-    'src/optimizer/resource-neighborhoods.js', 'src/optimizer/solver-neighborhoods.js', 'src/optimizer/solver-alns.js', 'src/optimizer/solver-alns-policy.js',
-    'src/optimizer/solver.js', 'src/evaluation/wave-sampling.js', 'src/evaluation/board-constraints.js', 'src/evaluation/evaluation-stats.js', 'src/evaluation/formal-review.js', 'src/evaluation/search-orchestration.js', 'src/evaluation/defense-objective.js', 'src/evaluation/stability.js'].map(name => [name, name] as const),
-]);
+const staticFiles = localAssets();
 
 function runWorker({ board, caps, target }: SearchRequest): void {
   const channel = parentPort;

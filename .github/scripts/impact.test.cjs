@@ -183,7 +183,7 @@ test('staged mode falls back to shadow for core, unknown and mixed changes',()=>
     ['defense-planner/scripts/flash-airborne-geometry.cjs'],
     ['defense-planner/web/app.ts'],
     ['defense-planner/server/serve.ts'],
-    ['defense-planner/scripts/stage-site.cjs'],
+    ['defense-planner/scripts/stage-site.ts'],
     ['archive/flash-original/MainClass.swf'],
     ['docs/validation/video-index.jsonl'],
     ['data/maps/terrain.jsonl'],

@@ -1,11 +1,9 @@
-'use strict';
-
-const fs = require('node:fs');
-const { stripTypeScriptTypes } = require('node:module');
+import fs from 'node:fs';
+import { stripTypeScriptTypes } from 'node:module';
 
 // Browser URLs remain .js. Native Node loads .ts source directly.
 // The same conversion is used by the local server, static build and browser audit.
-function readBrowserModule(file) {
+export function readBrowserModule(file: string): Buffer {
   const isModule = /\.(?:js|mjs)$/.test(file);
   if (!isModule) return fs.readFileSync(file);
   const typed = file.endsWith('.js') ? file.slice(0, -3) + '.ts' : null;
@@ -18,4 +16,3 @@ function readBrowserModule(file) {
   return Buffer.from(source.replace(/(\bfrom\s+|\bimport\s*(?:\(\s*)?)(['"])(\.[^'"\r\n]+)\.ts\2/g, '$1$2$3.js$2'));
 }
 
-module.exports = { readBrowserModule };

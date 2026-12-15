@@ -38,7 +38,7 @@
   "app": [
     "defense-planner/web/",
     "defense-planner/server/",
-    "defense-planner/scripts/stage-site.cjs"
+    "defense-planner/scripts/stage-site.ts"
   ],
   "plannerConfig": [
     "defense-planner/package.json",
@@ -46,7 +46,8 @@
     "defense-planner/tsconfig.json",
     "defense-planner/tsconfig.node.json",
     "defense-planner/type-tests/",
-    "defense-planner/scripts/browser-module.cjs"
+    "defense-planner/scripts/browser-module.ts",
+    "defense-planner/scripts/browser-assets.ts"
   ],
   "layouts": [
     "defense-planner/layouts/"

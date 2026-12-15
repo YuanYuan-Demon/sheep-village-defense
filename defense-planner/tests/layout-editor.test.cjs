@@ -13,7 +13,7 @@ require('../src/data/terrain-data.js');
 require('../src/simulation/battle.ts');
 require('../src/evaluation/stability.ts');
 
-const { readBrowserModule } = require('../scripts/browser-module.cjs');
+const { readBrowserModule } = require('../scripts/browser-module.ts');
 const app = readBrowserModule(path.join(__dirname, '../web/app.js')).toString('utf8').replace(/^import .*;\r?\n/gm, '');
 const html = fs.readFileSync(path.join(__dirname, '../web/index.html'), 'utf8');
 

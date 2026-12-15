@@ -15,7 +15,7 @@ const assets = html => [...html.matchAll(/<(?:script|link)\b[^>]*\b(?:src|href)=
 test('站点构建使用 ESM 页面入口并保留模块依赖路径', t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sheep-site-'));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  run('stage-site.cjs', dir);
+  run('stage-site.ts', dir);
   const dist = path.join(dir, 'dist');
   const html = read(path.join(dist, 'index.html'));
   assert.match(html, /<script type="module" src="web\/app\.js"><\/script>/);
@@ -135,9 +135,24 @@ test('迁移后的评估入口可在独立 Node 进程加载全部求解依赖',
 test('planner entry has only a strict TypeScript source and emits browser JavaScript',()=>{
   assert.equal(fs.existsSync(path.join(__dirname,'../web/app.js')),false);
   assert.equal(fs.existsSync(path.join(__dirname,'../web/app.ts')),true);
-  const {readBrowserModule}=require('../scripts/browser-module.cjs');
+  const {readBrowserModule}=require('../scripts/browser-module.ts');
   const emitted=readBrowserModule(path.join(__dirname,'../web/app.js')).toString();
   assert.match(emitted,/createScenarioForm/);
   assert.match(emitted,/createPlanIO/);
   assert.doesNotMatch(emitted,/from ['"][^'"]+\.ts['"]/);
+});
+
+test('browser asset catalog keeps local transport separate from site worker and never exposes source files',()=>{
+  const {localAssets,siteAssets}=require('../scripts/browser-assets.ts');
+  const local=localAssets();
+  assert.equal(local.get('app.js'),'web/app.js');
+  assert.equal(local.get('web/app.js'),'web/app.js');
+  assert.equal(local.get('browser-search.js'),'web/browser-search.js');
+  assert.equal(local.has('web/site-search-worker.js'),false);
+  assert.ok(siteAssets.includes('web/site-search-worker.js'));
+  assert.ok(!siteAssets.includes('web/browser-search.js'));
+  assert.equal(new Set(siteAssets).size,siteAssets.length);
+  assert.ok([...local.keys(),...siteAssets].every(name=>!/\.(?:ts|cjs)$/.test(name)));
+  for(const name of siteAssets.filter(name=>name.startsWith('src/')))
+    assert.equal(local.get(name),name);
 });
