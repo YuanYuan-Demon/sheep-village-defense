@@ -54,3 +54,25 @@ test('worker transport serializes progress and terminates on result or cancellat
     if(previous)Object.defineProperty(globalThis,'Worker',previous);else delete globalThis.Worker;
   }
 });
+
+const { validateSearch } = require('../server/search-request.ts');
+test('HTTP search request validates geometry, resource caps and shared search contract',()=>{
+  const B=require('../src/simulation/battle.ts');
+  const {validatePlan}=require('../web/plan-state.ts');
+  const board=validatePlan(B.preset()),caps={...board.limits,searchSeed:1,profile:true};
+  const request={board,caps,target:.99};
+  const result=validateSearch(request);
+  assert.deepEqual(result.board.cells,board.cells);
+  assert.deepEqual(result.board.baseline,board.baseline);
+  assert.deepEqual(result.caps,caps);assert.equal(result.target,.99);
+  for(const invalid of [
+    {...request,target:NaN},
+    {...request,board:{...board,width:25}},
+    {...request,board:{...board,entry:{...board.entry,dir:'invalid'}}},
+    {...request,board:{...board,cells:{A1:{type:'wall'}}}},
+    {...request,caps:{...caps,gems:{unknown:1}}},
+    {...request,caps:{...caps,samples:0}},
+    {...request,caps:{...caps,searchSeed:-1}},
+    {...request,caps:{...caps,alnsAblation:{unknown:true}}}
+  ])assert.throws(()=>validateSearch(invalid),Error);
+});

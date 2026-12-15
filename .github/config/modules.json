@@ -44,6 +44,7 @@
     "defense-planner/package.json",
     "defense-planner/package-lock.json",
     "defense-planner/tsconfig.json",
+    "defense-planner/tsconfig.node.json",
     "defense-planner/type-tests/",
     "defense-planner/scripts/browser-module.cjs"
   ],

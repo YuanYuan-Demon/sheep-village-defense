@@ -1,15 +1,22 @@
-'use strict';
+import http from 'node:http';
+import type { IncomingMessage, ServerResponse, OutgoingHttpHeaders } from 'node:http';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readBrowserModule } from '../scripts/browser-module.cjs';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import S from '../src/evaluation/stability.ts';
+import { validateSearch } from './search-request.ts';
+import type { SearchProgress } from '../src/evaluation/search-orchestration.ts';
+import type { SearchRequest, SearchMessage } from '../web/search-protocol.ts';
 
-const http = require('node:http');
-const fs = require('node:fs/promises');
-const path = require('node:path');
-const { readBrowserModule } = require('../scripts/browser-module.cjs');
-const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
+const filename = fileURLToPath(import.meta.url);
+type ActiveJob = { cancel: () => void; client: string; exited: Promise<void>; draining: () => boolean };
+const errorMessage = (error: unknown): string => error instanceof Error ? error.message : String(error);
 
 const HOST = '127.0.0.1';
 const MAX_BODY_BYTES = 128 * 1024;
 const STREAM_TYPE = 'application/x-ndjson; charset=utf-8';
-const projectRoot = path.join(__dirname, '..');
+const projectRoot = path.join(path.dirname(filename), '..');
 const staticFiles = new Map([
   ['index.html', 'web/index.html'], ['app.js', 'web/app.js'],
   ['style.css', 'web/style.css'], ['browser-search.js', 'web/browser-search.js'],
@@ -22,75 +29,12 @@ const staticFiles = new Map([
     'src/optimizer/solver.js', 'src/evaluation/wave-sampling.js', 'src/evaluation/board-constraints.js', 'src/evaluation/evaluation-stats.js', 'src/evaluation/formal-review.js', 'src/evaluation/search-orchestration.js', 'src/evaluation/defense-objective.js', 'src/evaluation/stability.js'].map(name => [name, name]),
 ]);
 
-const BattleData = require('../src/data/data.js');
-const B = require('../src/simulation/battle.ts');
-const S = require('../src/evaluation/stability.ts');
-const gemTypes = BattleData.gems;
-
-function validateSearch(input) {
-  const record = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
-  const integer = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
-  if (!record(input) || !record(input.board) || !record(input.caps)) throw new Error('搜索参数无效。');
-  const { board, caps, target } = input;
-  const { width, height, scenario, entry, exit } = board;
-  if (!integer(width, 3, 24) || !integer(height, 3, 24)) throw new Error('棋盘宽高须在 3 至 24 格之间。');
-  if (!record(scenario) || !Object.hasOwn(B.maps, scenario.map)
-      || !integer(scenario.score, 0, B.maps[scenario.map].scoreMax - 1)) throw new Error('关卡或积分无效。');
-
-  function contains(key) {
-    if (typeof key !== 'string' || !/^[A-X](?:[1-9]|1[0-9]|2[0-4])$/.test(key)) return false;
-    const [x, y] = B.position(key);
-    return x < width && y < height;
-  }
-
-  if (board.terrain != null) {
-    const terrain = S.validateTerrain(board.terrain);
-    if (terrain.length !== height || terrain[0].length !== width) throw new Error('地形尺寸与棋盘不一致。');
-  } else {
-    if (scenario.map !== 'm2') throw new Error('请先录入该关的地形。');
-    const validEnd = (end) => record(end) && contains(end.cell)
-      && B.faces(...B.position(end.cell), width, height).includes(end.dir) && integer(end.length, 1, 4);
-    if (!validEnd(entry) || !validEnd(exit) || entry.cell === exit.cell) throw new Error('出入口设置无效。');
-  }
-
-  for (const layout of [board.cells, board.baseline ?? {}, board.searchReference ?? {}]) {
-    if (!record(layout)) throw new Error('阵型格子数据无效。');
-    const supports = new Map();
-    for (const [key, cell] of Object.entries(layout)) {
-      if (!record(cell) || !contains(key) || !B.canBuild(board, ...B.position(key))) {
-        throw new Error('阵型含不可建造的格子。');
-      }
-      if (cell.type === 'wall') continue;
-      if (Object.hasOwn(B.supports, cell.type)) {
-        const count = (supports.get(cell.type) ?? 0) + 1;
-        const limit = B.supports[cell.type].limit;
-        if (limit !== null && count > limit) throw new Error('节日建筑超过数量限制。');
-        supports.set(cell.type, count);
-        continue;
-      }
-      if (!B.towerTypes.includes(cell.type) || !integer(cell.level, 1, B.towers[cell.type].lev_max)
-          || (cell.gem != null && cell.gem !== '' && !Object.hasOwn(gemTypes, cell.gem))) {
-        throw new Error('阵型含无效的塔等级或宝石。');
-      }
-    }
-  }
-
-  if (!integer(caps.silver, 0, 20000000) || (caps.supports != null && typeof caps.supports !== 'boolean')
-      || !record(caps.gems) || Object.entries(caps.gems).some(([gem, count]) =>
-        !Object.hasOwn(gemTypes, gem) || !integer(count, 0, 99))) throw new Error('资源预算无效。');
-  if (!Number.isFinite(target) || target < 0 || target > 1) throw new Error('目标稳定率须在 0% 至 100% 之间。');
-  if (['timed', 'economy'].includes(board.searchMode) && caps.searchSeconds != null && !integer(caps.searchSeconds, 1, S.maxSearchSeconds)) {
-    throw new Error('搜索时长无效。');
-  }
-  if (caps.searchSeed !== undefined && !integer(caps.searchSeed, 0, 0xffffffff)) throw new Error('搜索种子无效。');
-  if (caps.profile !== undefined && typeof caps.profile !== 'boolean') throw new Error('性能统计开关无效。');
-  return { board: { ...board, baseline: board.baseline ?? {} }, caps, target };
-}
-
-function runWorker({ board, caps, target }) {
+function runWorker({ board, caps, target }: SearchRequest): void {
+  const channel = parentPort;
+  if (!channel) throw Error('Missing search worker port');
   let cancelled = false;
   const cancel = () => { cancelled = true; };
-  parentPort.on('message', cancel);
+  channel.on('message', cancel);
   let lastYield = performance.now();
   function checkCancellation() {
     if (cancelled) throw new DOMException('已停止', 'AbortError');
@@ -99,40 +43,40 @@ function runWorker({ board, caps, target }) {
     checkCancellation();
     if (performance.now() - lastYield < 15) return undefined;
     lastYield = performance.now();
-    return new Promise((resolve) => setImmediate(resolve)).then(checkCancellation);
+    return new Promise<void>((resolve) => setImmediate(resolve)).then(checkCancellation);
   }
 
-  let lastStage;
+  let lastStage: string | undefined;
   let lastProgress = -Infinity;
-  const progress = (count, stage, detail) => {
+  const progress: SearchProgress = (count, stage, detail) => {
     checkCancellation();
     const now = performance.now();
     if (stage === lastStage && now - lastProgress < 30) return;
     lastStage = stage;
     lastProgress = now;
-    parentPort.postMessage({ type: 'progress', count, stage, detail });
+    channel.postMessage({ type: 'progress', count, stage, detail });
   };
 
   S.search(board, caps, target, checkpoint, progress)
     .then((result) => {
       checkCancellation();
-      parentPort.postMessage({ type: 'result', result });
+      channel.postMessage({ type: 'result', result });
     })
     .catch((error) => {
-      if (!cancelled) parentPort.postMessage({ type: 'error', message: error.message });
+      if (!cancelled) channel.postMessage({ type: 'error', message: errorMessage(error) });
     })
-    .finally(() => parentPort.close());
+    .finally(() => channel.close());
 }
 
-function send(response, status, message, headers = {}) {
+function send(response: ServerResponse, status: number, message: string, headers: OutgoingHttpHeaders = {}) {
   response.writeHead(status, { 'Content-Type': STREAM_TYPE, ...headers });
   response.end(JSON.stringify({ type: 'error', message }) + '\n');
 }
 
-function readJson(request) {
-  return new Promise((resolve, reject) => {
+function readJson(request: IncomingMessage): Promise<unknown> {
+  return new Promise<unknown>((resolve, reject) => {
     let size = 0;
-    const chunks = [];
+    const chunks: Buffer[] = [];
     const tooLarge = () => Object.assign(new Error('阵型数据超过请求大小限制。'), { status: 413 });
     request.on('error', reject);
     if (Number(request.headers['content-length']) > MAX_BODY_BYTES) {
@@ -140,7 +84,7 @@ function readJson(request) {
       reject(tooLarge());
       return;
     }
-    function receive(chunk) {
+    function receive(chunk: Buffer) {
       size += chunk.length;
       if (size <= MAX_BODY_BYTES) {
         chunks.push(chunk);
@@ -160,22 +104,23 @@ function readJson(request) {
   });
 }
 
-function serve(port) {
-  let job;
+export function serve(port: number) {
+  let job: ActiveJob | undefined;
   let waitingRetry = false;
   const server = http.createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
     response.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
     const { host, origin } = request.headers;
-    const actualPort = server.address()?.port;
-    if (![`${HOST}:${actualPort}`, `localhost:${actualPort}`].includes(host)
+    const address = server.address();
+    const actualPort = typeof address === 'object' ? address?.port : undefined;
+    if (![`${HOST}:${actualPort}`, `localhost:${actualPort}`].includes(host ?? '')
         || (origin && origin !== `http://${host}`)) {
       send(response, 403, '仅允许使用这个本地计算器页面。');
       return;
     }
 
-    const pathname = request.url.split('?', 1)[0];
+    const pathname = (request.url ?? '').split('?', 1)[0];
     if (pathname === '/api/search') {
       if (request.method !== 'POST') {
         send(response, 405, '搜索接口需要 POST 请求。', { Allow: 'POST' });
@@ -192,11 +137,12 @@ function serve(port) {
         return;
       }
 
-      let data;
+      let data: SearchRequest;
       try {
         data = validateSearch(await readJson(request));
       } catch (error) {
-        if (!response.destroyed) send(response, error.status ?? 400, error.message, { Connection: 'close' });
+        const status = error instanceof Error && 'status' in error && typeof error.status === 'number' ? error.status : 400;
+        if (!response.destroyed) send(response, status, errorMessage(error), { Connection: 'close' });
         return;
       }
       if (response.destroyed) return;
@@ -207,8 +153,8 @@ function serve(port) {
       if (job) {
         // Allow a single retry while the previous worker shuts down.
         waitingRetry = true;
-        let closed;
-        const disconnected = new Promise((resolve) => {
+        let closed: () => void = () => {};
+        const disconnected = new Promise<void>((resolve) => {
           closed = resolve;
           response.once('close', closed);
         });
@@ -217,14 +163,14 @@ function serve(port) {
         waitingRetry = false;
         if (response.destroyed) return;
       }
-      let worker;
+      let worker: Worker;
       try {
-        worker = new Worker(__filename, { workerData: data });
+        worker = new Worker(new URL(import.meta.url), { workerData: data });
       } catch (error) {
-        send(response, 500, error.message);
+        send(response, 500, errorMessage(error));
         return;
       }
-      let cancelTimeout;
+      let cancelTimeout: ReturnType<typeof setTimeout> | undefined;
       let complete = false;
       function cancel() {
         if (complete || cancelTimeout) return;
@@ -232,13 +178,13 @@ function serve(port) {
         cancelTimeout = setTimeout(() => worker.terminate(), 3000);
         cancelTimeout.unref();
       }
-      let resolveExit;
-      const exited = new Promise((resolve) => { resolveExit = resolve; });
+      let resolveExit: () => void = () => {};
+      const exited = new Promise<void>((resolve) => { resolveExit = resolve; });
       job = { cancel, client, exited, draining: () => complete || response.destroyed || Boolean(cancelTimeout) };
       response.on('close', cancel);
       response.writeHead(200, { 'Content-Type': STREAM_TYPE });
       response.flushHeaders();
-      function report(message) {
+      function report(message: SearchMessage) {
         if (complete || response.destroyed) return;
         const line = JSON.stringify(message) + '\n';
         if (message.type === 'progress') {
@@ -251,7 +197,7 @@ function serve(port) {
       worker.on('message', report);
       worker.on('error', (error) => report({ type: 'error', message: error.message }));
       worker.on('exit', () => {
-        clearTimeout(cancelTimeout);
+        if (cancelTimeout) clearTimeout(cancelTimeout);
         job = undefined;
         resolveExit();
         report({ type: 'error', message: '求解进程提前退出。' });
@@ -269,8 +215,8 @@ function serve(port) {
       return;
     }
     try {
-      const file = readBrowserModule(path.join(projectRoot, staticFiles.get(name)));
-      const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
+      const file = readBrowserModule(path.join(projectRoot, staticFiles.get(name)!));
+      const types: Record<string, string> = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript' };
       response.writeHead(200, {
         'Content-Type': types[path.extname(name)] + '; charset=utf-8', 'Content-Length': file.length,
       });
@@ -280,11 +226,14 @@ function serve(port) {
     }
   });
   server.maxConnections = 24;
-  server.on('error', (error) => {
+  server.on('error', (error: Error) => {
     console.error('启动本地求解服务失败。' + error.message);
     process.exitCode = 1;
   });
-  server.listen(port, HOST, () => console.log(`http://${HOST}:${server.address().port}/`));
+  server.listen(port, HOST, () => {
+    const address = server.address();
+    if (address && typeof address === 'object') console.log(`http://${HOST}:${address.port}/`);
+  });
   const stop = () => {
     job?.cancel();
     server.close();
@@ -292,14 +241,15 @@ function serve(port) {
   };
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
+  return server;
 }
 
-if (!isMainThread) runWorker(workerData);
-else if (require.main === module) {
+if (!isMainThread) runWorker(validateSearch(workerData));
+else if (process.argv[1] && path.resolve(process.argv[1]) === filename) {
   const arg = process.argv[2];
   const port = arg === undefined ? 8765 : Number(arg);
   if (arg !== undefined && (!/^\d+$/.test(arg) || port > 65535 || process.argv.length > 3)) {
-    console.error('用法：node defense-planner/server/serve.cjs [端口]');
+    console.error('用法：node defense-planner/server/serve.ts [端口]');
     process.exitCode = 1;
   } else {
     serve(port);

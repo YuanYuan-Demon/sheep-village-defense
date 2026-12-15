@@ -6,7 +6,7 @@
     "node": ">=24.0.0"
   },
   "scripts": {
-    "start": "node server/serve.cjs",
+    "start": "node server/serve.ts",
     "test": "cd tests && node --test",
     "build:data": "node scripts/build-data.cjs",
     "build:site": "node scripts/stage-site.cjs",
@@ -15,10 +15,11 @@
     "battle:trace": "node scripts/battle-trace.cjs",
     "video:frames": "node scripts/frame-extractor.cjs",
     "video:analyze": "node scripts/frame-analyzer.cjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json"
   },
   "type": "module",
   "devDependencies": {
+    "@types/node": "24.12.0",
     "typescript": "5.9.3"
   }
 }

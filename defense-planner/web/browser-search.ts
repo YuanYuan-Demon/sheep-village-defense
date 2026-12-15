@@ -2,7 +2,7 @@ import type { SearchBoard, SearchCaps, SearchProgress, SearchResult, RemoteSearc
 import type { Checkpoint } from '../src/evaluation/formal-review.ts';
 import type { SearchMessage, SearchRequest } from './search-protocol.ts';
 
-const launchHint = '请在项目根目录运行 node defense-planner/server/serve.cjs，再打开终端显示的本地地址。';
+const launchHint = '请在项目根目录运行 node defense-planner/server/serve.ts，再打开终端显示的本地地址。';
 
   async function search(board: SearchBoard, caps: SearchCaps, target: number, checkpoint?: Checkpoint, progress?: SearchProgress, signal?: AbortSignal): Promise<SearchResult> {
     if (globalThis.location?.protocol === 'file:') throw new Error(launchHint);

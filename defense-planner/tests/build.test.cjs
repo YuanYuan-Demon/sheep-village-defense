@@ -45,7 +45,7 @@ test('站点构建使用 ESM 页面入口并保留模块依赖路径', t => {
 });
 
 test('本地服务根入口与页面目录入口均可加载白名单资源', { timeout: 15000 }, async t => {
-  const child = spawn(process.execPath, [local('server/serve.cjs'), '0'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [local('server/serve.ts'), '0'], { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
   const exited = once(child, 'exit');
   t.after(async () => {
     if (child.exitCode === null && child.signalCode === null) child.kill();
@@ -87,7 +87,7 @@ test('本地服务根入口与页面目录入口均可加载白名单资源', { 
     assert.equal(asset.status, 200, name);
     await asset.arrayBuffer();
   }
-  assert.equal((await fetch(new URL('server/serve.cjs', address))).status, 404);
+  assert.equal((await fetch(new URL('server/serve.ts', address))).status, 404);
 });
 
 test('核心模块可直接 ESM 导入且不发布 globalThis 模块别名', async () => {
