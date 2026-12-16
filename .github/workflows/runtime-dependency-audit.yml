@@ -43,3 +43,171 @@ jobs:
           path: ${{ runner.temp }}/runtime-dependency-audit/
           if-no-files-found: warn
           retention-days: 14
+
+  data:
+    name: Runtime dependency evidence (data)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .github/node-version
+          package-manager-cache: false
+      - run: npm ci --prefix .github/ci-deps
+      - name: Verify pinned original source configuration
+        shell: bash
+        run: |
+          git submodule status --recursive
+          if git submodule status --recursive | grep -Eq '^[-+U]'; then
+            echo "::error::Submodule is missing or differs from its pinned commit"
+            exit 1
+          fi
+          for name in sys_config dream_config dream_waves wavegen_freq; do
+            test -s "tdsheepvillage-view/src/assets/${name}.json"
+          done
+      - name: Collect data test root observations
+        run: node .github/scripts/runtime-audit.cjs "${{ runner.temp }}/runtime-data-audit" 0 1 data
+      - name: Record pinned Gitlink observations
+        run: node .github/scripts/runtime-gitlink-evidence.cjs collect "${{ runner.temp }}/runtime-data-audit/report.json" "${{ runner.temp }}/runtime-data-audit/gitlink-proof.json"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: runtime-data-observations
+          path: ${{ runner.temp }}/runtime-data-audit/
+          if-no-files-found: warn
+          retention-days: 14
+
+  audit:
+    name: Runtime dependency evidence (flash-audit)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .github/node-version
+          package-manager-cache: false
+      - run: npm ci --prefix .github/ci-deps
+      - name: Verify original archive as in formal Flash audit
+        run: node tools/flash-audit/export.cjs
+      - name: Collect Flash audit test root observations
+        run: node .github/scripts/runtime-audit.cjs "${{ runner.temp }}/runtime-flash-audit" 0 1 audit
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: runtime-flash-audit-observations
+          path: ${{ runner.temp }}/runtime-flash-audit/
+          if-no-files-found: warn
+          retention-days: 14
+
+  client:
+    name: Runtime dependency evidence (client-unit)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .github/node-version
+          package-manager-cache: false
+      - run: npm ci --prefix .github/ci-deps
+      - name: Install client dependencies as in formal CI
+        run: npm ci
+        working-directory: game-client
+      - name: Ensure native media dependencies
+        uses: ./.github/actions/setup-ffmpeg
+      - name: Install Chromium as in formal client CI
+        run: npx playwright-core install chromium
+        working-directory: game-client
+      - name: Collect client Node unit test root observations
+        run: node .github/scripts/runtime-audit.cjs "${{ runner.temp }}/runtime-client-audit" 0 1 client
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: runtime-client-unit-observations
+          path: ${{ runner.temp }}/runtime-client-audit/
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Validate browser observation collector
+        run: node --test .github/scripts/runtime-browser-observer.test.cjs .github/scripts/runtime-browser-build-map.test.cjs
+      - name: Prepare synthetic client art
+        run: node tools/test-art.mjs
+        working-directory: game-client
+      - name: Build client as in formal CI
+        env:
+          CI_BROWSER_BUILD_MAP_DIR: ${{ runner.temp }}/runtime-client-browser/build-map
+        run: npm run build
+        working-directory: game-client
+      - name: Observe actual Chromium browser test
+        env:
+          CI_BROWSER_EVIDENCE_FILE: ${{ runner.temp }}/runtime-client-browser/report.json
+        shell: bash
+        working-directory: game-client
+        run: |
+          export CI_BROWSER_EVIDENCE_COMMIT="$(git rev-parse HEAD)"
+          npm test
+      - name: Join browser requests to actual build source metadata
+        run: node .github/scripts/runtime-browser-build-map.cjs "${{ runner.temp }}/runtime-client-browser/report.json" "${{ runner.temp }}/runtime-client-browser/build-map" "${{ runner.temp }}/runtime-client-browser/source-report.json"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: runtime-client-browser-observations
+          path: ${{ runner.temp }}/runtime-client-browser/
+          if-no-files-found: warn
+          retention-days: 14
+
+  validate-node-evidence:
+    name: Validate all Node runtime evidence
+    needs: [trace, data, audit, client]
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .github/node-version
+          package-manager-cache: false
+      - name: Test multi-environment report validation
+        run: node --test .github/scripts/runtime-node-evidence.test.cjs .github/scripts/runtime-client-job-evidence.test.cjs .github/scripts/runtime-gitlink-evidence.test.cjs
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: runtime-*
+          path: ${{ runner.temp }}/runtime-node-input
+      - name: Validate complete exact-checkout Node reports
+        run: node .github/scripts/runtime-node-evidence.cjs "${{ runner.temp }}/runtime-node-input" "${{ runner.temp }}/runtime-node-validated/report.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: runtime-node-validated-observations
+          path: ${{ runner.temp }}/runtime-node-validated/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Cross-check browser archive and summarize client Job evidence
+        run: node .github/scripts/runtime-client-job-evidence.cjs "${{ runner.temp }}/runtime-node-input" "${{ runner.temp }}/runtime-client-job-validated/report.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: runtime-client-job-validated-observations
+          path: ${{ runner.temp }}/runtime-client-job-validated/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Validate pinned Gitlink positive edges
+        run: node .github/scripts/runtime-gitlink-evidence.cjs validate "${{ runner.temp }}/runtime-node-input" "${{ runner.temp }}/runtime-gitlink-validated/report.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: runtime-gitlink-validated-observations
+          path: ${{ runner.temp }}/runtime-gitlink-validated/
+          if-no-files-found: error
+          retention-days: 14

@@ -2,6 +2,8 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {spawn}=require('node:child_process');
 const {discoverTests,gitPaths,root}=require('./test-discovery.cjs');
+const {buildExecutionPlan}=require('./run-suite.cjs');
+const {parseTapCounts,validCounts}=require('./runtime-test-counts.cjs');
 const preload=path.join(__dirname,'runtime-trace-preload.cjs').replace(/\\/g,'/');
 const sorted=values=>[...new Set(values)].sort();
 
@@ -28,22 +30,31 @@ function traceSummary(file,records,tracked) {
     directories:sorted(records.flatMap(row=>row.directories)),unknown:sorted(records.flatMap(row=>row.unknown))};
 }
 
-async function runTest(file,output,{repositoryRoot=root,tracked=gitPaths(['ls-files','-z']),env=process.env}={}) {
-  if(!discoverTests(tracked).regression.includes(file))throw Error('Invalid planner trace root: '+file);
+function auditRoots(tracked,group='regression') {
+  if(!['regression','data','audit','client'].includes(group))throw Error('Unsupported runtime audit group: '+group);
+  return discoverTests(tracked)[group];
+}
+async function runTest(file,output,{repositoryRoot=root,tracked=gitPaths(['ls-files','-z']),env=process.env,group='regression'}={}) {
+  if(!auditRoots(tracked,group).includes(file))throw Error('Invalid runtime trace root for '+group+': '+file);
+  const {cwd}=buildExecutionPlan(group==='client'?'client-unit':group,JSON.stringify([file]),tracked,repositoryRoot);
   const id=crypto.createHash('sha256').update(file).digest('hex').slice(0,24);
   const directory=path.resolve(output,id);
   fs.mkdirSync(directory,{recursive:true});
   if(fs.readdirSync(directory).length)throw Error('Trace output must be fresh: '+file);
   const log=fs.openSync(path.join(directory,'test.log'),'w');
   const option='--require "'+preload+'"';
+  // A fresh node --test invocation must not inherit the parent runner's internal IPC context.
+  const childEnv={...env};
+  delete childEnv.NODE_TEST_CONTEXT;
   let result;
   try {
     result=await new Promise((resolve,reject)=>{
-      const child=spawn(process.execPath,['--require',preload,'--test','--test-isolation=none','--test-concurrency=2',path.join(repositoryRoot,file)],{
-        cwd:path.join(repositoryRoot,'defense-planner/tests'),stdio:['ignore',log,log],
-        env:{...env,NODE_OPTIONS:[env.NODE_OPTIONS,option].filter(Boolean).join(' '),
+      const child=spawn(process.execPath,['--require',preload,'--test','--test-isolation=none','--test-concurrency=2',
+        '--test-reporter=tap',path.join(repositoryRoot,file)],{
+        cwd,stdio:['ignore',log,log],
+        env:{...childEnv,NODE_OPTIONS:[childEnv.NODE_OPTIONS,option].filter(Boolean).join(' '),
           CI_RUNTIME_TRACE_REPO:repositoryRoot,CI_RUNTIME_TRACE_ROOT:file,CI_RUNTIME_TRACE_DIR:directory,
-          FRAME_EXTRACTOR_REQUIRE_FFMPEG:'1'}
+          ...(group==='regression'?{FRAME_EXTRACTOR_REQUIRE_FFMPEG:'1'}:{})}
       });
       child.once('error',reject);
       child.once('close',(code,signal)=>resolve({code,signal}));
@@ -52,15 +63,18 @@ async function runTest(file,output,{repositoryRoot=root,tracked=gitPaths(['ls-fi
   const records=fs.readdirSync(directory).filter(name=>name.endsWith('.json'))
     .map(name=>JSON.parse(fs.readFileSync(path.join(directory,name),'utf8')));
   const summary=traceSummary(file,records,tracked);
-  return {...summary,...result,passed:result.code===0&&summary.rootObserved&&records.length>0};
+  // All environments require explicit test counts, including the legacy planner shards.
+  const counts=parseTapCounts(fs.readFileSync(path.join(directory,'test.log'),'utf8'));
+  return {...summary,...result,testCounts:counts,passed:result.code===0&&summary.rootObserved&&records.length>0&&validCounts(counts)};
 }
 
 async function main() {
   const output=process.argv[2],index=Number(process.argv[3]??0),total=Number(process.argv[4]??1);
-  if(!output)throw Error('Usage: runtime-audit.cjs output-directory [zero-based shard] [shard count]');
+  const group=process.argv[5]??'regression';
+  if(!output)throw Error('Usage: runtime-audit.cjs output-directory [zero-based shard] [shard count] [regression|data|audit|client]');
   const directory=path.resolve(output),tracked=gitPaths(['ls-files','-z']);
   fs.mkdirSync(directory,{recursive:true});
-  const all=discoverTests(tracked).regression,files=shardFiles(all,index,total);
+  const all=auditRoots(tracked,group),files=shardFiles(all,index,total);
   if(!files.length)throw Error('Empty runtime audit shard');
   const {analyzeGraph,analyzable}=require('./dependency-graph.cjs');
   const {cruiseTracked}=require('./cruise-adapter.cjs');
@@ -70,23 +84,25 @@ async function main() {
   const rows=[];
   // Independently launched processes and two concurrent roots; no shared mocks.
   for(let i=0;i<files.length;i+=2) {
-    const batch=await Promise.all(files.slice(i,i+2).map(file=>runTest(file,directory,{tracked})
+    const batch=await Promise.all(files.slice(i,i+2).map(file=>runTest(file,directory,{tracked,group})
       .catch(error=>({file,passed:false,error:String(error.message||error),observed:[]}))));
     for(const row of batch) {
       const info=graph.closure(row.file);
       row.outsideStatic=row.observed.filter(file=>!info.dependencies.has(file));
       row.staticUnknown=sorted(info.unknown);
       rows.push(row);console.log(JSON.stringify({file:row.file,passed:row.passed,processRecords:row.processRecords,
-        outsideStatic:row.outsideStatic,error:row.error}));
+        outsideStatic:row.outsideStatic,testCounts:row.testCounts,untrackedObserved:group!=='regression'?row.untrackedObserved:undefined,error:row.error}));
     }
   }
-  const report={schema:1,kind:'runtime-observations-only',commit:gitPaths(['rev-parse','HEAD'])[0].trim(),
-    node:process.version,index,total,discoveredPlannerRoots:all.length,files,
+  const report={schema:1,kind:group==='regression'?'runtime-observations-only':'runtime-'+group+'-observations-only',commit:gitPaths(['rev-parse','HEAD'])[0].trim(),
+    node:process.version,index,total,...(group==='regression'?{discoveredPlannerRoots:all.length}:{group,[{data:'discoveredDataRoots',audit:'discoveredAuditRoots',client:'discoveredClientRoots'}[group]]:all.length}),files,
     passed:rows.filter(row=>row.passed).length,failed:rows.filter(row=>!row.passed).length,rows};
   fs.writeFileSync(path.join(directory,'report.json'),JSON.stringify(report,null,2)+'\n');
-  console.log(JSON.stringify({index,total,roots:files.length,passed:report.passed,failed:report.failed,
-    rootsWithOutsideStatic:rows.filter(row=>row.outsideStatic.length).length}));
+  console.log(JSON.stringify({...(group!=='regression'?{group}:{}),index,total,roots:files.length,passed:report.passed,failed:report.failed,
+    rootsWithOutsideStatic:rows.filter(row=>row.outsideStatic.length).length,
+    testCounts:Object.fromEntries(['tests','pass','fail','skipped','cancelled','todo'].map(key=>[key,rows.reduce((sum,row)=>sum+(row.testCounts?.[key]??0),0)])),
+    rootsWithTestCounts:rows.filter(row=>row.testCounts).length}));
   if(report.failed)process.exitCode=1;
 }
 if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1;});
-module.exports={shardFiles,traceSummary,runTest};
+module.exports={shardFiles,traceSummary,runTest,auditRoots,parseTapCounts};

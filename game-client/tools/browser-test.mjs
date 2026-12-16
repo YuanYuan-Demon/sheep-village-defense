@@ -8,9 +8,13 @@ assert(!files.some((file) => /ruffle|\.(swf|as|pcode|wasm)$/i.test(file)))
 const server = await preview({ preview: { host: '127.0.0.1', port: 0 } })
 const url = server.resolvedUrls.local[0]
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || chromium.executablePath() })
+const observer = process.env.CI_BROWSER_EVIDENCE_FILE
+  ? (await import('../../.github/scripts/runtime-browser-observer.cjs')).createBrowserObserver({ origin: url, distRoot: 'dist' })
+  : null
 const errors = []
 try {
   const context = await browser.newContext({ viewport: { width: 1260, height: 810 }, hasTouch: true })
+  observer?.attach(context)
   const page = await context.newPage()
   page.setDefaultTimeout(20000)
   page.on('requestfailed', (req) => console.error('FAILED', req.url(), req.failure()))
@@ -124,6 +128,7 @@ try {
   assert.equal(await text('money'), '1,983')
   assert.deepEqual(errors, [])
   console.log('PASS completed save and restart, no page errors or external page requests')
+  observer?.write(process.env.CI_BROWSER_EVIDENCE_FILE, { commit: process.env.CI_BROWSER_EVIDENCE_COMMIT })
 } finally {
   await browser.close()
   await server.close()
