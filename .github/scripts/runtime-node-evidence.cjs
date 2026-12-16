@@ -2,6 +2,7 @@
 const fs=require('node:fs'),path=require('node:path');
 const {discoverTests,gitPaths}=require('./test-discovery.cjs');
 const {readPlannerReports,validateReports}=require('./runtime-evidence.cjs');
+const {validCounts}=require('./runtime-test-counts.cjs');
 const sorted=values=>[...new Set(values)].sort();
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const validPath=value=>typeof value==='string'&&value.length>0&&!path.posix.isAbsolute(value)&&
@@ -11,10 +12,6 @@ const supplemental={
   audit:{artifact:'runtime-flash-audit-observations',count:'discoveredAuditRoots'},
   client:{artifact:'runtime-client-unit-observations',count:'discoveredClientRoots'}
 };
-function validCounts(counts) {
-  return counts&&['tests','pass','fail','skipped','cancelled','todo'].every(key=>Number.isSafeInteger(counts[key])&&counts[key]>=0)&&
-    counts.tests>0&&counts.pass===counts.tests&&['fail','skipped','cancelled','todo'].every(key=>counts[key]===0);
-}
 // Every current collector emits untrackedObserved. Absence is not evidence of an empty set.
 function preserveUntracked(raw,row,known) {
   if(!Array.isArray(raw.untrackedObserved)||raw.untrackedObserved.some(value=>!validPath(value)||known.has(value)))
@@ -49,7 +46,8 @@ function validatePlanner(reports,options) {
   // Its legacy normalized projection intentionally omits untrackedObserved.
   const evidence=validateReports(reports,options),known=new Set(options.tracked);
   for(const report of reports)for(const raw of report.rows){
-    evidence.set(raw.file,preserveUntracked(raw,evidence.get(raw.file),known));
+    if(!validCounts(raw.testCounts))throw Error('Invalid planner TAP counts: '+raw.file);
+    evidence.set(raw.file,preserveUntracked(raw,{...evidence.get(raw.file),testCounts:{...raw.testCounts}},known));
   }
   return evidence;
 }
@@ -83,6 +81,8 @@ function main() {
   console.log(JSON.stringify({nodeEvidenceValidated:true,counts,roots:rows.length,
     rootsWithUnknown:rows.filter(row=>row.unknown.length).length,
     rootsWithUntracked:rows.filter(row=>row.untrackedObserved.length).length,
+    rootsWithTestCounts:rows.filter(row=>validCounts(row.testCounts)).length,
+    testCountsByGroup:Object.fromEntries(Object.keys(counts).map(group=>[group,Object.fromEntries(['tests','pass','fail','skipped','cancelled','todo'].map(key=>[key,rows.filter(row=>row.group===group).reduce((sum,row)=>sum+row.testCounts[key],0)]))])),
     supplementalUntrackedRoots:rows.filter(row=>row.group!=='regression'&&row.untrackedObserved.length).length}));
 }
 if(require.main===module)main();

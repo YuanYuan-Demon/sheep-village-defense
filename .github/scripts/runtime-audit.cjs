@@ -3,6 +3,7 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
 const {spawn}=require('node:child_process');
 const {discoverTests,gitPaths,root}=require('./test-discovery.cjs');
 const {buildExecutionPlan}=require('./run-suite.cjs');
+const {parseTapCounts,validCounts}=require('./runtime-test-counts.cjs');
 const preload=path.join(__dirname,'runtime-trace-preload.cjs').replace(/\\/g,'/');
 const sorted=values=>[...new Set(values)].sort();
 
@@ -33,16 +34,6 @@ function auditRoots(tracked,group='regression') {
   if(!['regression','data','audit','client'].includes(group))throw Error('Unsupported runtime audit group: '+group);
   return discoverTests(tracked)[group];
 }
-function parseTapCounts(log) {
-  const counts={};
-  for(const key of ['tests','pass','fail','skipped','cancelled','todo']) {
-    const matches=[...log.matchAll(new RegExp('^# '+key+' (\\d+)\\r?$','gm'))];
-    if(matches.length!==1)throw Error('Missing or ambiguous TAP count: '+key);
-    counts[key]=Number(matches[0][1]);
-    if(!Number.isSafeInteger(counts[key]))throw Error('Invalid TAP count: '+key);
-  }
-  return counts;
-}
 async function runTest(file,output,{repositoryRoot=root,tracked=gitPaths(['ls-files','-z']),env=process.env,group='regression'}={}) {
   if(!auditRoots(tracked,group).includes(file))throw Error('Invalid runtime trace root for '+group+': '+file);
   const {cwd}=buildExecutionPlan(group==='client'?'client-unit':group,JSON.stringify([file]),tracked,repositoryRoot);
@@ -59,7 +50,7 @@ async function runTest(file,output,{repositoryRoot=root,tracked=gitPaths(['ls-fi
   try {
     result=await new Promise((resolve,reject)=>{
       const child=spawn(process.execPath,['--require',preload,'--test','--test-isolation=none','--test-concurrency=2',
-        ...(group!=='regression'?['--test-reporter=tap']:[]),path.join(repositoryRoot,file)],{
+        '--test-reporter=tap',path.join(repositoryRoot,file)],{
         cwd,stdio:['ignore',log,log],
         env:{...childEnv,NODE_OPTIONS:[childEnv.NODE_OPTIONS,option].filter(Boolean).join(' '),
           CI_RUNTIME_TRACE_REPO:repositoryRoot,CI_RUNTIME_TRACE_ROOT:file,CI_RUNTIME_TRACE_DIR:directory,
@@ -72,11 +63,9 @@ async function runTest(file,output,{repositoryRoot=root,tracked=gitPaths(['ls-fi
   const records=fs.readdirSync(directory).filter(name=>name.endsWith('.json'))
     .map(name=>JSON.parse(fs.readFileSync(path.join(directory,name),'utf8')));
   const summary=traceSummary(file,records,tracked);
-  // Supplemental environments require explicit test counts; skipped tests cannot count as a successful audit.
-  const counts=group!=='regression'?parseTapCounts(fs.readFileSync(path.join(directory,'test.log'),'utf8')):null;
-  const complete=!counts||(counts.tests>0&&counts.pass===counts.tests&&counts.fail===0&&
-    counts.skipped===0&&counts.cancelled===0&&counts.todo===0);
-  return {...summary,...result,...(counts?{testCounts:counts}:{}),passed:result.code===0&&summary.rootObserved&&records.length>0&&complete};
+  // All environments require explicit test counts, including the legacy planner shards.
+  const counts=parseTapCounts(fs.readFileSync(path.join(directory,'test.log'),'utf8'));
+  return {...summary,...result,testCounts:counts,passed:result.code===0&&summary.rootObserved&&records.length>0&&validCounts(counts)};
 }
 
 async function main() {
@@ -110,7 +99,9 @@ async function main() {
     passed:rows.filter(row=>row.passed).length,failed:rows.filter(row=>!row.passed).length,rows};
   fs.writeFileSync(path.join(directory,'report.json'),JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify({...(group!=='regression'?{group}:{}),index,total,roots:files.length,passed:report.passed,failed:report.failed,
-    rootsWithOutsideStatic:rows.filter(row=>row.outsideStatic.length).length}));
+    rootsWithOutsideStatic:rows.filter(row=>row.outsideStatic.length).length,
+    testCounts:Object.fromEntries(['tests','pass','fail','skipped','cancelled','todo'].map(key=>[key,rows.reduce((sum,row)=>sum+(row.testCounts?.[key]??0),0)])),
+    rootsWithTestCounts:rows.filter(row=>row.testCounts).length}));
   if(report.failed)process.exitCode=1;
 }
 if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1;});
