@@ -3,13 +3,15 @@ import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { verifyArt } from './tools/art-manifest.mjs'
+import buildObservation from '../.github/scripts/runtime-browser-build-map.cjs'
 
 export default defineConfig({
   base: './',
   server: { fs: { allow: ['.', '../defense-planner/src'] } },
-  worker: { format: 'es' },
+  worker: { format: 'es', ...(process.env.CI_BROWSER_BUILD_MAP_DIR ? { plugins: () => [buildObservation.browserBuildPlugin('worker')] } : {}) },
   build: { target: 'es2022' },
   plugins: [
+    ...(process.env.CI_BROWSER_BUILD_MAP_DIR ? [buildObservation.browserBuildPlugin('main')] : []),
     {
       name: 'require-local-art',
       buildStart() {

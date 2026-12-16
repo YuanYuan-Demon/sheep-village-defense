@@ -22,3 +22,7 @@ client 组复用正式 `run-suite.cjs client-unit` 的 `game-client` 工作目�
 ## Client Chromium 生成产物观察试点
 
 复用 client 审计 Job 已准备的依赖和 Chromium，按正式 CI 顺序生成合成 art、构建并执行原有 `npm test` 完整场景。仅显式设置 `CI_BROWSER_EVIDENCE_FILE` 时启用 collector；正式浏览器测试断言、离线 Service Worker、Worker 模拟和测试步骤不改变。通过 Playwright context 的 request/response/requestfailed、serviceworker 与 page worker 事件采集实际观察；只记录同源且存在于 dist 的生成文件相对路径、事件类型和状态码，其他 URL 仅分类计数，不保存原 URL 或查询参数。必须通过原测试且观察到页面及脚本才写出新归档，记录实际 checkout commit 与 Node。报告 `runtime-client-browser-observations` / `browser-generated-observations-only` 与 Node 归档分离，`sourceMapping=unresolved`；打包产物不直接视作源码路径，未观察到的缓存、Worker、原生或浏览器内部执行不能作为无依赖依据。该试点不追踪 Vite 源到产物映射、构建过程或可选 planner browser，不参与正式选测，增加审计运行成本，尚无性能收益结论。
+
+## Chromium 产物到源码的正向映射
+
+仅审计 build 设置 `CI_BROWSER_BUILD_MAP_DIR`，Vite main 与 worker 的 Rollup generateBundle hook 记录实际 chunk 模块 ID（仅 Git 已跟踪仓库路径；虚拟、外部、包、未跟踪/转换模块分类计数）、产物文件名和 SHA-256；元数据写在 runner 临时目录，不修改 bundle。完整 Chromium 测试后，将观察到的 dist 文件与同名且字节 SHA-256 一致的 chunk 记录连接；public 资源必须是同相对路径、Git 跟踪且字节一致才补充边。报告 source-report.json 只提供正向部分映射，原 report.json 保留，未匹配产物、生成 art、SW 生成过程及未解析模块不被当作已解决依赖。仅允许同 checkout SHA/Node 的报告，所有源路径必须跟踪；真实主 chunk 缺映射时审计失败。普通构建不开启采集；没有额外 sourcemap 或运行产物写入，不改变正式选测。Worker 映射以真实产物 hash 匹配为准，不按名称猜测；Vite 打包包含关系不等同于每个源码模块实际执行。仍待验收可选 planner 浏览器与构建脚本依赖。
