@@ -48,3 +48,8 @@ test('distance preserves Euclidean and fractional coordinates', () => {
   assert.equal(distance(0, 0, 1, 1), Math.SQRT2);
   assert.equal(distance(2, 3, 2, 3), 0);
 });
+
+test('canary: Euclidean distance is symmetric across fractional outside positions', () => {
+  assert.equal(distance(-1.5, 0.5, 1.5, 4.5), 5);
+  assert.equal(distance(1.5, 4.5, -1.5, 0.5), 5);
+});
