@@ -47,7 +47,7 @@ jobs:
         with:
           node-version: '24.22.3'
           package-manager-cache: false
-      - run: node --test .github/scripts/scope.test.cjs .github/scripts/impact.test.cjs
+      - run: node --test .github/scripts/scope.test.cjs .github/scripts/impact.test.cjs .github/scripts/run-suite.test.cjs
       - id: scope
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
