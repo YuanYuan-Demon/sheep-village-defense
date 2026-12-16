@@ -77,3 +77,18 @@ test('downloaded artifact layout is read as a complete exact-base report set',t=
   write(3,rows[3]);
   assert.deepEqual(readEvidence(directory,options),valid(rows));
 });
+
+test('real plan comparison reports additions and rejects lost roots or checks',()=>{
+  const {selectPlan,compareRuntimePlans}=require('./automatic-impact.cjs');
+  const rows=reports();
+  rows[0].rows[0].observed=[A,B];rows[0].rows[0].directories=[];rows[0].rows[0].unknown=[];
+  const staticGraph={closure(file){return {dependencies:new Set([file]),unknown:new Set(),media:false};}};
+  const before=selectPlan([B],tracked,staticGraph);
+  const after=selectPlan([B],tracked,augmentGraph(staticGraph,valid(rows),tracked));
+  const result=compareRuntimePlans(before,after);
+  for(const key of ['affected','candidate','selected'])
+    assert.deepEqual(result[key],{static:1,fused:2,added:[A]});
+  assert.throws(()=>compareRuntimePlans(after,before),/removed affected/);
+  assert.throws(()=>compareRuntimePlans(before,{...after,quick:false}),/disabled check: quick/);
+  assert.throws(()=>compareRuntimePlans(before,{...after,analysisError:'broken'}),/failed dependency analysis/);
+});

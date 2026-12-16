@@ -109,3 +109,5 @@ main 推送、规划器相关 PR 及手动 CI 运行 `npm run build:site`；仅 
 ## 运行时正向证据接入
 
 Scope 可从同仓库 `Runtime dependency evidence` 的 main 手动运行取得恰好对应 PR base SHA 的成功报告。必须完整验证四个分片、同 Node 版本、精确基线测试入口、逐根成功/观察状态及仓库相对路径。报告缺失、过期、损坏或不完整时只使用静态图与原未知保护，不从缺失记录推断无依赖。观察到的路径、目录内当前文件、当前传递闭包和观察到的不确定信号只做并集，绝不删除静态依赖/未知原因；新测试无需基线观察即可被自动发现。该步骤只读取同仓库 Actions 归档，main push 不重复运行完整审计，基线报告由维护者手动触发。正式 Scope 在日志中记录 applied/unavailable/rejected。原生产回退和质量门禁不改变。
+
+有有效报告时 Scope 对同一真实 PR 变更同时计算纯静态与融合方案，记录 affected/uncertain/candidate/selected 的数量及新增测试根；若任一原有根或已启用检查被移除，Scope 失败并阻断质量门禁。该对照不改变原有选测或生产全量回退策略。
