@@ -51,25 +51,14 @@ jobs:
           node-version-file: .github/node-version
           package-manager-cache: false
       - run: npm ci --prefix .github/ci-deps
-      - run: node --test .github/scripts/scope.test.cjs .github/scripts/automatic-impact-safety.test.cjs .github/scripts/run-suite.test.cjs .github/scripts/automatic-impact.test.cjs .github/scripts/runtime-evidence.test.cjs
+      - run: node --test .github/scripts/scope.test.cjs .github/scripts/automatic-impact-safety.test.cjs .github/scripts/run-suite.test.cjs .github/scripts/automatic-impact.test.cjs .github/scripts/runtime-evidence.test.cjs .github/scripts/runtime-report-source.test.cjs
       - name: Retrieve optional exact-base runtime evidence
         if: github.event_name == 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           RUNTIME_EVIDENCE_DIR: ${{ runner.temp }}/runtime-dependency-base
-        run: |
-          if ! run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/runtime-dependency-audit.yml/runs?branch=main&head_sha=$BASE_SHA&status=success&event=workflow_dispatch&per_page=10" --jq '[.workflow_runs[] | select(.head_branch == "main" and .event == "workflow_dispatch" and .conclusion == "success")] | first | .id // empty'); then
-            echo 'Optional runtime evidence lookup unavailable'
-            exit 0
-          fi
-          if [[ ! "$run" =~ ^[0-9]+$ ]]; then
-            echo 'No successful exact-base runtime audit; use static graph and unknown roots'
-            exit 0
-          fi
-          if ! gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern 'runtime-dependency-shard-*' --dir "$RUNTIME_EVIDENCE_DIR"; then
-            echo 'Optional runtime evidence download incomplete; report validation will reject it'
-          fi
+        run: node .github/scripts/runtime-report-source.cjs
       - id: scope
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
