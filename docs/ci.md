@@ -125,3 +125,9 @@ main 推送、规划器相关 PR 及手动 CI 运行 `npm run build:site`；仅 
 ## 分阶段拆分：combatComponents
 
 从 simulation 迁移 damage-status、wolf-lifecycle、wolf-skills、tower-combat、projectiles、tower-attributes 的六个独立组件测试（共 34 个原用例）。源码检查确认测试使用组件 API、静态生成数据及测试内回调/对象，不调用战斗主循环、正式复测或求解器；组件运行时依赖为 grid-geometry、simulation-math、damage-status、terrain、生成 data.js 等，不含外部文件读取、动态加载、Worker 或子进程。类型引用不等于运行时模块初始化。此处独立是指不加载战斗主循环，而非不依赖任何战斗规则。新套件完整继承 simulation 原生产输入，生产及非白名单混合仍回退 Shadow；与其他既有白名单测试取套件并集。注册 94 个、规划器回归 85 个文件保持不变。先完成完整配置 CI，获授权合并后再执行独立单文件真实 Canary，不在 Canary 通过前新增下一套件。
+
+## 自动依赖分析：独立影子审计
+
+从历史 #115 复用锁定的 dependency-cruiser 18.9.1、ts-morph 28.0.0 和补充 AST 分析器，不替换现有注册表、执行器或 staged 规则。独立 `Dependency shadow audit` 工作流仅在分析工具本身变更或手动执行时运行；常规 CI 的真实选择、回归矩阵、门禁及 FFmpeg 策略保持不变。审计校验实际 Git 跟踪测试与注册表完全一致，归档当前变更及每个已开放 staged 测试文件的单文件假想选择对照，分别报告静态推断的影响、未知根、实际计划外的推断边和不确定原因。类型引用、静态路径提示等保守边不等同于运行时依赖；假想单文件计划不替代真实 PR Canary，不能据此启用 auto/enforce。旧分析器与库增强分析器不确定率在同一工作树上重新计算，不沿用旧版本测量结果。
+
+影子报告 schema 2 额外保存每个未知原因的原始模块、受影响测试入口集合及数量，以及各现有套件对战斗主循环、Stability 和不确定依赖的传递覆盖。原因可重叠；优先定位共享来源，而非把同一未知依赖在每个下游测试重复视为独立缺陷。此证据不自动修改套件归属或白名单。

@@ -1,0 +1,45 @@
+name: Dependency shadow audit
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/ci-deps/**'
+      - '.github/scripts/dependency-shadow*.cjs'
+      - '.github/scripts/cruise-adapter.cjs'
+      - '.github/scripts/dependency-graph.cjs'
+      - '.github/scripts/semantic-dependencies.cjs'
+      - '.github/scripts/test-discovery.cjs'
+      - '.github/workflows/dependency-shadow.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shadow:
+    name: Compare dependency evidence without selecting tests
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.3'
+          package-manager-cache: false
+      - run: npm ci --prefix .github/ci-deps
+      - run: node --test .github/scripts/dependency-shadow.test.cjs
+      - name: Generate shadow report
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node .github/scripts/dependency-shadow.cjs "${{ runner.temp }}/dependency-shadow/report.json"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: dependency-shadow
+          path: ${{ runner.temp }}/dependency-shadow/
+          if-no-files-found: warn
+          retention-days: 14
