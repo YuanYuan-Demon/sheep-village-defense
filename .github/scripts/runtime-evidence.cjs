@@ -33,10 +33,12 @@ function validateReports(reports,{base,tracked,node=process.version}) {
     throw Error('Runtime evidence does not exactly cover the base test roots');
   return evidence;
 }
-function readEvidence(directory,options) {
-  const reports=Array.from({length:4},(_,i)=>JSON.parse(fs.readFileSync(
+function readPlannerReports(directory) {
+  return Array.from({length:4},(_,i)=>JSON.parse(fs.readFileSync(
     path.join(directory,'runtime-dependency-shard-'+i,'report.json'),'utf8')));
-  return validateReports(reports,options);
+}
+function readEvidence(directory,options) {
+  return validateReports(readPlannerReports(directory),options);
 }
 
 // Positive evidence from the exact base augments current static closure.
@@ -69,4 +71,4 @@ function augmentGraph(graph,evidence,tracked) {
     const result={dependencies,unknown,media};cache.set(file,result);return result;
   }};
 }
-module.exports={validateReports,readEvidence,augmentGraph};
+module.exports={validateReports,readPlannerReports,readEvidence,augmentGraph};
