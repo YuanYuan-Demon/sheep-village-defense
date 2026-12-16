@@ -59,6 +59,16 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           RUNTIME_EVIDENCE_DIR: ${{ runner.temp }}/runtime-dependency-base
         run: node .github/scripts/runtime-report-source.cjs
+      # Temporary integration probe: historical evidence is isolated from the actual PR scope.
+      - name: Canary - retrieve archived exact-base runtime report
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: '4e7e64dd826d723f2614c8e7a438d061848f42e8'
+          RUNTIME_EVIDENCE_DIR: ${{ runner.temp }}/historical-runtime-canary
+        run: |
+          node .github/scripts/runtime-report-source.cjs
+          node -e 'const {readEvidence}=require("./.github/scripts/runtime-evidence.cjs");const {gitPaths}=require("./.github/scripts/test-discovery.cjs");const base=process.env.BASE_SHA;const tracked=gitPaths(["ls-tree","-r","--name-only","-z",base]);const evidence=readEvidence(process.env.RUNTIME_EVIDENCE_DIR,{base,tracked});if(evidence.size!==85)throw Error("Unexpected historical root count");console.log(JSON.stringify({canary:"real-historical-artifact",base,roots:evidence.size,validated:true}));'
       - id: scope
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
