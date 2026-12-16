@@ -145,6 +145,7 @@
     "ffmpeg": false,
     "tests": [
       "defense-planner/tests/battle-determinism.test.cjs",
+      "defense-planner/tests/klemon-video-evidence.test.cjs",
       "defense-planner/tests/battle-trace.test.cjs",
       "defense-planner/tests/furnace-volcano-diagnostic.test.cjs",
       "defense-planner/tests/paired-calibration.test.cjs",
