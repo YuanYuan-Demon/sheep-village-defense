@@ -120,12 +120,24 @@ async function main() {
   let graph,analysisError=null;
   try { graph=await loadGraph(tracked); }
   catch (error) { analysisError=String(error.message||error); console.warn('Dependency analysis fallback: '+analysisError); }
+  let runtimeEvidence={status:'unavailable',roots:0};
+  const directory=process.env.RUNTIME_EVIDENCE_DIR;
+  if(graph&&!full&&directory&&fs.existsSync(directory)) {
+    try {
+      const {readEvidence,augmentGraph}=require('./runtime-evidence.cjs');
+      const baseTracked=gitPaths(['ls-tree','-r','--name-only','-z',base]);
+      const observed=readEvidence(directory,{base,tracked:baseTracked});
+      graph=augmentGraph(graph,observed,tracked);
+      runtimeEvidence={status:'applied',base,roots:observed.size};
+    }catch(error){runtimeEvidence={status:'rejected',roots:0,reason:String(error.message||error)};}
+  }
   const plan=selectPlan(changed,tracked,graph,{full,mode:process.env.CI_IMPACT_MODE||'auto',analysisError});
+  plan.runtimeEvidence=runtimeEvidence;
   console.log(JSON.stringify(plan,null,2));
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
     '### Automatic dependency impact\n\n- Strategy: '+plan.strategy+
     (plan.fallback?' ('+plan.fallback+')':'')+'\n- Discovered roots: '+plan.discoveredCount+
-    '\n- Static affected / uncertain: '+plan.affected.length+' / '+plan.uncertain.length+
+    '\n- Runtime evidence: '+plan.runtimeEvidence.status+' ('+plan.runtimeEvidence.roots+' roots)'+'\n- Static affected / uncertain: '+plan.affected.length+' / '+plan.uncertain.length+
     '\n- Candidate / shadow / selected regression files: '+plan.candidateRegressionCount+' / '+
     plan.shadowRegressionCount+' / '+plan.selectedRegressionCount+'\n');
   const keys=[...jobs,'regression','matrix'];
