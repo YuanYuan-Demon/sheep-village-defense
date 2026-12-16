@@ -52,9 +52,9 @@ function uncertaintyOrigins(roots, graph) {
   })).sort((a,b)=>b.affectedRootCount-a.affectedRootCount||a.file.localeCompare(b.file)||a.reason.localeCompare(b.reason));
 }
 
-function suiteEvidence(tracked, graph) {
+function suiteEvidence(tracked, graph, registry=suites) {
   const registered=new Set(tracked);
-  return Object.entries(suites).filter(([,suite])=>suite.tests.length>0).map(([suite,config])=>{
+  return Object.entries(registry).filter(([,suite])=>suite.tests.length>0).map(([suite,config])=>{
     const roots=config.tests.filter(file=>registered.has(file));
     const closures=roots.map(file=>graph.closure(file));
     const dependencies=sorted(closures.flatMap(row=>[...row.dependencies]));

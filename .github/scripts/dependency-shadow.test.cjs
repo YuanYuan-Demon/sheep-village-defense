@@ -61,7 +61,8 @@ test('suite evidence separates static core consumers from independent roots',()=
   const G='defense-planner/src/simulation/grid-geometry.ts', C='defense-planner/src/simulation/battle.ts';
   const sources={[A]:"require('../src/simulation/grid-geometry.ts')",[B]:"require('../src/simulation/battle.ts')",[G]:"export const x=1",[C]:"import './grid-geometry.ts'; require(name)"};
   const tracked=Object.keys(sources),graph=analyzeGraph(tracked,file=>sources[file]);
-  const row=suiteEvidence(tracked,graph).find(row=>row.suite==='simulation');
+  // Use a fixture registry: the analyzer contract must not depend on current suite membership.
+  const row=suiteEvidence(tracked,graph,{fixture:{tests:[A,B]}}).find(row=>row.suite==='fixture');
   assert.deepEqual(row.roots,[A,B]);
   assert.deepEqual(row.battleCoreRoots,[B]);
   assert.deepEqual(row.stabilityRoots,[]);
