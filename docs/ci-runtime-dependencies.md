@@ -36,3 +36,7 @@ client 组复用正式 `run-suite.cjs client-unit` 的 `game-client` 工作目�
 ## Client Job 级证据校验与并集
 
 统一校验 Job 同时验证同 checkout 的浏览器原始观察、源码报告与 Rollup 元数据；利用 producer 已对实际 dist 计算的 SHA-256 重放映射，核对所有行、源码并集和未知信息。该 Job 不持有原始 dist，不能声称独立重算原产物字节；public 文件仍从同 checkout 核对。客户端单测依赖与浏览器源码正向边只在 `client` Job 层取并集，保留 Node 根、浏览器入口、目录、未知原因及未映射产物；不把浏览器观察分配给单个 Node 测试，不覆盖 art、构建完整过程或可选 planner browser。独立归档 `runtime-client-job-validated-observations` 仅供审计，不进入正式 Scope，保留全量回退。
+
+## Gitlink 正向依赖试点
+
+Data 采集在固定子模块 checkout 中，依据父 Git tree 的 160000 commit 条目和对应子模块 commit 的实际普通 blob 证明内部观察路径归属于 Gitlink。聚合 Job 同样检出固定子模块、重新从 Git tree 计算并严格对照 proof；只新增父仓库 Gitlink 正向边，保留全部原始未跟踪路径和 unknown。缺失、未跟踪、符号链接或不匹配条目不映射。独立 runtime-gitlink-validated-observations 不参与正式 Scope；此试点只覆盖 Data 已固定检出的子模块，不消除其他环境或原始观察的不确定性。
