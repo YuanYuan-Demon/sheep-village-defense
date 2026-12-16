@@ -46,12 +46,14 @@ test('native subprocess observes CJS, dynamic ESM, file access and child/worker 
   assert.ok(result.unknown.includes('opaque-execution-boundary:worker_threads'));
 });
 
-test('data, audit and planner roots are discovered separately; unsupported groups fail closed',()=>{
+test('data, audit, client and planner roots are discovered separately; unsupported groups fail closed',()=>{
   const data='data/tests/source.test.cjs',planner='defense-planner/tests/battle.test.cjs',audit='tools/flash-audit/bytecode.test.cjs';
   assert.deepEqual(auditRoots([data,planner,audit]),[planner]);
   assert.deepEqual(auditRoots([data,planner,audit],'data'),[data]);
   assert.deepEqual(auditRoots([data,planner,audit],'audit'),[audit]);
-  assert.throws(()=>auditRoots([data],'client'),/Unsupported/);
+  const client='game-client/tools/rules.test.mts';
+  assert.deepEqual(auditRoots([data,planner,audit,client],'client'),[client]);
+  assert.throws(()=>auditRoots([data],'browser'),/Unsupported/);
 });
 test('data TAP summary refuses missing and duplicate counts',()=>{
   const report='# tests 2\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n';
@@ -97,4 +99,26 @@ test('flash audit native trace retains repository cwd, observes dependencies, an
   const skipped=await runTest(skip,path.join(temporary,'output'),opts);
   assert.equal(skipped.code,0);assert.equal(skipped.passed,false);assert.equal(skipped.testCounts.skipped,1);
   await assert.rejects(runTest(file,path.join(temporary,'output'),{repositoryRoot,tracked,group:'data'}),/Invalid runtime trace root/);
+});
+
+test('client native trace uses game-client cwd, observes TypeScript ESM and rejects skipped tests',async t=>{
+  const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'sheep-client-trace-'));
+  t.after(()=>fs.rmSync(temporary,{recursive:true,force:true}));
+  const repositoryRoot=path.join(temporary,'repo'),directory=path.join(repositoryRoot,'game-client/tools');
+  fs.mkdirSync(directory,{recursive:true});fs.mkdirSync(path.join(repositoryRoot,'game-client/src'),{recursive:true});
+  const file='game-client/tools/source.test.mts',skip='game-client/tools/skip.test.mts',
+    resource='game-client/source.json',dependency='game-client/src/helper.ts',manifest='game-client/package.json';
+  fs.writeFileSync(path.join(repositoryRoot,manifest),'{"type":"module"}');
+  fs.writeFileSync(path.join(repositoryRoot,resource),'{}');
+  fs.writeFileSync(path.join(repositoryRoot,dependency),'export const value:number=2;');
+  fs.writeFileSync(path.join(repositoryRoot,file),
+    "import {test} from 'node:test';import assert from 'node:assert/strict';import fs from 'node:fs';test('client cwd',async()=>{assert.equal(fs.readFileSync('source.json','utf8'),'{}');assert.equal((await import('../src/helper.ts')).value,2);});");
+  fs.writeFileSync(path.join(repositoryRoot,skip),"import {test} from 'node:test';test('skipped',{skip:true},()=>{});");
+  const tracked=[file,skip,resource,dependency,manifest],opts={repositoryRoot,tracked,group:'client',env:{...process.env,NODE_TEST_CONTEXT:'child-v8'}};
+  const result=await runTest(file,path.join(temporary,'output'),opts);
+  assert.equal(result.passed,true,JSON.stringify(result));assert.equal(result.testCounts.pass,1);
+  assert.ok(result.observed.includes(resource));assert.ok(result.observed.includes(dependency));
+  const skipped=await runTest(skip,path.join(temporary,'output'),opts);
+  assert.equal(skipped.code,0);assert.equal(skipped.passed,false);assert.equal(skipped.testCounts.skipped,1);
+  await assert.rejects(runTest(file,path.join(temporary,'output'),{repositoryRoot,tracked,group:'audit'}),/Invalid runtime trace root/);
 });
