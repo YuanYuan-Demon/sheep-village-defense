@@ -40,3 +40,7 @@ client 组复用正式 `run-suite.cjs client-unit` 的 `game-client` 工作目�
 ## Gitlink 正向依赖试点
 
 Data 采集在固定子模块 checkout 中，依据父 Git tree 的 160000 commit 条目和对应子模块 commit 的实际普通 blob 证明内部观察路径归属于 Gitlink。聚合 Job 同样检出固定子模块、重新从 Git tree 计算并严格对照 proof；只新增父仓库 Gitlink 正向边，保留全部原始未跟踪路径和 unknown。缺失、未跟踪、符号链接或不匹配条目不映射。独立 runtime-gitlink-validated-observations 不参与正式 Scope；此试点只覆盖 Data 已固定检出的子模块，不消除其他环境或原始观察的不确定性。
+
+## 不确定依赖治理清单
+
+基于同一次已校验的四组 Node 原始报告及 Gitlink proof，逐根保存 staticUnknown、runtime unknown、目录、未跟踪路径、静态闭包外正向观察和 Gitlink proof。分类分别统计去重测试根数及根—原因关系数，按根数排序，未知新类别进入 other-static/other-runtime 并保留原文。Gitlink 已映射也不删除原始不确定性。独立 runtime-uncertainty-inventory 归档只用于确定后续治理优先级，不参与正式选测。浏览器 Job 的未知仍由独立归档保留，不混入 Node 根统计。
