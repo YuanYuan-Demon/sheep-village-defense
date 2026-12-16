@@ -16,7 +16,7 @@ function classify(reason,origin){
   }
   if(reason.startsWith('untracked-observed:'))return 'untracked-resource';
   if(reason.startsWith('opaque-execution-boundary:'))return 'execution-boundary';
-  if(/^(?:file-descriptor-access|non-path-resource|path-normalization)$/.test(reason))return 'resource-access';
+  if(/^(?:file-descriptor-access|non-path-resource|path-normalization|repository-root-directory-access|glob-pattern-access)$/.test(reason))return 'resource-access';
   if(/^(?:module-resolution-error|non-string-module-url|non-file-module)$/.test(reason))return 'module-resolution';
   return 'other-runtime';
 }
