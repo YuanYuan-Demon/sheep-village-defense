@@ -48,7 +48,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24.22.3'
+          node-version-file: .github/node-version
           package-manager-cache: false
       - run: npm ci --prefix .github/ci-deps
       - run: node --test .github/scripts/scope.test.cjs .github/scripts/automatic-impact-safety.test.cjs .github/scripts/run-suite.test.cjs .github/scripts/automatic-impact.test.cjs .github/scripts/runtime-evidence.test.cjs
@@ -89,7 +89,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24.22.3'
+          node-version-file: .github/node-version
           package-manager-cache: false
       - name: Check JavaScript syntax
         run: git ls-files -z -- '*.js' '*.cjs' '*.mjs' | xargs -0 -r -n 1 node --check
@@ -116,7 +116,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:
-          node-version: '24.22.3'
+          node-version-file: .github/node-version
           package-manager-cache: false
       - name: Verify source configuration is present
         shell: bash
@@ -177,16 +177,11 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24.22.3'
+          node-version-file: .github/node-version
           package-manager-cache: false
       - name: Ensure FFmpeg for frame extraction tests
         if: matrix.ffmpeg
-        run: |
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            choco install ffmpeg -y --no-progress
-          fi
-          ffmpeg -version
-          ffprobe -version
+        uses: ./.github/actions/setup-ffmpeg
       - name: Run selected native Node.js regression files
         working-directory: .
         env:
@@ -215,7 +210,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24.22.3'
+          node-version-file: .github/node-version
           package-manager-cache: false
       - name: Repeat fixed battle inputs in independent Node processes
         run: |
@@ -263,7 +258,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24.22.3'
+          node-version-file: .github/node-version
           package-manager-cache: false
       - name: Run paired original-sample reviews on one runner
         env:
@@ -299,7 +294,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24.22.3'
+          node-version-file: .github/node-version
           package-manager-cache: false
       - run: node tools/flash-audit/export.cjs
       - run: node .github/scripts/run-suite.cjs audit
@@ -320,16 +315,11 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24.22.3'
+          node-version-file: .github/node-version
           package-manager-cache: false
       - run: npm ci
       - name: Ensure FFmpeg for synthetic art
-        run: |
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            choco install ffmpeg -y --no-progress
-          fi
-          ffmpeg -version
-          ffprobe -version
+        uses: ./.github/actions/setup-ffmpeg
       - run: npx playwright-core install chromium
       - run: node ../.github/scripts/run-suite.cjs client-unit
       - run: node tools/test-art.mjs
@@ -397,7 +387,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24.22.3'
+          node-version-file: .github/node-version
           package-manager-cache: false
       - run: npm run build:site
       - uses: actions/upload-artifact@v7
