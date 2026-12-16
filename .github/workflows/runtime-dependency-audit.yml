@@ -134,3 +134,27 @@ jobs:
           path: ${{ runner.temp }}/runtime-client-audit/
           if-no-files-found: warn
           retention-days: 14
+
+      - name: Validate browser observation collector
+        run: node --test .github/scripts/runtime-browser-observer.test.cjs
+      - name: Prepare synthetic client art
+        run: node tools/test-art.mjs
+        working-directory: game-client
+      - name: Build client as in formal CI
+        run: npm run build
+        working-directory: game-client
+      - name: Observe actual Chromium browser test
+        env:
+          CI_BROWSER_EVIDENCE_FILE: ${{ runner.temp }}/runtime-client-browser/report.json
+        shell: bash
+        working-directory: game-client
+        run: |
+          export CI_BROWSER_EVIDENCE_COMMIT="$(git rev-parse HEAD)"
+          npm test
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: runtime-client-browser-observations
+          path: ${{ runner.temp }}/runtime-client-browser/
+          if-no-files-found: warn
+          retention-days: 14

@@ -2,7 +2,7 @@
 
 本工作流独立执行并生成供正式 CI 正向融合的运行时报告。对 Git 自动发现的全部规划器回归测试按四个互斥分片执行，每个测试根独立 Node 进程（单文件执行使用 --test-isolation=none，避免额外 runner 子进程掩盖证据），每分片最多两个测试根并行；保留正式 Node 版本、测试工作目录、FFmpeg 和原有测试用例。通过 NODE_OPTIONS 将同步模块 resolve 钩子、CJS require.cache与文件访问观察器传递给 Node 测试子进程及默认继承环境的子进程/Worker。每进程/线程输出独立 JSON，按根聚合，比较静态闭包与实际观察到的额外仓库路径；未跟踪资源、目录访问、未知边界单独报告。原生 fixture 覆盖动态 ESM、CJS、同步/异步文件访问、子进程和 Worker。
 
-观察记录是正向证据，不是完整运行依赖。只记录仓库相对路径和访问尝试，不记录文件内容、外部路径或环境值；resolve 不等同于执行，访问尝试不等同于读取成功。原生程序、浏览器、被显式清空的子进程环境、覆盖 execArgv 的 Worker、提前退出、已有缓存、未触发分支等可能漏记。根未被观察到或测试失败时本次审计失败；不能把没有观察到的路径当作无依赖，不能用该报告删除静态未知根。当前规划器 regression 四分片保持原报告协议；新增独立 data、Flash audit 与 client Node 单测根观察，浏览器运行时尚未覆盖。data 使用正式 Data integrity 的仓库根工作目录、固定递归子模块、原始配置文件检查；每个测试根独立进程，最多两个根并行，TAP 汇总必须完整且无失败、跳过、取消或 todo。未检出子模块导致的跳过不算成功。运行时审计在相关工具、共享 Node 版本或 FFmpeg 初始化配置修改时自动触发，也可手动执行；只输出归档，不直接写 GITHUB_OUTPUT 或修改正式 CI，不用来减少原测试数。
+观察记录是正向证据，不是完整运行依赖。只记录仓库相对路径和访问尝试，不记录文件内容、外部路径或环境值；resolve 不等同于执行，访问尝试不等同于读取成功。原生程序、浏览器、被显式清空的子进程环境、覆盖 execArgv 的 Worker、提前退出、已有缓存、未触发分支等可能漏记。根未被观察到或测试失败时本次审计失败；不能把没有观察到的路径当作无依赖，不能用该报告删除静态未知根。当前规划器 regression 四分片保持原报告协议；新增独立 data、Flash audit 与 client Node 单测根观察，新增独立的 client Chromium 生成产物观察（尚不映射源码）。data 使用正式 Data integrity 的仓库根工作目录、固定递归子模块、原始配置文件检查；每个测试根独立进程，最多两个根并行，TAP 汇总必须完整且无失败、跳过、取消或 todo。未检出子模块导致的跳过不算成功。运行时审计在相关工具、共享 Node 版本或 FFmpeg 初始化配置修改时自动触发，也可手动执行；只输出归档，不直接写 GITHUB_OUTPUT 或修改正式 CI，不用来减少原测试数。
 
 报告记录精确 Git commit、Node 版本、分片、入口列表、退出状态、观察边与静态图之外的边。自 #138 起，正式 CI 可读取同仓库 main 手动审计生成的精确基线报告，核对四个完整分片后仅将正向观察边用于选测并集。#139 已通过真实 Canary；过期、不完整或不匹配报告仍按静态分析及保守回退处理，绝不进行减法。
 
@@ -17,4 +17,8 @@ Flash Audit 使用正式 `run-suite.cjs audit` 的仓库根工作目录，先执
 
 ## Client Node 单测环境观察试点
 
-client 组复用正式 `run-suite.cjs client-unit` 的 `game-client` 工作目录、锁定依赖安装、FFmpeg 与 Chromium 环境准备，自动发现全部 client Node 测试根；逐根独立 Node 进程、最多两根并行、清除父测试内部上下文、严格 TAP 计数。`runtime-client-unit-observations` 为独立归档，`kind=runtime-client-observations-only`、`group=client`、`discoveredClientRoots` 与逐根 `testCounts`，不被现有正式融合消费。保留当前根之间的 import 关系（`rules.test.mts` 导入 `replay-stream.test.mts`），逐根计数可能重复执行同一用例，不将其合计冒充唯一用例数。临时目录之外的浏览器网络/资源请求、Vite 构建、`test-art.mjs`、`browser-test.mjs` 与可选 `planner-browser-test.mjs` 尚未纳入该根级观察；安装 Chromium 不代表已经追踪浏览器。现有正式 HTML5 client 完整检查保持原状。原 planner/data/audit 报告协议与正式选测不变。
+client 组复用正式 `run-suite.cjs client-unit` 的 `game-client` 工作目录、锁定依赖安装、FFmpeg 与 Chromium 环境准备，自动发现全部 client Node 测试根；逐根独立 Node 进程、最多两根并行、清除父测试内部上下文、严格 TAP 计数。`runtime-client-unit-observations` 为独立归档，`kind=runtime-client-observations-only`、`group=client`、`discoveredClientRoots` 与逐根 `testCounts`，不被现有正式融合消费。保留当前根之间的 import 关系（`rules.test.mts` 导入 `replay-stream.test.mts`），逐根计数可能重复执行同一用例，不将其合计冒充唯一用例数。浏览器观察与 Node 根级证据保持独立；Vite 构建、`test-art.mjs` 与可选 `planner-browser-test.mjs` 尚未纳入根级观察。现有正式 HTML5 client 完整检查保持原状。原 planner/data/audit 报告协议与正式选测不变。
+
+## Client Chromium 生成产物观察试点
+
+复用 client 审计 Job 已准备的依赖和 Chromium，按正式 CI 顺序生成合成 art、构建并执行原有 `npm test` 完整场景。仅显式设置 `CI_BROWSER_EVIDENCE_FILE` 时启用 collector；正式浏览器测试断言、离线 Service Worker、Worker 模拟和测试步骤不改变。通过 Playwright context 的 request/response/requestfailed、serviceworker 与 page worker 事件采集实际观察；只记录同源且存在于 dist 的生成文件相对路径、事件类型和状态码，其他 URL 仅分类计数，不保存原 URL 或查询参数。必须通过原测试且观察到页面及脚本才写出新归档，记录实际 checkout commit 与 Node。报告 `runtime-client-browser-observations` / `browser-generated-observations-only` 与 Node 归档分离，`sourceMapping=unresolved`；打包产物不直接视作源码路径，未观察到的缓存、Worker、原生或浏览器内部执行不能作为无依赖依据。该试点不追踪 Vite 源到产物映射、构建过程或可选 planner browser，不参与正式选测，增加审计运行成本，尚无性能收益结论。
