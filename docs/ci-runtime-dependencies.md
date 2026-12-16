@@ -44,3 +44,7 @@ Data 采集在固定子模块 checkout 中，依据父 Git tree 的 160000 commi
 ## 不确定依赖治理清单
 
 基于同一次已校验的四组 Node 原始报告及 Gitlink proof，逐根保存 staticUnknown、runtime unknown、目录、未跟踪路径、静态闭包外正向观察和 Gitlink proof。分类分别统计去重测试根数及根—原因关系数，按根数排序，未知新类别进入 other-static/other-runtime 并保留原文。Gitlink 已映射也不删除原始不确定性。独立 runtime-uncertainty-inventory 归档只用于确定后续治理优先级，不参与正式选测。浏览器 Job 的未知仍由独立归档保留，不混入 Node 根统计。
+
+## 目录与通配模式采集边界
+
+运行时追踪器对仓库根的目录遍历显式保留 `repository-root-directory-access` 未知原因（根不伪造为普通相对路径），而不是静默丢弃。`fs.glob`/`globSync`/`fs.promises.glob` 的输入是模式或模式数组，不作为普通目录路径记录；保留 `glob-pattern-access`，未解析匹配范围、选项或惰性迭代时不宣称已解决依赖。普通 readdir/opendir 目录观察不变。两个新未知原因进入 resource-access 分类；原始正式 Scope 和历史报告协议不变。新增原生进程测试覆盖根目录遍历、普通目录、同步与异步 glob，实际项目影响须由后续审计确定。

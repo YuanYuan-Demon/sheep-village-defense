@@ -22,6 +22,7 @@ test('inventory distinguishes static and runtime reasons, counts distinct roots 
   assert.ok(row.reasons.some(x=>x.reason==='untracked-observed:source/config.json'));
   assert.deepEqual(row.outsideStatic,[F]);
   assert.equal(classify('future-runtime-reason','runtime'),'other-runtime');
+  for(const reason of ['repository-root-directory-access','glob-pattern-access'])assert.equal(classify(reason,'runtime'),'resource-access');
   assert.equal(classify('a.cjs: future-static-reason','static'),'other-static');
 });
 test('incomplete, duplicate or inconsistent inventory source is rejected',()=>{
