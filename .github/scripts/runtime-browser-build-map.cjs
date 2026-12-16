@@ -21,16 +21,18 @@ function chunkRecord(chunk,{repositoryRoot,tracked,kind}) {
   }
   return {kind,file:chunk.fileName,sha256:sha(chunk.code),sources:sorted(sources),unknown};
 }
-function browserBuildPlugin(kind,{directory=process.env.CI_BROWSER_BUILD_MAP_DIR,repositoryRoot=root,tracked}={}) {
+function browserBuildPlugin(kind,{directory=process.env.CI_BROWSER_BUILD_MAP_DIR,repositoryRoot=root,tracked,commit}={}) {
   if(!directory)return null;
   if(!path.isAbsolute(directory)||!['main','worker'].includes(kind))throw Error('Invalid build observation configuration');
   const known=tracked??new Set(gitPaths(['ls-files','-z']));
+  const identity=commit??gitPaths(['rev-parse','HEAD'])[0].trim();
+  if(!/^[0-9a-f]{40}$/i.test(identity))throw Error('Invalid build checkout identity');
   return {name:'ci-browser-build-map-'+kind,apply:'build',enforce:'post',
     generateBundle:{order:'post',handler(_options,bundle){
       const chunks=Object.values(bundle).filter(item=>item.type==='chunk')
         .map(chunk=>chunkRecord(chunk,{repositoryRoot,tracked:known,kind}));
       fs.mkdirSync(directory,{recursive:true});
-      fs.writeFileSync(path.join(directory,crypto.randomUUID()+'.json'),JSON.stringify({schema:1,chunks})+'\n',{flag:'wx'});
+      fs.writeFileSync(path.join(directory,crypto.randomUUID()+'.json'),JSON.stringify({schema:1,commit:identity,node:process.version,chunks})+'\n',{flag:'wx'});
     }}};
 }
 function joinObservations({browser,records,repositoryRoot,distRoot,tracked,commit}) {
@@ -39,7 +41,7 @@ function joinObservations({browser,records,repositoryRoot,distRoot,tracked,commi
     throw Error('Invalid browser observation identity');
   const candidates=new Map(),known=new Set(tracked);
   for(const record of records) {
-    if(record?.schema!==1||!Array.isArray(record.chunks))throw Error('Invalid build mapping record');
+    if(record?.schema!==1||record.commit!==commit||record.node!==process.version||!Array.isArray(record.chunks))throw Error('Invalid build mapping record');
     for(const chunk of record.chunks) {
       if(!['main','worker'].includes(chunk?.kind)||!safePath(chunk.file)||!(/^[0-9a-f]{64}$/.test(chunk.sha256||''))||
         !Array.isArray(chunk.sources)||chunk.sources.some(source=>!safePath(source)||!known.has(source))||

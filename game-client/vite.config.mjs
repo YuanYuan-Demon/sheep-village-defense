@@ -3,7 +3,11 @@ import { resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { verifyArt } from './tools/art-manifest.mjs'
-import buildObservation from '../.github/scripts/runtime-browser-build-map.cjs'
+import { createRequire } from 'node:module'
+
+const buildObservation = process.env.CI_BROWSER_BUILD_MAP_DIR
+  ? createRequire(import.meta.url)('../.github/scripts/runtime-browser-build-map.cjs')
+  : null
 
 export default defineConfig({
   base: './',

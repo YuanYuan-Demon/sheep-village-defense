@@ -142,7 +142,7 @@ jobs:
         working-directory: game-client
       - name: Build client as in formal CI
         env:
-          CI_BROWSER_BUILD_MAP_DIR: ${{ runner.temp }}/runtime-client-build-map
+          CI_BROWSER_BUILD_MAP_DIR: ${{ runner.temp }}/runtime-client-browser/build-map
         run: npm run build
         working-directory: game-client
       - name: Observe actual Chromium browser test
@@ -154,7 +154,7 @@ jobs:
           export CI_BROWSER_EVIDENCE_COMMIT="$(git rev-parse HEAD)"
           npm test
       - name: Join browser requests to actual build source metadata
-        run: node .github/scripts/runtime-browser-build-map.cjs "${{ runner.temp }}/runtime-client-browser/report.json" "${{ runner.temp }}/runtime-client-build-map" "${{ runner.temp }}/runtime-client-browser/source-report.json"
+        run: node .github/scripts/runtime-browser-build-map.cjs "${{ runner.temp }}/runtime-client-browser/report.json" "${{ runner.temp }}/runtime-client-browser/build-map" "${{ runner.temp }}/runtime-client-browser/source-report.json"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
