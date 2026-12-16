@@ -1,7 +1,7 @@
 'use strict';
 const assert=require('node:assert/strict'),test=require('node:test'),fs=require('node:fs'),
   path=require('node:path'),os=require('node:os');
-const {shardFiles,traceSummary,runTest}=require('./runtime-audit.cjs');
+const {shardFiles,traceSummary,runTest,auditRoots,parseTapCounts}=require('./runtime-audit.cjs');
 test('shards cover every discovered file once and reject invalid shard indices',()=>{
   const files=Array.from({length:13},(_,i)=>'test-'+i);
   const actual=Array.from({length:4},(_,i)=>shardFiles(files,i,4)).flat();
@@ -44,4 +44,36 @@ test('native subprocess observes CJS, dynamic ESM, file access and child/worker 
   for(const name of Object.keys(sources))assert.ok(result.observed.includes('defense-planner/tests/'+name),name);
   assert.ok(result.unknown.includes('opaque-execution-boundary:child_process'));
   assert.ok(result.unknown.includes('opaque-execution-boundary:worker_threads'));
+});
+
+test('data and planner roots are discovered separately; unsupported groups fail closed',()=>{
+  const data='data/tests/source.test.cjs',planner='defense-planner/tests/battle.test.cjs',audit='tools/flash-audit/bytecode.test.cjs';
+  assert.deepEqual(auditRoots([data,planner,audit]),[planner]);
+  assert.deepEqual(auditRoots([data,planner,audit],'data'),[data]);
+  assert.throws(()=>auditRoots([data],'audit'),/Unsupported/);
+});
+test('data TAP summary refuses missing and duplicate counts',()=>{
+  const report='# tests 2\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n';
+  assert.deepEqual(parseTapCounts(report),{tests:2,pass:2,fail:0,skipped:0,cancelled:0,todo:0});
+  assert.throws(()=>parseTapCounts(report.replace('# skipped 0\n','')),/TAP count/);
+  assert.throws(()=>parseTapCounts(report+'# tests 2\n'),/TAP count/);
+});
+test('data native trace uses repository root cwd and does not accept skipped tests',async t=>{
+  const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'sheep-data-trace-'));
+  t.after(()=>fs.rmSync(temporary,{recursive:true,force:true}));
+  const repositoryRoot=path.join(temporary,'repo'),directory=path.join(repositoryRoot,'data/tests');
+  fs.mkdirSync(directory,{recursive:true});
+  const file='data/tests/source.test.cjs',skip='data/tests/skip.test.cjs',resource='data/source.json';
+  fs.writeFileSync(path.join(repositoryRoot,resource),'{}');
+  fs.writeFileSync(path.join(repositoryRoot,file),
+    "const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');test('data cwd',()=>{assert.equal(fs.readFileSync('data/source.json','utf8'),'{}');});");
+  fs.writeFileSync(path.join(repositoryRoot,skip),"require('node:test')('skipped',{skip:true},()=>{});");
+  const tracked=[file,skip,resource];
+  const opts={repositoryRoot,tracked,group:'data'};
+  const result=await runTest(file,path.join(temporary,'output'),opts);
+  assert.equal(result.passed,true,JSON.stringify(result));
+  assert.ok(result.observed.includes(resource));assert.equal(result.testCounts.pass,1);
+  const skipped=await runTest(skip,path.join(temporary,'output'),opts);
+  assert.equal(skipped.code,0);assert.equal(skipped.passed,false);assert.equal(skipped.testCounts.skipped,1);
+  await assert.rejects(runTest(file,path.join(temporary,'output'),{repositoryRoot,tracked}),/Invalid runtime trace root/);
 });
