@@ -32,3 +32,7 @@ client 组复用正式 `run-suite.cjs client-unit` 的 `game-client` 工作目�
 ## 多环境 Node 报告统一校验
 
 独立校验 Job 在四类采集全部成功后下载同一工作流的原始归档，复用既有四分片 regression 精确基线校验器；对 data/audit/client 逐组校验 checkout SHA、Node、发现入口集合、分组、完整行、真实测试计数、根观察、路径合法性与未知标记。全部组必须完整且无重复入口才生成 `runtime-node-validated-observations`，归档为 `validated-node-observations-only`。全部四类 Node 环境的 untrackedObserved 保留原始相对路径，并增加明确的未知原因，不加入已跟踪边；统一报告拒绝缺失该字段、越界路径或误归为未跟踪的已跟踪文件。规划器复用原四分片校验器后从原始行补充这些信息，旧版 readEvidence 的投影及正式 Scope 行为保持不变。规划器与其他环境统一使用明确 TAP reporter 和逐根完整计数；每根必须有非零实际用例、全部通过、零失败/跳过/取消/todo，同时满足退出码与根观察。严格统一校验要求全部四组的 testCounts，旧版正式 readEvidence 仍兼容原四分片协议。汇总分别输出各组实际逐根执行次数及具备计数的根数，不能将逐根重复导入的用例数冒充唯一用例数，也不能以正式回归计数代替审计计数。浏览器报告独立存在，不归属到任何单测根；统一报告目前只供审计，不由正式 Scope 消费，不降低既有门禁。已合并的 planner 兼容协议不变，未完整采集时不发布统一报告。
+
+## Client Job 级证据校验与并集
+
+统一校验 Job 同时验证同 checkout 的浏览器原始观察、源码报告与 Rollup 元数据；利用 producer 已对实际 dist 计算的 SHA-256 重放映射，核对所有行、源码并集和未知信息。该 Job 不持有原始 dist，不能声称独立重算原产物字节；public 文件仍从同 checkout 核对。客户端单测依赖与浏览器源码正向边只在 `client` Job 层取并集，保留 Node 根、浏览器入口、目录、未知原因及未映射产物；不把浏览器观察分配给单个 Node 测试，不覆盖 art、构建完整过程或可选 planner browser。独立归档 `runtime-client-job-validated-observations` 仅供审计，不进入正式 Scope，保留全量回退。
