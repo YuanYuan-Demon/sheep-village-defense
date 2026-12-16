@@ -6,13 +6,14 @@ const assert = require('node:assert/strict');
 const { analyzeGraph, analyzable } = require('./dependency-graph.cjs');
 const { cruiseTracked } = require('./cruise-adapter.cjs');
 const { discoverTests, gitPaths, root } = require('./test-discovery.cjs');
-const { selectPlan, isLowRiskPath, validateRegistry } = require('./impact.cjs');
+const { selectPlan: legacyPlan } = require('./impact.cjs');
+const { selectPlan: automaticPlan } = require('./automatic-impact.cjs');
 const suites = require('../config/test-suites.json');
 const sorted = values => [...new Set(values)].sort();
 const minus = (left,right) => { const set=new Set(right); return left.filter(file=>!set.has(file)); };
 const filesOf = ids => sorted(ids.flatMap(id=>suites[id].tests));
 
-function compare(changed, tracked, graph, {full=false,mode='staged',plan=selectPlan(changed,tracked,{full,mode})}={}) {
+function compare(changed, tracked, graph, {full=false,mode='auto',plan=automaticPlan(changed,tracked,graph,{full,mode})}={}) {
   const roots=sorted(Object.values(discoverTests(tracked)).flat());
   const known=[], uncertain=[], reasonCounts={};
   for(const file of roots) {
@@ -24,7 +25,8 @@ function compare(changed, tracked, graph, {full=false,mode='staged',plan=selectP
         reasonCounts[reason]=(reasonCounts[reason]??0)+1;
     }
   }
-  const selected=filesOf(plan.selected), candidate=filesOf(plan.candidate);
+  const asFiles=ids=>ids.every(id=>Object.hasOwn(suites,id))?filesOf(ids):sorted(ids);
+  const selected=asFiles(plan.selected), candidate=asFiles(plan.candidate);
   const graphCandidate=sorted([...known,...uncertain]);
   return {changed,mode,full,strategy:plan.strategy,registeredRoots:roots.length,
     knownAffected:known,uncertain,reasonCounts,graphCandidate,registryCandidate:candidate,registrySelected:selected,
@@ -71,9 +73,8 @@ async function main() {
   const full=event==='workflow_dispatch';
   if(!full&&(event!=='pull_request'||!(/^[0-9a-f]{40}$/i.test(base??''))))throw Error('Missing exact PR base SHA');
   const tracked=gitPaths(['ls-files','-z']);
-  validateRegistry(tracked);
-  const registered=sorted(Object.values(suites).flatMap(suite=>suite.tests));
-  assert.deepEqual(sorted(Object.values(discoverTests(tracked)).flat()),registered,'Test discovery differs from registry');
+  const discovered=discoverTests(tracked);
+  const registered=sorted(Object.values(discovered).flat());
   const changed=full?[]:gitPaths(['diff','--name-only','-z','--no-renames',base,'HEAD','--']);
   const read=file=>fs.readFileSync(path.join(root,file),'utf8');
   const entries=tracked.filter(file=>analyzable(file)&&/\.[cm]?[jt]sx?$/.test(file));
@@ -90,15 +91,16 @@ async function main() {
   const current=cached(graph), previous=cached(legacy);
   const actual=compare(changed,tracked,current,{full});
   const legacyActual=compare(changed,tracked,previous,{full});
-  const cases=registered.filter(isLowRiskPath).map(file=>[file]);
+  const cases=registered.map(file=>[file]);
   // Synthetic scope decisions only, not execution canaries.
   const scenarios=cases.map(files=>compare(files,tracked,current));
-  const report={schema:2,kind:'shadow-only',commit:gitPaths(['rev-parse','HEAD'])[0].trim(),
+  const report={schema:3,kind:'shadow-only',commit:gitPaths(['rev-parse','HEAD'])[0].trim(),
     node:process.version,analysisMs:Number(process.hrtime.bigint()-start)/1e6,
     legacyUncertain:legacyActual.uncertain.length,libraryUncertain:actual.uncertain.length,
     cruiseEntries:entries.length,cruiseMissing:entries.filter(file=>cruiseModules.get(file).unknown.has('cruise-missing-entry')),
     actual,scenarios,uncertaintyOrigins:uncertaintyOrigins(registered,current),
-    suiteEvidence:suiteEvidence(tracked,current)};
+    suiteEvidence:suiteEvidence(tracked,current,Object.fromEntries(Object.entries(discovered).map(([kind,tests])=>[kind,{tests}]))),
+    legacyReference:(()=>{try{return legacyPlan(changed,tracked,{full,mode:'staged'});}catch(error){return {unavailable:String(error.message||error)};}})()};
   const out=process.argv[2];
   if(!out)throw Error('Output JSON path required');
   fs.mkdirSync(path.dirname(path.resolve(out)),{recursive:true});
@@ -118,7 +120,7 @@ async function main() {
     '### Dependency shadow evidence (no selection effect)\n\n'+
     '- Registered test roots: '+registered.length+'\n'+
     '- Old / library uncertain roots: '+report.legacyUncertain+' / '+report.libraryUncertain+'\n'+
-    '- Static staged scenarios with inferred edges outside current selection: '+summary.scenariosWithKnownOutsideSelected.length+' / '+scenarios.length+'\n'+
+    '- Static automatic scenarios with inferred edges outside current selection: '+summary.scenariosWithKnownOutsideSelected.length+' / '+scenarios.length+'\n'+
     '- Full JSON report is archived. Inferred edges include conservative hints and type references; not confirmed runtime dependencies.\n');
 }
 if(require.main===module)main().catch(error=>{console.error(error);process.exitCode=1});
