@@ -1,6 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
-const {validateReports,augmentGraph}=require('./runtime-evidence.cjs');
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {validateReports,readEvidence,augmentGraph}=require('./runtime-evidence.cjs');
 const base='a'.repeat(40),node='v24.22.3';
 const A='defense-planner/tests/a.test.cjs',B='defense-planner/tests/b.test.cjs',
   C='defense-planner/tests/c.test.cjs',D='defense-planner/tests/d.test.cjs',
@@ -51,4 +52,28 @@ test('runtime-only reverse dependency is selected and never subtracts original c
   const enriched=selectPlan([B],tracked,augmentGraph(staticGraph,valid(rows),tracked));
   assert.deepEqual(original.selected,[B]);assert.deepEqual(enriched.selected,[A,B]);
   assert.ok(original.selected.every(file=>enriched.selected.includes(file)));
+});
+
+test('downloaded artifact layout is read as a complete exact-base report set',t=>{
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'runtime-evidence-'));
+  t.after(()=>fs.rmSync(directory,{recursive:true,force:true}));
+  const options={base,tracked,node};
+  const rows=reports();
+  const write=(index,report)=>{
+    const shard=path.join(directory,'runtime-dependency-shard-'+index);
+    fs.mkdirSync(shard,{recursive:true});
+    fs.writeFileSync(path.join(shard,'report.json'),JSON.stringify(report));
+  };
+  for(const report of rows)write(report.index,report);
+  assert.deepEqual(readEvidence(directory,options),valid(rows));
+  const missing=path.join(directory,'runtime-dependency-shard-3','report.json');
+  fs.rmSync(missing);
+  assert.throws(()=>readEvidence(directory,options),{code:'ENOENT'});
+  write(3,rows[3]);
+  fs.writeFileSync(missing,'{invalid');
+  assert.throws(()=>readEvidence(directory,options),SyntaxError);
+  write(3,{...rows[3],commit:'b'.repeat(40)});
+  assert.throws(()=>readEvidence(directory,options),/identity or shape mismatch/);
+  write(3,rows[3]);
+  assert.deepEqual(readEvidence(directory,options),valid(rows));
 });
