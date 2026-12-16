@@ -1,5 +1,5 @@
-import S from '../src/evaluation/stability.ts';
-import { maps } from '../src/evaluation/board-constraints.ts';
+import { maxSearchSeconds, maxSamples } from '../src/evaluation/limits.ts';
+import { maps, mapWarnings } from '../src/evaluation/board-constraints.ts';
 import { sampleFields } from './plan-state.ts';
 import type { Plan } from './plan-state.ts';
 
@@ -12,7 +12,7 @@ type NumericField = typeof numericFields[number] | 'searchSeconds';
 function validNumber(plan: Plan, key: NumericField, value: number): boolean {
   const max = key === 'score' ? maps[plan.scenario.map].scoreMax - 1 :
     key === 'silver' ? 20000000 : key === 'target' ? 100 :
-    key === 'searchSeconds' ? S.maxSearchSeconds : S.maxSamples;
+    key === 'searchSeconds' ? maxSearchSeconds : maxSamples;
   const min = key === 'searchSeconds' || key === 'samples' ? 1 : 0;
   return Number.isFinite(value) && (key === 'target' || Number.isInteger(value)) && value >= min && value <= max;
 }
@@ -35,7 +35,7 @@ export function createScenarioForm({ document, getPlan, syncMapPicker, renderGem
     renderGemBudget();
     input('allow-supports').checked = state.limits.supports;
     const details = '单波 ' + map.population + ' 人口 · ' + map.spacing + ' 帧出怪间隔。';
-    $('scenario-note').textContent = [details, ...S.mapWarnings(state)].join(' ');
+    $('scenario-note').textContent = [details, ...mapWarnings(state)].join(' ');
   }
   function setRunning(on: boolean): void {
     for (const id of ['run', 'search-objective', 'searchSeconds', 'evaluate', 'play-boss'])

@@ -171,3 +171,32 @@ test('editor and HTTP request validation do not initialize the battle or optimiz
   ].join(';');
   execFileSync(process.execPath,['-e',code],{cwd:root,stdio:'pipe'});
 });
+
+test('trace collection has no runtime dependency on evaluation or search',()=>{
+  const code = [
+    "const assert = require('node:assert/strict')",
+    "const { registerHooks } = require('node:module')",
+    "const loaded = []",
+    "registerHooks({resolve(specifier,context,next){const result=next(specifier,context);loaded.push(result.url);return result}})",
+    "const trace = require('./src/simulation/battle-trace.ts')",
+    "assert.equal(typeof trace.traceWave,'function')",
+    "assert.ok(loaded.some(url=>url.endsWith('/src/simulation/battle.ts')))",
+    "assert.deepEqual(loaded.filter(url=>/\\/src\\/(?:evaluation|optimizer)\\//.test(url)),[])"
+  ].join(';');
+  execFileSync(process.execPath,['-e',code],{cwd:root,stdio:'pipe'});
+});
+
+test('plan persistence, scenario forms, reports and boss playback do not initialize the optimizer',()=>{
+  for (const name of ['plan-storage','scenario-form','report-view','boss-playback']) {
+    const code = [
+      "const assert = require('node:assert/strict')",
+      "const { registerHooks } = require('node:module')",
+      "const loaded = []",
+      "registerHooks({resolve(specifier,context,next){const result=next(specifier,context);loaded.push(result.url);return result}})",
+      "require('./web/" + name + ".ts')",
+      "assert.ok(loaded.some(url=>url.endsWith('/src/evaluation/board-constraints.ts')))",
+      "assert.deepEqual(loaded.filter(url=>/\\/(?:stability\\.ts|search-orchestration\\.ts|optimizer\\/)/.test(url)),[])"
+    ].join(';');
+    execFileSync(process.execPath,['-e',code],{cwd:root,stdio:'pipe'});
+  }
+});

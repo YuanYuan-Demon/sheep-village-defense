@@ -1,5 +1,5 @@
 import B from '../src/simulation/battle.ts';
-import S from '../src/evaluation/stability.ts';
+import { prepareBossBattle } from '../src/evaluation/formal-review.ts';
 import { maps } from '../src/evaluation/board-constraints.ts';
 import type { BattleFrame, BattleEvent } from '../src/simulation/battle-contracts.ts';
 import type { Plan } from './plan-state.ts';
@@ -7,7 +7,7 @@ import type { Plan } from './plan-state.ts';
 import type { BoardBounds } from './board-view.ts';
 export type { BoardBounds } from './board-view.ts';
 type BossMarker = { button: HTMLButtonElement; name: string; meter: HTMLSpanElement };
-type BossSession = ReturnType<typeof S.prepareBossBattle> & {
+type BossSession = ReturnType<typeof prepareBossBattle> & {
   bounds: BoardBounds; layer: HTMLDivElement; routes: HTMLElement | SVGElement; markers: Map<number, BossMarker>;
   timer: ReturnType<typeof setInterval> | null; view?: BattleFrame; selected?: number; done: boolean;
   bossEscapes: Extract<BattleEvent, {type:'leak'}>[]; runner?: ReturnType<typeof B.playBattle>;
@@ -136,7 +136,7 @@ export function createBossPlayback({ document, getPlan, boardBounds, showStatus 
   function openBoss() {
     try {
       const state = getPlan();
-      const setup = S.prepareBossBattle(state);
+      const setup = prepareBossBattle(state);
       const grid = $('board').cloneNode(true) as HTMLElement;
       const routes = $('route').cloneNode(true) as SVGElement;
       const plot = document.createElement('div');

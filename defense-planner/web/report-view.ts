@@ -1,6 +1,7 @@
 import B from '../src/simulation/battle.ts';
-import S from '../src/evaluation/stability.ts';
-import { maps } from '../src/evaluation/board-constraints.ts';
+import { confidence } from '../src/evaluation/evaluation-stats.ts';
+import type SolverEvaluation from '../src/optimizer/solver-evaluation.ts';
+import { maps, withinBudget } from '../src/evaluation/board-constraints.ts';
 import type { ReviewReport } from '../src/evaluation/formal-review.ts';
 import type { EvaluationStats } from '../src/evaluation/evaluation-stats.ts';
 import type { SearchResult } from '../src/evaluation/search-orchestration.ts';
@@ -9,7 +10,7 @@ import type { Plan } from './plan-state.ts';
 
 export type DisplayReport = Omit<ReviewReport, 'stats'> & {
   stats: EvaluationStats; map?: string; score: number; difficulty: number; budget: Budget;
-  ground: ReturnType<typeof S.routeMetrics>; tested?: number;
+  ground: ReturnType<typeof SolverEvaluation.routeMetrics>; tested?: number;
   timed?: SearchResult['timed']; searchStats?: SearchResult['searchStats'];
 };
 const format = new Intl.NumberFormat('zh-CN');
@@ -91,7 +92,7 @@ export function renderResult(report: DisplayReport, state: Plan, document: Docum
   const card = document.createElement('div');
   card.className = 'result-card';
   const rate = result.wins / result.waves;
-  const [low, high] = S.confidence(result);
+  const [low, high] = confidence(result);
   const pct = (value: number) => (100 * value).toFixed(1) + '%';
   const heading = document.createElement('strong');
   heading.textContent = '普通波稳定率 ' + pct(rate) + ' · ' + maps[state.scenario.map].name;
@@ -128,7 +129,7 @@ export function renderResult(report: DisplayReport, state: Plan, document: Docum
       line('实际仿真波数：训练 ' + formatNumber(trainingWaves) + ' · 复测 ' + formatNumber(reviewWaves));
     }
   }
-  if (!S.withinBudget(report.budget, state.limits)) line('当前阵容不满足银币、宝石或支援建筑限制。', true);
+  if (!withinBudget(report.budget, state.limits)) line('当前阵容不满足银币、宝石或支援建筑限制。', true);
   const target = state.limits.target / 100;
   line('普通波目标 ' + pct(target) + ' · ' + (rate >= target ? '样本达到目标' : '样本未达目标'), rate < target);
   const bossCard = document.createElement('div');

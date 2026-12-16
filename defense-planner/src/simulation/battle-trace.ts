@@ -1,9 +1,6 @@
 // Diagnostic-only entry point. No trace allocation in the solver's normal path.
 import B from './battle.ts';
-import S from '../evaluation/stability.ts';
 import type { BattlePlan, BattleConfig, BattleEvent } from './battle-contracts.ts';
-import type { EvaluationBoard } from '../evaluation/board-constraints.ts';
-import type { ReviewMode } from '../evaluation/formal-review.ts';
 
 type SequencedEvent = BattleEvent & { sequence: number };
 type Leak = Extract<SequencedEvent, { type: 'leak' }>;
@@ -35,8 +32,3 @@ export function traceWave(plan: BattlePlan, order: readonly string[], config: Ba
     pending,
   };
 }
-
-export function review(board: EvaluationBoard, mode: ReviewMode, count: number) {
-  return S.prepareTraceReview(board, mode, count);
-}
-

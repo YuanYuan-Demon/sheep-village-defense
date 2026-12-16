@@ -1,9 +1,10 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import { parseArgs } from 'node:util';
-import { traceWave, review } from '../src/simulation/battle-trace.ts';
+import { traceWave } from '../src/simulation/battle-trace.ts';
+import { prepareTraceReview } from '../src/evaluation/formal-review.ts';
 import B from '../src/simulation/battle.ts';
-import S from '../src/evaluation/stability.ts';
+import { sampleDefaults, maxSamples } from '../src/evaluation/limits.ts';
 import type { EvaluationBoard } from '../src/evaluation/board-constraints.ts';
 import type { BattleConfig } from '../src/simulation/battle-contracts.ts';
 import type { ReviewMode } from '../src/evaluation/formal-review.ts';
@@ -29,7 +30,7 @@ function main() {
   if (mode !== 'all' && mode !== 'ordinary' && mode !== 'randomBoss' && mode !== 'boss') throw Error('Invalid --mode');
   const modes: ReviewMode[] = mode === 'all' ? ['ordinary', 'randomBoss', 'boss'] : [mode];
   if (args.sample !== undefined && modes.length !== 1) throw Error('--sample requires a single --mode');
-  const { samples, randomBossSamples, bossSamples } = S.sampleDefaults;
+  const { samples, randomBossSamples, bossSamples } = sampleDefaults;
   const defaults = { ordinary: samples, randomBoss: randomBossSamples, boss: bossSamples };
   const maxTraces = integer(args['max-traces'], 'max-traces', 0, 10000);
   const interval = integer(args.interval, 'interval', 0, 100000);
@@ -38,9 +39,9 @@ function main() {
   const emit = (row: unknown) => fs.writeSync(1, JSON.stringify(row, (_, value) =>
     typeof value === 'number' && !Number.isFinite(value) ? String(value) : value) + '\n');
   for (const mode of modes) {
-    const count = args.samples === undefined ? defaults[mode] : integer(args.samples, 'samples', 1, S.maxSamples);
+    const count = args.samples === undefined ? defaults[mode] : integer(args.samples, 'samples', 1, maxSamples);
     const selected = args.sample === undefined ? null : integer(args.sample, 'sample', 0, count - 1);
-    const { plan, seed, waves, unavailableReason } = review(board, mode, count);
+    const { plan, seed, waves, unavailableReason } = prepareTraceReview(board, mode, count);
     if (unavailableReason) {
       if (args.mode !== 'all') throw Error('Wave mode is unavailable: ' + mode + ' (' + unavailableReason + ')');
       emit({ type: 'mode-summary', mode, seed, status: 'unavailable', reason: unavailableReason,
