@@ -1,0 +1,12 @@
+name: Ensure FFmpeg
+description: Ensure FFmpeg and FFprobe are available on the Windows CI runner.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+          choco install ffmpeg -y --no-progress
+        fi
+        ffmpeg -version
+        ffprobe -version

@@ -4,6 +4,7 @@ on:
   pull_request:
     branches: [main]
     paths:
+      - '.github/node-version'
       - '.github/ci-deps/**'
       - '.github/scripts/dependency-shadow*.cjs'
       - '.github/scripts/automatic-impact*.cjs'
@@ -29,7 +30,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: '24.22.3'
+          node-version-file: .github/node-version
           package-manager-cache: false
       - run: npm ci --prefix .github/ci-deps
       - run: node --test .github/scripts/dependency-shadow.test.cjs
