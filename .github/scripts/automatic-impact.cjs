@@ -97,6 +97,21 @@ function selectPlan(changed, tracked, graph, {full=false,mode='auto',analysisErr
     ...checks,regression:regressionFiles.length>0,matrix:batches(regressionFiles,info)};
 }
 
+// Real PR comparison: fusion may add affected/uncertain roots and checks, never remove them.
+function compareRuntimePlans(before,after) {
+  if(before.analysisError||after.analysisError) throw Error('Cannot verify runtime fusion with failed dependency analysis');
+  const result={};
+  for(const key of ['affected','uncertain','candidate','selected']) {
+    const original=new Set(before[key]), enriched=new Set(after[key]);
+    const missing=[...original].filter(file=>!enriched.has(file));
+    if(missing.length)throw Error('Runtime fusion removed '+key+': '+missing.join(', '));
+    result[key]={static:original.size,fused:enriched.size,added:sorted([...enriched].filter(file=>!original.has(file)))};
+  }
+  for(const key of [...jobs,'regression'])if(before[key]&&!after[key])
+    throw Error('Runtime fusion disabled check: '+key);
+  return result;
+}
+
 async function loadGraph(tracked) {
   const { analyzeGraph, analyzable } = require('./dependency-graph.cjs');
   const { cruiseTracked } = require('./cruise-adapter.cjs');
@@ -120,16 +135,31 @@ async function main() {
   let graph,analysisError=null;
   try { graph=await loadGraph(tracked); }
   catch (error) { analysisError=String(error.message||error); console.warn('Dependency analysis fallback: '+analysisError); }
-  const plan=selectPlan(changed,tracked,graph,{full,mode:process.env.CI_IMPACT_MODE||'auto',analysisError});
+  const staticGraph=graph;
+  let runtimeEvidence={status:'unavailable',roots:0};
+  const directory=process.env.RUNTIME_EVIDENCE_DIR;
+  if(graph&&!full&&directory&&fs.existsSync(directory)) {
+    try {
+      const {readEvidence,augmentGraph}=require('./runtime-evidence.cjs');
+      const baseTracked=gitPaths(['ls-tree','-r','--name-only','-z',base]);
+      const observed=readEvidence(directory,{base,tracked:baseTracked});
+      graph=augmentGraph(graph,observed,tracked);
+      runtimeEvidence={status:'applied',base,roots:observed.size};
+    }catch(error){runtimeEvidence={status:'rejected',roots:0,reason:String(error.message||error)};}
+  }
+  const options={full,mode:process.env.CI_IMPACT_MODE||'auto',analysisError};
+  const plan=selectPlan(changed,tracked,graph,options);
+  if(runtimeEvidence.status==='applied')runtimeEvidence.comparison=compareRuntimePlans(selectPlan(changed,tracked,staticGraph,options),plan);
+  plan.runtimeEvidence=runtimeEvidence;
   console.log(JSON.stringify(plan,null,2));
   if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
     '### Automatic dependency impact\n\n- Strategy: '+plan.strategy+
     (plan.fallback?' ('+plan.fallback+')':'')+'\n- Discovered roots: '+plan.discoveredCount+
-    '\n- Static affected / uncertain: '+plan.affected.length+' / '+plan.uncertain.length+
+    '\n- Runtime evidence: '+plan.runtimeEvidence.status+' ('+plan.runtimeEvidence.roots+' roots)'+'\n- Affected / uncertain: '+plan.affected.length+' / '+plan.uncertain.length+
     '\n- Candidate / shadow / selected regression files: '+plan.candidateRegressionCount+' / '+
     plan.shadowRegressionCount+' / '+plan.selectedRegressionCount+'\n');
   const keys=[...jobs,'regression','matrix'];
   fs.appendFileSync(process.env.GITHUB_OUTPUT,keys.map(key=>key+'='+JSON.stringify(plan[key])+'\n').join(''));
 }
 if (require.main===module) main().catch(error=>{console.error(error);process.exitCode=1;});
-module.exports={selectPlan,batches,loadGraph};
+module.exports={selectPlan,batches,loadGraph,compareRuntimePlans};
