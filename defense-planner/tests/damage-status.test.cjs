@@ -77,3 +77,14 @@ test('fatal hit invokes death exactly once and skips secondary effects; ice four
   assert.equal(frostSlow({burn:-16,data:{frost:.5}}),.03);
   assert.equal(frostSlow({burn:-4,data:{}}),0);
 });
+
+test('canary: adding a shield removes expired entries and preserves the strongest active shield',()=>{
+  const w=wolf();
+  addShield(w,.8,5,0);
+  addShield(w,.4,12,0);
+  addShield(w,.2,15,5);
+  assert.deepEqual(w.shields,[{rate:.4,until:12},{rate:.2,until:15}]);
+  assert.equal(shieldAt(w,5),.4);
+  assert.equal(shieldAt(w,12),.2);
+  assert.equal(shieldAt(w,15),0);
+});
