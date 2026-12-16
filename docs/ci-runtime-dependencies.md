@@ -9,3 +9,4 @@
 ## Data 环境观察试点
 
 `runtime-data-observations` 为独立归档，使用 `kind=runtime-data-observations-only`、`group=data`、`discoveredDataRoots` 和逐根 `testCounts`；不使用规划器四分片归档前缀，现有正式选测校验器不消费该报告。子模块内部文件不属于父仓库跟踪路径，仍保留在 `untrackedObserved`，不得当作父仓库中的已解析文件边。该试点只观察 data 测试根，不覆盖数据再生成等正式 Data integrity 的其他步骤，也不减少正式测试。四个规划器分片的命令和 schema 保持不变。
+独立 Node 测试进程显式移除继承的内部 `NODE_TEST_CONTEXT`，避免嵌套 `node --test` 被父测试运行器当作递归调用而跳过测试；保留其余环境和 TAP 完整性要求。

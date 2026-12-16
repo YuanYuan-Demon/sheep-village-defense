@@ -52,13 +52,16 @@ async function runTest(file,output,{repositoryRoot=root,tracked=gitPaths(['ls-fi
   if(fs.readdirSync(directory).length)throw Error('Trace output must be fresh: '+file);
   const log=fs.openSync(path.join(directory,'test.log'),'w');
   const option='--require "'+preload+'"';
+  // A fresh node --test invocation must not inherit the parent runner's internal IPC context.
+  const childEnv={...env};
+  delete childEnv.NODE_TEST_CONTEXT;
   let result;
   try {
     result=await new Promise((resolve,reject)=>{
       const child=spawn(process.execPath,['--require',preload,'--test','--test-isolation=none','--test-concurrency=2',
         ...(group==='data'?['--test-reporter=tap']:[]),path.join(repositoryRoot,file)],{
         cwd,stdio:['ignore',log,log],
-        env:{...env,NODE_OPTIONS:[env.NODE_OPTIONS,option].filter(Boolean).join(' '),
+        env:{...childEnv,NODE_OPTIONS:[childEnv.NODE_OPTIONS,option].filter(Boolean).join(' '),
           CI_RUNTIME_TRACE_REPO:repositoryRoot,CI_RUNTIME_TRACE_ROOT:file,CI_RUNTIME_TRACE_DIR:directory,
           ...(group==='regression'?{FRAME_EXTRACTOR_REQUIRE_FFMPEG:'1'}:{})}
       });

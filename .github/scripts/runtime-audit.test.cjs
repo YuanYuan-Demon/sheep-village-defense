@@ -69,7 +69,7 @@ test('data native trace uses repository root cwd and does not accept skipped tes
     "const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');test('data cwd',()=>{assert.equal(fs.readFileSync('data/source.json','utf8'),'{}');});");
   fs.writeFileSync(path.join(repositoryRoot,skip),"require('node:test')('skipped',{skip:true},()=>{});");
   const tracked=[file,skip,resource];
-  const opts={repositoryRoot,tracked,group:'data'};
+  const opts={repositoryRoot,tracked,group:'data',env:{...process.env,NODE_TEST_CONTEXT:'child-v8'}};
   const result=await runTest(file,path.join(temporary,'output'),opts);
   assert.equal(result.passed,true,JSON.stringify(result));
   assert.ok(result.observed.includes(resource));assert.equal(result.testCounts.pass,1);
