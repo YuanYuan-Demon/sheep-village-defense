@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const {discoverTests,gitPaths}=require('./test-discovery.cjs');
-const {readEvidence}=require('./runtime-evidence.cjs');
+const {readPlannerReports,validateReports}=require('./runtime-evidence.cjs');
 const sorted=values=>[...new Set(values)].sort();
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const validPath=value=>typeof value==='string'&&value.length>0&&!path.posix.isAbsolute(value)&&
@@ -14,6 +14,13 @@ const supplemental={
 function validCounts(counts) {
   return counts&&['tests','pass','fail','skipped','cancelled','todo'].every(key=>Number.isSafeInteger(counts[key])&&counts[key]>=0)&&
     counts.tests>0&&counts.pass===counts.tests&&['fail','skipped','cancelled','todo'].every(key=>counts[key]===0);
+}
+// Every current collector emits untrackedObserved. Absence is not evidence of an empty set.
+function preserveUntracked(raw,row,known) {
+  if(!Array.isArray(raw.untrackedObserved)||raw.untrackedObserved.some(value=>!validPath(value)||known.has(value)))
+    throw Error('Invalid or missing untracked observations: '+raw.file);
+  const untrackedObserved=sorted(raw.untrackedObserved);
+  return {...row,untrackedObserved,unknown:sorted([...row.unknown,...untrackedObserved.map(value=>'untracked-observed:'+value)])};
 }
 function validateSupplemental(report,group,{base,tracked,node=process.version}) {
   const config=supplemental[group];
@@ -29,16 +36,21 @@ function validateSupplemental(report,group,{base,tracked,node=process.version}) 
       !Number.isSafeInteger(row.processRecords)||row.processRecords<1||!validCounts(row.testCounts)||
       !Array.isArray(row.observed)||!row.observed.includes(row.file)||row.observed.some(value=>!validPath(value)||!known.has(value))||
       !Array.isArray(row.directories)||row.directories.some(value=>!validPath(value))||
-      !Array.isArray(row.untrackedObserved)||row.untrackedObserved.some(value=>!validPath(value)||known.has(value))||
       !Array.isArray(row.unknown)||row.unknown.some(value=>typeof value!=='string'||!value.length))
       throw Error('Invalid or duplicate supplemental evidence root: '+group);
-    // Untracked paths remain evidence of uncertainty, not resolved file edges.
-    const untrackedObserved=sorted(row.untrackedObserved);
-    evidence.set(row.file,{observed:sorted(row.observed),directories:sorted(row.directories),
-      unknown:sorted([...row.unknown,...untrackedObserved.map(value=>'untracked-observed:'+value)]),
-      untrackedObserved,testCounts:{...row.testCounts}});
+    evidence.set(row.file,preserveUntracked(row,{observed:sorted(row.observed),directories:sorted(row.directories),
+      unknown:sorted(row.unknown),testCounts:{...row.testCounts}},known));
   }
   if(!equal(sorted(evidence.keys()),expected))throw Error('Incomplete supplemental root set: '+group);
+  return evidence;
+}
+function validatePlanner(reports,options) {
+  // Keep the existing four-shard validator authoritative for identity and coverage.
+  // Its legacy normalized projection intentionally omits untrackedObserved.
+  const evidence=validateReports(reports,options),known=new Set(options.tracked);
+  for(const report of reports)for(const raw of report.rows){
+    evidence.set(raw.file,preserveUntracked(raw,evidence.get(raw.file),known));
+  }
   return evidence;
 }
 function readNodeEvidence(directory,options) {
@@ -51,7 +63,7 @@ function readNodeEvidence(directory,options) {
       evidence.set(file,{group,...row});
     }
   }
-  append('regression',readEvidence(directory,options));
+  append('regression',validatePlanner(readPlannerReports(directory),options));
   for(const [group,{artifact}] of Object.entries(supplemental)){
     const report=JSON.parse(fs.readFileSync(path.join(directory,artifact,'report.json'),'utf8'));
     append(group,validateSupplemental(report,group,options));
@@ -70,7 +82,8 @@ function main() {
   fs.writeFileSync(output,JSON.stringify(report,null,2)+'\n',{flag:'wx'});
   console.log(JSON.stringify({nodeEvidenceValidated:true,counts,roots:rows.length,
     rootsWithUnknown:rows.filter(row=>row.unknown.length).length,
-    supplementalUntrackedRoots:rows.filter(row=>row.untrackedObserved?.length).length}));
+    rootsWithUntracked:rows.filter(row=>row.untrackedObserved.length).length,
+    supplementalUntrackedRoots:rows.filter(row=>row.group!=='regression'&&row.untrackedObserved.length).length}));
 }
 if(require.main===module)main();
-module.exports={validateSupplemental,readNodeEvidence};
+module.exports={validateSupplemental,validatePlanner,readNodeEvidence};
