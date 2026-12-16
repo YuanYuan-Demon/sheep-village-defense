@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/ci-deps/**'
       - '.github/scripts/dependency-shadow*.cjs'
+      - '.github/scripts/automatic-impact*.cjs'
       - '.github/scripts/cruise-adapter.cjs'
       - '.github/scripts/dependency-graph.cjs'
       - '.github/scripts/semantic-dependencies.cjs'
