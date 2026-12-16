@@ -51,7 +51,11 @@ test('unknown changed root blocks narrowing',()=>{const p=plan([A],{[A]:{unknown
 test('shared source and configuration preserve every non-Node gate',()=>{for(const file of [M,S,DATA,ARCH,SUB,'defense-planner/tsconfig.json'])full(plan([file]));});
 test('CSS and HTML source retain artwork and site build coverage via full fallback',()=>{for(const file of [CSS,HTML]){const p=plan([file]);full(p);assert.ok(p.selected.includes(N));}});
 test('mixed test and production input does not silently run only test subset',()=>{const p=plan([A,CSS]);full(p);assert.equal(p.fallback,'production-or-mixed-input');});
-test('CI changes and unknown tracked files fail safe',()=>{full(plan([CI]));full(selectPlan(['new.txt'],[...tracked,'new.txt'],graph()));});
+test('CI changes and unknown tracked files fail safe',()=>{full(plan([CI]));full(selectPlan(['new.txt'],[...tracked,'new.txt'],graph()));
+  for(const file of ['.github/node-version','.github/actions/setup-ffmpeg/action.yml']){
+    const p=selectPlan([file],[...tracked,file],graph());full(p);assert.equal(p.fallback,'production-or-mixed-input');
+  }
+});
 test('deleted and rename old paths are included in full fallback',()=>{
   for(const changed of [['defense-planner/tests/removed.test.cjs'],['defense-planner/tests/old.test.cjs',A]]){const p=plan(changed);full(p);assert.equal(p.fallback,'deleted-or-renamed-path');}
 });
@@ -91,4 +95,36 @@ test('actual Scope retains full history and uses only automatic discovery select
   assert.doesNotMatch(scope,/node \.github\/scripts\/impact\.cjs|\.github\/scripts\/impact\.test\.cjs/);
   assert.ok(!fs.existsSync(path.join(__dirname,'../config/test-suites.json')));
   assert.ok(!fs.existsSync(path.join(__dirname,'../config/modules.json')));
+});
+
+test('all workflow Node setup steps use one exact version file and disable package-manager cache',()=>{
+  const github=path.join(__dirname,'..'),dir=path.join(github,'workflows');
+  const version=fs.readFileSync(path.join(github,'node-version'),'utf8').trim();
+  assert.match(version,/^\d+\.\d+\.\d+$/);
+  if(process.env.GITHUB_ACTIONS==='true')assert.equal(process.version,'v'+version);
+  let total=0;
+  for(const file of fs.readdirSync(dir).filter(f=>/\.ya?ml$/.test(f))){
+    const yaml=fs.readFileSync(path.join(dir,file),'utf8');
+    const refs=yaml.match(/uses:\s*actions\/setup-node@/g)||[];
+    const shared=yaml.match(/uses:\s*actions\/setup-node@[^\r\n]+\r?\n[ \t]+with:\r?\n[ \t]+node-version-file: \.github\/node-version\r?\n[ \t]+package-manager-cache: false/g)||[];
+    assert.equal(shared.length,refs.length,file);
+    assert.doesNotMatch(yaml,/^\s*node-version:/m,file);
+    total+=refs.length;
+  }
+  assert.ok(total>0,'No Node setup steps found');
+});
+test('shared environment inputs retain audit triggers and conditional FFmpeg setup',()=>{
+  const github=path.join(__dirname,'..'),read=file=>fs.readFileSync(path.join(github,file),'utf8');
+  const shadow=read('workflows/dependency-shadow.yml'),runtime=read('workflows/runtime-dependency-audit.yml');
+  for(const workflow of [shadow,runtime])assert.match(workflow,/^\s*-\s*'\.github\/node-version'\s*$/m);
+  assert.match(runtime,/^\s*-\s*'\.github\/actions\/setup-ffmpeg\/\*\*'\s*$/m);
+  const ci=read('workflows/ci.yml');
+  assert.match(ci,/name: Ensure FFmpeg for frame extraction tests\r?\n\s*if: matrix\.ffmpeg\r?\n\s*uses: \.\/\.github\/actions\/setup-ffmpeg/);
+  assert.match(ci,/name: Ensure FFmpeg for synthetic art\r?\n\s*uses: \.\/\.github\/actions\/setup-ffmpeg/);
+  assert.match(runtime,/name: Ensure native media dependencies\r?\n\s*uses: \.\/\.github\/actions\/setup-ffmpeg/);
+  const action=read('actions/setup-ffmpeg/action.yml');
+  assert.match(action,/using: composite/);assert.match(action,/shell: bash/);
+  assert.match(action,/choco install ffmpeg -y --no-progress/);
+  assert.match(action,/ffmpeg -version\r?\n\s*ffprobe -version/);
+  assert.doesNotMatch(ci+runtime,/choco install ffmpeg/);
 });
