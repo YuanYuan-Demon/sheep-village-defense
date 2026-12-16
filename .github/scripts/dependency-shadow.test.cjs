@@ -14,7 +14,7 @@ test('shadow identifies static outside-selection and opaque roots separately, wi
   const sources={[A]:"require('node:test')",[B]:"require('./solver-alns.test.cjs')",
     [C]:"require('./solver-alns.test.cjs'); require(name)"};
   const graph=analyzeGraph(tracked,file=>sources[file]);
-  const plan={strategy:'staged-low-risk',selected:['alns'],candidate:['alns']};
+  const plan={strategy:'graph-test',selected:[A,B],candidate:[A,B]};
   const before=structuredClone(plan);
   const result=compare([A],tracked,graph,{plan});
   assert.deepEqual(result.knownAffected,[C,B,A].sort());
@@ -55,14 +55,14 @@ test('uncertainty provenance counts unique roots at the shared originating modul
   assert.ok(rows.every(row=>row.file===M));
 });
 
-test('suite evidence separates static core consumers from independent roots',()=>{
-  const {suiteEvidence}=require('./dependency-shadow.cjs');
+test('runner evidence separates static core consumers from independent roots',()=>{
+  const {runnerEvidence}=require('./dependency-shadow.cjs');
   const A='defense-planner/tests/grid-geometry.test.cjs', B='defense-planner/tests/battle-progress.test.cjs';
   const G='defense-planner/src/simulation/grid-geometry.ts', C='defense-planner/src/simulation/battle.ts';
   const sources={[A]:"require('../src/simulation/grid-geometry.ts')",[B]:"require('../src/simulation/battle.ts')",[G]:"export const x=1",[C]:"import './grid-geometry.ts'; require(name)"};
   const tracked=Object.keys(sources),graph=analyzeGraph(tracked,file=>sources[file]);
-  // Use a fixture registry: the analyzer contract must not depend on current suite membership.
-  const row=suiteEvidence(tracked,graph,{fixture:{tests:[A,B]}}).find(row=>row.suite==='fixture');
+  // Fixture runner groups are independent of business registration.
+  const row=runnerEvidence(tracked,graph,{fixture:[A,B]}).find(row=>row.runner==='fixture');
   assert.deepEqual(row.roots,[A,B]);
   assert.deepEqual(row.battleCoreRoots,[B]);
   assert.deepEqual(row.stabilityRoots,[]);
