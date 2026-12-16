@@ -1,0 +1,61 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const {validateSupplemental,readNodeEvidence}=require('./runtime-node-evidence.cjs');
+const base='a'.repeat(40),node='v24.22.3',planner=['a','b','c','d'].map(x=>'defense-planner/tests/'+x+'.test.cjs');
+const roots={data:'data/tests/source.test.cjs',audit:'tools/flash-audit/source.test.cjs',client:'game-client/tools/source.test.mts'};
+const shared='data/source.json',untracked='tdsheepvillage-view/src/assets/sys_config.json';
+const tracked=[...planner,...Object.values(roots),shared,'tdsheepvillage-view'];
+const options={base,node,tracked};
+const row=file=>({file,passed:true,code:0,rootObserved:true,processRecords:1,observed:[file,shared],
+  directories:['data'],unknown:['opaque-execution-boundary:worker_threads']});
+function supplemental(group) {
+  const file=roots[group];
+  return {schema:1,kind:'runtime-'+group+'-observations-only',group,commit:base,node,index:0,total:1,
+    [{data:'discoveredDataRoots',audit:'discoveredAuditRoots',client:'discoveredClientRoots'}[group]]:1,
+    files:[file],passed:1,failed:0,rows:[{...row(file),untrackedObserved:group==='data'?[untracked]:[],
+      testCounts:{tests:2,pass:2,fail:0,skipped:0,cancelled:0,todo:0}}]};
+}
+test('supplemental observations keep directory and unknown edges, never promote untracked files to tracked edges',()=>{
+  const actual=validateSupplemental(supplemental('data'),'data',options).get(roots.data);
+  assert.deepEqual(actual.observed,[shared,roots.data].sort());
+  assert.deepEqual(actual.directories,['data']);
+  assert.deepEqual(actual.untrackedObserved,[untracked]);
+  assert.ok(actual.unknown.includes('untracked-observed:'+untracked));
+  assert.ok(actual.unknown.includes('opaque-execution-boundary:worker_threads'));
+  assert.equal(actual.testCounts.tests,2);
+});
+test('supplemental validator rejects mismatched identity, incomplete groups and invalid root evidence',()=>{
+  for(const mutate of [r=>r.commit='b'.repeat(40),r=>r.node='v22.0.0',r=>r.group='audit',
+    r=>r.kind='runtime-observations-only',r=>r.total=2,r=>r.index=1,r=>r.discoveredDataRoots=0,
+    r=>r.files=[],r=>r.failed=1,r=>r.rows=[],r=>r.rows[0].file=roots.audit,
+    r=>r.rows[0].rootObserved=false,r=>r.rows[0].processRecords=0,r=>r.rows[0].code=1,
+    r=>r.rows[0].observed.push(untracked),r=>r.rows[0].directories.push('../private'),
+    r=>r.rows[0].untrackedObserved.push(shared),r=>r.rows[0].untrackedObserved.push('C:/private'),
+    r=>r.rows[0].unknown.push(null),r=>r.rows[0].testCounts.skipped=1,
+    r=>r.rows[0].testCounts.pass=1,r=>r.rows[0].testCounts.todo=1,r=>delete r.rows[0].testCounts.cancelled]){
+    const report=supplemental('data');mutate(report);assert.throws(()=>validateSupplemental(report,'data',options));
+  }
+  assert.throws(()=>validateSupplemental(supplemental('data'),'browser',options));
+});
+test('downloaded exact checkout artifacts must cover all four Node environments, with browser separate',t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'node-evidence-'));
+  t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const write=(artifact,report)=>{
+    const folder=path.join(dir,artifact);fs.mkdirSync(folder,{recursive:true});
+    fs.writeFileSync(path.join(folder,'report.json'),JSON.stringify(report));
+  };
+  planner.forEach((file,index)=>write('runtime-dependency-shard-'+index,{schema:1,kind:'runtime-observations-only',
+    commit:base,node,index,total:4,discoveredPlannerRoots:4,files:[file],passed:1,failed:0,rows:[row(file)]}));
+  const artifacts={data:'runtime-data-observations',audit:'runtime-flash-audit-observations',client:'runtime-client-unit-observations'};
+  for(const [group,artifact] of Object.entries(artifacts))write(artifact,supplemental(group));
+  write('runtime-client-browser-observations',{kind:'browser-generated-observations-only'});
+  const actual=readNodeEvidence(dir,options);
+  assert.deepEqual(actual.counts,{regression:4,data:1,audit:1,client:1});assert.equal(actual.evidence.size,7);
+  assert.equal(actual.evidence.get(roots.client).group,'client');
+  fs.rmSync(path.join(dir,artifacts.client,'report.json'));
+  assert.throws(()=>readNodeEvidence(dir,options),{code:'ENOENT'});
+  write(artifacts.client,{...supplemental('client'),commit:'b'.repeat(40)});
+  assert.throws(()=>readNodeEvidence(dir,options),/identity or coverage/);
+  write(artifacts.client,supplemental('client'));
+  assert.deepEqual(readNodeEvidence(dir,options),actual);
+});
