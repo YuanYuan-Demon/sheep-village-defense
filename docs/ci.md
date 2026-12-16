@@ -119,3 +119,9 @@ main 推送、规划器相关 PR 及手动 CI 运行 `npm run build:site`；仅 
 ## 分阶段拆分：boardGeometry
 
 从 simulation 迁移四个独立棋盘几何/地形/路径基础测试：grid-geometry、terrain、route-graph、battle-path-helpers（共 16 个原测试用例）。传递运行时依赖限于上述模块和生成 data.js，terrain 测试另读取原始 terrain-types.json；不加载 Battle.simulate、Stability 或 optimizer，无外部 I/O、Worker、子进程。新套件完整继承 simulation 原生产输入集合，不缩减 candidate 覆盖；仅四个已注册测试文件的修改进入 staged，生产变更及非白名单混合仍回退 Shadow。与既有白名单测试混合时取套件并集。94 个注册文件、85 个规划器回归文件不变。先完成本配置 PR 完整 CI，再在合并后的 main 上运行独立单文件真实 Canary；在该 Canary 通过前不新增其他套件。
+
+`boardGeometry` 已完成真实 Canary：[PR #130](https://github.com/YuanYuan-Demon/sheep-village-defense/pull/130)（[CI #49692399365](https://github.com/YuanYuan-Demon/sheep-village-defense/actions/runs/49692399365)）仅修改 grid-geometry.test.cjs，实际 staged-low-risk、仅 boardGeometry，Shadow 85→实际 4 个文件，17/17 通过、0 失败或跳过，ffmpeg=false，Scope 28/28、Quick、Regression、Gate 成功；临时 PR 关闭未合并。#129 已 Squash Merge 至 c576639，main 构建成功。
+
+## 分阶段拆分：combatComponents
+
+从 simulation 迁移 damage-status、wolf-lifecycle、wolf-skills、tower-combat、projectiles、tower-attributes 的六个独立组件测试（共 34 个原用例）。源码检查确认测试使用组件 API、静态生成数据及测试内回调/对象，不调用战斗主循环、正式复测或求解器；组件运行时依赖为 grid-geometry、simulation-math、damage-status、terrain、生成 data.js 等，不含外部文件读取、动态加载、Worker 或子进程。类型引用不等于运行时模块初始化。此处独立是指不加载战斗主循环，而非不依赖任何战斗规则。新套件完整继承 simulation 原生产输入，生产及非白名单混合仍回退 Shadow；与其他既有白名单测试取套件并集。注册 94 个、规划器回归 85 个文件保持不变。先完成完整配置 CI，获授权合并后再执行独立单文件真实 Canary，不在 Canary 通过前新增下一套件。
