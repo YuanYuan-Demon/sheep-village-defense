@@ -18,7 +18,8 @@ test('runtime trace summarizes observed paths without treating untracked or unkn
   assert.deepEqual(result.untrackedObserved,['generated.json']);
   assert.deepEqual(result.directories,['data']);
   assert.equal(result.rootLoaded,true);
-  assert.equal(traceSummary(file,[],[file]).rootLoaded,false);
+  assert.equal(result.rootObserved,true);
+  assert.equal(traceSummary(file,[],[file]).rootObserved,false);
   assert.throws(()=>traceSummary(file,[{...record,root:'wrong'}],[file]),/Malformed runtime trace/);
   assert.throws(()=>traceSummary(file,[{...record,accessed:['../private']}],[file]),/Malformed runtime trace/);
 });

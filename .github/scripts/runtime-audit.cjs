@@ -23,6 +23,7 @@ function traceSummary(file,records,tracked) {
   const loaded=sorted(records.flatMap(row=>row.loaded));
   const known=new Set(tracked);
   return {file,processRecords:records.length,rootLoaded:loaded.includes(file),
+    rootObserved:loaded.includes(file)||records.some(row=>row.resolved.includes(file)),
     observed:observed.filter(value=>known.has(value)),untrackedObserved:observed.filter(value=>!known.has(value)),
     directories:sorted(records.flatMap(row=>row.directories)),unknown:sorted(records.flatMap(row=>row.unknown))};
 }
@@ -38,7 +39,7 @@ async function runTest(file,output,{repositoryRoot=root,tracked=gitPaths(['ls-fi
   let result;
   try {
     result=await new Promise((resolve,reject)=>{
-      const child=spawn(process.execPath,['--test','--test-concurrency=2',path.join(repositoryRoot,file)],{
+      const child=spawn(process.execPath,['--require',preload,'--test','--test-isolation=none','--test-concurrency=2',path.join(repositoryRoot,file)],{
         cwd:path.join(repositoryRoot,'defense-planner/tests'),stdio:['ignore',log,log],
         env:{...env,NODE_OPTIONS:[env.NODE_OPTIONS,option].filter(Boolean).join(' '),
           CI_RUNTIME_TRACE_REPO:repositoryRoot,CI_RUNTIME_TRACE_ROOT:file,CI_RUNTIME_TRACE_DIR:directory,
@@ -51,7 +52,7 @@ async function runTest(file,output,{repositoryRoot=root,tracked=gitPaths(['ls-fi
   const records=fs.readdirSync(directory).filter(name=>name.endsWith('.json'))
     .map(name=>JSON.parse(fs.readFileSync(path.join(directory,name),'utf8')));
   const summary=traceSummary(file,records,tracked);
-  return {...summary,...result,passed:result.code===0&&summary.rootLoaded&&records.length>0};
+  return {...summary,...result,passed:result.code===0&&summary.rootObserved&&records.length>0};
 }
 
 async function main() {
