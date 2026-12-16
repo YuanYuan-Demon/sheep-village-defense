@@ -1,6 +1,8 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const {execFileSync}=require('node:child_process');
+const {readEvidence}=require('./runtime-evidence.cjs');
+const {gitPaths}=require('./test-discovery.cjs');
 const prefix='runtime-dependency-shard-';
 const names=Array.from({length:4},(_,i)=>prefix+i);
 const allowedEvents=new Set(['push','workflow_dispatch']);
@@ -27,7 +29,7 @@ function hasCompleteArtifacts(artifacts,now=Date.now()) {
   });
 }
 
-function retrieveEvidence({repository,base,directory,listRuns,listArtifacts,download,log=console.log,now=Date.now()}) {
+function retrieveEvidence({repository,base,tracked,directory,listRuns,listArtifacts,download,log=console.log,now=Date.now()}) {
   if(!path.isAbsolute(directory||''))throw Error('Runtime evidence output must be absolute');
   if(fs.existsSync(directory))throw Error('Runtime evidence output must be fresh');
   const candidates=eligibleRuns(listRuns(),{repository,base}).slice(0,3);
@@ -42,13 +44,15 @@ function retrieveEvidence({repository,base,directory,listRuns,listArtifacts,down
       download(run.id,staging);
       if(!names.every(name=>fs.statSync(path.join(staging,name,'report.json'),{throwIfNoEntry:false})?.isFile()))
         throw Error('Incomplete runtime evidence download');
+      // Validate the actual payload before publishing; try another same-base run on corruption.
+      readEvidence(staging,{base,tracked});
       fs.renameSync(staging,directory);
       staging=undefined;
       log('Downloaded exact-base runtime evidence: run '+run.id+' ('+run.event+'), base '+base);
       return {id:run.id,event:run.event};
     } catch(error) {
       // Do not publish partial downloads. Older complete runs for the exact same SHA may be tried.
-      log('Runtime evidence run '+run.id+' download or artifact lookup failed');
+      log('Runtime evidence run '+run.id+' download, artifact lookup or report validation failed');
     } finally {
       if(staging)fs.rmSync(staging,{recursive:true,force:true});
     }
@@ -68,7 +72,8 @@ function main() {
   const listRuns=()=>JSON.parse(gh(['api',api+'/workflows/runtime-dependency-audit.yml/runs?branch=main&head_sha='+base+'&status=success&per_page=10'])).workflow_runs;
   const listArtifacts=id=>JSON.parse(gh(['api',api+'/runs/'+id+'/artifacts?per_page=100'])).artifacts;
   const download=(id,target)=>gh(['run','download',String(id),'--repo',repository,'--pattern',prefix+'*','--dir',target],60000);
-  return retrieveEvidence({repository,base,directory,listRuns,listArtifacts,download});
+  const tracked=gitPaths(['ls-tree','-r','--name-only','-z',base]);
+  return retrieveEvidence({repository,base,tracked,directory,listRuns,listArtifacts,download});
 }
 if(require.main===module) {
   try {main();}
