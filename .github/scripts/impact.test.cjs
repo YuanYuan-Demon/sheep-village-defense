@@ -350,3 +350,67 @@ test('evaluation metrics retain production input coverage and mixed/full fallbac
   assert.deepEqual(full.selected,Object.keys(suites).sort());
   assert.deepEqual(full.matrix.include.flatMap(b=>b.files).filter(f=>suites.evaluationMetrics.tests.includes(f)).sort(),[...suites.evaluationMetrics.tests].sort());
 });
+
+test('board geometry test-only changes select the complete independent suite',()=>{
+  const expected=[
+    'defense-planner/tests/battle-path-helpers.test.cjs',
+    'defense-planner/tests/grid-geometry.test.cjs',
+    'defense-planner/tests/route-graph.test.cjs',
+    'defense-planner/tests/terrain.test.cjs'
+  ];
+  assert.deepEqual([...suites.boardGeometry.tests].sort(),expected);
+  assert.deepEqual(suites.boardGeometry.inputs,suites.simulation.inputs);
+  for(const file of expected) {
+    assert.ok(!suites.simulation.tests.includes(file),file);
+    const p=plan([file],'staged');
+    assert.equal(p.stagedApplied,true,file);
+    assert.equal(p.strategy,'staged-low-risk',file);
+    assert.deepEqual(p.candidate,['boardGeometry'],file);
+    assert.deepEqual(p.selected,['boardGeometry'],file);
+    assert.deepEqual(p.shadowSelected,Object.keys(suites).sort(),file);
+    assert.equal(p.selectedRegressionCount,4,file);
+    assert.equal(p.quick,true,file);
+    assert.equal(p.regression,true,file);
+    for(const job of ['data','audit','client','determinism','build']) assert.equal(p[job],false,job);
+    assert.deepEqual(p.matrix.include,[{id:'node-1',ffmpeg:false,files:expected}],file);
+    assert.deepEqual(plan([file],'shadow').selected,p.shadowSelected,file);
+  }
+  assert.deepEqual(plan(expected,'staged').selected,['boardGeometry']);
+  const union=plan([expected[0],suites.pathfinding.tests[0]],'staged');
+  assert.equal(union.stagedApplied,true);
+  assert.deepEqual(union.selected,['boardGeometry','pathfinding']);
+  assert.equal(union.selectedRegressionCount,7);
+});
+
+test('board geometry preserves simulation production coverage and mixed/full fallback',()=>{
+  for(const file of [
+    'defense-planner/src/simulation/grid-geometry.ts',
+    'defense-planner/src/simulation/terrain.ts',
+    'defense-planner/src/simulation/route-graph.ts',
+    'defense-planner/src/simulation/battle-path-helpers.ts',
+    'defense-planner/src/simulation/battle.ts',
+    'defense-planner/src/data/data.js',
+    'data/maps/terrain-types.json',
+    'defense-planner/tsconfig.json'
+  ]) {
+    const p=plan([file],'staged');
+    assert.ok(p.candidate.includes('boardGeometry'),file);
+    assert.ok(p.candidate.includes('simulation'),file);
+    assert.equal(p.stagedApplied,false,file);
+    assert.deepEqual(p.selected,Object.keys(suites).sort(),file);
+  }
+  for(const files of [
+    [suites.boardGeometry.tests[0],suites.simulation.tests[0]],
+    [suites.boardGeometry.tests[0],'defense-planner/src/simulation/grid-geometry.ts'],
+    [suites.boardGeometry.tests[1],'.github/config/test-suites.json']
+  ]) {
+    const p=plan(files,'staged');
+    assert.equal(p.stagedApplied,false,files.join(','));
+    assert.deepEqual(p.selected,p.shadowSelected,files.join(','));
+    assert.deepEqual(p.selected,Object.keys(suites).sort());
+  }
+  const full=plan([],'staged',true);
+  assert.equal(full.stagedApplied,false);
+  assert.deepEqual(full.selected,Object.keys(suites).sort());
+  assert.deepEqual(full.matrix.include.flatMap(b=>b.files).filter(f=>suites.boardGeometry.tests.includes(f)).sort(),[...suites.boardGeometry.tests].sort());
+});
