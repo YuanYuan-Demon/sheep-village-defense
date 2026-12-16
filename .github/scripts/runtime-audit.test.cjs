@@ -46,11 +46,12 @@ test('native subprocess observes CJS, dynamic ESM, file access and child/worker 
   assert.ok(result.unknown.includes('opaque-execution-boundary:worker_threads'));
 });
 
-test('data and planner roots are discovered separately; unsupported groups fail closed',()=>{
+test('data, audit and planner roots are discovered separately; unsupported groups fail closed',()=>{
   const data='data/tests/source.test.cjs',planner='defense-planner/tests/battle.test.cjs',audit='tools/flash-audit/bytecode.test.cjs';
   assert.deepEqual(auditRoots([data,planner,audit]),[planner]);
   assert.deepEqual(auditRoots([data,planner,audit],'data'),[data]);
-  assert.throws(()=>auditRoots([data],'audit'),/Unsupported/);
+  assert.deepEqual(auditRoots([data,planner,audit],'audit'),[audit]);
+  assert.throws(()=>auditRoots([data],'client'),/Unsupported/);
 });
 test('data TAP summary refuses missing and duplicate counts',()=>{
   const report='# tests 2\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n';
@@ -76,4 +77,24 @@ test('data native trace uses repository root cwd and does not accept skipped tes
   const skipped=await runTest(skip,path.join(temporary,'output'),opts);
   assert.equal(skipped.code,0);assert.equal(skipped.passed,false);assert.equal(skipped.testCounts.skipped,1);
   await assert.rejects(runTest(file,path.join(temporary,'output'),{repositoryRoot,tracked}),/Invalid runtime trace root/);
+});
+
+test('flash audit native trace retains repository cwd, observes dependencies, and rejects skipped tests',async t=>{
+  const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'sheep-flash-audit-trace-'));
+  t.after(()=>fs.rmSync(temporary,{recursive:true,force:true}));
+  const repositoryRoot=path.join(temporary,'repo'),directory=path.join(repositoryRoot,'tools/flash-audit');
+  fs.mkdirSync(directory,{recursive:true});fs.mkdirSync(path.join(repositoryRoot,'archive'),{recursive:true});
+  const file='tools/flash-audit/source.test.cjs',skip='tools/flash-audit/skip.test.cjs',resource='archive/source.swf',dependency='tools/flash-audit/helper.mjs';
+  fs.writeFileSync(path.join(repositoryRoot,resource),'fixture');
+  fs.writeFileSync(path.join(repositoryRoot,dependency),'export const value=2;');
+  fs.writeFileSync(path.join(repositoryRoot,file),
+    "const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');test('audit cwd',async()=>{assert.equal(fs.readFileSync('archive/source.swf','utf8'),'fixture');assert.equal((await import('./helper.mjs')).value,2);});");
+  fs.writeFileSync(path.join(repositoryRoot,skip),"require('node:test')('skipped',{skip:true},()=>{});");
+  const tracked=[file,skip,resource,dependency],opts={repositoryRoot,tracked,group:'audit',env:{...process.env,NODE_TEST_CONTEXT:'child-v8'}};
+  const result=await runTest(file,path.join(temporary,'output'),opts);
+  assert.equal(result.passed,true,JSON.stringify(result));assert.equal(result.testCounts.pass,1);
+  assert.ok(result.observed.includes(resource));assert.ok(result.observed.includes(dependency));
+  const skipped=await runTest(skip,path.join(temporary,'output'),opts);
+  assert.equal(skipped.code,0);assert.equal(skipped.passed,false);assert.equal(skipped.testCounts.skipped,1);
+  await assert.rejects(runTest(file,path.join(temporary,'output'),{repositoryRoot,tracked,group:'data'}),/Invalid runtime trace root/);
 });
