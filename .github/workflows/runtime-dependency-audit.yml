@@ -1,5 +1,7 @@
 name: Runtime dependency evidence
 on:
+  push:
+    branches: [main]
   pull_request:
     branches: [main]
     paths:
@@ -11,6 +13,10 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# Only superseded main push audits are cancelled; PR/manual audits stay independent.
+concurrency:
+  group: runtime-dependency-evidence-${{ github.event_name == 'push' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 jobs:
   trace:
     name: Runtime dependency evidence (shard ${{ matrix.index }})
