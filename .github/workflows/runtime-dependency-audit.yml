@@ -109,3 +109,34 @@ jobs:
           path: ${{ runner.temp }}/runtime-flash-audit/
           if-no-files-found: warn
           retention-days: 14
+
+  client:
+    name: Runtime dependency evidence (client-unit)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .github/node-version
+          package-manager-cache: false
+      - run: npm ci --prefix .github/ci-deps
+      - name: Install client dependencies as in formal CI
+        run: npm ci
+        working-directory: game-client
+      - name: Ensure native media dependencies
+        uses: ./.github/actions/setup-ffmpeg
+      - name: Install Chromium as in formal client CI
+        run: npx playwright-core install chromium
+        working-directory: game-client
+      - name: Collect client Node unit test root observations
+        run: node .github/scripts/runtime-audit.cjs "${{ runner.temp }}/runtime-client-audit" 0 1 client
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: runtime-client-unit-observations
+          path: ${{ runner.temp }}/runtime-client-audit/
+          if-no-files-found: warn
+          retention-days: 14

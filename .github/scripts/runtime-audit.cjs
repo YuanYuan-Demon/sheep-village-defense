@@ -30,7 +30,7 @@ function traceSummary(file,records,tracked) {
 }
 
 function auditRoots(tracked,group='regression') {
-  if(!['regression','data','audit'].includes(group))throw Error('Unsupported runtime audit group: '+group);
+  if(!['regression','data','audit','client'].includes(group))throw Error('Unsupported runtime audit group: '+group);
   return discoverTests(tracked)[group];
 }
 function parseTapCounts(log) {
@@ -45,7 +45,7 @@ function parseTapCounts(log) {
 }
 async function runTest(file,output,{repositoryRoot=root,tracked=gitPaths(['ls-files','-z']),env=process.env,group='regression'}={}) {
   if(!auditRoots(tracked,group).includes(file))throw Error('Invalid runtime trace root for '+group+': '+file);
-  const {cwd}=buildExecutionPlan(group,JSON.stringify([file]),tracked,repositoryRoot);
+  const {cwd}=buildExecutionPlan(group==='client'?'client-unit':group,JSON.stringify([file]),tracked,repositoryRoot);
   const id=crypto.createHash('sha256').update(file).digest('hex').slice(0,24);
   const directory=path.resolve(output,id);
   fs.mkdirSync(directory,{recursive:true});
@@ -82,7 +82,7 @@ async function runTest(file,output,{repositoryRoot=root,tracked=gitPaths(['ls-fi
 async function main() {
   const output=process.argv[2],index=Number(process.argv[3]??0),total=Number(process.argv[4]??1);
   const group=process.argv[5]??'regression';
-  if(!output)throw Error('Usage: runtime-audit.cjs output-directory [zero-based shard] [shard count] [regression|data|audit]');
+  if(!output)throw Error('Usage: runtime-audit.cjs output-directory [zero-based shard] [shard count] [regression|data|audit|client]');
   const directory=path.resolve(output),tracked=gitPaths(['ls-files','-z']);
   fs.mkdirSync(directory,{recursive:true});
   const all=auditRoots(tracked,group),files=shardFiles(all,index,total);
@@ -106,7 +106,7 @@ async function main() {
     }
   }
   const report={schema:1,kind:group==='regression'?'runtime-observations-only':'runtime-'+group+'-observations-only',commit:gitPaths(['rev-parse','HEAD'])[0].trim(),
-    node:process.version,index,total,...(group==='regression'?{discoveredPlannerRoots:all.length}:{group,[group==='data'?'discoveredDataRoots':'discoveredAuditRoots']:all.length}),files,
+    node:process.version,index,total,...(group==='regression'?{discoveredPlannerRoots:all.length}:{group,[{data:'discoveredDataRoots',audit:'discoveredAuditRoots',client:'discoveredClientRoots'}[group]]:all.length}),files,
     passed:rows.filter(row=>row.passed).length,failed:rows.filter(row=>!row.passed).length,rows};
   fs.writeFileSync(path.join(directory,'report.json'),JSON.stringify(report,null,2)+'\n');
   console.log(JSON.stringify({...(group!=='regression'?{group}:{}),index,total,roots:files.length,passed:report.passed,failed:report.failed,
