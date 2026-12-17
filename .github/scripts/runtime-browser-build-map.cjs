@@ -35,7 +35,7 @@ function browserBuildPlugin(kind,{directory=process.env.CI_BROWSER_BUILD_MAP_DIR
       fs.writeFileSync(path.join(directory,crypto.randomUUID()+'.json'),JSON.stringify({schema:1,commit:identity,node:process.version,chunks})+'\n',{flag:'wx'});
     }}};
 }
-function joinObservations({browser,records,repositoryRoot,distRoot,tracked,commit}) {
+function joinObservations({browser,records,repositoryRoot,distRoot,tracked,commit,artifactDigest}) {
   if(browser?.schema!==1||browser.kind!=='browser-generated-observations-only'||browser.commit!==commit||
      browser.node!==process.version||!/^[0-9a-f]{40}$/i.test(commit||'')||!Array.isArray(browser.generatedPaths))
     throw Error('Invalid browser observation identity');
@@ -58,9 +58,16 @@ function joinObservations({browser,records,repositoryRoot,distRoot,tracked,commi
     if(typeof row?.path!=='string'||!row.path.startsWith(prefix)||!safePath(row.path.slice(prefix.length))||observed.has(row.path))
       throw Error('Invalid or duplicate browser generated path');
     observed.add(row.path);
-    const file=row.path.slice(prefix.length),artifact=path.join(distRoot,file);
-    if(!fs.statSync(artifact,{throwIfNoEntry:false})?.isFile())throw Error('Missing observed build artifact');
-    const digest=sha(fs.readFileSync(artifact)),matches=candidates.get(file+'\0'+digest)||[];
+    const file=row.path.slice(prefix.length);
+    let digest;
+    if(artifactDigest)digest=artifactDigest(row.path);
+    else {
+      const artifact=path.join(distRoot,file);
+      if(!fs.statSync(artifact,{throwIfNoEntry:false})?.isFile())throw Error('Missing observed build artifact');
+      digest=sha(fs.readFileSync(artifact));
+    }
+    if(!/^[0-9a-f]{64}$/.test(digest||''))throw Error('Invalid observed artifact digest');
+    const matches=candidates.get(file+'\0'+digest)||[];
     const sources=new Set(matches.flatMap(chunk=>chunk.sources)),unknown={};
     for(const chunk of matches)for(const [reason,count] of Object.entries(chunk.unknown))unknown[reason]=(unknown[reason]||0)+count;
     const methods=sorted(matches.map(chunk=>'rollup-'+chunk.kind));

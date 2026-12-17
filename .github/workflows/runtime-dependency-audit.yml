@@ -183,7 +183,7 @@ jobs:
           node-version-file: .github/node-version
           package-manager-cache: false
       - name: Test multi-environment report validation
-        run: node --test .github/scripts/runtime-node-evidence.test.cjs
+        run: node --test .github/scripts/runtime-node-evidence.test.cjs .github/scripts/runtime-client-job-evidence.test.cjs
       - uses: actions/download-artifact@v7
         with:
           pattern: runtime-*
@@ -194,5 +194,14 @@ jobs:
         with:
           name: runtime-node-validated-observations
           path: ${{ runner.temp }}/runtime-node-validated/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Cross-check browser archive and summarize client Job evidence
+        run: node .github/scripts/runtime-client-job-evidence.cjs "${{ runner.temp }}/runtime-node-input" "${{ runner.temp }}/runtime-client-job-validated/report.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: runtime-client-job-validated-observations
+          path: ${{ runner.temp }}/runtime-client-job-validated/
           if-no-files-found: error
           retention-days: 14
