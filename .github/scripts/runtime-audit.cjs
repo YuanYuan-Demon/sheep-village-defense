@@ -30,7 +30,7 @@ function traceSummary(file,records,tracked) {
 }
 
 function auditRoots(tracked,group='regression') {
-  if(!['regression','data'].includes(group))throw Error('Unsupported runtime audit group: '+group);
+  if(!['regression','data','audit'].includes(group))throw Error('Unsupported runtime audit group: '+group);
   return discoverTests(tracked)[group];
 }
 function parseTapCounts(log) {
@@ -59,7 +59,7 @@ async function runTest(file,output,{repositoryRoot=root,tracked=gitPaths(['ls-fi
   try {
     result=await new Promise((resolve,reject)=>{
       const child=spawn(process.execPath,['--require',preload,'--test','--test-isolation=none','--test-concurrency=2',
-        ...(group==='data'?['--test-reporter=tap']:[]),path.join(repositoryRoot,file)],{
+        ...(group!=='regression'?['--test-reporter=tap']:[]),path.join(repositoryRoot,file)],{
         cwd,stdio:['ignore',log,log],
         env:{...childEnv,NODE_OPTIONS:[childEnv.NODE_OPTIONS,option].filter(Boolean).join(' '),
           CI_RUNTIME_TRACE_REPO:repositoryRoot,CI_RUNTIME_TRACE_ROOT:file,CI_RUNTIME_TRACE_DIR:directory,
@@ -72,8 +72,8 @@ async function runTest(file,output,{repositoryRoot=root,tracked=gitPaths(['ls-fi
   const records=fs.readdirSync(directory).filter(name=>name.endsWith('.json'))
     .map(name=>JSON.parse(fs.readFileSync(path.join(directory,name),'utf8')));
   const summary=traceSummary(file,records,tracked);
-  // Data has optional source assertions; skipped tests cannot count as a successful audit.
-  const counts=group==='data'?parseTapCounts(fs.readFileSync(path.join(directory,'test.log'),'utf8')):null;
+  // Supplemental environments require explicit test counts; skipped tests cannot count as a successful audit.
+  const counts=group!=='regression'?parseTapCounts(fs.readFileSync(path.join(directory,'test.log'),'utf8')):null;
   const complete=!counts||(counts.tests>0&&counts.pass===counts.tests&&counts.fail===0&&
     counts.skipped===0&&counts.cancelled===0&&counts.todo===0);
   return {...summary,...result,...(counts?{testCounts:counts}:{}),passed:result.code===0&&summary.rootObserved&&records.length>0&&complete};
@@ -82,7 +82,7 @@ async function runTest(file,output,{repositoryRoot=root,tracked=gitPaths(['ls-fi
 async function main() {
   const output=process.argv[2],index=Number(process.argv[3]??0),total=Number(process.argv[4]??1);
   const group=process.argv[5]??'regression';
-  if(!output)throw Error('Usage: runtime-audit.cjs output-directory [zero-based shard] [shard count] [regression|data]');
+  if(!output)throw Error('Usage: runtime-audit.cjs output-directory [zero-based shard] [shard count] [regression|data|audit]');
   const directory=path.resolve(output),tracked=gitPaths(['ls-files','-z']);
   fs.mkdirSync(directory,{recursive:true});
   const all=auditRoots(tracked,group),files=shardFiles(all,index,total);
@@ -102,14 +102,14 @@ async function main() {
       row.outsideStatic=row.observed.filter(file=>!info.dependencies.has(file));
       row.staticUnknown=sorted(info.unknown);
       rows.push(row);console.log(JSON.stringify({file:row.file,passed:row.passed,processRecords:row.processRecords,
-        outsideStatic:row.outsideStatic,testCounts:row.testCounts,untrackedObserved:group==='data'?row.untrackedObserved:undefined,error:row.error}));
+        outsideStatic:row.outsideStatic,testCounts:row.testCounts,untrackedObserved:group!=='regression'?row.untrackedObserved:undefined,error:row.error}));
     }
   }
-  const report={schema:1,kind:group==='regression'?'runtime-observations-only':'runtime-data-observations-only',commit:gitPaths(['rev-parse','HEAD'])[0].trim(),
-    node:process.version,index,total,...(group==='regression'?{discoveredPlannerRoots:all.length}:{group,discoveredDataRoots:all.length}),files,
+  const report={schema:1,kind:group==='regression'?'runtime-observations-only':'runtime-'+group+'-observations-only',commit:gitPaths(['rev-parse','HEAD'])[0].trim(),
+    node:process.version,index,total,...(group==='regression'?{discoveredPlannerRoots:all.length}:{group,[group==='data'?'discoveredDataRoots':'discoveredAuditRoots']:all.length}),files,
     passed:rows.filter(row=>row.passed).length,failed:rows.filter(row=>!row.passed).length,rows};
   fs.writeFileSync(path.join(directory,'report.json'),JSON.stringify(report,null,2)+'\n');
-  console.log(JSON.stringify({...(group==='data'?{group}:{}),index,total,roots:files.length,passed:report.passed,failed:report.failed,
+  console.log(JSON.stringify({...(group!=='regression'?{group}:{}),index,total,roots:files.length,passed:report.passed,failed:report.failed,
     rootsWithOutsideStatic:rows.filter(row=>row.outsideStatic.length).length}));
   if(report.failed)process.exitCode=1;
 }
