@@ -22,7 +22,8 @@ function fixture(t){
 }
 test('archived browser source report is recomputed consistently without original dist bytes',t=>{
   const {archive,options}=fixture(t);
-  assert.deepEqual(validateBrowserArchive(archive,options),archive.source);
+  const {failedRequests,...validated}=validateBrowserArchive(archive,options);
+  assert.deepEqual(validated,archive.source);assert.equal(failedRequests,0);
   for(const mutate of [a=>a.browser.commit='b'.repeat(40),a=>a.browser.entry=unit,a=>a.browser.generatedPaths.pop(),
     a=>a.browser.generatedPaths[0].path='game-client/dist/../private',a=>a.source.rows.pop(),
     a=>a.source.rows[1].sha256='b'.repeat(64),a=>a.source.rows[1].sources.push(unit),
@@ -42,4 +43,12 @@ test('client job union retains browser and Node provenance without adding browse
   assert.ok(job.unknown.includes(unit+': opaque'));
   assert.deepEqual(job.unmappedArtifacts,['game-client/dist/index.html','game-client/dist/sw.js']);
   assert.deepEqual(node,before);
+});
+
+test('client job retains failed browser requests as explicit unknown evidence',t=>{
+  const {archive,options}=fixture(t);archive.browser.failed=2;
+  const browser=validateBrowserArchive(archive,options);
+  const job=clientJobEvidence({evidence:new Map([[unit,{group:'client',observed:[unit],directories:[],unknown:[]} ]])},browser);
+  assert.equal(job.browserFailedRequests,2);
+  assert.ok(job.unknown.includes('browser:failed-requests:2'));
 });

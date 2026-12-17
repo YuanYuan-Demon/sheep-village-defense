@@ -44,7 +44,7 @@ function validateBrowserArchive({browser,source,records},{base,tracked,repositor
   const expected=joinObservations({browser,records,repositoryRoot,tracked,commit:base,artifactDigest:file=>digests.get(file)});
   assert.deepEqual(source,expected,'Browser source report does not match archived build metadata');
   if(!expected.rows.some(row=>row.sources.length&&row.methods.includes('rollup-main')))throw Error('Missing main chunk mapping');
-  return expected;
+  return {...expected,failedRequests:browser.failed};
 }
 function clientJobEvidence(node,browser) {
   const client=[...node.evidence].filter(([,row])=>row.group==='client');
@@ -53,11 +53,12 @@ function clientJobEvidence(node,browser) {
   const unknown=sorted([
     ...client.flatMap(([file,row])=>row.unknown.map(reason=>file+': '+reason)),
     ...Object.keys(browser.browserUnknown).map(reason=>'browser-event:'+reason),
+    ...(browser.failedRequests?[`browser:failed-requests:${browser.failedRequests}`]:[]),
     ...browser.rows.flatMap(row=>Object.keys(row.unknown).map(reason=>row.generated+': '+reason)),
     'browser: partial-positive-source-mapping',
     'client: build-art-and-optional-planner-browser-not-fully-observed'
   ]);
-  return {job:'client',nodeRoots:sorted(client.map(([file])=>file)),browserEntry:browser.entry,
+  return {job:'client',nodeRoots:sorted(client.map(([file])=>file)),browserEntry:browser.entry,browserFailedRequests:browser.failedRequests,
     dependencies,directories:sorted(client.flatMap(([,row])=>row.directories)),unknown,
     unmappedArtifacts:sorted(browser.rows.filter(row=>!row.sources.length).map(row=>row.generated)),
     scope:'job-level-positive-observations-only'};
