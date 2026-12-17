@@ -168,3 +168,31 @@ jobs:
           path: ${{ runner.temp }}/runtime-client-browser/
           if-no-files-found: warn
           retention-days: 14
+
+  validate-node-evidence:
+    name: Validate all Node runtime evidence
+    needs: [trace, data, audit, client]
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .github/node-version
+          package-manager-cache: false
+      - name: Test multi-environment report validation
+        run: node --test .github/scripts/runtime-node-evidence.test.cjs
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: runtime-*
+          path: ${{ runner.temp }}/runtime-node-input
+      - name: Validate complete exact-checkout Node reports
+        run: node .github/scripts/runtime-node-evidence.cjs "${{ runner.temp }}/runtime-node-input" "${{ runner.temp }}/runtime-node-validated/report.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: runtime-node-validated-observations
+          path: ${{ runner.temp }}/runtime-node-validated/
+          if-no-files-found: error
+          retention-days: 14

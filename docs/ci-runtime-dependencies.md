@@ -28,3 +28,7 @@ client 组复用正式 `run-suite.cjs client-unit` 的 `game-client` 工作目�
 仅审计 build 设置 `CI_BROWSER_BUILD_MAP_DIR`，Vite main 与 worker 的 Rollup generateBundle hook 记录实际 chunk 模块 ID（仅 Git 已跟踪仓库路径；虚拟、外部、包、未跟踪/转换模块分类计数）、产物文件名和 SHA-256；元数据写在 runner 临时目录，不修改 bundle。完整 Chromium 测试后，将观察到的 dist 文件与同名且字节 SHA-256 一致的 chunk 记录连接；public 资源必须是同相对路径、Git 跟踪且字节一致才补充边。报告 source-report.json 只提供正向部分映射，原 report.json 保留，未匹配产物、生成 art、SW 生成过程及未解析模块不被当作已解决依赖。仅允许同 checkout SHA/Node 的报告，所有源路径必须跟踪；真实主 chunk 缺映射时审计失败。普通构建不开启采集；没有额外 sourcemap 或运行产物写入，不改变正式选测。Worker 映射以真实产物 hash 匹配为准，不按名称猜测；Vite 打包包含关系不等同于每个源码模块实际执行。仍待验收可选 planner 浏览器与构建脚本依赖。
 
 每份构建元数据同时记录 Git checkout SHA 和 Node 版本，join 拒绝不一致记录；原始元数据随浏览器报告一并归档，普通 Vite 构建不加载审计模块。
+
+## 多环境 Node 报告统一校验
+
+独立校验 Job 在四类采集全部成功后下载同一工作流的原始归档，复用既有四分片 regression 精确基线校验器；对 data/audit/client 逐组校验 checkout SHA、Node、发现入口集合、分组、完整行、真实测试计数、根观察、路径合法性与未知标记。全部组必须完整且无重复入口才生成 `runtime-node-validated-observations`，归档为 `validated-node-observations-only`。全部四类 Node 环境的 untrackedObserved 保留原始相对路径，并增加明确的未知原因，不加入已跟踪边；统一报告拒绝缺失该字段、越界路径或误归为未跟踪的已跟踪文件。规划器复用原四分片校验器后从原始行补充这些信息，旧版 readEvidence 的投影及正式 Scope 行为保持不变。规划器目前仍使用原退出状态和根观察校验，不具有逐根 TAP 完整计数；正式全量回归的通过计数不能替代该采集步骤的逐根计数，后续独立完善。浏览器报告独立存在，不归属到任何单测根；统一报告目前只供审计，不由正式 Scope 消费，不降低既有门禁。已合并的 planner 兼容协议不变，未完整采集时不发布统一报告。
