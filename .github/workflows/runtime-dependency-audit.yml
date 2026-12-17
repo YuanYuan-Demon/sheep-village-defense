@@ -49,3 +49,38 @@ jobs:
           path: ${{ runner.temp }}/runtime-dependency-audit/
           if-no-files-found: warn
           retention-days: 14
+
+  data:
+    name: Runtime dependency evidence (data)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .github/node-version
+          package-manager-cache: false
+      - run: npm ci --prefix .github/ci-deps
+      - name: Verify pinned original source configuration
+        shell: bash
+        run: |
+          git submodule status --recursive
+          if git submodule status --recursive | grep -Eq '^[-+U]'; then
+            echo "::error::Submodule is missing or differs from its pinned commit"
+            exit 1
+          fi
+          for name in sys_config dream_config dream_waves wavegen_freq; do
+            test -s "tdsheepvillage-view/src/assets/${name}.json"
+          done
+      - name: Collect data test root observations
+        run: node .github/scripts/runtime-audit.cjs "${{ runner.temp }}/runtime-data-audit" 0 1 data
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: runtime-data-observations
+          path: ${{ runner.temp }}/runtime-data-audit/
+          if-no-files-found: warn
+          retention-days: 14
