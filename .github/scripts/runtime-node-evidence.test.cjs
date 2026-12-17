@@ -8,7 +8,8 @@ const shared='data/source.json',untracked='tdsheepvillage-view/src/assets/sys_co
 const tracked=[...planner,...Object.values(roots),shared,'tdsheepvillage-view'];
 const options={base,node,tracked};
 const row=file=>({file,passed:true,code:0,rootObserved:true,processRecords:1,observed:[file,shared],
-  directories:['data'],unknown:['opaque-execution-boundary:worker_threads'],untrackedObserved:[]});
+  directories:['data'],unknown:['opaque-execution-boundary:worker_threads'],untrackedObserved:[],
+  testCounts:{tests:2,pass:2,fail:0,skipped:0,cancelled:0,todo:0}});
 function supplemental(group) {
   const file=roots[group];
   return {schema:1,kind:'runtime-'+group+'-observations-only',group,commit:base,node,index:0,total:1,
@@ -48,12 +49,24 @@ test('unified planner evidence retains raw untracked paths without changing the 
   assert.equal(Object.hasOwn(legacy,'untrackedObserved'),false);
   assert.deepEqual(enriched.observed,legacy.observed);
   assert.deepEqual(enriched.directories,legacy.directories);
+  assert.deepEqual(enriched.testCounts,reports[0].rows[0].testCounts);
   assert.deepEqual(enriched.untrackedObserved,[generated]);
   assert.ok(legacy.unknown.every(reason=>enriched.unknown.includes(reason)));
   assert.ok(enriched.unknown.includes('untracked-observed:'+generated));
   for(const invalid of [undefined,null,[shared],['../private'],['C:/private']]){
     reports[0].rows[0].untrackedObserved=invalid;
     assert.throws(()=>validatePlanner(reports,options),/Invalid or missing untracked observations/);
+  }
+});
+test('unified planner rejects absent or incomplete TAP counts while legacy report compatibility is unchanged',()=>{
+  for(const counts of [undefined,null,{tests:0,pass:0,fail:0,skipped:0,cancelled:0,todo:0},
+    {tests:2,pass:1,fail:0,skipped:1,cancelled:0,todo:0},
+    {tests:2,pass:2,fail:0,skipped:0,cancelled:0,todo:1},
+    {tests:2,pass:2,fail:0,skipped:0,cancelled:0},
+    {tests:2,pass:1,fail:0,skipped:0,cancelled:0,todo:0}]){
+    const reports=plannerReports();reports[0].rows[0].testCounts=counts;
+    assert.equal(validateReports(reports,options).size,4);
+    assert.throws(()=>validatePlanner(reports,options),/Invalid planner TAP counts/);
   }
 });
 test('downloaded exact checkout artifacts must cover all four Node environments, with browser separate',t=>{

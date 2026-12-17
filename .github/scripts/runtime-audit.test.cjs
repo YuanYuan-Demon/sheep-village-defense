@@ -41,6 +41,7 @@ test('native subprocess observes CJS, dynamic ESM, file access and child/worker 
   const result=await runTest(file,path.join(temporary,'output'),{repositoryRoot,tracked});
   assert.equal(result.passed,true,JSON.stringify(result));
   assert.ok(result.processRecords>=3,JSON.stringify(result));
+  assert.deepEqual(result.testCounts,{tests:1,pass:1,fail:0,skipped:0,cancelled:0,todo:0});
   for(const name of Object.keys(sources))assert.ok(result.observed.includes('defense-planner/tests/'+name),name);
   assert.ok(result.unknown.includes('opaque-execution-boundary:child_process'));
   assert.ok(result.unknown.includes('opaque-execution-boundary:worker_threads'));
@@ -55,7 +56,7 @@ test('data, audit, client and planner roots are discovered separately; unsupport
   assert.deepEqual(auditRoots([data,planner,audit,client],'client'),[client]);
   assert.throws(()=>auditRoots([data],'browser'),/Unsupported/);
 });
-test('data TAP summary refuses missing and duplicate counts',()=>{
+test('TAP summary refuses missing and duplicate counts',()=>{
   const report='# tests 2\n# pass 2\n# fail 0\n# cancelled 0\n# skipped 0\n# todo 0\n';
   assert.deepEqual(parseTapCounts(report),{tests:2,pass:2,fail:0,skipped:0,cancelled:0,todo:0});
   assert.throws(()=>parseTapCounts(report.replace('# skipped 0\n','')),/TAP count/);
@@ -121,4 +122,23 @@ test('client native trace uses game-client cwd, observes TypeScript ESM and reje
   const skipped=await runTest(skip,path.join(temporary,'output'),opts);
   assert.equal(skipped.code,0);assert.equal(skipped.passed,false);assert.equal(skipped.testCounts.skipped,1);
   await assert.rejects(runTest(file,path.join(temporary,'output'),{repositoryRoot,tracked,group:'audit'}),/Invalid runtime trace root/);
+});
+
+test('planner native audit rejects skipped and todo tests even with successful exit and observed root',async t=>{
+  const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'sheep-planner-counts-'));
+  t.after(()=>fs.rmSync(temporary,{recursive:true,force:true}));
+  const repositoryRoot=path.join(temporary,'repo'),directory=path.join(repositoryRoot,'defense-planner/tests');
+  fs.mkdirSync(directory,{recursive:true});
+  const files=['skip','todo','pass'].map(name=>'defense-planner/tests/'+name+'.test.cjs');
+  fs.writeFileSync(path.join(repositoryRoot,files[0]),"require('node:test')('skipped',{skip:true},()=>{});");
+  fs.writeFileSync(path.join(repositoryRoot,files[1]),"require('node:test')('todo',{todo:true},()=>{});");
+  fs.writeFileSync(path.join(repositoryRoot,files[2]),"require('node:test')('ok',()=>{});");
+  const options={repositoryRoot,tracked:files,env:{...process.env,NODE_TEST_CONTEXT:'child-v8'}};
+  for(const [index,key] of [[0,'skipped'],[1,'todo']]){
+    const result=await runTest(files[index],path.join(temporary,'output'),options);
+    assert.equal(result.code,0);assert.equal(result.rootObserved,true);
+    assert.equal(result.testCounts[key],1);assert.equal(result.passed,false);
+  }
+  const actual=await runTest(files[2],path.join(temporary,'output'),options);
+  assert.equal(actual.passed,true);assert.equal(actual.testCounts.pass,1);
 });
