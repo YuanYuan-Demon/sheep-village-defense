@@ -184,7 +184,7 @@ jobs:
           package-manager-cache: false
       - name: Test multi-environment report validation
         run: node --test .github/scripts/runtime-node-evidence.test.cjs .github/scripts/runtime-client-job-evidence.test.cjs
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: runtime-*
           path: ${{ runner.temp }}/runtime-node-input
