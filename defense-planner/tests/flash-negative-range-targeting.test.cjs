@@ -83,8 +83,8 @@ test('回调时目标进入同格则放弃该发',()=>{
   assert.ok(!shots.some(e=>e.frame===2||e.frame===4));
 });
 test('原版负射程格索敌、严格方向半径和回调实际目标字节码',()=>{
-  const fs=require('node:fs'),{defaultSwf,inspect}=require('../scripts/flash-combat-evidence.ts');
-  const raw=fs.readFileSync(defaultSwf),cache=new Map();
+  const {readDefaultSwf,inspect}=require('../scripts/flash-combat-reader.ts');
+  const raw=readDefaultSwf(),cache=new Map();
   const op=(cls,method,offset,name,...args)=>{
     const key=cls+'.'+method;
     if(!cache.has(key))cache.set(key,inspect(raw,cls,method));

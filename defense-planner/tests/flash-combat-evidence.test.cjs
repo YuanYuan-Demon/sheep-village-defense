@@ -1,10 +1,9 @@
 'use strict';
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
 const test = require('node:test');
-const { defaultSwf, readSwf, inspect, disassemble } = require('../scripts/flash-combat-evidence.ts');
+const { readDefaultSwf, readSwf, inspect, disassemble } = require('../scripts/flash-combat-reader.ts');
 
-const raw = fs.readFileSync(defaultSwf);
+const raw = readDefaultSwf();
 const sha = '428f1f356028f053a699fbb135ccb7330f7dd25c84d1d3445cb8f543cc042f44';
 const method = (className, name) => inspect(raw, className, name);
 function expectInstruction(result, offset, op, ...args) {

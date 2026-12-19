@@ -60,8 +60,8 @@ for(const pathMode of ['static','dynamic']){
   });
 }
 test('原版镜像随机本体、旧分身清理、生命值、失锁及寿命字节码',()=>{
-  const fs=require('node:fs'),{defaultSwf,inspect}=require('../scripts/flash-combat-evidence.ts');
-  const raw=fs.readFileSync(defaultSwf),cache=new Map();
+  const {readDefaultSwf,inspect}=require('../scripts/flash-combat-reader.ts');
+  const raw=readDefaultSwf(),cache=new Map();
   const op=(cls,method,offset,name,...args)=>{
     const key=cls+'.'+method;
     if(!cache.has(key))cache.set(key,inspect(raw,cls,method));

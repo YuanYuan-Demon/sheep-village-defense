@@ -58,9 +58,8 @@ test('无连击普通冷却在乌云期间同样暂停', () => {
 });
 
 test('原版连击延时、目标引用、同帧冷却及乌云打断字节码', () => {
-  const fs = require('node:fs');
-  const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.ts');
-  const raw = fs.readFileSync(defaultSwf);
+  const { readDefaultSwf, inspect } = require('../scripts/flash-combat-reader.ts');
+  const raw = readDefaultSwf();
   const method = (cls, name) => inspect(raw, cls, name);
   const op = (result, offset, name, ...args) => assert.deepEqual(
     result.instructions.find(row => row.offset === offset), { offset, op: name, args });

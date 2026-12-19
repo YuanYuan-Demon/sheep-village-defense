@@ -54,9 +54,8 @@ test('溅射半径严格排除相等的整数距离，落地高度零包含在�
 });
 
 test('原版溅射使用 getMonsterList、高度区间、严格水平半径与命中列表', () => {
-  const fs = require('node:fs');
-  const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.ts');
-  const raw = fs.readFileSync(defaultSwf);
+  const { readDefaultSwf, inspect } = require('../scripts/flash-combat-reader.ts');
+  const raw = readDefaultSwf();
   const method = (className, name) => inspect(raw, className, name);
   function op(result, offset, name, ...args) {
     assert.deepEqual(result.instructions.find(row => row.offset === offset), { offset, op: name, args });
