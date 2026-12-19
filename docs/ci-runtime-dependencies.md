@@ -36,3 +36,43 @@ client 组复用正式 `run-suite.cjs client-unit` 的 `game-client` 工作目�
 ## Client Job 级证据校验与并集
 
 统一校验 Job 同时验证同 checkout 的浏览器原始观察、源码报告与 Rollup 元数据；利用 producer 已对实际 dist 计算的 SHA-256 重放映射，核对所有行、源码并集和未知信息；非零请求失败数保留为 `browser:failed-requests:N` 未知原因，不会被静默忽略。该 Job 不持有原始 dist，不能声称独立重算原产物字节；public 文件仍从同 checkout 核对。客户端单测依赖与浏览器源码正向边只在 `client` Job 层取并集，保留 Node 根、浏览器入口、目录、未知原因及未映射产物；不把浏览器观察分配给单个 Node 测试，不覆盖 art、构建完整过程或可选 planner browser。独立归档 `runtime-client-job-validated-observations` 仅供审计，不进入正式 Scope，保留全量回退。
+
+## Gitlink 正向依赖试点
+
+Data 采集在固定子模块 checkout 中，依据父 Git tree 的 160000 commit 条目和对应子模块 commit 的实际普通 blob 证明内部观察路径归属于 Gitlink。聚合 Job 同样检出固定子模块、重新从 Git tree 计算并严格对照 proof；只新增父仓库 Gitlink 正向边，保留全部原始未跟踪路径和 unknown。缺失、未跟踪、符号链接或不匹配条目不映射。独立 runtime-gitlink-validated-observations 不参与正式 Scope；此试点只覆盖 Data 已固定检出的子模块，不消除其他环境或原始观察的不确定性。
+
+## 不确定依赖治理清单
+
+基于同一次已校验的四组 Node 原始报告及 Gitlink proof，逐根保存 staticUnknown、runtime unknown、目录、未跟踪路径、静态闭包外正向观察和 Gitlink proof。分类分别统计去重测试根数及根—原因关系数，按根数排序，未知新类别进入 other-static/other-runtime 并保留原文。Gitlink 已映射也不删除原始不确定性。独立 runtime-uncertainty-inventory 归档只用于确定后续治理优先级，不参与正式选测。浏览器 Job 的未知仍由独立归档保留，不混入 Node 根统计。
+
+## 目录与通配模式采集边界
+
+运行时追踪器对仓库根的目录遍历显式保留 `repository-root-directory-access` 未知原因（根不伪造为普通相对路径），而不是静默丢弃。`fs.glob`/`globSync`/`fs.promises.glob` 的输入是模式或模式数组，不作为普通目录路径记录；保留 `glob-pattern-access`，未解析匹配范围、选项或惰性迭代时不宣称已解决依赖。普通 readdir/opendir 目录观察不变。两个新未知原因进入 resource-access 分类；原始正式 Scope 和历史报告协议不变。新增原生进程测试覆盖根目录遍历、普通目录、同步与异步 glob。
+
+## 固定文件读取
+
+`semantic-dependencies.cjs` 仅在能定位 Git 跟踪文件、识别命名空间绑定，并确认全部访问都是支持的直接读取时解除对应 `file-io` 标志。CJS 可以先用 `__dirname` 定位仓库根，再拼接文件名。`const` 不能保证 CommonJS 的 `path` 对象不可变；同文件内只接受直接调用 `join`/`resolve`，方法改写、别名逃逸、mock 或其他无法证明的用法均保留 `file-io`。ESM 试点限 `import * as` 引入的 `node:fs` 和 `node:path`、`resolve(import.meta.dirname, ...相对字面量)` 和不可变常量引用。无法定位的读取、写入、别名逃逸、对象简写、重新导出以及修改 `import.meta` 等情况仍保留未知；已确认的文件边不会因同模块中还存在动态访问而删除。
+
+`flash-combat-reader.ts` 为固定归档提供 `readDefaultSwf()`，`flash-combat-evidence.ts` 保留原有导出和接受任意 `--swf` 路径的命令行入口。原有固定归档测试只依赖读取器和归档。独立的 `flash-combat-cli.test.cjs` 检查兼容导出、默认调用、显式 `--swf` 和错误退出，不把动态参数引入固定读取器。分析器没有添加业务文件白名单。
+
+## 生产源码单文件影子验证
+
+运行时审计在 `runtime-uncertainty-inventory` 归档中同时提供 `report.json` 和 `source-shadow.json`。后者按 `defense-planner/{src,scripts,web}` 下每个非声明 `.ts` 文件模拟单文件修改，要求正式计划仍完整回退。只比较规划器回归入口，不把浏览器、构建、数据再生成或其他 Job 当作 Node 测试。报告不写选测输出。
+
+先计算纯静态候选，再与同提交、完整通过校验的运行时观察（含目录边界）对照，避免把要核对的数据提前并入候选。`outsideStatic` 是不在静态依赖中的已观察入口，`outsideCandidate` 是加入静态未知保护后仍遗漏的入口，`auditUnprotected` 再排除统一审计报告中有未知的入口（`runtimeUnknown`，含未跟踪路径）。`unprotected` 仅排除正式 Scope 四分片投影中有未知的入口（`scopeRuntimeUnknown`），警告采用此口径。两者均不把观察到的正向边提前并入候选，也不假设实际 PR 一定有可用的精确基线。汇总按源码文件计数。`withoutObservation` 指没有观察到回归入口访问，不是可跳过的依据。任何零遗漏结论都仅限本次观察。
+
+在同一提交的干净检出中，`INPUT` 为含四个 `runtime-dependency-shard-*` 和 Data、Flash audit、Client Node 原始归档子目录的绝对路径，`OUT` 为仓库外的新目录。使用固定 Node 版本，在仓库根运行：
+
+```bash
+npm ci --prefix .github/ci-deps
+node --test .github/scripts/*.test.cjs
+node .github/scripts/runtime-source-shadow.cjs "$INPUT" "$OUT/source-shadow.json"
+```
+
+### 本地 P0 验收
+
+Windows、Node 24.22.3；对照点 `d1427a1` 已包含克勒蒙村回归，代码验证点 `7e4e71f`。二者均发现 95 个入口。静态未知由 51 降至 31，18 个固定归档入口及 2 个录像索引入口均定位到了文件。独立测试变更示例 `battle-progress.test.cjs` 的纯静态计划由 55 个入口降至 33 个，其中规划器由 46 降至 27 个。这是计划数量，不是运行时间；精确基线的历史观察仍可扩大候选。
+
+- CI 工具测试 97/97。正式规划器四批 550/550；运行时审计 95/95 入口，逐根执行 550 + 9 + 6 + 13 次，未跳过。逐根执行数不是去重用例数。5 条子模块路径证明归属 2 个 Data 入口，保留 21 个有运行时未知的入口。
+- 静态、动态各 640 个固定样本分别重复两次，结果一致。类型检查、数据再生成及字节校验、站点构建、合成素材 Chromium 离线测试通过。
+- 74 个源码场景，5 个存在静态闭包外访问，均由未知保护覆盖。`build-data.ts`、`flash-combat-evidence.ts`、`battle-contracts.ts`、`search-protocol.ts` 未观察到回归入口访问。此结果不能取代 GitHub 合并预览、真实单文件 PR 或其他 Job 的验证，未启用生产源码缩减。

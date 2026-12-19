@@ -13,16 +13,17 @@ if (!repo||!directory||!root||!path.isAbsolute(repo)||!path.isAbsolute(directory
   throw Error('Runtime trace requires absolute repository/output paths and a test root');
 const originalWrite=fs.writeFileSync.bind(fs);
 const resolved=new Set(),loaded=new Set(),accessed=new Set(),directories=new Set(),unknown=new Set();
-const relative=value=>{
+const relative=(value,directoryAccess=false)=>{
   if (typeof value==='number') {unknown.add('file-descriptor-access');return null;}
   if (Buffer.isBuffer(value)) value=value.toString();
   if (value instanceof URL || typeof value==='string'&&value.startsWith('file:')) value=fileURLToPath(value);
   if (typeof value!=='string') {unknown.add('non-path-resource');return null;}
   const name=path.relative(repo,path.resolve(value)).replace(/\\/g,'/');
+  if(!name&&directoryAccess)unknown.add('repository-root-directory-access');
   return name && !name.startsWith('../') && name!=='..' && !path.isAbsolute(name)?name:null;
 };
 function note(set,value) {
-  try {const file=relative(value);if(file)set.add(file);}
+  try {const file=relative(value,set===directories);if(file)set.add(file);}
   catch {unknown.add('path-normalization');}
 }
 function moduleNote(set,url) {
@@ -40,20 +41,25 @@ registerHooks({
   }
 });
 const wrapped=new WeakSet();
-function instrument(namespace,names,set) {
+function instrument(namespace,names,set,observe=args=>note(set,args[0])) {
   for (const name of names) {
     const fn=namespace[name];
     if(typeof fn!=='function'||wrapped.has(fn))continue;
-    const wrapper=function(...args){note(set,args[0]);return Reflect.apply(fn,this,args);};
+    const wrapper=function(...args){observe(args);return Reflect.apply(fn,this,args);};
     wrapped.add(wrapper);namespace[name]=wrapper;
   }
 }
 instrument(fs,['readFile','readFileSync','stat','statSync','lstat','lstatSync','access','accessSync',
   'exists','existsSync','open','openSync','createReadStream','realpath','realpathSync','readlink','readlinkSync'],accessed);
-instrument(fs,['readdir','readdirSync','opendir','opendirSync','glob','globSync'],directories);
+instrument(fs,['readdir','readdirSync','opendir','opendirSync'],directories);
+// Glob arguments are patterns (possibly arrays), not directory paths. Options,
+// traversal and lazy iteration remain opaque; never fabricate a directory edge.
+const noteGlob=()=>unknown.add('glob-pattern-access');
+instrument(fs,['glob','globSync'],directories,noteGlob);
 for(const namespace of new Set([fs.promises,require('node:fs/promises')])) {
   instrument(namespace,['readFile','stat','lstat','access','open','realpath','readlink'],accessed);
-  instrument(namespace,['readdir','opendir','glob'],directories);
+  instrument(namespace,['readdir','opendir'],directories);
+  instrument(namespace,['glob'],directories,noteGlob);
 }
 syncBuiltinESMExports();
 const sorted=set=>[...set].sort();

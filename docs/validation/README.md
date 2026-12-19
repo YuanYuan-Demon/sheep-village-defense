@@ -22,7 +22,7 @@
 | P1 | 香树镇 | [羊皮狼](https://www.bilibili.com/video/BV1Kph66BEwL/?p=7) | 1122000 | unknown | metadata-only |
 | P1 | 香树镇 | [野蛮狼](https://www.bilibili.com/video/BV1Kph66BEwL/?p=8) | 2618000 | unknown | metadata-only |
 | P0 | 香树镇 | [异变科里尔](https://www.bilibili.com/video/BV1Kph66BEwL/?p=9) | 1162000 | unknown | metadata-only |
-| P1 | 克勒蒙村 | [关底魔术师加林](https://www.bilibili.com/video/BV17r42147KB/?p=1) | 500000 | no-manual-reported | metadata-only |
+| P1 | 克勒蒙村 | [关底魔术师加林](https://www.bilibili.com/video/BV17r42147KB/?p=1) | 500000 | no-manual-reported | [frame-sampled](克勒蒙村198w录像校准-魔术师加林.md) |
 | P1 | 克勒蒙村 | [七只弹簧狼](https://www.bilibili.com/video/BV17r42147KB/?p=2) | — | unknown | metadata-only |
 | P1 | 克勒蒙村 | [运狼车](https://www.bilibili.com/video/BV17r42147KB/?p=3) | 1550000 | unknown | metadata-only |
 | P1 | 克勒蒙村 | [盗墓老二与12搬运狼](https://www.bilibili.com/video/BV17r42147KB/?p=4) | 551000 | no-manual-reported | metadata-only |
@@ -110,7 +110,7 @@
 
 ## 字段和证据等级
 
-机器可读文件： [video-index.jsonl](video-index.jsonl)。每行一个唯一录像分P/入口。未提供的字段不猜测；reportedBossHP、reportedScore、reportedCostSilver、reportedLeaks均为标题/作者/论坛报告值，非画面测量；“w”按万换算，可能为近似值。metadata-only 表示检索到视频标题、简介或分P元数据；forum-link-only 表示核对了论坛出链，视频页面本轮未能直接打开；collection-pointer 仅为合集导航；user-link-only 为用户提供链接但尚无法获取视频元数据；user-metadata 为用户提供标题等元数据、尚未独立核实；untriaged 表示验证优先级尚未判定。所有记录均未逐帧观看，无法保证当前可播放。no-manual-reported 为作者明确标注无手操，不是独立核实；unknown 不得当作挂机。
+机器可读文件： [video-index.jsonl](video-index.jsonl)。每行一个唯一录像分P/入口。未提供的字段不猜测；reportedBossHP、reportedScore、reportedCostSilver、reportedLeaks均为标题/作者/论坛报告值，非画面测量；“w”按万换算，可能为近似值。metadata-only 表示检索到视频标题、简介或分P元数据；forum-link-only 表示核对了论坛出链，视频页面本轮未能直接打开；collection-pointer 仅为合集导航；user-link-only 为用户提供链接但尚无法获取视频元数据；user-metadata 为用户提供标题等元数据、尚未独立核实；untriaged 表示验证优先级尚未判定。frame-sampled 表示关键画面已抽样核对，范围以对应校准记录为准，不代表整段逐帧验证或当前仍可播放。no-manual-reported 为作者明确标注无手操，不是独立核实；unknown 不得当作挂机。
 
 ## 逐事件观察模板
 

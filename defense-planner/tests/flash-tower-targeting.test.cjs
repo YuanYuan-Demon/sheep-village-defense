@@ -67,9 +67,8 @@ test('旧目标位于最小射程边界可继续开火，即使新列表为空',
 });
 
 test('原版三类索敌边界及 Tower.checkFire 保留目标的闭包证据', () => {
-  const fs = require('node:fs');
-  const { defaultSwf, inspect, readSwf, readAbc, disassemble } = require('../scripts/flash-combat-evidence.ts');
-  const raw = fs.readFileSync(defaultSwf);
+  const { readDefaultSwf, inspect, readSwf, readAbc, disassemble } = require('../scripts/flash-combat-reader.ts');
+  const raw = readDefaultSwf();
   const method = (cls, name) => inspect(raw, cls, name);
   const op = (result, offset, name, ...args) => assert.deepEqual(
     result.instructions.find(row => row.offset === offset), { offset, op: name, args });

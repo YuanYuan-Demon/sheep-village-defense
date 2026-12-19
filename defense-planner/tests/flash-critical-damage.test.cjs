@@ -45,9 +45,8 @@ test('非暴击仍仅对基础伤害向零截断', () => {
 });
 
 test('原版 Monster.hit 暴击取整、抗暴击倍率、独立状态倍率和 injured 最低伤害', () => {
-  const fs = require('node:fs');
-  const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.ts');
-  const raw = fs.readFileSync(defaultSwf);
+  const { readDefaultSwf, inspect } = require('../scripts/flash-combat-reader.ts');
+  const raw = readDefaultSwf();
   const method = (className, name) => inspect(raw, className, name);
   function op(result, offset, name, ...args) {
     assert.deepEqual(result.instructions.find(row => row.offset === offset), { offset, op: name, args });

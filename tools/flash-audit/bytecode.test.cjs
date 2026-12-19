@@ -1,9 +1,8 @@
 'use strict';
 const {test} = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const {defaultSwf,readSwf,readAbc,disassemble} = require('../../defense-planner/scripts/flash-combat-evidence.ts');
-const swf = readSwf(fs.readFileSync(defaultSwf));
+const {readDefaultSwf,readSwf,readAbc,disassemble} = require('../../defense-planner/scripts/flash-combat-reader.ts');
+const swf = readSwf(readDefaultSwf());
 function calls(type, method) {
   for (const entry of swf.abc) {
     const abc = readAbc(entry.bytes);

@@ -142,3 +142,30 @@ test('planner native audit rejects skipped and todo tests even with successful e
   const actual=await runTest(files[2],path.join(temporary,'output'),options);
   assert.equal(actual.passed,true);assert.equal(actual.testCounts.pass,1);
 });
+
+test('directory and glob observations retain root traversal uncertainty without inventing pattern paths',async t=>{
+  const temporary=fs.mkdtempSync(path.join(os.tmpdir(),'sheep-runtime-directories-'));
+  t.after(()=>fs.rmSync(temporary,{recursive:true,force:true}));
+  const repositoryRoot=path.join(temporary,'repo'),directory=path.join(repositoryRoot,'data/tests');
+  fs.mkdirSync(directory,{recursive:true});
+  const file='data/tests/directory.test.cjs',resource='data/config.json';
+  fs.writeFileSync(path.join(repositoryRoot,resource),'{}');
+  fs.writeFileSync(path.join(repositoryRoot,file),[
+    "const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');",
+    "test('directories',async()=>{",
+    "assert(fs.readdirSync('.').includes('data'));",
+    "assert((await fs.promises.readdir('.')).includes('data'));",
+    "const dir=await fs.promises.opendir('data');await dir.close();",
+    "assert(fs.globSync('data/*.json').includes('data/config.json')||fs.globSync('data/*.json').includes('data\\\\config.json'));",
+    "const matches=[];for await(const name of fs.promises.glob(['data/*.json'],{cwd:process.cwd()}))matches.push(name.replaceAll('\\\\','/'));",
+    "assert.deepEqual(matches,['data/config.json']);",
+    "});"
+  ].join('\n'));
+  const actual=await runTest(file,path.join(temporary,'output'),{repositoryRoot,tracked:[file,resource],group:'data'});
+  assert.equal(actual.passed,true,JSON.stringify(actual));
+  assert.ok(actual.directories.includes('data'));
+  assert.ok(actual.unknown.includes('repository-root-directory-access'));
+  assert.ok(actual.unknown.includes('glob-pattern-access'));
+  assert.ok(!actual.directories.some(value=>value.includes('*')));
+  assert.ok(!actual.directories.includes('.'));
+});

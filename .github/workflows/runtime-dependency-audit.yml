@@ -8,6 +8,12 @@ on:
       - '.github/node-version'
       - '.github/actions/setup-ffmpeg/**'
       - '.github/scripts/runtime-*.cjs'
+      - '.github/ci-deps/**'
+      - '.github/scripts/automatic-impact.cjs'
+      - '.github/scripts/cruise-adapter.cjs'
+      - '.github/scripts/dependency-graph.cjs'
+      - '.github/scripts/semantic-dependencies.cjs'
+      - '.github/scripts/test-discovery.cjs'
       - '.github/workflows/runtime-dependency-audit.yml'
       - 'docs/ci-runtime-dependencies.md'
   workflow_dispatch:
@@ -77,6 +83,8 @@ jobs:
           done
       - name: Collect data test root observations
         run: node .github/scripts/runtime-audit.cjs "${{ runner.temp }}/runtime-data-audit" 0 1 data
+      - name: Record pinned Gitlink observations
+        run: node .github/scripts/runtime-gitlink-evidence.cjs collect "${{ runner.temp }}/runtime-data-audit/report.json" "${{ runner.temp }}/runtime-data-audit/gitlink-proof.json"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -177,14 +185,20 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          submodules: recursive
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
           node-version-file: .github/node-version
           package-manager-cache: false
       - name: Test multi-environment report validation
-        run: node --test .github/scripts/runtime-node-evidence.test.cjs .github/scripts/runtime-client-job-evidence.test.cjs
-      - uses: actions/download-artifact@v7
+        run: >-
+          node --test .github/scripts/runtime-node-evidence.test.cjs
+          .github/scripts/runtime-client-job-evidence.test.cjs
+          .github/scripts/runtime-gitlink-evidence.test.cjs
+          .github/scripts/runtime-uncertainty-inventory.test.cjs
+          .github/scripts/runtime-source-shadow.test.cjs
+      - uses: actions/download-artifact@v8
         with:
           pattern: runtime-*
           path: ${{ runner.temp }}/runtime-node-input
@@ -203,5 +217,27 @@ jobs:
         with:
           name: runtime-client-job-validated-observations
           path: ${{ runner.temp }}/runtime-client-job-validated/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Validate pinned Gitlink positive edges
+        run: node .github/scripts/runtime-gitlink-evidence.cjs validate "${{ runner.temp }}/runtime-node-input" "${{ runner.temp }}/runtime-gitlink-validated/report.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: runtime-gitlink-validated-observations
+          path: ${{ runner.temp }}/runtime-gitlink-validated/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Inventory actual static and runtime uncertainty
+        run: node .github/scripts/runtime-uncertainty-inventory.cjs "${{ runner.temp }}/runtime-node-input" "${{ runner.temp }}/runtime-gitlink-validated/report.json" "${{ runner.temp }}/runtime-uncertainty/report.json"
+      - run: npm ci --prefix .github/ci-deps
+      - name: Compare production source candidates with observed regression dependencies
+        run: node .github/scripts/runtime-source-shadow.cjs "${{ runner.temp }}/runtime-node-input" "${{ runner.temp }}/runtime-uncertainty/source-shadow.json"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: runtime-uncertainty-inventory
+          path: ${{ runner.temp }}/runtime-uncertainty/
           if-no-files-found: error
           retention-days: 14

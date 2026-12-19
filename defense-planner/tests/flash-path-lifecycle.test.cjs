@@ -1,9 +1,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.ts');
-const raw = fs.readFileSync(defaultSwf);
+const { readDefaultSwf, inspect } = require('../scripts/flash-combat-reader.ts');
+const raw = readDefaultSwf();
 
 function check(method, ...rows) {
   const { instructions } = inspect(raw, 'Monster', method);

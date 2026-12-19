@@ -82,9 +82,8 @@ test('零范围护盾直接保护施法者', () => {
 });
 
 test('群疗、护盾共用原版列表资格、体宽边界及整数恢复规则', () => {
-  const fs = require('node:fs');
-  const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.ts');
-  const raw = fs.readFileSync(defaultSwf);
+  const { readDefaultSwf, inspect } = require('../scripts/flash-combat-reader.ts');
+  const raw = readDefaultSwf();
   const method = (className, name) => inspect(raw, className, name);
   const expectInstruction = (result, offset, op, ...args) => assert.deepEqual(
     result.instructions.find(row => row.offset === offset), { offset, op, args });

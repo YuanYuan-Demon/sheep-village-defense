@@ -15,6 +15,78 @@ const sources={[A]:"require('node:test')",[B]:"require('./new.test.cjs')",[C]:"r
 const tracked=[...Object.keys(sources),'docs/readme.md','.github/workflows/ci.yml','game-client/src/main.ts'];
 const graph=analyzeGraph(tracked,file=>sources[file]??'');
 const plan=(changed,options={})=>selectPlan(changed,tracked,graph,options);
+
+const reader='defense-planner/scripts/reader.ts', asset='archive/fixture.dat';
+const imports="import * as io from 'node:fs'; import * as paths from 'node:path';";
+const fixed="const archive = paths.resolve(import.meta.dirname, '..', '..', 'archive', 'fixture.dat');";
+const resourceGraph = body => analyzeGraph([A,reader,asset],file =>
+  file===A ? "require('../scripts/reader.ts')" : body);
+test('immutable ESM reads add an exact transitive file edge without a literal path hint',()=>{
+  const g=resourceGraph(imports+fixed+'const alias=archive; io.readFileSync(alias); io.statSync(archive)');
+  const result=g.closure(A);
+  assert.deepEqual([...result.dependencies].sort(),[A,reader,asset].sort());
+  assert.deepEqual([...result.unknown],[]);
+  const p=selectPlan([asset],[A,reader,asset],g);
+  assert.deepEqual(p.affected,[A]);assert.equal(p.strategy,'full-fallback');
+});
+// Share one compiler project per fixture group, not one per negative case.
+function checkReads(cases,source,check,ext='ts') {
+  const files=cases.map((_,i)=>`defense-planner/scripts/case-${i}.${ext}`);
+  const g=analyzeGraph([...files,asset],file=>source(cases[files.indexOf(file)]));
+  files.forEach((file,i)=>check(g.closure(file),file,cases[i]));
+}
+test('dynamic reads, escaping namespaces, writes and enumeration retain opacity alongside known reads',()=>{
+  checkReads(['io.readFileSync(process.argv[2])','const other=io','const obj={io}',
+    'export {io as handle}', 'io.readdirSync(archive)', 'io.writeFileSync(archive, data)',
+    'const read=io.readFileSync', 'io[method](archive)', 'import.meta.dirname = elsewhere',
+    'function f(paths){ io.readFileSync(paths.resolve(import.meta.dirname,"../../archive/fixture.dat")) }'],
+    extra=>imports+fixed+'io.readFileSync(archive);'+extra,(result,file,extra)=>{
+      assert.ok(result.dependencies.has(asset),extra);
+      assert.ok(result.unknown.has(file+': file-io'),extra);
+    });
+});
+test('ambiguous, missing and non-portable input paths cannot discharge ESM file I/O',()=>{
+  checkReads(['"../fixture.dat"','paths.resolve(process.cwd(),"archive/fixture.dat")',
+    'paths.resolve(import.meta.dirname,"../../archive/not-tracked.dat")',
+    'paths.resolve(import.meta.dirname,"../../archive",name)',
+    'paths.resolve(import.meta.dirname,"/archive/fixture.dat")',
+    'paths.resolve(import.meta.dirname,"C:fixture.dat")',
+    'paths.resolve(import.meta.dirname,"..\\\\..\\\\archive\\\\fixture.dat")'],
+    expr=>imports+'io.readFileSync('+expr+')',
+    (result,file,expr)=>assert.ok(result.unknown.has(file+': file-io'),expr));
+  const mixed=imports.replace('* as io','other, * as io')+fixed+'io.readFileSync(archive); other.readFileSync(name)';
+  assert.ok(resourceGraph(mixed).closure(A).unknown.has(reader+': file-io'));
+});
+test('CJS path composition through the repository root is exact, not an absolute-path shortcut',()=>{
+  const source="const io=require('node:fs'),p=require('node:path'),root=p.resolve(__dirname,'../..');";
+  const good="p.join(root,'archive','fixture.dat')";
+  checkReads([good,"'/__ci_repo__/archive/fixture.dat'","p.join(root,'..','fixture.dat')","p.join(root,dir,'fixture.dat')"],
+    expr=>source+'io.readFileSync('+expr+')',(result,file,expr)=>{
+      if(expr===good){assert.ok(result.dependencies.has(asset));assert.equal(result.unknown.size,0);}
+      else assert.ok(result.unknown.has(file+': file-io'),expr);
+    },'cjs');
+});
+test('mutable CommonJS path methods and escaping namespaces cannot prove fixed reads',()=>{
+  const setup="const io=require('node:fs'),p=require('node:path'),root=p.resolve(__dirname,'../..');";
+  const read="io.readFileSync(p.join(root,'archive','fixture.dat'));";
+  checkReads(["p.join=()=>process.env.TEST_INPUT", "p['resolve']=other", 'delete p.join',
+    'const alias=p; alias.join=other', 'const obj={p}', "mock.method(p,'join',other)",
+    "require('path').join=other", "const q=require('path');q.resolve=other",
+    "Object.defineProperty(p,'join',{value:other})", "require('node:path/win32').join=other"],
+    extra=>setup+extra+';'+read,(result,file,extra)=>{
+      assert.ok(result.unknown.has(file+': file-io'),extra);
+    },'cjs');
+  const files=[A,B,asset];
+  const g=analyzeGraph(files,file=>file===A ? setup+'p.join=()=>process.env.TEST_INPUT;'+read : '');
+  const result=selectPlan([B],files,g);
+  assert.equal(result.strategy,'graph-test');
+  assert.ok(result.selected.includes(A));
+  assert.equal(selectPlan([A],files,g).fallback,'opaque-changed-test');
+});
+test('unresolved or unused require bindings cannot discharge an opaque filesystem import',()=>{
+  checkReads(['','io.readFileSync(input)'],body=>"const io=require('node:fs');"+body,
+    (result,file)=>assert.ok(result.unknown.has(file+': file-io')));
+});
 test('new unregistered test selects itself, reverse consumers and every opaque root',()=>{
   const p=plan([A]);
   assert.equal(p.strategy,'graph-test');

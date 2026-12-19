@@ -91,9 +91,8 @@ test('组合回归：特殊减伤先于灵魂链接，最低伤害在两次 inju
     [[125, 1, 'soul-link', 1], [125, 0, 'direct', 1]]);
 });
 test('原版灵魂链接技能选取、分摊顺序与状态清理字节码', () => {
-  const fs = require('node:fs');
-  const { defaultSwf, inspect } = require('../scripts/flash-combat-evidence.ts');
-  const raw = fs.readFileSync(defaultSwf);
+  const { readDefaultSwf, inspect } = require('../scripts/flash-combat-reader.ts');
+  const raw = readDefaultSwf();
   const method = (cls, name) => inspect(raw, cls, name);
   const op = (result, offset, name, ...args) => assert.deepEqual(
     result.instructions.find(row => row.offset === offset), { offset, op: name, args });

@@ -1,10 +1,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const { defaultSwf, readSwf, inspect } = require('../scripts/flash-combat-evidence.ts');
+const { readDefaultSwf, readSwf, inspect } = require('../scripts/flash-combat-reader.ts');
 
-const raw = fs.readFileSync(defaultSwf);
+const raw = readDefaultSwf();
 
 function expectInstruction(result, offset, op, ...args) {
   assert.deepEqual(result.instructions.find(row => row.offset === offset), { offset, op, args });

@@ -128,11 +128,22 @@ export function engine(root: string) {
   const commit = git(['rev-parse', 'HEAD']), dirty = Boolean(git(['status', '--porcelain']));
   if (dirty) throw Error('Engine worktree must be clean; write reports outside it');
   const planner = path.join(root, 'defense-planner');
-  // Historical clean worktrees predate the source migration.
+  type Battle = typeof import('../src/simulation/battle.ts').default;
+  type Stability = typeof import('../src/evaluation/stability.ts').default;
+  // The diagnostic workflow pins a pre-CommonJS engine. Its scripts register
+  // globals in order, unlike the later JS and TS modules used by normal CI.
+  if (commit === '025e4d9570dc8b85b8de16011eb5089731adf831') {
+    for (const file of ['data/data.js', 'data/terrain-data.js', 'simulation/battle.js', 'evaluation/stability.js'])
+      requireEngine(path.join(planner, 'src', file));
+    const { Battle: B, Stability: S } = globalThis as typeof globalThis & { Battle?: Battle; Stability?: Stability };
+    if (typeof B?.simulate !== 'function' || typeof S?.prepareTraceReview !== 'function')
+      throw Error('Pinned diagnostic engine failed to initialize');
+    return { planner, commit, dirty, B, S };
+  }
   const battle = path.join(planner, 'src/simulation/battle.ts');
-  const B = requireEngine(fs.existsSync(battle) ? battle : path.join(planner, 'src/simulation/battle.js')) as typeof import('../src/simulation/battle.ts').default;
+  const B = requireEngine(fs.existsSync(battle) ? battle : path.join(planner, 'src/simulation/battle.js')) as Battle;
   const stability = path.join(planner, 'src/evaluation/stability.ts');
-  const S = requireEngine(fs.existsSync(stability) ? stability : path.join(planner, 'src/evaluation/stability.js')) as typeof import('../src/evaluation/stability.ts').default;
+  const S = requireEngine(fs.existsSync(stability) ? stability : path.join(planner, 'src/evaluation/stability.js')) as Stability;
   return { planner, commit, dirty, B, S };
 }
 function run(root: string, selection: readonly SelectedWave[] | null, trace = false, emitEvent?: (event: BattleEvent & SelectedWave) => void, pathMode: BattlePathMode = 'static') {
