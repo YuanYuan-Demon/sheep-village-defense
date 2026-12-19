@@ -30,7 +30,7 @@ Windows 原生环境是主要开发及验收环境，性能对照优先保持硬
 - `run-suite.cjs` 执行 Scope 提供的精确 regression 文件列表，拒绝空、重复、未跟踪、跨环境或未知入口；独立 Node 进程、并发 2、原工作目录不变。明确媒体依赖进入 native-media；其他存在未知依赖的批次也检查 FFmpeg。最多四个批次，每个回归文件恰好一次。
 - 独立 Dependency shadow audit 保存 schema 4 文件级证据、原始未知来源、四种执行环境及全体自动发现测试的逐文件假想选择。旧 AST 与库增强分析在同一工作树对照；类型引用、静态路径提示不等于实际运行时加载，假想场景不能代替真实 Canary。未知依赖不得视作无依赖。
 - #133 自动执行器 CI：34/34 基础设施单测、549/549 规划器回归；#134 自动 Scope CI：42/42、549/549，94 个发现根、85 个规划器文件；影子审计 #49710145207 94 个假想场景未发现已知静态影响越界，50 个根仍不确定。正式 auto 已于 #134 合并至 main。临时 #136 新文件免注册 Canary 独立验收，不合并临时断言。历史人工 staged Canary 的结果保留在相应 PR（#91/#92/#95/#98/#101/#103/#105/#110/#112/#120/#128/#130/#132），不再作为现行策略。旧注册表已在 #136 真实 Canary 验收及 #137 完整验证后删除。
-- 生产源文件图级收窄尚未验收；#138 已合并运行时正向证据融合，#139 真实 Canary 验证 affected 3→4 且未减少候选与选测集合。仍不使用缺失的动态观察作为负面证据。保留全部确定性、构建、数据字节、客户端、审计及质量门禁。
+- #138 已合并运行时正向证据融合，#139 真实 Canary 验证 affected 3→4 且未减少候选与选测集合。固定文件读取可在路径和调用均可证明时加入静态依赖；动态读取、目录遍历、glob 和命令行输入仍保留不确定性。生产源码的[单文件影子报告](ci-runtime-dependencies.md#生产源码单文件影子验证)独立对照实际观察；未观察到不代表无依赖。生产源码继续全量回退，保留确定性、构建、数据字节、客户端、审计及质量门禁。
 
 ## 回归与数据验证
 
@@ -104,7 +104,7 @@ main 推送、规划器相关 PR 及手动 CI 运行 `npm run build:site`；仅 
 
 ## Actions 依赖维护
 
-保留 checkout、setup-node、upload-artifact v7（Action 自身 Node.js 24），常规项目 CI 的精确 Node.js 版本统一由 `.github/node-version` 固定（当前 24.22.3），各工作流仍直接使用 `actions/setup-node` 以保留依赖更新可见性，禁用无需使用的包管理器缓存。FFmpeg/FFprobe 的 Windows 安装与可用性检查统一由 `.github/actions/setup-ffmpeg/action.yml` 提供；正式回归仍仅在 `matrix.ffmpeg` 为真时执行，客户端与运行时审计仍无条件执行。共同版本文件及相关 action 的修改继续触发对应审计，生产全量回退不变。Dependabot 每周分组检查 Actions 依赖，最多同时打开 3 个更新 PR，不自动合并。
+下载归档使用 `actions/download-artifact@v8`，保留默认摘要不匹配即失败的行为。保留 checkout、setup-node、upload-artifact v7（Action 自身 Node.js 24），常规项目 CI 的精确 Node.js 版本统一由 `.github/node-version` 固定（当前 24.22.3），各工作流仍直接使用 `actions/setup-node` 以保留依赖更新可见性，禁用无需使用的包管理器缓存。FFmpeg/FFprobe 的 Windows 安装与可用性检查统一由 `.github/actions/setup-ffmpeg/action.yml` 提供；正式回归仍仅在 `matrix.ffmpeg` 为真时执行，客户端与运行时审计仍无条件执行。共同版本文件及相关 action 的修改继续触发对应审计，生产全量回退不变。Dependabot 每周分组检查 Actions 依赖，最多同时打开 3 个更新 PR，不自动合并。
 
 ## 运行时正向证据接入
 
