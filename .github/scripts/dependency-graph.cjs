@@ -81,7 +81,7 @@ function scan(file, source, tracked, { semantic, module, legacy=false }={}) {
   }
   function visit(n) {
     if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier)
-      reference(literal(n.moduleSpecifier));
+      reference(literal(n.moduleSpecifier), false, n);
     if (ts.isImportEqualsDeclaration(n) && ts.isExternalModuleReference(n.moduleReference))
       reference(literal(n.moduleReference.expression));
     if (ts.isCallExpression(n)) {
