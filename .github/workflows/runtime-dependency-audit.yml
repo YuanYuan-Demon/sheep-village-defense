@@ -8,6 +8,12 @@ on:
       - '.github/node-version'
       - '.github/actions/setup-ffmpeg/**'
       - '.github/scripts/runtime-*.cjs'
+      - '.github/ci-deps/**'
+      - '.github/scripts/automatic-impact.cjs'
+      - '.github/scripts/cruise-adapter.cjs'
+      - '.github/scripts/dependency-graph.cjs'
+      - '.github/scripts/semantic-dependencies.cjs'
+      - '.github/scripts/test-discovery.cjs'
       - '.github/workflows/runtime-dependency-audit.yml'
       - 'docs/ci-runtime-dependencies.md'
   workflow_dispatch:
@@ -186,7 +192,12 @@ jobs:
           node-version-file: .github/node-version
           package-manager-cache: false
       - name: Test multi-environment report validation
-        run: node --test .github/scripts/runtime-node-evidence.test.cjs .github/scripts/runtime-client-job-evidence.test.cjs .github/scripts/runtime-gitlink-evidence.test.cjs .github/scripts/runtime-uncertainty-inventory.test.cjs
+        run: >-
+          node --test .github/scripts/runtime-node-evidence.test.cjs
+          .github/scripts/runtime-client-job-evidence.test.cjs
+          .github/scripts/runtime-gitlink-evidence.test.cjs
+          .github/scripts/runtime-uncertainty-inventory.test.cjs
+          .github/scripts/runtime-source-shadow.test.cjs
       - uses: actions/download-artifact@v8
         with:
           pattern: runtime-*
@@ -220,7 +231,11 @@ jobs:
 
       - name: Inventory actual static and runtime uncertainty
         run: node .github/scripts/runtime-uncertainty-inventory.cjs "${{ runner.temp }}/runtime-node-input" "${{ runner.temp }}/runtime-gitlink-validated/report.json" "${{ runner.temp }}/runtime-uncertainty/report.json"
+      - run: npm ci --prefix .github/ci-deps
+      - name: Compare production source candidates with observed regression dependencies
+        run: node .github/scripts/runtime-source-shadow.cjs "${{ runner.temp }}/runtime-node-input" "${{ runner.temp }}/runtime-uncertainty/source-shadow.json"
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
           name: runtime-uncertainty-inventory
           path: ${{ runner.temp }}/runtime-uncertainty/
