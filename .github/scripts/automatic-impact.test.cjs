@@ -66,6 +66,23 @@ test('CJS path composition through the repository root is exact, not an absolute
       else assert.ok(result.unknown.has(file+': file-io'),expr);
     },'cjs');
 });
+test('mutable CommonJS path methods and escaping namespaces cannot prove fixed reads',()=>{
+  const setup="const io=require('node:fs'),p=require('node:path'),root=p.resolve(__dirname,'../..');";
+  const read="io.readFileSync(p.join(root,'archive','fixture.dat'));";
+  checkReads(["p.join=()=>process.env.TEST_INPUT", "p['resolve']=other", 'delete p.join',
+    'const alias=p; alias.join=other', 'const obj={p}', "mock.method(p,'join',other)",
+    "require('path').join=other", "const q=require('path');q.resolve=other",
+    "Object.defineProperty(p,'join',{value:other})", "require('node:path/win32').join=other"],
+    extra=>setup+extra+';'+read,(result,file,extra)=>{
+      assert.ok(result.unknown.has(file+': file-io'),extra);
+    },'cjs');
+  const files=[A,B,asset];
+  const g=analyzeGraph(files,file=>file===A ? setup+'p.join=()=>process.env.TEST_INPUT;'+read : '');
+  const result=selectPlan([B],files,g);
+  assert.equal(result.strategy,'graph-test');
+  assert.ok(result.selected.includes(A));
+  assert.equal(selectPlan([A],files,g).fallback,'opaque-changed-test');
+});
 test('unresolved or unused require bindings cannot discharge an opaque filesystem import',()=>{
   checkReads(['','io.readFileSync(input)'],body=>"const io=require('node:fs');"+body,
     (result,file)=>assert.ok(result.unknown.has(file+': file-io')));

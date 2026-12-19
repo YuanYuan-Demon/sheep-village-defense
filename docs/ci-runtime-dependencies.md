@@ -51,15 +51,15 @@ Data 采集在固定子模块 checkout 中，依据父 Git tree 的 160000 commi
 
 ## 固定文件读取
 
-`semantic-dependencies.cjs` 仅在能定位 Git 跟踪文件、识别命名空间绑定，并确认全部访问都是支持的直接读取时解除对应 `file-io` 标志。CJS 可以先用 `__dirname` 定位仓库根，再拼接文件名。ESM 试点限 `import * as` 引入的 `node:fs` 和 `node:path`、`resolve(import.meta.dirname, ...相对字面量)` 和不可变常量引用。无法定位的读取、写入、别名逃逸、对象简写、重新导出以及修改 `import.meta` 等情况仍保留未知；已确认的文件边不会因同模块中还存在动态访问而删除。
+`semantic-dependencies.cjs` 仅在能定位 Git 跟踪文件、识别命名空间绑定，并确认全部访问都是支持的直接读取时解除对应 `file-io` 标志。CJS 可以先用 `__dirname` 定位仓库根，再拼接文件名。`const` 不能保证 CommonJS 的 `path` 对象不可变；同文件内只接受直接调用 `join`/`resolve`，方法改写、别名逃逸、mock 或其他无法证明的用法均保留 `file-io`。ESM 试点限 `import * as` 引入的 `node:fs` 和 `node:path`、`resolve(import.meta.dirname, ...相对字面量)` 和不可变常量引用。无法定位的读取、写入、别名逃逸、对象简写、重新导出以及修改 `import.meta` 等情况仍保留未知；已确认的文件边不会因同模块中还存在动态访问而删除。
 
-`flash-combat-reader.ts` 为固定归档提供 `readDefaultSwf()`，`flash-combat-evidence.ts` 保留原有导出和接受任意 `--swf` 路径的命令行入口。测试依赖读取器和归档，不依赖 CLI 参数。分析器没有添加业务文件白名单。
+`flash-combat-reader.ts` 为固定归档提供 `readDefaultSwf()`，`flash-combat-evidence.ts` 保留原有导出和接受任意 `--swf` 路径的命令行入口。原有固定归档测试只依赖读取器和归档。独立的 `flash-combat-cli.test.cjs` 检查兼容导出、默认调用、显式 `--swf` 和错误退出，不把动态参数引入固定读取器。分析器没有添加业务文件白名单。
 
 ## 生产源码单文件影子验证
 
 运行时审计在 `runtime-uncertainty-inventory` 归档中同时提供 `report.json` 和 `source-shadow.json`。后者按 `defense-planner/{src,scripts,web}` 下每个非声明 `.ts` 文件模拟单文件修改，要求正式计划仍完整回退。只比较规划器回归入口，不把浏览器、构建、数据再生成或其他 Job 当作 Node 测试。报告不写选测输出。
 
-先计算纯静态候选，再与同提交、完整通过校验的运行时观察（含目录边界）对照，避免把要核对的数据提前并入候选。`outsideStatic` 是不在静态依赖中的已观察入口，`outsideCandidate` 是加入静态未知保护后仍遗漏的入口，`unprotected` 再排除自身带有运行时未知的入口。汇总按源码文件计数。`withoutObservation` 指没有观察到回归入口访问，不是可跳过的依据。任何零遗漏结论都仅限本次观察。
+先计算纯静态候选，再与同提交、完整通过校验的运行时观察（含目录边界）对照，避免把要核对的数据提前并入候选。`outsideStatic` 是不在静态依赖中的已观察入口，`outsideCandidate` 是加入静态未知保护后仍遗漏的入口，`auditUnprotected` 再排除统一审计报告中有未知的入口（`runtimeUnknown`，含未跟踪路径）。`unprotected` 仅排除正式 Scope 四分片投影中有未知的入口（`scopeRuntimeUnknown`），警告采用此口径。两者均不把观察到的正向边提前并入候选，也不假设实际 PR 一定有可用的精确基线。汇总按源码文件计数。`withoutObservation` 指没有观察到回归入口访问，不是可跳过的依据。任何零遗漏结论都仅限本次观察。
 
 在同一提交的干净检出中，`INPUT` 为含四个 `runtime-dependency-shard-*` 和 Data、Flash audit、Client Node 原始归档子目录的绝对路径，`OUT` 为仓库外的新目录。使用固定 Node 版本，在仓库根运行：
 

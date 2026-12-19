@@ -29,16 +29,6 @@ function localSymbol(checker, expr) {
      ts.isImportEqualsDeclaration(d)) &&
     d.name && ts.isIdentifier(d.name) && d.name.text === expr.text) ? symbol : undefined;
 }
-function importedNamespace(checker, expr, modules) {
-  if (!expr || !ts.isIdentifier(expr)) return false;
-  const symbol = localSymbol(checker, expr);
-  if (symbol?.declarations?.length !== 1) return false;
-  const decl = symbol.declarations[0];
-  return constDecl(decl) && decl.initializer && ts.isCallExpression(decl.initializer) &&
-    identifier(decl.initializer.expression, 'require') && !localSymbol(checker, decl.initializer.expression) &&
-    modules.includes(literal(decl.initializer.arguments[0]));
-}
-
 function namespaceFrom(decl, spec) {
   return !!decl && ts.isNamespaceImport(decl) && !decl.parent.isTypeOnly && !decl.parent.name &&
     literal(decl.parent.parent.moduleSpecifier) === spec;
@@ -71,7 +61,8 @@ function esmPath(file, expr, checker, tracked) {
 
 function fileReads(file, ast, checker, tracked, resolvePaths) {
   const known = new Set(), handled = new Set(), fsBindings = new Map();
-  let opaqueMeta = false;
+  const pathBindings = new Map();
+  let opaqueMeta = false, opaquePath = false;
   // Only immutable namespace bindings and whitelisted direct read calls can
   // discharge opacity. Destructuring, mutation, aliasing, unknown reads,
   // directory enumeration and writes stay opaque.
@@ -82,6 +73,20 @@ function fileReads(file, ast, checker, tracked, resolvePaths) {
       const access = n.parent;
       if (!ts.isPropertyAccessExpression(access) || access.name.text !== 'dirname' ||
           !ts.isCallExpression(access.parent) || access.parent.arguments[0] !== access) opaqueMeta = true;
+    }
+    // All CommonJS path bindings can refer to the same mutable object.
+    // Also treat unbound requires, platform aliases and exports as escapes.
+    if (ts.isCallExpression(n) && (identifier(n.expression, 'require') ||
+        n.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'require')) &&
+        /^(?:node:)?path(?:\/(?:win32|posix))?$/.test(literal(n.arguments[0]))) {
+      const decl = n.parent;
+      const symbol = constDecl(decl) && decl.initializer === n && localSymbol(checker, decl.name);
+      if (symbol && symbol.declarations?.length === 1 && symbol.declarations[0] === decl &&
+          identifier(n.expression, 'require') && !localSymbol(checker, n.expression) &&
+          ['path','node:path'].includes(literal(n.arguments[0])) &&
+          !(ts.getCombinedModifierFlags(decl) & ts.ModifierFlags.Export)) pathBindings.set(symbol, decl);
+      else opaquePath = true;
     }
     if (namespaceFrom(n, 'node:fs')) {
       const symbol = localSymbol(checker, n.name);
@@ -131,7 +136,7 @@ function fileReads(file, ast, checker, tracked, resolvePaths) {
     }
     if (ts.isCallExpression(expr) && ts.isPropertyAccessExpression(expr.expression)) {
       const {expression:receiver,name}=expr.expression;
-      if (['join','resolve'].includes(name.text) && importedNamespace(checker,receiver,['path','node:path'])) {
+      if (['join','resolve'].includes(name.text) && ts.isIdentifier(receiver) && pathBindings.has(localSymbol(checker,receiver))) {
         const args=expr.arguments.map(arg=>evaluate(arg,next));
         if (!args.length || args.some(arg=>typeof arg!=='string') ||
             !(args[0]===repo || args[0].startsWith(anchor)) ||
@@ -152,6 +157,13 @@ function fileReads(file, ast, checker, tracked, resolvePaths) {
       // Shorthand and export specifiers have their own property/alias symbols.
       const symbol = ts.isShorthandPropertyAssignment(n.parent) ? checker.getShorthandAssignmentValueSymbol(n.parent) :
         ts.isExportSpecifier(n.parent) ? checker.getExportSpecifierLocalTargetSymbol(n.parent) : localSymbol(checker,n);
+      const pathDecl = pathBindings.get(symbol);
+      if (pathDecl && n !== pathDecl.name) {
+        const access = n.parent, call = access.parent;
+        if (!(ts.isPropertyAccessExpression(access) && access.expression === n &&
+              ['join','resolve'].includes(access.name.text) &&
+              ts.isCallExpression(call) && call.expression === access)) opaquePath = true;
+      }
       const record=fsBindings.get(symbol);
       if (record && n!==record.decl.name) {
         const access=n.parent, call=access?.parent;
@@ -170,7 +182,7 @@ function fileReads(file, ast, checker, tracked, resolvePaths) {
   }
   if (fsBindings.size) visit(ast);
   for (const record of fsBindings.values()) {
-    if (record.opaque || !record.reads || (record.esm && opaqueMeta)) continue;
+    if (record.opaque || !record.reads || (record.esm ? opaqueMeta : opaquePath)) continue;
     handled.add(record.esm ? record.decl.parent.parent : record.decl.initializer);
   }
   return { known, handled };

@@ -6,12 +6,14 @@ const path = require('node:path');
 const { discoverTests, gitPaths } = require('./test-discovery.cjs');
 const { loadGraph, selectPlan } = require('./automatic-impact.cjs');
 const { readNodeEvidence } = require('./runtime-node-evidence.cjs');
+const { readEvidence } = require('./runtime-evidence.cjs');
 
-function sourceShadow(tracked, graph, evidence) {
+function sourceShadow(tracked, graph, evidence, scopeEvidence) {
   const groups = discoverTests(tracked);
   const tests = new Set(Object.values(groups).flat());
   const roots = groups.regression;
-  if (!roots.length || roots.some(file => evidence.get(file)?.group !== 'regression'))
+  if (!roots.length || roots.some(file => evidence.get(file)?.group !== 'regression' ||
+      !Array.isArray(scopeEvidence?.get(file)?.unknown)))
     throw Error('Missing planner root evidence');
   const sources = tracked.filter(file => !tests.has(file) && !file.endsWith('.d.ts') &&
     /^defense-planner\/(?:src|scripts|web)\/.+\.ts$/.test(file)).sort();
@@ -19,6 +21,9 @@ function sourceShadow(tracked, graph, evidence) {
   const closures = new Map(roots.map(file => [file, graph.closure(file)]));
   const cached = { closure: file => closures.get(file) ?? graph.closure(file) };
   const runtimeUnknown = roots.filter(file => evidence.get(file).unknown.length);
+  // The audit projection adds untracked paths as unknowns. Only the original
+  // four-shard projection supplies unknowns to formal Scope.
+  const scopeRuntimeUnknown = roots.filter(file => scopeEvidence.get(file).unknown.length);
   const scenarios = sources.map(source => {
     const plan = selectPlan([source], tracked, cached);
     if (plan.fallback !== 'production-or-mixed-input' || plan.selectedRegressionCount !== roots.length ||
@@ -31,15 +36,17 @@ function sourceShadow(tracked, graph, evidence) {
     });
     const outsideStatic = observed.filter(file => !closures.get(file).dependencies.has(source));
     const outsideCandidate = observed.filter(file => !candidate.has(file));
-    const unprotected = outsideCandidate.filter(file => !runtimeUnknown.includes(file));
+    const auditUnprotected = outsideCandidate.filter(file => !runtimeUnknown.includes(file));
+    const unprotected = outsideCandidate.filter(file => !scopeRuntimeUnknown.includes(file));
     return { source, affected: plan.affected.filter(file => closures.has(file)),
       candidateCount: plan.candidateRegressionCount, selectedCount: plan.selectedRegressionCount,
-      observed, outsideStatic, outsideCandidate, unprotected };
+      observed, outsideStatic, outsideCandidate, auditUnprotected, unprotected };
   });
   const count = key => scenarios.filter(row => row[key].length).length;
   return { summary: { sources: sources.length, regressionRoots: roots.length,
     withoutObservation: sources.length - count('observed'), outsideStatic: count('outsideStatic'),
-    outsideCandidate: count('outsideCandidate'), unprotected: count('unprotected') }, runtimeUnknown, scenarios };
+    outsideCandidate: count('outsideCandidate'), auditUnprotected: count('auditUnprotected'),
+    unprotected: count('unprotected') }, runtimeUnknown, scopeRuntimeUnknown, scenarios };
 }
 
 async function main() {
@@ -47,7 +54,8 @@ async function main() {
   if (![directory, output].every(value => value && path.isAbsolute(value))) throw Error('Expected absolute paths');
   const base = gitPaths(['rev-parse', 'HEAD'])[0].trim(), tracked = gitPaths(['ls-files', '-z']);
   const { evidence } = readNodeEvidence(directory, { base, tracked });
-  const result = sourceShadow(tracked, await loadGraph(tracked), evidence);
+  const scopeEvidence = readEvidence(directory, { base, tracked });
+  const result = sourceShadow(tracked, await loadGraph(tracked), evidence, scopeEvidence);
   const report = { schema: 1, kind: 'planner-source-shadow-only', commit: base, node: process.version, ...result };
   fs.mkdirSync(path.dirname(output), { recursive: true });
   fs.writeFileSync(output, JSON.stringify(report, null, 2) + '\n', { flag: 'wx' });
