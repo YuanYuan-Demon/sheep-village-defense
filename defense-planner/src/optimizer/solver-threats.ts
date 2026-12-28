@@ -93,13 +93,16 @@ export function waveProfile(map: ProfileMap, score: number, entrances: number, l
 }
 
 type Lane = Pick<ProfileGroup, 'mode' | 'air' | 'boss'> & { entrance: number };
-export type Exit = Lane & { id: string; hp: number; maxHP: number; route: Route; progress: number; weight: number; count: number };
+type Birth = { id: string; maxHP: number; route: Route; progress: number };
+export type Exit = Lane & Birth & { hp: number; weight: number; count: number; previous?: Birth & { until: number } };
 export type Focus = Map<string, Exit | (Lane & { weight: number; id?: undefined })>;
 
 export function exitObserver(mode: ReviewMode, focus: Focus) {
   const spawned = new Map<number, Extract<BattleEvent, { type: 'spawn' }>>();
+  const defeated = new Map<number, number>();
   return (event: BattleEvent) => {
     if (event.type === 'spawn') spawned.set(event.wolf, event);
+    if (event.type === 'defeat' && event.boss) defeated.set(event.wolf, event.progress);
     if (event.type !== 'leak' || event.reason !== 'exit') return;
     const spawn = spawned.get(event.wolf);
     if (!spawn || !('route' in spawn)) return;
@@ -110,13 +113,25 @@ export function exitObserver(mode: ReviewMode, focus: Focus) {
     const count = prior?.id ? prior.count + 1 : 1;
     // A transformed or summoned actor has its own spawn id and remaining
     // route. Keep the representative that escaped with the most HP.
-    if (prior?.id && prior.hp >= event.hp) focus.set(key, { ...prior, count, weight });
-    else focus.set(key, { mode, id, entrance, boss, air: B.wolves[id].movement === '飞行',
-      route, progress, hp: event.hp, maxHP, weight, count });
+    if (prior?.id && prior.hp >= event.hp) {
+      focus.set(key, { ...prior, count, weight });
+      return;
+    }
+    const exit: Exit = { mode, id, entrance, boss, air: B.wolves[id].movement === '飞行',
+      route, progress, hp: event.hp, maxHP, weight, count };
+    // A defeated boss can leave its next form very little time under fire.
+    // Keep the predecessor's actual defeat point, never a second leak.
+    if (boss && spawn.parent !== undefined && !spawn.summoned && spawn.cloneOf === undefined) {
+      const parent = spawned.get(spawn.parent), until = defeated.get(spawn.parent);
+      if (parent?.boss && 'route' in parent && until !== undefined && B.wolves[parent.id].reborn?.includes(id)) {
+        exit.previous = { id: parent.id, route: parent.route, progress: parent.progress, maxHP: parent.maxHP, until };
+      }
+    }
+    focus.set(key, exit);
   };
 }
 
-export function exitGroup(exit: Exit): WeightedGroup {
+export function exitGroup(exit: Pick<Exit, 'mode' | 'id' | 'maxHP' | 'boss'>): WeightedGroup {
   const { mode, id, maxHP, boss } = exit;
   return { ...groupOf(mode, [{ wolf: B.wolves[id], count: 1, hp: maxHP, boss }], 0), weight: 1 };
 }

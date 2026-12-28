@@ -2,9 +2,9 @@ import Battle from '../simulation/battle.ts';
 import SolverEvaluation from './solver-evaluation.ts';
 import { focusWeight } from './solver-threats.ts';
 import type { Focus } from './solver-threats.ts';
-import { observedPaths, targetedSwaps } from './solver-reinforcement.ts';
+import { observedPaths, targetedReinforcements } from './solver-reinforcement.ts';
 import SolverTopology from './solver-topology.ts';
-import { towerCost, levelOne, towerEntries, resizeUpgrade, strongerTowers, remainingGems, matchGems,
+import { towerCost, levelOne, towerEntries, resizeUpgrade, strongerTowers, transferLevels, remainingGems, matchGems,
   gemSwaps, gemPolish, economies, economyVariants, fund, improveByBudget, budgetVariants, wallReassignments } from './resource-neighborhoods.ts';
 import type { Building, TowerCell, TowerType, SupportType, SupportStat } from '../simulation/tower-attributes.ts';
 import type { GridKey } from '../simulation/grid-geometry.ts';
@@ -207,7 +207,7 @@ const api = (() => {
       const affected = towerEntries(board).map(([key, cell]) => ({ key, cell, score: coverage(key, cell) }))
         .filter(({ score }) => score > 0).sort((a, b) => b.score - a.score);
       const room = caps.silver - cost;
-      const proposals = actual.length ? (await targetedSwaps(entry, evaluation, undefined, checkpoint)).slice(0, 6) : [];
+      const proposals = actual.length ? (await targetedReinforcements(entry, evaluation, undefined, checkpoint)).slice(0, 6) : [];
       if (actual.length && caps.supports && affected.length) {
         // Use the existing aura/limit/funding rules with the value of towers
         // that can actually reach the escaping units.
@@ -395,7 +395,7 @@ const api = (() => {
       const proposals = [...economies(entry)];
       const recipient = towers.find(([, cell]) => cell.level < B.towers[cell.type].lev_max);
       if (!recipient) return proposals;
-      const [core, strongest] = recipient;
+      const [core] = recipient;
       const weakest = towers.reverse().filter(([key]) => key !== core);
       const donors = weakest.filter(([, cell]) => cell.level > 1);
       const grow = improveByBudget(entry, caps, core);
@@ -403,18 +403,8 @@ const api = (() => {
       for (const count of [1, 2, 4]) {
         const choices = donors.slice(0, count);
         if (choices.length < count) continue;
-        const cells = { ...board.cells };
-        let silver = caps.silver - cost;
-        for (const [key, cell] of choices) {
-          const reduced = { ...cell, level: Math.max(1, Math.floor(cell.level * .65)) };
-          cells[key] = reduced;
-          silver += towerCost(cell) - towerCost(reduced);
-        }
-        const upgraded = resizeUpgrade(strongest, towerCost(strongest) + silver);
-        if (upgraded.level > strongest.level) {
-          cells[core] = upgraded;
-          proposals.push({ ...board, cells });
-        }
+        const trial = transferLevels(board, recipient, choices, caps.silver - cost);
+        if (trial) proposals.push(trial);
       }
       for (const [key, cell] of weakest.slice(0, 2)) {
         const replacement: EvaluationBoard = { ...board, cells: { ...board.cells, [key]: { type: 'wall' } } };

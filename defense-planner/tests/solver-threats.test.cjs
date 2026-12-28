@@ -5,7 +5,7 @@ const B = require('../src/simulation/battle.ts');
 const E = require('../src/optimizer/solver-evaluation.ts');
 const N = require('../src/optimizer/solver-neighborhoods.ts');
 const { waveProfile, exitObserver, focusWeight } = require('../src/optimizer/solver-threats.ts');
-const { observedPaths, targetedSwaps, swapSeeds, trainingPair } = require('../src/optimizer/solver-reinforcement.ts');
+const { observedPaths, targetedReinforcements, reinforcementSeeds, trainingPair } = require('../src/optimizer/solver-reinforcement.ts');
 const Solver = require('../src/optimizer/solver.ts');
 const S = require('../src/evaluation/stability.ts');
 const { loadBoard, routeRequirements, hasRoutes, canEvaluate, validateCandidate } = require('../src/evaluation/board-constraints.ts');
@@ -155,11 +155,11 @@ test('艾伊尔村关底的实际漏狼产生同价合法换位，原阵不变�
   for (const wave of sampleBossWaves(B.maps.m5, 8, reviewSeeds.boss)) {
     trace(board, wave, exitObserver('boss', focus));
   }
-  const entry = { board, routes, focus };
-  const swaps = await targetedSwaps(entry, evaluation, 'boss');
+  const entry = { board, routes, focus, quick: evaluation.inspect(board, routes) };
+  const swaps = await targetedReinforcements(entry, evaluation, 'boss');
   assert.ok(swaps.length > 0 && swaps.length <= 32);
-  assert.deepEqual(await targetedSwaps(entry, evaluation, 'randomBoss'), []);
-  assert.deepEqual(await targetedSwaps({ ...entry, focus: new Map() }, evaluation), []);
+  assert.deepEqual(await targetedReinforcements(entry, evaluation, 'randomBoss'), []);
+  assert.deepEqual(await targetedReinforcements({ ...entry, focus: new Map() }, evaluation), []);
   const base = evaluation.inspect(board, routes).scores;
   let gains = 0;
   for (const candidate of swaps) {
@@ -176,10 +176,72 @@ test('艾伊尔村关底的实际漏狼产生同价合法换位，原阵不变�
   }
   assert.ok(gains > 0);
   assert.deepEqual(board.cells, original);
-  await assert.rejects(targetedSwaps(entry, evaluation, 'boss', () => { throw Error('cancel'); }), /cancel/);
+  await assert.rejects(targetedReinforcements(entry, evaluation, 'boss', () => { throw Error('cancel'); }), /cancel/);
 });
 
-test('训练保留普通波和最大缺口两个不同候选，省钱阶段保留低价候选，换位使用至多四个种子', () => {
+test('仅在首领变身后实际出界时关联上一阶段，忽略召唤、镜像和缺失击败证据的事件', () => {
+  const route = [[0, 0], [1, 0], [2, 0]];
+  function evidence(patch = {}, defeated = true) {
+    const focus = new Map();
+    const notify = exitObserver('boss', focus);
+    const spawn = { type: 'spawn', boss: true, entrance: 0, route, maxHP: 100, progress: 0 };
+    notify({ ...spawn, id: 'tksjblt', wolf: 0 });
+    if (defeated) notify({ type: 'defeat', wolf: 0, boss: true, progress: .6 });
+    notify({ ...spawn, id: 'fsyjblt', wolf: 1, parent: 0, progress: .6, ...patch });
+    assert.equal(focus.size, 0);
+    notify({ type: 'leak', wolf: 1, reason: 'exit', hp: 60 });
+    assert.equal(focus.size, 1);
+    return [...focus.values()][0];
+  }
+  assert.equal(evidence().previous.until, .6);
+  assert.equal(evidence({ summoned: true }).previous, undefined);
+  assert.equal(evidence({ cloneOf: 0 }).previous, undefined);
+  assert.equal(evidence({ id: 'feitianl' }).previous, undefined);
+  assert.equal(evidence({}, false).previous, undefined);
+});
+
+test('枫威瀑布变身补强只用首阶段击败前的路线，保留出口火力、宝石和占格，不增加造价', async () => {
+  const { board, caps } = workload('fengwei-20w', 'timed');
+  const map = B.maps[board.scenario.map];
+  const original = structuredClone(board.cells);
+  const routes = canEvaluate(board);
+  const evaluation = E.create(board, map, caps);
+  const focus = new Map();
+  for (const wave of sampleBossWaves(map, 8, reviewSeeds.boss)) trace(board, wave, exitObserver('boss', focus));
+  const entry = { board, routes, focus, quick: evaluation.inspect(board, routes) };
+  const [path] = observedPaths(entry, 'boss');
+  const exit = [...focus.values()].find(e => e.previous);
+  assert.equal(exit.id, 'fsyjblt');
+  assert.equal(exit.previous.id, 'tksjblt');
+  assert.equal(path.group.air, true);
+  assert.equal(path.previous.group.air, false);
+  close(path.previous.steps.length - 1 + path.previous.steps.at(-1).to, exit.previous.until);
+  close(path.steps[0].from, exit.progress % 1);
+  assert.ok(![...focus.values()].some(e => e.id === exit.previous.id));
+  const result = await targetedReinforcements(entry, evaluation, 'boss');
+  assert.ok(result.length <= 32);
+  const budget = B.budget(board.cells);
+  const transfers = result.filter(t => B.budget(t.cells).total < budget.total);
+  assert.ok(transfers.length > 0);
+  const reach = B.prepare(board, routes).roster.filter(unit => evaluation.exposure(unit, path) > 0);
+  assert.ok(reach.length > 0);
+  for (const candidate of transfers) {
+    const check = validateCandidate(candidate, caps, r => hasRoutes(r, routeRequirements(map)));
+    assert.ok(check);
+    assert.deepEqual(Object.keys(candidate.cells), Object.keys(original));
+    assert.deepEqual(check.budget.gems, budget.gems);
+    assert.ok(check.budget.panelCost <= budget.panelCost);
+    for (const key of Object.keys(original)) assert.equal(candidate.cells[key].gem, original[key].gem);
+    for (const { key } of reach) {
+      assert.equal(candidate.cells[key].type, original[key].type);
+      assert.ok(candidate.cells[key].level >= original[key].level);
+    }
+    assert.ok(reach.some(({ key }) => candidate.cells[key].level > original[key].level));
+  }
+  assert.deepEqual(board.cells, original);
+});
+
+test('训练保留普通波和最大缺口两个不同候选，省钱阶段保留低价候选，补强使用至多四个种子', () => {
   const scored = (ordinary, randomBoss, boss, cost = 10) =>
     ({ quick: { scores: { ordinary, randomBoss, boss }, score: (ordinary + randomBoss + boss) / 3 }, cost });
   const anchor = scored(.9, .8, .1);
@@ -192,12 +254,12 @@ test('训练保留普通波和最大缺口两个不同候选，省钱阶段保�
   assert.deepEqual(trainingPair(choices, 'boss'), [anchor, final]);
   assert.deepEqual(trainingPair(choices, 'ordinary'), [anchor, next]);
   assert.deepEqual(trainingPair(choices, undefined, true), [anchor, cheap]);
-  const seeds = swapSeeds(choices, 'boss', scored(.5, .5, .5));
+  const seeds = reinforcementSeeds(choices, 'boss', scored(.5, .5, .5));
   assert.equal(seeds.length, 4);
   assert.equal(new Set(seeds).size, 4);
   assert.equal(seeds[0], anchor);
   assert.equal(seeds[1], final);
-  assert.deepEqual(swapSeeds([], 'boss', anchor), []);
+  assert.deepEqual(reinforcementSeeds([], 'boss', anchor), []);
 });
 
 test('仅在当前已完成复测的阵容上复用漏狼诊断，换阵立即失效，诊断不计入正式样本', async t => {
@@ -269,12 +331,12 @@ test('定向种子沿用原有时间窗，首阵复测较慢时改用第一轮 A
     assert.ok(now >= 2000 && now < 2015);
     return result.timed.profile.sources;
   }
-  const early = (await run(0))['漏狼定向换位'];
+  const early = (await run(0))['漏狼定向补强'];
   assert.ok(early.trained > 0 && early.trained <= 4);
   const late = await run(900);
-  assert.equal(late['漏狼定向换位'], undefined);
+  assert.equal(late['漏狼定向补强'], undefined);
   assert.ok(late['失败路线定向补强'].trained > 0);
-  assert.equal((await run(0, 0))['漏狼定向换位'], undefined);
+  assert.equal((await run(0, 0))['漏狼定向补强'], undefined);
 });
 
 test('先回放最大缺口类型，只有该类没有真实出界时才回退到其他失败波型', async t => {

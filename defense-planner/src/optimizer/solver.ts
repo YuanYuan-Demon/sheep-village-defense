@@ -1,7 +1,7 @@
 import Battle from '../simulation/battle.ts';
 import SolverEvaluation from './solver-evaluation.ts';
 import SolverNeighborhoods from './solver-neighborhoods.ts';
-import { targetedSwaps, swapSeeds, trainingPair } from './solver-reinforcement.ts';
+import { targetedReinforcements, reinforcementSeeds, trainingPair } from './solver-reinforcement.ts';
 import type { Focus } from './solver-threats.ts';
 import { createBudgetRotation } from './resource-neighborhoods.ts';
 import SolverTopology from './solver-topology.ts';
@@ -630,15 +630,15 @@ const api = (() => {
     // for construction, and never borrow time reserved for formal review.
     const weakest = adaptive && rules.verifiedStatus?.().weakest;
     if (champion && weakest && rules.focusCandidate && seedRoom()) {
-      const origin = '漏狼定向换位';
+      const origin = '漏狼定向补强';
       const source = sourceStats(origin);
       const started = performance.now();
       const options: TimedEntry[] = [];
       if (source) source.calls++;
       try {
         const focus = await rules.focusCandidate(champion);
-        const swaps = await targetedSwaps({ ...champion, focus }, evaluation, weakest, checkpoint);
-        for (const candidate of swaps) {
+        const proposals = await targetedReinforcements({ ...champion, focus }, evaluation, weakest, checkpoint);
+        for (const candidate of proposals) {
           if (!seedRoom()) break;
           if (source) source.generated++;
           const entry = proposal(candidate, origin);
@@ -654,7 +654,7 @@ const api = (() => {
           source.operatorMs += ms; profile!.stages.operatorMs += ms;
         }
       }
-      for (const entry of swapSeeds(options, weakest, champion)) {
+      for (const entry of reinforcementSeeds(options, weakest, champion)) {
         if (!seedRoom()) break;
         await train(entry);
         seedCount++;
