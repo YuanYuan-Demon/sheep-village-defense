@@ -93,7 +93,7 @@ export function waveProfile(map: ProfileMap, score: number, entrances: number, l
 }
 
 type Lane = Pick<ProfileGroup, 'mode' | 'air' | 'boss'> & { entrance: number };
-export type Exit = Lane & { id: string; hp: number; maxHP: number; route: Route; weight: number; count: number };
+export type Exit = Lane & { id: string; hp: number; maxHP: number; route: Route; progress: number; weight: number; count: number };
 export type Focus = Map<string, Exit | (Lane & { weight: number; id?: undefined })>;
 
 export function exitObserver(mode: ReviewMode, focus: Focus) {
@@ -103,7 +103,7 @@ export function exitObserver(mode: ReviewMode, focus: Focus) {
     if (event.type !== 'leak' || event.reason !== 'exit') return;
     const spawn = spawned.get(event.wolf);
     if (!spawn || !('route' in spawn)) return;
-    const { id, entrance, boss, route, maxHP } = spawn;
+    const { id, entrance, boss, route, progress, maxHP } = spawn;
     const key = [mode, entrance, boss, id].join('/');
     const prior = focus.get(key);
     const weight = (prior?.weight ?? 0) + 1 + event.hp / Math.max(1, maxHP);
@@ -112,7 +112,7 @@ export function exitObserver(mode: ReviewMode, focus: Focus) {
     // route. Keep the representative that escaped with the most HP.
     if (prior?.id && prior.hp >= event.hp) focus.set(key, { ...prior, count, weight });
     else focus.set(key, { mode, id, entrance, boss, air: B.wolves[id].movement === '飞行',
-      route, hp: event.hp, maxHP, weight, count });
+      route, progress, hp: event.hp, maxHP, weight, count });
   };
 }
 

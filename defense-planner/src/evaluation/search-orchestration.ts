@@ -582,8 +582,10 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
       (caps.randomBossSamples ?? sampleDefaults.randomBossSamples) ? sampleRandomBossWaves(map, 4, 0x5a77c8a3) : [],
       (caps.bossSamples ?? sampleDefaults.bossSamples) ? sampleBossWaves(map, 2, 0xf4137d91) : [],
     ];
-    const verifiedStatus = () => ({ key: best?.key, metTarget: meets(best),
-      weakest: best && weakestMode(reviewModes(best.review), target) });
+    const verifiedStatus = () => {
+      const weakest = best && weakestMode(reviewModes(best.review), target);
+      return { key: best?.key, metTarget: Boolean(best && !weakest), weakest };
+    };
     await LayoutSolver.evolve(board, caps, { ...rules, references, reviewDue, reviewed,
       waveBatches: trainingBatches(), validationBatches,
       verifiedStatus, focusCandidate, profile, profileSource, started, deadline }, check, verify, counters);

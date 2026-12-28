@@ -4,11 +4,11 @@ import type { SampleLimits } from '../evaluation/board-constraints.ts';
 import type { ReviewMode } from '../evaluation/formal-review.ts';
 import { waveProfile } from './solver-threats.ts';
 import type { ProfileMap, ProfileGroup, WeightedGroup } from './solver-threats.ts';
-export type { ProfileMap, WeightedGroup } from './solver-threats.ts';
 import type { GridKey } from '../simulation/grid-geometry.ts';
 import type { Route, Routes, WalkSegment } from '../simulation/route-graph.ts';
 import type { TowerType, PiercingLane } from '../simulation/tower-attributes.ts';
 
+export type { ProfileMap, WeightedGroup } from './solver-threats.ts';
 export type EvaluationBoard = BattleBoard & { scenario: { map: string; score: number } };
 type RosterTower = BattlePlan['roster'][number];
 export type TowerGeometry = { x: number; y: number; range: number; minRange?: number; cannon: boolean; guided: boolean; pierceRadius?: number; lanes: readonly PiercingLane[] | null };

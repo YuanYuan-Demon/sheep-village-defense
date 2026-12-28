@@ -5,7 +5,9 @@ const B = require('../src/simulation/battle.ts');
 const E = require('../src/optimizer/solver-evaluation.ts');
 const N = require('../src/optimizer/solver-neighborhoods.ts');
 const { waveProfile, exitObserver, focusWeight } = require('../src/optimizer/solver-threats.ts');
-const { observedPaths, targetedSwaps } = require('../src/optimizer/solver-reinforcement.ts');
+const { observedPaths, targetedSwaps, swapSeeds, trainingPair } = require('../src/optimizer/solver-reinforcement.ts');
+const Solver = require('../src/optimizer/solver.ts');
+const S = require('../src/evaluation/stability.ts');
 const { loadBoard, routeRequirements, hasRoutes, canEvaluate, validateCandidate } = require('../src/evaluation/board-constraints.ts');
 const { waveConfig, replayConfig, sampleBossWaves, describeBossWave } = require('../src/evaluation/wave-sampling.ts');
 const { weakestMode, defenseObjective } = require('../src/evaluation/defense-objective.ts');
@@ -139,6 +141,8 @@ test('西利村实际召唤的飞天狼能直接贡献中途出生的飞行段�
   assert.equal(child.group.boss, false);
   assert.ok(child.path.length < canEvaluate(board).air[0].length);
   assert.ok(child.steps.length > 0);
+  const flyer = [...focus.values()].find(e => e.air);
+  close(child.steps[0].from, flyer.progress % 1);
   assert.deepEqual(observedPaths({ board, focus }, 'randomBoss'), []);
 });
 
@@ -173,6 +177,104 @@ test('艾伊尔村关底的实际漏狼产生同价合法换位，原阵不变�
   assert.ok(gains > 0);
   assert.deepEqual(board.cells, original);
   await assert.rejects(targetedSwaps(entry, evaluation, 'boss', () => { throw Error('cancel'); }), /cancel/);
+});
+
+test('训练保留普通波和最大缺口两个不同候选，省钱阶段保留低价候选，换位使用至多四个种子', () => {
+  const scored = (ordinary, randomBoss, boss, cost = 10) =>
+    ({ quick: { scores: { ordinary, randomBoss, boss }, score: (ordinary + randomBoss + boss) / 3 }, cost });
+  const anchor = scored(.9, .8, .1);
+  const mixed = scored(.82, .9, .2);
+  const final = scored(.5, .6, .9);
+  const cheap = scored(.3, .4, .5, 1);
+  const next = scored(.85, .5, .25);
+  const choices = [mixed, next, cheap, anchor, scored(.8, .6, .7), final];
+  assert.deepEqual(trainingPair(choices, 'randomBoss'), [anchor, mixed]);
+  assert.deepEqual(trainingPair(choices, 'boss'), [anchor, final]);
+  assert.deepEqual(trainingPair(choices, 'ordinary'), [anchor, next]);
+  assert.deepEqual(trainingPair(choices, undefined, true), [anchor, cheap]);
+  const seeds = swapSeeds(choices, 'boss', scored(.5, .5, .5));
+  assert.equal(seeds.length, 4);
+  assert.equal(new Set(seeds).size, 4);
+  assert.equal(seeds[0], anchor);
+  assert.equal(seeds[1], final);
+  assert.deepEqual(swapSeeds([], 'boss', anchor), []);
+});
+
+test('仅在当前已完成复测的阵容上复用漏狼诊断，换阵立即失效，诊断不计入正式样本', async t => {
+  const board = loadBoard('m1', S.parseTerrain('S......E\n##..####\n########'));
+  board.cells = { C2: { type: 'shaota', level: 1 } };
+  board.searchMode = 'timed';
+  const caps = { silver: 1000, samples: 3, randomBossSamples: 0, bossSamples: 0, searchSeconds: 10, searchSeed: 2 };
+  let replays = 0;
+  t.mock.method(B, 'simulate', (plan, _, { onEvent }) => {
+    const hp = 100 / plan.board.cells.C2.level;
+    if (onEvent) {
+      replays++;
+      onEvent({ type: 'spawn', wolf: 0, id: 'xiaohuil', entrance: 0, route: plan.routes.ground[0],
+        progress: 0, boss: false, maxHP: 100 });
+      onEvent({ type: 'leak', reason: 'exit', wolf: 0, hp });
+    }
+    return { leaks: 1, leakHP: hp, pending: 0, minMargin: 0, frames: 10 };
+  });
+  t.mock.method(Solver, 'evolve', async (candidate, limits, rules, check, verify) => {
+    const evaluation = E.create(candidate, B.maps.m1, limits);
+    const inspect = board => {
+      const routes = canEvaluate(board);
+      return { board, routes, quick: evaluation.inspect(board, routes) };
+    };
+    const first = inspect(candidate);
+    const second = inspect({ ...candidate, cells: { C2: { type: 'shaota', level: 2 } } });
+    const diagnosis = await rules.focusCandidate(first);
+    assert.equal([...diagnosis.values()][0].hp, 100);
+    assert.equal(await rules.focusCandidate(first), diagnosis);
+    assert.equal((await rules.focusCandidate(second)).get('estimate').id, undefined);
+    assert.equal(replays, 3);
+    assert.ok(await verify(second.board, true));
+    const current = await rules.focusCandidate(second);
+    assert.equal([...current.values()][0].hp, 50);
+    assert.equal(await rules.focusCandidate(second), current);
+    assert.equal((await rules.focusCandidate(first)).get('estimate').id, undefined);
+    assert.equal(replays, 6);
+  });
+  const result = await S.search(board, caps, 1);
+  assert.equal(result.timed.reviewWaves, 6);
+  assert.equal(result.review.stats.waves, 3);
+  assert.equal(result.board.cells.C2.level, 2);
+});
+
+test('定向种子沿用原有时间窗，首阵复测较慢时改用第一轮 ALNS，关闭关底后不推测漏狼', async t => {
+  const { board, caps } = workload('aiyier-32w', 'timed');
+  const simulate = B.simulate, evolve = Solver.evolve;
+  let now, start;
+  t.mock.method(performance, 'now', () => now);
+  t.mock.method(Solver, 'evolve', (...args) => {
+    now += start;
+    return evolve(...args);
+  });
+  // Isolate scheduling with a controlled clock. Use real simulation events
+  // for every diagnostic replay; untraced work only advances the test clock.
+  t.mock.method(B, 'simulate', (plan, order, config) => {
+    now += 15;
+    if (config.onEvent) return simulate(plan, order, config);
+    const leaks = Number(Boolean(config.bossWave));
+    return { leaks, leakHP: leaks, pending: 0, minMargin: 0, frames: 1 };
+  });
+  async function run(delay, bossSamples = 2) {
+    now = 0;
+    start = delay;
+    const result = await S.search({ ...board, searchMode: 'timed' }, {
+      ...caps, samples: 1, randomBossSamples: 0, bossSamples, searchSeed: 11, searchSeconds: 2, profile: true,
+    }, .99);
+    assert.equal(result.timed.timedOut, true);
+    assert.ok(now >= 2000 && now < 2015);
+    return result.timed.profile.sources;
+  }
+  const early = (await run(0))['漏狼定向换位'];
+  assert.ok(early.trained > 0 && early.trained <= 4);
+  const late = await run(900);
+  assert.equal(late['漏狼定向换位'], undefined);
+  assert.ok(late['失败路线定向补强'].trained > 0);
+  assert.equal((await run(0, 0))['漏狼定向换位'], undefined);
 });
 
 test('补强名额跟随正式目标的最大缺口，关闭项和已达标项不占用', () => {

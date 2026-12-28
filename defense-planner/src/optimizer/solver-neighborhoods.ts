@@ -66,9 +66,9 @@ const api = (() => {
       const { board, quick } = entry;
       const paths = targets ? targets.map((path, index) => ({ path, index, weight: path.weight }))
         : quick.paths.map((path, index) => ({
-        path, index, weight: path.weight * (.25 + .75 / (1 + quick.power[index]))
-          * (entry.focus ? 1 + 5 * focusWeight(entry.focus, path) : 1),
-      })).filter(({ path }) => (!airOnly || path.group.air) && (!groundOnly || !path.group.air));
+          path, index, weight: path.weight * (.25 + .75 / (1 + quick.power[index]))
+            * (entry.focus ? 1 + 5 * focusWeight(entry.focus, path) : 1),
+        })).filter(({ path }) => (!airOnly || path.group.air) && (!groundOnly || !path.group.air));
       return positions.filter(([key]) => accept(key)).map(([key, x, y]) => {
         const tower = towerGeometry(board, type, x, y, gem);
         const values = paths.map(({ path, index, weight }) => measure(tower, path, index) * weight);
@@ -205,16 +205,24 @@ const api = (() => {
         return sum(paths.map(path => evaluation.exposure(tower, path) * path.weight));
       };
       const affected = towerEntries(board).map(([key, cell]) => ({ key, cell, score: coverage(key, cell) }))
-        .filter(({ score, cell }) => score > 0 && cell.level < B.towers[cell.type].lev_max)
-        .sort((a, b) => b.score - a.score).slice(0, 6);
+        .filter(({ score }) => score > 0).sort((a, b) => b.score - a.score);
       const room = caps.silver - cost;
       const proposals = actual.length ? (await targetedSwaps(entry, evaluation, undefined, checkpoint)).slice(0, 6) : [];
-      for (const { key, cell } of affected) {
+      if (actual.length && caps.supports && affected.length) {
+        // Use the existing aura/limit/funding rules with the value of towers
+        // that can actually reach the escaping units.
+        const keys = new Map(affected.map(({ key, score }) => [key, score * (quick.keys.get(key) ?? 0)]));
+        proposals.push(...reinforce({ ...entry, quick: { ...quick, keys } }).slice(0, 2));
+      }
+      for (const { key } of affected.filter(({ cell }) => cell.level < B.towers[cell.type].lev_max).slice(0, 6)) {
         for (const share of [.45, 1]) {
           const trial = improveByBudget(entry, { ...caps, silver: cost + Math.floor(room * share) }, key);
           if (trial) proposals.push(trial);
         }
-        proposals.push(...[...matchGems(board, caps, [[key, cell]], true)].slice(0, 2));
+      }
+      // Level-capped towers can still benefit from gem changes.
+      for (const { key, cell } of affected.slice(0, 6)) {
+        proposals.push(...[...matchGems(board, caps, [[key, cell]], false)].slice(0, 2));
       }
       const hasAir = paths.some(({ group }) => group.air);
       const hasGround = paths.some(({ group }) => !group.air);

@@ -1,7 +1,7 @@
 import Battle from '../simulation/battle.ts';
 import SolverEvaluation from './solver-evaluation.ts';
 import SolverNeighborhoods from './solver-neighborhoods.ts';
-import { targetedSwaps } from './solver-reinforcement.ts';
+import { targetedSwaps, swapSeeds, trainingPair } from './solver-reinforcement.ts';
 import type { Focus } from './solver-threats.ts';
 import { createBudgetRotation } from './resource-neighborhoods.ts';
 import SolverTopology from './solver-topology.ts';
@@ -411,13 +411,17 @@ const api = (() => {
       name: '剩余预算精调',
       propose: entry => adaptive ? rotateBudget(entry, caps) : SolverNeighborhoods.budgetVariants(entry, caps),
     });
+    let focusAction: number | undefined;
     if (rules.focusCandidate) {
+      focusAction = operators.length;
       const focused = SolverNeighborhoods.create({ ...context, refining: true })[0];
       const focusCandidate = rules.focusCandidate;
       operators.push({ name: '失败路线定向补强', propose: async (entry: NeighborhoodEntry, round: number) => {
         // Refresh on each focused proposal: a previously explored parent may now be the verified incumbent.
         const focus = await focusCandidate(entry);
-        return focused.propose({ ...entry, focus }, round);
+        const mode = rules.verifiedStatus?.().weakest;
+        const primary = new Map([...focus].filter(([, leak]) => leak.mode === mode && leak.id));
+        return focused.propose({ ...entry, focus: primary.size ? primary : focus }, round);
       } });
     }
     let pool: TimedEntry[] = [];
@@ -652,11 +656,7 @@ const api = (() => {
           source.operatorMs += ms; profile!.stages.operatorMs += ms;
         }
       }
-      // Net coverage already improved. Protect the ordinary baseline while
-      // selecting proposals for the expensive, common training batches.
-      options.sort((a, b) => (b.quick.scores.ordinary ?? 0) - (a.quick.scores.ordinary ?? 0)
-        || (b.quick.scores[weakest] ?? 0) - (a.quick.scores[weakest] ?? 0));
-      for (const entry of options.slice(0, 4)) {
+      for (const entry of swapSeeds(options, weakest, champion)) {
         if (!seedRoom()) break;
         await train(entry);
         seedCount++;
@@ -744,7 +744,10 @@ const api = (() => {
         const structural = eligible.filter(i => operators[i].joint && !operators[i].name.startsWith('资源释放'));
         const available = controller.stats.phase === 'escape' && iteration % 2 === 0 && structural.length
           ? structural : eligible;
-        const action = controller.select(available, next);
+        // A long reference review can consume the entire seed window.
+        // In that case use one existing ALNS round for the verified leaks.
+        const firstFocus = !iteration && !seedCount && weakest && current === champion;
+        const action = controller.select(firstFocus && focusAction !== undefined ? [focusAction] : available, next);
         const op = operators[action], origin = op.name, source = sourceStats(origin);
         const phase = controller.stats.phase;
         const began = performance.now(), wavesBefore = counters.trainingWaves;
@@ -778,22 +781,17 @@ const api = (() => {
             // since some repair operators can repeatedly yield the same layout.
             if (signatures.size >= policy.candidates || generated >= 3 * policy.candidates || performance.now() >= proposalEnd) break;
           }
-          options.sort((a, b) => (b.quick.scores.ordinary ?? b.quick.score) - (a.quick.scores.ordinary ?? a.quick.score));
         } finally {
           if (source) {
             const elapsed = performance.now() - began;
             source.operatorMs += elapsed; profile!.stages.operatorMs += elapsed;
           }
         }
-        // Keep one ordinary anchor. The second slot tracks the current
-        // formal deficit until an economy search can start compressing.
-        const mode = rules.verifiedStatus?.().weakest;
-        const second = rules.economy && verifiedTarget ? [...options].sort((a, b) => a.cost - b.cost)[0]
-          : mode ? options.slice(1).sort((a, b) => (b.quick.scores[mode] ?? 0) - (a.quick.scores[mode] ?? 0))[0] : options[1];
-        const remaining = options.filter(e => e !== options[0] && e !== second);
-        const choices = new Set([options[0], second]);
+        const [anchor, second] = trainingPair(options, rules.verifiedStatus?.().weakest, rules.economy && verifiedTarget);
+        const remaining = options.filter(e => e !== anchor && e !== second);
+        const choices = new Set([anchor, second]);
         if (policy.train > 2 && remaining.length) {
-          const alternate = remaining.filter(e => routeKey(e) !== routeKey(options[0]) && (!second || routeKey(e) !== routeKey(second)));
+          const alternate = remaining.filter(e => routeKey(e) !== routeKey(anchor) && (!second || routeKey(e) !== routeKey(second)));
           const explore = alternate.length ? alternate : remaining;
           choices.add(explore[Math.floor(next() * explore.length)]);
         }
