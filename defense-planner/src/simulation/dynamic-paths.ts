@@ -2,6 +2,7 @@ import BattleData from '../data/data.js';
 import FlashAStar from './flash-astar.ts';
 import PathReservations from './path-reservations.ts';
 import FlashAirborneGeometry from './flash-airborne-geometry.ts';
+import { sampleAirborneRing, type AirbornePlacement } from './battle-path-helpers.ts';
 import { cellKey, position, distance, inside, outside, terrainDirections } from './grid-geometry.ts';
 import type { GridKey, GridPosition } from './grid-geometry.ts';
 import { terrainAt, terrainLandmarks } from './terrain.ts';
@@ -42,13 +43,9 @@ export type DynamicPathEvent =
   | { type: 'jostle'; frame: number; wolf: number; from: GridPosition; target: GridPosition; frames: number }
   | { type: 'path-cost-residual'; frame: number; costs: Record<GridKey, number> };
 export type DynamicPathSink = (event: DynamicPathEvent) => void;
-export type AirbornePlacement =
-  | { method: 'ring'; point: GridPosition; ring: GridPosition; raw: GridPosition; grid: GridPosition }
-  | { method: 'path-fallback'; point: GridPosition; ring: GridPosition | null; grid: GridPosition; index: number }
-  | { method: 'unresolved'; point?: never; ring: GridPosition | null };
+export type { AirbornePlacement } from './battle-path-helpers.ts';
 type Portal = { ends: GridKey[]; count: number; cached: GridKey | null };
 const maps: Readonly<Record<string, { teleportRule?: number } | undefined>> = BattleData.maps;
-const terrainTypes: Readonly<Record<number, { isBlackHole: boolean } | undefined>> = BattleData.terrainTypes;
 const { conveyerSpeed } = BattleData;
 const conveyerDirections: Readonly<Record<number, GridPosition | undefined>> = {71:[1,0],72:[-1,0],73:[0,-1],74:[0,1]};
 const conveyerStep = (conveyerSpeed > 0 ? conveyerSpeed : 10) / 1000;
@@ -148,14 +145,13 @@ export function dynamicPaths(board: DynamicBoard, onEvent: DynamicPathSink | und
     const [, minimum, maximum] = wolf.data.airborne!;
     const graph = wolf.flying ? air : floor;
     const exits = floor.exits.map(position);
-    const ring = geometry.chooseRing({ width: board.width, height: board.height, exits, minimum, maximum,
-      isEffective: (x,y) => !board.terrain || terrainTypes[terrainAt(board,x,y)!]?.isBlackHole === false, random });
-    if (ring) {
-      const raw = geometry.perturb(ring, random);
-      const landing = geometry.nearestLanding(raw, (x,y) => x >= 0 && y >= 0
-        && x < board.width && y < board.height && floor.edges.has(cellKey(x,y)),
-        (x,y) => portals.has(cellKey(x,y)));
-      if (landing && search(graph, cellKey(...landing.grid), ledger.snapshot()))
+    const sample = sampleAirborneRing(board, exits, minimum, maximum, random,
+      (x,y) => x >= 0 && y >= 0 && x < board.width && y < board.height && floor.edges.has(cellKey(x,y)),
+      (x,y) => portals.has(cellKey(x,y)));
+    const ring = sample?.ring ?? null;
+    if (sample?.landing) {
+      const { ring, raw, landing } = sample;
+      if (search(graph, cellKey(...landing.grid), ledger.snapshot()))
         return { point: board.terrain ? landing.sub.map(v=>toSub(v)/1000) as GridPosition : landing.sub, method: 'ring', ring, raw, grid: landing.grid };
     }
     // GameMap.getPathPos replaces the shared costMap before its preview

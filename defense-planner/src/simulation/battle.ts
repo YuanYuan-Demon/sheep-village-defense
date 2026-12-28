@@ -9,7 +9,7 @@ import { createWolfLifecycle } from './wolf-lifecycle.ts';
 import { createWolfSkills, isWolfSkill } from './wolf-skills.ts';
 import { createTowerCombat } from './tower-combat.ts';
 import { createProjectiles } from './projectiles.ts';
-import { pathFromPoint, landingCells } from './battle-path-helpers.ts';
+import { pathFromPoint, landingCells, terrainAirborneRoute } from './battle-path-helpers.ts';
 import { progressSnapshot, hasProgress } from './battle-progress.ts';
 import { createDamageSystem, interruptCasting, shieldAt, frostSlow } from './damage-status.ts';
 import type { GridPosition } from './grid-geometry.ts';
@@ -102,6 +102,9 @@ const api = (() => {
     if (!(density > 0 && Number.isFinite(density))) throw new Error('出狼密度须为有限正数。');
     const spawnInterval = density === 1 ? spacing : Math.max(1, Math.round(intervalMs / (40 * density)));
     const waveHP = density ** -.25 * (solo ? entrances ** -.25 : 1);
+    // Monster.startReincarnate constructs (id, level). Its hpRate defaults to 1.
+    // Wave.allRefreshLevel applies to the original queue, not children added to aliveList.
+    const rebornRate = 1;
     const level = Math.sqrt(baseLevel + score * scoreScale);
     const activeTowers: BattleTower[] = roster.map((tower) => {
       const rate = tower.cooldownRate ?? 1;
@@ -163,7 +166,7 @@ const api = (() => {
         minMargin = Math.min(minMargin, wolf.finish - wolf.progress);
       },
       spawnReborn(wolf, frame) {
-        spawnNear(wolf, wolf.data.reborn!, wolf.multiplier, frame, false, undefined, true);
+        spawnNear(wolf, wolf.data.reborn!, rebornRate, frame, false, undefined, true);
       },
     });
     const { useSkill, updateSkills, canCast, legacySummon } = createWolfSkills<BattleWolf, BattleCloudTower>({
@@ -215,19 +218,22 @@ const api = (() => {
       const descending = Boolean(data.airborne && !child?.cloneOf);
       if (descending && !child && !paths) {
         const [, minimum, maximum] = data.airborne!;
-        const cache = plan.landings ??= new Map<string, GridPosition[]>();
-        const key = minimum + ':' + maximum;
-        if (!cache.has(key)) cache.set(key, landingCells(board, minimum, maximum));
-        const choices = cache.get(key)!;
-        if (choices.length) {
-          landingRandom = (Math.imul(landingRandom, 1664525) + 1013904223) >>> 0;
-          const point = choices[Math.floor(landingRandom / 4294967296 * choices.length)];
-          if (paths) pointOnMap = point;
-          else {
-            const layer = groundLayer ??= routeLayer(board, false, board.terrain ? terrainLandmarks(board) : undefined);
+        const layer = groundLayer ??= routeLayer(board, false, board.terrain ? terrainLandmarks(board) : undefined);
+        if (board.terrain) {
+          const drop = terrainAirborneRoute(board, layer, routes.ground, minimum, maximum, nextLandingRandom);
+          route = drop.route;
+          onEvent?.({ frame, type: 'airborne-placement', wolf: wolfSlots.length, ...drop.placement });
+        } else {
+          // Manual boards have exterior approaches, not map exit tiles.
+          const cache = plan.landings ??= new Map<string, GridPosition[]>();
+          const key = minimum + ':' + maximum;
+          if (!cache.has(key)) cache.set(key, landingCells(board, minimum, maximum));
+          const choices = cache.get(key)!;
+          if (choices.length) {
+            const point = choices[Math.floor(nextLandingRandom() * choices.length)];
             route = shortestRoute(point, layer);
-            if (!board.terrain) {
-              for (let step = 1; step <= board.exit.length; step++) route!.push(outside(board.exit, step));
+            if (!board.terrain && route) {
+              for (let step = 1; step <= board.exit.length; step++) route.push(outside(board.exit, step));
             }
           }
         }
@@ -619,7 +625,7 @@ const api = (() => {
         const progress = wolf.progress / wolf.finish;
         if (rebornAt !== Infinity && rebornAt <= reviveAt) {
           wolf.data.reborn!.forEach((id, index) => account(
-            Math.max(1, Math.floor(poly(wolves[id].hp_factor, level) * wolf.multiplier)),
+            Math.max(1, Math.floor(poly(wolves[id].hp_factor, level) * rebornRate)),
             wolf.boss && index === 0, progress));
         } else if (reviveAt !== Infinity) {
           account(Math.max(1, Math.floor(wolf.maxHP * wolf.data.revive![1])), wolf.boss, progress);

@@ -497,7 +497,11 @@ test('速降狼从距出口 7 至 9 格的位置空降，100 帧落地后进入�
     Object.assign(tower, { flash: true, damage: 3, airRate: 0, range: 4, cooldown: 5 }));
   const spawn = events.find((event) => event.type === 'spawn');
   const land = events.find((event) => event.type === 'land');
-  assert.ok(12 - spawn.x + spawn.y >= 7 && 12 - spawn.x + spawn.y <= 9);
+  const placement = events.find(event => event.type === 'airborne-placement');
+  assert.equal(placement.method, 'ring');
+  const radius = Math.hypot(12 - placement.ring[0], placement.ring[1]);
+  assert.ok(radius >= 7 && radius <= 9);
+  assert.deepEqual([spawn.x, spawn.y], placement.grid);
   assert.deepEqual([spawn.bottom, spawn.airborne, land.frame, land.x, land.y],
     [2, true, 99, spawn.x, spawn.y]);
   assert.ok(events.some((event) => event.type === 'damage'));

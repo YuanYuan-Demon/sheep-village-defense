@@ -75,7 +75,10 @@ export function mapWarnings(board: EvaluationBoard): string[] {
     warnings.push('多出口传送阵按首个对应出口估算。');
   }
   const includedWolves = mapWolfIds(map);
-  if (includedWolves.some((id) => B.wolves[id].airborne)) warnings.push('空降点按到出口的格数抽样。');
+  if (board.barrierCells?.length) warnings.push('已计入固定障碍物占格，未模拟障碍物的主动效果。');
+  if (includedWolves.some((id) => B.wolves[id].airborne)) warnings.push(board.terrain
+    ? '空降先按出口周围的欧氏圆环选点，静态寻路以落点格中心近似移动。'
+    : '手工棋盘按到出口的路径步数估算空降点。');
   const skills = includedWolves.filter((id) => B.wolves[id]?.otherSkills.length)
     .map((id) => B.wolves[id].name);
   if (skills.length) warnings.push([...new Set(skills)].join('、') + '包含部分未建模的技能。');

@@ -1,6 +1,6 @@
 import BattleData from '../src/data/data.js';
 import { position, faces } from '../src/simulation/grid-geometry.ts';
-import { canBuild, validateTerrain } from '../src/simulation/terrain.ts';
+import { canBuild, fixedBarrierCells, validateTerrain } from '../src/simulation/terrain.ts';
 import { supports, towers } from '../src/simulation/tower-attributes.ts';
 import { maxSamples, maxSearchSeconds } from '../src/evaluation/limits.ts';
 import type { EvaluationMap } from '../src/evaluation/board-constraints.ts';
@@ -47,6 +47,7 @@ export function validateSearch(input: unknown): SearchRequest {
     grid = { ...common, terrain: null, entry, exit };
   }
 
+  if (barriers !== undefined) grid.barrierCells = [...fixedBarrierCells(grid)];
   function validateLayout(layout: unknown): Record<GridKey, Building> {
     if (!record(layout)) throw new Error('阵型格子数据无效。');
     const supportCounts = new Map<string, number>();

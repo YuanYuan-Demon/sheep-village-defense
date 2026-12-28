@@ -79,10 +79,10 @@ test('无有效路径事件与实际抵达出口区分，保留原仿真计数',
 });
 
 for (const [index, seed, leaks, leakHP, initialHP, bossHP, leakFrame] of [
-  [3, 3826732731, 11, 1106464, 279528, 142523, 1402],
-  [7, 1225815750, 3, 171867, 215022, 45249, 1623],
-]) test(`烈焰熔炉随机BOSS样本 ${index} 直接漏出而未转生，追踪保留全部出口事件`, () => {
-  const { plan, waves } = review(furnace, 'randomBoss', index + 1);
+  [30, 2800466516, 2, 22770, 215022, 6745, 1240],
+  [49, 3208074489, 6, 314929, 279528, 1287, 1521],
+]) test(`烈焰熔炉移除火山的对照样本 ${index} 直接漏出而未转生，追踪保留全部出口事件`, () => {
+  const { plan, waves } = review({ ...furnace, barrierCells: [] }, 'randomBoss', index + 1);
   const wave = waves[index];
   assert.equal(wave.config.combatSeed, seed);
   const events = [];
@@ -107,12 +107,13 @@ for (const [index, seed, leaks, leakHP, initialHP, bossHP, leakFrame] of [
   assert.equal(report.pending.length, 0);
 });
 
-// Fixed engine snapshots after integer tower acquisition/retention calibration.
-// Samples 3/7 still leak directly; 0/9 still exercise two distinct rebirth chains.
-// These numbers describe the simulator, not verified Flash client outcomes.
+// Corrected landing and ground routing make the former direct exits (3/7)
+// exercise rebirth as well. Keep all four seeds, including the 1.3x parent.
 for (const [index, seed, leaks, leakHP, childHP, damageTaken, frames] of [
-  [0, 950843062, 7, 1176520, 958661, 8938, [1275, 1400, 1400, 1474]],
-  [9, 992513336, 1, 927651, 927651, 39948, [1325, 1450, 1450, 1524]],
+  [0, 950843062, 1, 729584, 729584, 238015, [1252, 1380, 1380, 1989]],
+  [3, 3826732731, 1, 940597, 940597, 27002, [1849, 1975, 1975, 2026]],
+  [7, 1225815750, 1, 661837, 661837, 305762, [1690, 1815, 1815, 2358]],
+  [9, 992513336, 1, 691268, 691268, 276331, [1295, 1420, 1420, 2068]],
 ]) test(`烈焰熔炉随机BOSS样本 ${index} 转生漏出具有可关联的父子事件链`, () => {
   const { plan, waves } = review(furnace, 'randomBoss', index + 1);
   const wave = waves[index];
@@ -130,6 +131,9 @@ for (const [index, seed, leaks, leakHP, childHP, damageTaken, frames] of [
   const parent = events.find(event => event.type === 'spawn' && event.wolf === child.parent);
   assert.equal(parent.id, 'daomu6');
   assert.equal(child.id, 'daomu6X');
+  assert.equal(parent.hp, index === 3 ? 279528 : 215022);
+  assert.equal(parent.multiplier, index === 3 ? 1.3 : 1);
+  assert.equal(child.multiplier, 1);
   assert.equal(child.hp, 967599);
   assert.equal(leak.hp, childHP);
   assert.equal(child.boss, true);

@@ -156,6 +156,13 @@
   ],
   "entry": null,
   "exit": null,
+  "barrierCells": [
+    "F3", "G3", "H3",
+    "F4", "G4", "H4",
+    "F5", "G5", "H5",
+    "D7", "E7", "I7", "J7",
+    "D8", "E8", "I8", "J8"
+  ],
   "cells": {
     "B1": {
       "type": "paota",

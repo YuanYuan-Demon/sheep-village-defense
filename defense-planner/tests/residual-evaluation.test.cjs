@@ -121,3 +121,18 @@ test('真实限时正式复测拒绝同胜率廉价弱阵并接受更强高价�
   assert.equal(result.timed.reviewed, 3);
   assert.deepEqual(result.timed.profile.convergence.at(-1).residualRates, [0, 1, 10]);
 });
+
+test('临近硬上限时待转生的 BOSS 按子单位默认倍率计算剩余血量', () => {
+  const board = { width:4, height:2, terrain:[[31,10,10,32],[10,10,10,10]],
+    cells:{ B2:{ type:'xiangqianta',level:1,gem:'huang4' } } };
+  const plan = B.prepare(board);
+  Object.assign(plan.roster[0], { damage:100000, range:4, cooldown:1 });
+  const config = { score:0, baseLevel:1, difficulty:1.3, spacing:99990, randomBossIndex:1 };
+  const events = [];
+  const result = B.simulate(plan, ['xiaohuil','daomu6'], { ...config, onEvent:e=>events.push(e) });
+  assert.equal(result.termination,'frame-limit');
+  assert.deepEqual([result.leaks,result.pendingBosses,result.pendingUnits],[0,1,1]);
+  assert.equal(events.find(e=>e.type==='spawn'&&e.id==='daomu6').hp,421);
+  assert.ok(events.some(e=>e.type==='pending'&&e.id==='daomu6'&&e.rebornAt>result.frames));
+  assert.equal(result.pendingHP,900+450+108);
+});

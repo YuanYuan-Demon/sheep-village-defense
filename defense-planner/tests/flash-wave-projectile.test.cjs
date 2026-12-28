@@ -84,15 +84,14 @@ function traceSpecialWolf(id, descending) {
   const wolf = B.wolves[id], saved = { ...wolf };
   try {
     Object.assign(wolf, { events: [], speed: 10 });
-    const terrain = [[31, ...Array(21).fill(10), 32],
-      ...Array.from({ length: 3 }, () => Array(23).fill(10))];
-    const plan = B.prepare({ width: 23, height: 4, terrain,
+    // The real 7–9 ring around J1 includes B2, directly east of the tower.
+    const terrain = [[31, ...Array(8).fill(10), 32],
+      ...Array.from({ length: 3 }, () => Array(10).fill(10))];
+    const plan = B.prepare({ width: 10, height: 4, terrain,
       cells: { A2: { type: 'bodongta', level: 1 } } });
-    const route = Array.from({ length: 22 }, (_, i) => [i + 1, 1]);
-    plan.routes = { ground: [route], air: [route] };
-    if (descending) plan.landings = new Map([['7:9', [[1, 1]]]]);
+    if (!descending) plan.routes.air = [Array.from({ length: 9 }, (_, i) => [i + 1, 1])];
     Object.assign(plan.roster[0], { damage: 1, cooldown: 10000 });
-    const settings = { baseLevel: 1, score: 0, difficulty: 1, spacing: 25, entranceRule: 0, traceInterval: 1 };
+    const settings = { baseLevel: 1, score: 0, difficulty: 1, spacing: 25, entranceRule: 0, traceInterval: 1, combatSeed: 0x367a8eb5 };
     const events = [];
     const result = B.simulate(plan, [id], { ...settings, traceProjectiles: true, onEvent: e => events.push(e) });
     assert.deepEqual(B.simulate(plan, [id], settings), result);
@@ -109,6 +108,7 @@ test('空降下降中的狼仍是地面目标，波动弹不能用 airborne 排�
   const spawn = events.find(e => e.type === 'spawn' && e.id === 'sujiangl');
   assert.equal(spawn.airborne, true);
   assert.equal(spawn.bottom, 2);
+  assert.deepEqual([spawn.x,spawn.y],[1,1]);
   const impact = events.find(e => e.type === 'impact' && e.wolf === 0);
   assert.ok(impact, 'descending ground wolf should be hit by the wave projectile');
   assert.ok(events.some(e => e.type === 'damage' && e.wolf === 0 && e.frame === impact.frame),

@@ -1,5 +1,5 @@
 // Diagnostic only. The m0E obstacle footprint, pulse centers, status timeline,
-// BFS routes and solo multiplier are approximations; do not use for acceptance.
+// and BFS routes are approximations; do not use for acceptance.
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -15,7 +15,11 @@ type Volcano = { id: string; x: number; y: number; range: number; period: number
 type Effects = { burn: boolean; cloud: boolean; reborn: boolean };
 type Group = { samples: number; passed: number; bossLeaks: number; bossLeakHP: number; children: number; childHPMin: number | null; childHPMax: number };
 type VolcanoRow = DiagnosticRow & { name: string; groups: Record<string, Group>; pulse: {burn: number; cloud: number}; leakTypes: Record<string, number> };
-const cases = [
+const ordinaryCases = [
+  ['baseline',false,false,true], ['burn-only',true,false,true],
+  ['cloud-only',false,true,true], ['burn+cloud',true,true,true],
+] as const;
+const bossCases = [
   ['baseline',false,false,false], ['reborn-rate',false,false,true],
   ['burn-only',true,false,false], ['burn+cloud',true,true,false],
   ['burn+cloud+reborn-rate',true,true,true],
@@ -40,9 +44,10 @@ export function instrumentBattle(code: string,g: DiagnosticGlobals,volcanoes: re
   // Git checkout may use CRLF on Windows; keep exact markers in canonical LF form.
   code=code.replace(/\r\n/g,'\n');
   g.diagnosticVolcanoes=volcanoes;g.diagnosticEffects={burn,cloud};
-  if(reborn) code=replaceOnce(code,
-    'spawnNear(wolf, wolf.data.reborn!, wolf.multiplier, frame, false, undefined, true);',
-    'spawnNear(wolf, wolf.data.reborn!, waveHP, frame, false, undefined, true);');
+  // Keep the original five experimental arms comparable after the production HP correction.
+  if(!reborn) code=replaceOnce(code,
+    'spawnNear(wolf, wolf.data.reborn!, rebornRate, frame, false, undefined, true);',
+    'spawnNear(wolf, wolf.data.reborn!, wolf.multiplier, frame, false, undefined, true);');
   if(burn||cloud){
     code=replaceOnce(code,
       'const hasThermal = roster.some((tower) => tower.firePower || tower.frostPower);',
@@ -77,16 +82,19 @@ export function instrumentTowerCombat(code: string) {
     "      if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;",
     "      if(frame < (tower.volcanicCloudUntil??0)){if(frame>0&&frame-1<tower.ready)tower.ready++;return;}\n      if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;");
 }
-export async function run(samples=16, emit: (row: VolcanoRow) => void =()=>{}, {variant:selected}: {variant?: string}={}): Promise<VolcanoRow[]> {
+export async function run(samples=16, emit: (row: VolcanoRow) => void =()=>{},
+    {variant:selected,mode='randomBoss'}: {variant?: string; mode?: string}={}): Promise<VolcanoRow[]> {
+  if (mode!=='ordinary' && mode!=='randomBoss') throw Error('Unknown diagnostic mode');
+  const cases = mode==='ordinary' ? ordinaryCases : bossCases;
   if(selected&&!cases.some(([name])=>name===selected))throw Error('Unknown diagnostic variant');
   const volcanoes=deriveVolcanoes(JSON.parse(fs.readFileSync(configs,'utf8')).barrier.data);
   const rows: VolcanoRow[]=[];
   for(const [name,burn,cloud,reborn] of cases.filter(([n])=>!selected||n===selected)){
-    const wolves=new Map<number, Extract<BattleEvent, {type:'spawn'}>>(), groups: Record<string, Group>={}, pulse={burn:0,cloud:0}, leakTypes: Record<string, number>={};
+    const wolves=new Map<number, Extract<BattleEvent, {type:'spawn'}>>(), groups: Record<string, Group>={}, pulse={burn:0,cloud:0};
     const group=(k: string)=>groups[k]??={samples:0,passed:0,bossLeaks:0,bossLeakHP:0,children:0,childHPMin:null,childHPMax:0};
     await airborneDiagnostic(samples,row=>{
-      const result={name,...row,groups,pulse,leakTypes};rows.push(result);emit(result);
-    },{variant:'euclidean+barrier',mode:'randomBoss',
+      const result={name,...row,groups,pulse,leakTypes:row.leaksByWolf};rows.push(result);emit(result);
+    },{variant:'euclidean+barrier',mode,
       instrument:(code,g,tempSrc)=>{
         if(cloud){
           const file=path.join(tempSrc,'simulation/tower-combat.ts');
@@ -105,14 +113,15 @@ export async function run(samples=16, emit: (row: VolcanoRow) => void =()=>{}, {
               g.childHPMax=Math.max(g.childHPMax,e.hp);
             }
           }else if(e.type==='leak'){
-            const id=wolves.get(e.wolf)?.id??'unknown';
-            leakTypes[id]=(leakTypes[id]??0)+1;
             if(e.boss){const g=group(order[config.randomBossIndex!]);g.bossLeaks++;g.bossLeakHP+=e.hp;}
           }else if(e.type==='diagnostic-volcano-burn')pulse.burn++;
           else if(e.type==='diagnostic-volcano-cloud')pulse.cloud++;
         }else if(result){
-          const g=group(order[config.randomBossIndex!]);g.samples++;
-          g.passed+=!result.leaks&&!result.pending?1:0;wolves.clear();
+          if (config.randomBossIndex!==undefined) {
+            const g=group(order[config.randomBossIndex]);g.samples++;
+            g.passed+=!result.leaks&&!result.pending?1:0;
+          }
+          wolves.clear();
         }
       }
     });
@@ -120,7 +129,7 @@ export async function run(samples=16, emit: (row: VolcanoRow) => void =()=>{}, {
   return rows;
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === filename) {
-  const {values}=parseArgs({options:{samples:{type:'string',default:'16'},variant:{type:'string'}}});
-  run(Number(values.samples),row=>console.log(JSON.stringify(row)),{variant:values.variant})
+  const {values}=parseArgs({options:{samples:{type:'string',default:'16'},variant:{type:'string'},mode:{type:'string'}}});
+  run(Number(values.samples),row=>console.log(JSON.stringify(row)),{variant:values.variant,mode:values.mode})
     .catch(error => { console.error(error); process.exitCode = 1; });
 }

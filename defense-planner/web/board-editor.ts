@@ -20,7 +20,7 @@ export function applyCellTool(board: Plan, key: GridKey, tool: BoardTool, buildi
     const end = board[tool];
     const other = tool === 'entry' ? board.exit : board.entry;
     const available = faces(...position(key), board.width, board.height);
-    if (!available.length || board.cells[key] || other.cell === key)
+    if (!available.length || board.cells[key] || board.barrierCells?.includes(key) || other.cell === key)
       return '请选择棋盘边缘的空格，出入口须分开。';
     end.cell = key;
     if (!available.includes(end.dir)) end.dir = available[0];
@@ -29,6 +29,7 @@ export function applyCellTool(board: Plan, key: GridKey, tool: BoardTool, buildi
 }
 export function resizeManualBoard(board: Plan, width: number, height: number): string {
   if (board.terrain) return '固定地形的尺寸不可修改。';
+  if (board.barrierCells?.some(key => !helpers.contains(key, width, height))) return '缩小后固定障碍物会出界。';
   if ([...Object.keys(board.cells), ...Object.keys(board.baseline)].some(key => !helpers.contains(key, width, height)))
     return '缩小后部分当前设施或底阵设施会出界。请先移除出界设施并更新底阵。';
   function move(end: Endpoint): Endpoint {
@@ -38,7 +39,8 @@ export function resizeManualBoard(board: Plan, width: number, height: number): s
     return { ...end, cell: cellKey(nextX, nextY) };
   }
   const entry = move(board.entry), exit = move(board.exit);
-  if (entry.cell === exit.cell || board.cells[entry.cell] || board.cells[exit.cell])
+  if (entry.cell === exit.cell || board.cells[entry.cell] || board.cells[exit.cell]
+      || board.barrierCells?.includes(entry.cell) || board.barrierCells?.includes(exit.cell))
     return '调整后出入口会相撞或被挡住。请先移动出入口。';
   Object.assign(board, { width, height, entry, exit });
   return '';
