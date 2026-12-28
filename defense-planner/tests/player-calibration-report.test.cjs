@@ -126,6 +126,10 @@ test('拒绝跨版本报告和篡改后的种子、样本、造价、缺项及�
     (_, row) => row.ordinary.wins++, (_, row) => { row.metTarget = true; },
     (_, row) => row.ordinary.frameLimitWaves++, (_, row) => row.ordinary.leaks++,
     (_, row) => { row.ordinary.leakHP = null; }, (_, row) => row.boss.bossLeaks++,
+    (_, row) => row.ordinary.leakHP++, (_, row) => row.ordinary.pendingUnits++,
+    (_, row) => row.ordinary.pendingHP++, (_, row) => row.ordinary.pendingProgress++,
+    (_, row) => row.ordinary.extendedWaves++, (_, row) => row.ordinary.extendedFrames++,
+    (_, row) => row.ordinary.simulatedFrames++, (_, row) => { row.ordinary.bossLeaks = 1; },
     (_, row) => { row.randomBoss = original[2].randomBoss; row.unavailable.randomBoss = null; row.metTarget = true; },
   ]) {
     const lines = structuredClone(original);

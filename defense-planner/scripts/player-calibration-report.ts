@@ -34,7 +34,9 @@ function checkStats(stats: Stats | null, expected: number, id: string, mode: Rev
     assert(Number.isFinite(stats[key]) && stats[key] >= 0, label + '/' + key);
   // Infinity on a no-win row is serialized as null by the JSONL producer.
   assert(stats.wins ? Number.isFinite(stats.margin) : stats.margin === null, label + '/margin');
-  if (mode !== 'ordinary') {
+  if (mode === 'ordinary') {
+    assert.equal(stats.bossLeaks, undefined, label + '/bossLeaks');
+  } else {
     const n = stats.bossLeaks;
     assert(n !== undefined && Number.isSafeInteger(n) && n >= 0 && n <= stats.leaks, label + '/bossLeaks');
   }
@@ -42,8 +44,15 @@ function checkStats(stats: Stats | null, expected: number, id: string, mode: Rev
   const losses = expected - stats.wins;
   assert(stats.pending === stats.frameLimitWaves + stats.noProgressWaves && stats.pending <= losses &&
     losses <= stats.pending + stats.leaks && (losses > 0 || !stats.leaks), label + ' inconsistent outcomes');
-  assert(stats.pendingBosses <= stats.pendingUnits && stats.extendedWaves <= expected &&
-    stats.longestBattleFrames <= stats.simulatedFrames, label + ' inconsistent counters');
+  assert(stats.leaks || stats.leakHP === 0, label + ' HP loss without a leak');
+  // A pending death animation may leave no residual threat. The converse is impossible.
+  assert((stats.pending || !stats.pendingUnits) && stats.pendingBosses <= stats.pendingUnits &&
+    stats.pendingProgress <= stats.pendingUnits && (stats.pendingUnits || stats.pendingHP === 0),
+    label + ' inconsistent residual threat');
+  assert(stats.extendedWaves <= expected && stats.extendedFrames >= stats.extendedWaves &&
+    (stats.extendedWaves || !stats.extendedFrames) && stats.extendedFrames <= stats.simulatedFrames &&
+    stats.longestBattleFrames <= stats.simulatedFrames && stats.simulatedFrames <= expected * stats.longestBattleFrames,
+    label + ' inconsistent frame counts');
 }
 
 function checkLayout(row: Layout, entry: PlayerEntry) {
@@ -156,7 +165,7 @@ export function renderMarkdown(report: Report) {
     lines.push('| ' + [labels[mode], s.layouts, s.wins + '/' + s.waves, s.leaks, s.leakHP,
       s.pending, s.frameLimitWaves, s.noProgressWaves].join(' | ') + ' |');
   }
-  lines.push('', '未结算波按帧数上限和停滞终止分别统计。同一波可能既有漏狼又有未结算单位。', '',
+  lines.push('', '漏狼数沿用仿真统计，包含进村和无路判漏。未结算波分为帧数上限和停滞终止。同一波可能既有漏狼又有未结算单位。', '',
     '## 按攻略用途分组', '',
     '| 用途 | 阵容数 | 达到阈值 | 未达到 | 缺项 |', '|---|---:|---:|---:|---:|');
   for (const s of report.scopes)
@@ -182,7 +191,7 @@ function main() {
   fs.mkdirSync(output);
   fs.writeFileSync(path.join(output, 'report.json'), JSON.stringify(report, null, 2) + '\n');
   fs.writeFileSync(path.join(output, 'report.md'), markdown);
-  console.log(markdown);
+  process.stdout.write(markdown);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
