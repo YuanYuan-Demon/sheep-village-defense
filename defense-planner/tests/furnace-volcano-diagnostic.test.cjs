@@ -20,14 +20,14 @@ test('相同正式首个随机BOSS样本的五组诊断均结算、无速降狼�
   assert.equal(rows.length,5);
   assert.deepEqual(rows.map(r=>r.name),['baseline','reborn-rate','burn-only','burn+cloud','burn+cloud+reborn-rate']);
   assert.ok(rows.every(r=>r.samples===1&&r.pending===0&&r.airLeaks===0));
-  // Sample 0 leaks the reborn child unless both effects are active.
+  // The child now exits in all five branches, with a different damage total.
   assert.ok(rows.every(r=>r.waveDigest===rows[0].waveDigest && !r.noRoute));
   assert.deepEqual(rows.map(r=>[r.bossLeaks,r.leaks,r.groups.daomu6.bossLeakHP]),
-    [[1,1,823996],[1,1,823996],[1,1,555039],[0,0,0],[0,0,0]]);
-  for (const [i,r] of rows.entries()) {
-    assert.deepEqual(r.leaksByWolf, i < 3 ? {daomu6X:1} : {});
+    [[1,1,843739],[1,1,843739],[1,1,577799],[1,1,556683],[1,1,556683]]);
+  for (const r of rows) {
+    assert.deepEqual(r.leaksByWolf, {daomu6X:1});
     assert.equal(r.leakHP, r.groups.daomu6.bossLeakHP);
-    assert.deepEqual(r.failed, i < 3 ? [{i:0,leaks:1,leakHP:r.leakHP,pending:0,termination:'complete'}] : []);
+    assert.deepEqual(r.failed, [{i:0,leaks:1,leakHP:r.leakHP,pending:0,termination:'complete'}]);
   }
   assert.equal(rows[0].pulse.burn,0);assert.equal(rows[0].pulse.cloud,0);
   assert.ok(rows[2].pulse.burn>0);assert.equal(rows[2].pulse.cloud,0);
@@ -42,6 +42,18 @@ test('只有历史转生对照需要修改临时战斗代码，兼容 LF/CRLF �
   assert.equal(instrumentInheritedRebirth(source.replace(/\n/g,'\r\n')),lf);
   assert.throws(()=>instrumentInheritedRebirth(source.replace(marker,'')),/Diagnostic source marker changed/);
   assert.throws(()=>instrumentInheritedRebirth(source+'\n'+marker),/Diagnostic source marker changed/);
+});
+
+test('两组火山联合诊断在前 20 场中仅下标 19 零漏，失败列表排除该场', async () => {
+  for (const variant of ['burn+cloud', 'burn+cloud+reborn-rate']) {
+    const [row] = await run(20, () => {}, { mode: 'randomBoss', variant });
+    assert.deepEqual([row.samples, row.pending, row.noRoute], [20, 0, 0]);
+    assert.deepEqual(row.failed.map(wave => wave.i), Array.from({ length: 19 }, (_, i) => i));
+    const group = row.groups.daomu6;
+    assert.deepEqual([group.samples, group.children, group.bossLeaks, group.passed], [13, 13, 12, 1]);
+    assert.equal(group.childHPMin, 967599);
+    assert.equal(group.childHPMax, variant === 'burn+cloud' ? 1257879 : 967599);
+  }
 });
 
 test('旧空降对照只切换临时副本的落点分支，兼容 LF/CRLF 并拒绝缺失或重复标记',()=>{
@@ -64,7 +76,7 @@ test('空降四组对照使用相同正式波，分开统计隐身、转生和�
   const current=rows.at(-1);
   assert.deepEqual(current.leaksByWolf,{daomu6X:1,daomu1:1});
   assert.equal(current.bosses.daomu6.leaks,0);
-  assert.deepEqual(current.bosses.daomu6X.routeSteps,{2:1});
+  assert.deepEqual(current.bosses.daomu6X.routeSteps,{3:1});
   assert.equal(current.focusOriginalBoss,false);
   assert.equal(current.bosses.daomu1.hideCasts,9);
   assert.deepEqual(current.timing.hideWindows,{147:9});
@@ -88,23 +100,23 @@ test('空降四组对照使用相同正式波，分开统计隐身、转生和�
   assert.deepEqual(focused.timing.hideWindows,{147:focused.bosses.daomu1.hideCasts});
   assert.deepEqual(focused.timing.rebirthCells,{'E5→E5':{count:1,leaks:0}});
   assert.equal(focused.timing.jostles,0);
-  assert.deepEqual(focused.leaksByWolf,{daomu1:1});
-  // After broadcasting the click the child in sample 5 now exits from I6.
-  // Keep that full prefix and extend through sample 14 for a blocked D5 spawn.
+  assert.deepEqual(focused.leaksByWolf,{shanzeil:1,daomu1:1});
+  // Keep both prefixes. The first now includes a blocked J6 spawn,
+  // and the longer prefix also exercises two D5 displacements.
   const [extended]=await run(6,()=>{},{mode:'randomBoss',variant:current.case,focusOriginalBoss:true});
   assert.deepEqual([extended.noRoute,extended.pending,extended.airLeaks],[0,0,0]);
-  assert.equal(extended.timing.jostles,0);
+  assert.equal(extended.timing.jostles,1);
   assert.deepEqual(extended.timing.rebirthCells,{
-    'E5→E5':{count:2,leaks:0},'E6→E6':{count:1,leaks:0},'I6→I6':{count:1,leaks:1}
+    'E5→E5':{count:2,leaks:0},'E6→E6':{count:1,leaks:0},'J6→I6':{count:1,leaks:1}
   });
-  assert.deepEqual(extended.leaksByWolf,{daomu1:2,shanzeil:1,daomu6X:1});
+  assert.deepEqual(extended.leaksByWolf,{daomu1:1,shanzeil:4,daomu6X:1});
   const [blocked]=await run(15,()=>{},{mode:'randomBoss',variant:current.case,focusOriginalBoss:true});
-  assert.deepEqual([blocked.noRoute,blocked.pending,blocked.airLeaks,blocked.timing.jostles],[0,0,0,1]);
+  assert.deepEqual([blocked.noRoute,blocked.pending,blocked.airLeaks,blocked.timing.jostles],[0,0,0,3]);
   assert.deepEqual(blocked.timing.rebirthCells,{
-    'E5→E5':{count:5,leaks:1},'E6→E6':{count:2,leaks:0},
-    'I6→I6':{count:1,leaks:1},'D5→E5':{count:1,leaks:0}
+    'E5→E5':{count:4,leaks:0},'E6→E6':{count:2,leaks:0},
+    'J6→I6':{count:1,leaks:1},'D5→E5':{count:2,leaks:0}
   });
-  assert.deepEqual(blocked.leaksByWolf,{daomu1:3,shanzeil:1,daomu6X:2});
+  assert.deepEqual(blocked.leaksByWolf,{daomu1:2,shanzeil:4,daomu6X:1});
   await assert.rejects(run(1,()=>{},{mode:'ordinary',withoutHide:true}),/randomBoss/);
   await assert.rejects(run(1,()=>{},{mode:'ordinary',focusOriginalBoss:true}),/randomBoss/);
 });

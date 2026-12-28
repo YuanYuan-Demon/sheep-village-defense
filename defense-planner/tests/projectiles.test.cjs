@@ -71,3 +71,39 @@ test('piercing expires on the frame after entering blocked cell; legacy cannon e
   assert.equal(other.events.length,1);assert.equal(other.events[0].type,'projectile-expired');
   assert.equal(Object.hasOwn(other.events[0],'projectile'),false);
 });
+
+test('斜向近射先截断初速、绝对发射点和各轴位移，逐帧不积累小数', () => {
+  const w = wolf(0, { x: 1, y: 1 });
+  const h = harness([w]);
+  h.fire(tower({ x: 2, y: 2, arc: -.003 }), w);
+  for (let frame = 0; frame < 3; frame++) h.moveBullets(frame);
+  // distance = 1414, speed = 106, origin = (1752,1752), step = (-74,-74).
+  assert.deepEqual(h.events.map(e => [e.x, e.y, e.z, e.vz]), [
+    [1.678, 1.678, 1.017, .017], [1.604, 1.604, 1.031, .014], [1.53, 1.53, 1.042, .011],
+  ]);
+});
+
+test('超射程先截断附加下坠，导引加速和高度也在各自写入时截断', () => {
+  const w = wolf(0);
+  const h = harness([w]);
+  h.fire(tower({ range: .3, arc: -.003, guide: [.25, 0, 1.9] }), w);
+  h.moveBullets(0);
+  h.moveBullets(1);
+  // age 1: vz = int(20 - 14 * 350/300) - 3 = 0. Guide speed 151.
+  // age 2: vz = int(-14 * 501/300) - 3 = -26. Guide writes 978 and -6.
+  assert.deepEqual(h.events.map(e => [e.x, e.y, e.z, e.vz]), [
+    [.501, 0, 1, 0], [.653, 0, .978, -.006],
+  ]);
+});
+
+test('塔心重合与过近导致水平速度归零时轨迹保持有限，落地仍可结算', () => {
+  for (const x of [0, .001]) {
+    const w = wolf(0, { x });
+    const h = harness([w]);
+    h.fire(tower({ height: .01, arc: -.01, cannon: true }), w);
+    h.moveBullets(0);
+    assert.deepEqual(h.events.map(e => [e.type, e.x, e.y]), [['projectile-state', 0, 0], ['impact', 0, 0]]);
+    assert.deepEqual([h.events[0].z, h.events[0].vz], [0, -.01]);
+    assert.equal(h.hits[0][4], 'splash');
+  }
+});

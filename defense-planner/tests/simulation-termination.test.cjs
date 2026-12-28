@@ -10,21 +10,29 @@ require('../src/evaluation/stability.ts');
 const B = Battle, S = Stability;
 const fixture = require('../layouts/烈焰熔炉-玩家-严谨挂机-144w.json');
 
-for (const [label, board, limit, remaining] of [
-  ['旧地形对照', { ...fixture, barrierCells: [] }, 7623, 4293703],
-  ['截图火山占格', fixture, 13441, 2111174],
+for (const [label, board, limit, remaining, poisonTicks, otherDamage] of [
+  ['旧地形对照', { ...fixture, barrierCells: [] }, 7623, 4280447, 178, 3721403],
+  ['截图火山占格', fixture, 13441, 1245661, 314, 6528389],
 ]) test(`烈焰熔炉${label}自适应延长战斗后自然零漏击杀 BOSS`, () => {
   const { plan, order, config } = S.prepareBossBattle(board);
-  const old = B.simulate(plan, order, { ...config, terminationPolicy: 'legacy' });
+  let initial = 0, ticks = 0, poison = 0, other = 0;
+  const old = B.simulate(plan, order, { ...config, terminationPolicy: 'legacy', onEvent(e) {
+    if (e.type === 'spawn') initial += e.hp;
+    if (e.type !== 'damage') return;
+    if (e.source === 'poison') { ticks++; poison += e.damage; }
+    else other += e.damage;
+  } });
   const corrected = B.simulate(plan, order, config);
   assert.equal(old.initialFrameLimit, limit);
   assert.equal(old.frames, limit);
   assert.equal(old.pendingBosses, 1);
   assert.deepEqual([old.defeated, old.leaks], [0, 0]);
   assert.equal(old.pendingHP, remaining);
+  assert.deepEqual([initial, ticks, poison, other], [8300000, poisonTicks, poisonTicks * 1675, otherDamage]);
+  assert.equal(initial - poison - other, old.pendingHP);
   assert.equal(old.termination, 'frame-limit');
   assert.equal(old.limitReason, 'legacy-estimate');
-  assert.equal(corrected.frames, 19867);
+  assert.equal(corrected.frames, 15814);
   assert.equal(corrected.defeated, 1);
   assert.equal(corrected.pending, 0);
   assert.equal(corrected.leaks, 0);
@@ -73,15 +81,15 @@ test('固定玩家阵两种终止策略报告记录延长与未结算，且不�
   const current = await S.evaluateLayout(board);
   assert.equal(old.boss.stats.wins, 0);
   assert.equal(old.boss.stats.frameLimitWaves, 1);
-  assert.deepEqual([old.boss.stats.pendingHP, old.boss.stats.pendingBosses], [2111174, 1]);
+  assert.deepEqual([old.boss.stats.pendingHP, old.boss.stats.pendingBosses], [1245661, 1]);
   assert.equal(old.boss.stats.extendedFrames, 0);
   assert.equal(current.boss.stats.wins, 1);
   assert.equal(current.boss.stats.pending, 0);
   assert.equal(current.boss.stats.frameLimitWaves, 0);
   assert.equal(current.boss.stats.extendedWaves, 1);
-  assert.equal(current.boss.stats.extendedFrames, 19867 - 13441);
-  assert.equal(current.boss.stats.longestBattleFrames, 19867);
-  assert.equal(current.boss.stats.simulatedFrames, 19867);
+  assert.equal(current.boss.stats.extendedFrames, 15814 - 13441);
+  assert.equal(current.boss.stats.longestBattleFrames, 15814);
+  assert.equal(current.boss.stats.simulatedFrames, 15814);
   assert.deepEqual(board, original);
 });
 

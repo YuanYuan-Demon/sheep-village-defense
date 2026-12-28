@@ -15,6 +15,12 @@ export const position = (key: GridKey): GridPosition => [key.charCodeAt(0) - 65,
 export const distance = (ax: number, ay: number, bx: number, by: number): number => Math.hypot(ax - bx, ay - by);
 export const inside = (board: GridBounds, x: number, y: number): boolean => x >= 0 && y >= 0 && x < board.width && y < board.height;
 
+// Preserve exact n/1000 values when moving between grid and AS3 int coordinates.
+export function toSub(v: number): number {
+  const n = Math.round(v * 1000);
+  return v === n / 1000 ? n : Math.trunc(v * 1000);
+}
+
 // Monster.distance converts the center distance to int before subtracting
 // one third of the target width. Negative distances are legal.
 export function bodyDistance(x: number, y: number, target: { x: number; y: number; data: { width: number } }): number {

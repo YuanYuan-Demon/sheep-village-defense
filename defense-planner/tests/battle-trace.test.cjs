@@ -38,7 +38,7 @@ test('烈焰熔炉关底复用正式配置，最终击杀不是漏狼', () => {
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, baseline);
-  assert.equal(report.result.frames, 19867);
+  assert.equal(report.result.frames, 15814);
   assert.equal(report.exitLeaks.length, 0);
   assert.equal(report.pending.length, 0);
   assert.ok(events.some(event => event.type === 'defeat' && event.boss));
@@ -81,9 +81,9 @@ test('无有效路径事件与实际抵达出口区分，保留原仿真计数',
 // Retain the original seeds, and exercise direct and reborn exits with
 // each barrier setting. Sample numbers here and in the CLI are zero based.
 for (const [index, seed, barriers, leaks, leakHP, initialHP, bossHP, leakFrame] of [
-  [24, 1068461546, false, 3, 187195, 215022, 32525, 1401],
-  [49, 3208074489, false, 2, 221563, 279528, 94473, 1320],
-  [3, 3826732731, true, 1, 56383, 279528, 56383, 1712],
+  [24, 1068461546, false, 3, 244147, 215022, 43099, 1396],
+  [49, 3208074489, false, 4, 487835, 279528, 89717, 1320],
+  [3, 3826732731, true, 1, 30589, 279528, 30589, 1737],
 ]) test(`烈焰熔炉随机BOSS样本 ${index} 直接漏出而未转生，追踪保留全部出口事件`, () => {
   const { plan, waves } = review(barriers ? furnace : { ...furnace, barrierCells: [] }, 'randomBoss', index + 1);
   const wave = waves[index];
@@ -110,12 +110,13 @@ for (const [index, seed, barriers, leaks, leakHP, initialHP, bossHP, leakFrame] 
   assert.equal(report.pending.length, 0);
 });
 
-for (const [index, seed, barriers, leakHP, damageTaken, frames] of [
-  [0, 950843062, true, 823996, 143603, [1387, 1510, 1510, 1945]],
-  [5, 1720606978, true, 918380, 49219, [1327, 1450, 1450, 1648]],
-  [7, 1225815750, true, 830094, 137505, [1725, 1850, 1850, 2139]],
-  [9, 992513336, true, 730718, 236881, [1255, 1380, 1380, 1819]],
-  [30, 2800466516, false, 965232, 2367, [1212, 1335, 1335, 1377]],
+for (const [index, seed, barriers, leakHP, damageTaken, frames, otherLeaks = []] of [
+  [0, 950843062, true, 843739, 123860, [1152, 1275, 1275, 1717]],
+  [5, 1720606978, true, 927830, 39769, [1327, 1450, 1450, 1625]],
+  [30, 2800466516, false, 947731, 19868, [1206, 1330, 1330, 1386],
+    [[1629, 19273], [1684, 24340], [1693, 37971]]],
+  [7, 1225815750, true, 805668, 161931, [1679, 1800, 1800, 2071]],
+  [9, 992513336, true, 906117, 61482, [1253, 1375, 1375, 1625]],
 ]) test(`烈焰熔炉随机BOSS样本 ${index} 转生漏出具有可关联的父子事件链`, () => {
   const { plan, waves } = review(barriers ? furnace : { ...furnace, barrierCells: [] }, 'randomBoss', index + 1);
   const wave = waves[index];
@@ -123,10 +124,11 @@ for (const [index, seed, barriers, leakHP, damageTaken, frames] of [
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, B.simulate(plan, wave.order, wave.config));
-  assert.equal(report.result.leaks, 1);
-  assert.equal(report.result.leakHP, leakHP);
+  assert.equal(report.result.leaks, 1 + otherLeaks.length);
+  assert.deepEqual(report.exitLeaks.filter(e => !e.boss).map(e => [e.frame, e.hp]), otherLeaks);
+  assert.equal(report.result.leakHP, leakHP + otherLeaks.reduce((sum, [, hp]) => sum + hp, 0));
   assert.equal(report.result.bossLeaks, 1);
-  assert.equal(report.exitLeaks.length, 1);
+  assert.equal(report.exitLeaks.length, 1 + otherLeaks.length);
   assert.equal(report.routeLeaks.length, 0);
   const leak = report.exitLeaks.find(event => event.boss);
   const child = events.find(event => event.type === 'spawn' && event.wolf === leak.wolf);
@@ -160,20 +162,21 @@ test('香树镇关底固定样本的隐身狼、复活狼和全部漏出单位�
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, B.simulate(plan, wave.order, wave.config));
-  assert.equal(report.result.bossLeaks, 2);
-  assert.equal(report.result.leaks, 2);
-  assert.equal(report.exitLeaks.length, 2);
+  assert.equal(report.result.bossLeaks, 3);
+  assert.equal(report.result.leaks, 3);
+  assert.equal(report.exitLeaks.length, 3);
   assert.equal(report.routeLeaks.length, 0);
-  assert.equal(report.result.leakHP, 183687);
-  // At the nonzero minimum range H2 must release wolf 3 and find a new target.
-  const boundary = events.find(e => e.type === 'fire' && e.tower === 'H2' && e.frame === 1374);
-  assert.equal(boundary.wolf, 5);
-  assert.equal(report.result.frames, 7150);
+  assert.equal(report.result.leakHP, 567862);
+  // H2 now fires on a different cooldown phase. Keep both sides of the former switch.
+  assert.deepEqual(events.filter(e => e.type === 'fire' && e.tower === 'H2' && e.frame >= 1350 && e.frame <= 1400)
+    .map(e => [e.frame, e.wolf]), [[1357, 3], [1382, 3]]);
+  assert.equal(report.result.frames, 8001);
   assert.equal(report.pending.length, 0);
   // The integrated simulation is a reproducible ledger, not Flash ground truth.
   const expected = [
-    { id:'wushengl_Z', initial:200000, hp:121912, frame:2014, heal:240000, damage:440119, death:[1486], revive:[[1685,120000]], overkill:2031 },
-    { id:'yemanl_Z', initial:250000, hp:61775, frame:2497, heal:448083, damage:636308, death:[], revive:[], overkill:0 },
+    { id:'wushengl_Z', initial:200000, hp:129066, frame:1962, heal:180000, damage:378114, death:[1510], revive:[[1710,120000]], overkill:7180 },
+    { id:'yemanl_Z', initial:250000, hp:54094, frame:2302, heal:322803, damage:518709, death:[], revive:[], overkill:0 },
+    { id:'ybklr_AX', initial:896107, hp:384702, frame:2498, heal:308842, damage:820247, death:[], revive:[], overkill:0 },
   ];
   for (const [index, leak] of report.exitLeaks.entries()) {
     const e = expected[index];
@@ -213,6 +216,29 @@ test('香树镇关底固定样本的隐身狼、复活狼和全部漏出单位�
     assert.equal(overkill, e.overkill);
     assert.equal(wolf.hp + heal - damage + restored + overkill, e.hp);
   }
+});
+
+test('香树镇关底在最小射程边界释放原目标并转向外侧目标', () => {
+  const { bodyDistance } = require('../src/simulation/grid-geometry.ts');
+  const { plan, waves } = review(tree, 'boss', 30);
+  const { order, config } = waves.at(-1);
+  assert.equal(config.combatSeed, 1852677867);
+  const tower = plan.roster.find(t => t.key === 'I5');
+  const ids = new Map(), shots = [], atSwitch = new Map();
+  const result = B.simulate(plan, order, { ...config, traceInterval: 1, onEvent(e) {
+    if (e.type === 'spawn') ids.set(e.wolf, e.id);
+    if (e.type === 'fire' && e.tower === tower.key && !e.combo && e.frame <= 4655) shots.push([e.frame, e.wolf]);
+    if (e.type === 'state' && e.frame === 4655) atSwitch.set(e.wolf, e);
+  } });
+  assert.equal(result.pending, 0);
+  assert.deepEqual(shots.slice(-2), [[4583, 0], [4655, 57]]);
+  const distances = [0, 57].map(index => {
+    const wolf = atSwitch.get(index);
+    assert.ok(wolf.hp > 0 && !wolf.invincible && wolf.invisibleUntil <= 4655);
+    return bodyDistance(tower.x, tower.y, { x: wolf.x, y: wolf.y, data: B.wolves[ids.get(index)] });
+  });
+  assert.deepEqual(distances, [tower.minRange * 1000, 4567]);
+  assert.ok(distances[1] > distances[0]);
 });
 
 test('不可用波型不是零漏；CLI all 明确跳过，单独请求则失败', () => {
@@ -268,7 +294,7 @@ test('长度为1的无效路线保留实际长度，事件路线为独立快照'
   assert.deepEqual(plan.routes, original);
 });
 
-test('熔炉普通波 19 的两只山贼狼可逐只核对控制、弹射、溅射与最终击杀', () => {
+test('熔炉普通波 19 逐只核对山贼狼的控制、弹射、溅射、击杀与实际漏出', () => {
   const { plan, waves } = review(furnace, 'ordinary', 20);
   const { order, config } = waves[19];
   assert.equal(config.combatSeed, 3740471093);
@@ -276,17 +302,20 @@ test('熔炉普通波 19 的两只山贼狼可逐只核对控制、弹射、溅�
   const report = traceWave(plan, order, config, { interval: 1, write: e => events.push(e) });
   assert.equal(report.truncated, false);
   assert.deepEqual(report.result, B.simulate(plan, order, config));
-  assert.deepEqual([report.result.leaks, report.result.pending, report.result.frames], [0, 0, 2951]);
-  for (const [index, frame, stuns, ignored, shifts, lightning, splash, excess] of [
-    [5, 1877, 4, 0, 2, 52, 23466, 2212],
-    [14, 2374, 2, 1, 1, 70, 968, 440],
+  assert.deepEqual([report.result.leaks, report.result.pending, report.result.frames], [1, 0, 2251]);
+  assert.deepEqual(report.exitLeaks.map(e => [e.wolf, e.frame, e.hp]), [[14, 2219, 24116]]);
+  for (const [index, frame, stuns, ignored, shifts, lightning, splash, balance] of [
+    [5, 1941, 4, 2, 2, 59, 23334, -1337],
+    [12, 2149, 1, 0, 1, 68, 572, -102],
+    [14, 2219, 0, 0, 0, 93, 4340, 24116],
+    [15, 2250, 1, 0, 2, 67, 4296, -623],
   ]) {
     const history = events.filter(e => e.wolf === index);
     const all = type => history.filter(e => e.type === type);
     const [spawn] = all('spawn');
     assert.deepEqual([spawn.id, spawn.hp], ['shanzeil', 265552]);
-    assert.deepEqual(all('defeat').map(e => e.frame), [frame]);
-    assert.equal(all('leak').length, 0);
+    assert.deepEqual(all('defeat').map(e => e.frame), balance > 0 ? [] : [frame]);
+    assert.deepEqual(all('leak').map(e => [e.frame, e.hp]), balance > 0 ? [[frame, balance]] : []);
     assert.equal(all('stun').filter(e => e.applied).length, stuns);
     assert.equal(all('stun').filter(e => !e.applied).length, ignored);
     assert.equal(all('knockback').length, shifts);
@@ -298,6 +327,38 @@ test('熔炉普通波 19 的两只山贼狼可逐只核对控制、弹射、溅�
       hp -= e.damage;
       assert.equal(e.hp, Math.max(0, hp));
     }
-    assert.equal(hp, -excess);
+    assert.equal(hp, balance);
   }
+});
+
+test('熔炉普通波 3：C5 第九步直击，8 号山贼狼两次击退后被击杀', () => {
+  const { plan, waves } = review(furnace, 'ordinary', 4);
+  const { order, config } = waves[3];
+  assert.equal(config.combatSeed, 3621842223);
+  assert.equal(order[8], 'shanzeil');
+  const events = [];
+  const result = B.simulate(plan, order, { ...config, traceProjectiles: true, traceInterval: 1,
+    onEvent(e) {
+      if ((e.tower === 'C5' && e.frame >= 154 && e.frame <= 162) ||
+          (e.type === 'state' && e.wolf === 0 && e.frame === 161) ||
+          (e.wolf === 8 && ['knockback', 'defeat'].includes(e.type))) events.push(e);
+    },
+  });
+  assert.deepEqual(result, B.simulate(plan, order, config));
+  assert.deepEqual([result.leaks, result.pending, result.termination], [0, 0, 'complete']);
+  const shot = events.find(e => e.type === 'projectile-state' && e.frame === 154 && e.age === 1);
+  assert.equal(shot.target, 0);
+  const path = events.filter(e => e.type === 'projectile-state' && e.projectile === shot.projectile);
+  assert.deepEqual(path.map(e => e.x), Array.from({ length: 9 }, (_, i) => (1825 - 154 * (i + 1)) / 1000));
+  assert.deepEqual(path.slice(-2).map(e => [e.frame, e.y, e.z, e.vz]),
+    [[161, 4, 1.368, .010], [162, 4, 1.372, .004]]);
+  const target = events.find(e => e.type === 'state');
+  assert.equal(target.y, 4);
+  const edge = Math.trunc(593 - Math.trunc(target.x * 1000) - B.wolves[order[0]].width / 3);
+  assert.deepEqual([edge, plan.roster.find(t => t.key === 'C5').projectileRadius * 1000], [83, 80]);
+  const hit = events.find(e => e.type === 'impact' && e.projectile === shot.projectile);
+  assert.deepEqual([hit.frame, hit.age, hit.wolf], [162, 9, 0]);
+  assert.deepEqual(events.filter(e => e.wolf === 8 && e.type === 'knockback').map(e => [e.frame, e.tower]),
+    [[623, 'C1'], [696, 'B1']]);
+  assert.equal(events.find(e => e.type === 'defeat' && e.wolf === 8).frame, 1494);
 });

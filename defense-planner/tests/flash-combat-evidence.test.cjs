@@ -419,3 +419,37 @@ test('贯穿查询忽略隐身和高度，按 hitList 排除已命中，达到�
   const record = method('Bullet', 'hitMonster');
   expectInstruction(record, 268, 'callproperty', 'push', 1);
 });
+
+test('普通弹的初速、坐标、高度和每帧位移写入 int，狼的平滑速度保留 Number', () => {
+  const fields = (cls, names) => {
+    const { instance } = inspect(raw, cls);
+    return names.map(name => instance.find(t => t.name === name).type);
+  };
+  assert.deepEqual(fields('BaseUnit', ['subPosX', 'subPosY', 'height']), ['int', 'int', 'int']);
+  assert.deepEqual(fields('Bullet', ['speed', 'heightSpeed', 'speedRadians']), ['int', 'int', 'Number']);
+  assert.deepEqual(fields('Monster', ['lastSpeed']), ['Number']);
+  assert.equal(method('Monster', 'speed').signature.returnType, 'Number');
+  assert.equal(method('Monster', 'focusHeight').signature.returnType, 'int');
+  const fire = method('Tower', 'fire');
+  expectInstruction(fire, 866, 'convert_i');
+  expectInstruction(fire, 1017, 'setproperty', 'speed');
+  expectInstruction(fire, 1043, 'getproperty', 'speed');
+  expectInstruction(fire, 1046, 'divide');
+  const move = method('Bullet', 'move');
+  for (const [axis, fn, read, write] of [['X', 'cos', 17, 21], ['Y', 'sin', 33, 37]]) {
+    const component = 'subPos' + axis + 'Speed';
+    const getter = method('Bullet', component);
+    assert.equal(getter.signature.returnType, 'int');
+    expectInstruction(getter, 17, 'callproperty', fn, 1);
+    expectInstruction(getter, 21, 'getproperty', 'speed');
+    expectInstruction(move, read, 'getproperty', component);
+    expectInstruction(move, write, 'initproperty', 'subPos' + axis);
+  }
+  const fall = method('Bullet', 'fall');
+  expectInstruction(fall, 232, 'initproperty', 'heightSpeed');
+  expectInstruction(fall, 291, 'initproperty', 'heightSpeed');
+  expectInstruction(fall, 306, 'initproperty', 'height');
+  const guide = method('Bullet', 'updateDir');
+  expectInstruction(guide, 467, 'initproperty', 'height');
+  expectInstruction(guide, 478, 'initproperty', 'heightSpeed');
+});

@@ -3,7 +3,7 @@ import FlashAStar from './flash-astar.ts';
 import PathReservations from './path-reservations.ts';
 import FlashAirborneGeometry from './flash-airborne-geometry.ts';
 import { sampleAirborneRing, type AirbornePlacement } from './battle-path-helpers.ts';
-import { cellKey, position, distance, inside, outside, terrainDirections } from './grid-geometry.ts';
+import { cellKey, position, distance, toSub, inside, outside, terrainDirections } from './grid-geometry.ts';
 import type { GridKey, GridPosition } from './grid-geometry.ts';
 import { terrainAt, terrainLandmarks } from './terrain.ts';
 import type { GridBoard } from './terrain.ts';
@@ -11,7 +11,7 @@ import { routeLayer, routeGraph } from './route-graph.ts';
 import type { RouteGraph } from './route-graph.ts';
 import type { PathCostMap } from './path-reservations.ts';
 import { framesPerSecond } from './simulation-math.ts';
-import { addShift, createShiftMotion, toSub } from './shift-motion.ts';
+import { addShift, createShiftMotion } from './shift-motion.ts';
 import type { PathShift } from './shift-motion.ts';
 export type { PathShift } from './shift-motion.ts';
 
