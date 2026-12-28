@@ -125,6 +125,9 @@ export function renderBoard({ document, state, selected, buildingName, createBui
             caption += ' ' + gemNames[cell.gem];
           }
         }
+      } else if (state.barrierCells?.includes(key)) {
+        button.classList.add('terrain', 'terrain-obstacle');
+        caption = '固定障碍物';
       } else if (state.terrain && tile !== undefined && tile !== 10) {
         button.classList.add('terrain');
         if (tile === 20) button.classList.add('terrain-obstacle');

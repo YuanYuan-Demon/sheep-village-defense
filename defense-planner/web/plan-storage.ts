@@ -9,6 +9,7 @@ type SearchRecord = { key: string; silver: number; cells: unknown };
 export function searchSettingsKey(board: Plan): string {
   const { limits, scenario, width, height, terrain, entry, exit } = board;
   return JSON.stringify([scenario.map, scenario.score, width, height, terrain ?? [entry, exit],
+    ...(board.barrierCells?.length ? [[...board.barrierCells].sort()] : []),
     limits.supports, limits.gems, ...sampleFields.map(key => limits[key])]);
 }
 

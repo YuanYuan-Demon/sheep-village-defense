@@ -10,14 +10,17 @@ require('../src/evaluation/stability.ts');
 const B = Battle, S = Stability;
 const fixture = require('../layouts/烈焰熔炉-玩家-严谨挂机-144w.json');
 
-test('烈焰熔炉相同玩家阵与种子：自适应延长战斗后自然零漏击杀 BOSS', () => {
-  const { plan, order, config } = S.prepareBossBattle(fixture);
+for (const [label, board, limit, remaining] of [
+  ['旧地形对照', { ...fixture, barrierCells: [] }, 7623, 5887564],
+  ['截图火山占格', fixture, 13441, 4061326],
+]) test(`烈焰熔炉${label}自适应延长战斗后自然零漏击杀 BOSS`, () => {
+  const { plan, order, config } = S.prepareBossBattle(board);
   const old = B.simulate(plan, order, { ...config, terminationPolicy: 'legacy' });
   const corrected = B.simulate(plan, order, config);
-  assert.equal(old.initialFrameLimit, 7623);
-  assert.equal(old.frames, 7623);
+  assert.equal(old.initialFrameLimit, limit);
+  assert.equal(old.frames, limit);
   assert.equal(old.pendingBosses, 1);
-  assert.equal(old.pendingHP, 5887564);
+  assert.equal(old.pendingHP, remaining);
   assert.equal(old.termination, 'frame-limit');
   assert.equal(old.limitReason, 'legacy-estimate');
   assert.equal(corrected.frames, 25784);
@@ -74,7 +77,7 @@ test('固定玩家阵两种终止策略报告记录延长与未结算，且不�
   assert.equal(current.boss.stats.pending, 0);
   assert.equal(current.boss.stats.frameLimitWaves, 0);
   assert.equal(current.boss.stats.extendedWaves, 1);
-  assert.equal(current.boss.stats.extendedFrames, 25784 - 7623);
+  assert.equal(current.boss.stats.extendedFrames, 25784 - 13441);
   assert.equal(current.boss.stats.longestBattleFrames, 25784);
   assert.equal(current.boss.stats.simulatedFrames, 25784);
   assert.deepEqual(board, original);

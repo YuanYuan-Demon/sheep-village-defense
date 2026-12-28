@@ -35,15 +35,36 @@ test('火山插桩对 LF/CRLF 源码一致且保持严格唯一标记检查',()=
   assert.throws(()=>instrument(source+'\n'+marker),/Diagnostic source marker changed/);
 });
 
-test('障碍诊断只修改路径图副本且保持 LF/CRLF 和严格唯一标记检查',()=>{
-  const {instrumentRouteGraph}=require('../scripts/furnace-airborne-diagnostic.ts');
-  const source=fs.readFileSync(path.resolve(__dirname,'../src/simulation/route-graph.ts'),'utf8').replace(/\r\n/g,'\n');
-  const marker="const isOpen = (x: number, y: number) => flying ? canFly(board, x, y) : groundOpen(board, x, y, key => barriers.has(key));";
-  const patched=instrumentRouteGraph(source);
-  assert.equal(patched,source.replace(marker,"const isOpen = (x: number, y: number) => flying ? canFly(board, x, y) : groundOpen(board, x, y, key => barriers.has(key) || globalThis.diagnosticBlocked.has(key));"));
-  assert.equal(instrumentRouteGraph(source.replace(/\n/g,'\r\n')),patched);
-  assert.throws(()=>instrumentRouteGraph(source.replace(marker,'/* missing marker */')),/Diagnostic source marker changed/);
-  assert.throws(()=>instrumentRouteGraph(source+'\n'+marker),/Diagnostic source marker changed/);
+test('旧空降对照只切换临时副本的落点分支，兼容 LF/CRLF 并拒绝缺失或重复标记',()=>{
+  const {instrumentLegacyLanding}=require('../scripts/furnace-airborne-diagnostic.ts');
+  const source=fs.readFileSync(path.resolve(__dirname,'../src/simulation/battle.ts'),'utf8').replace(/\r\n/g,'\n');
+  const marker='if (board.terrain) {\n          const drop = terrainAirborneRoute(';
+  const patched=instrumentLegacyLanding(source);
+  assert.equal(patched,source.replace(marker,marker.replace('board.terrain','false')));
+  assert.equal(instrumentLegacyLanding(source.replace(/\n/g,'\r\n')),patched);
+  assert.throws(()=>instrumentLegacyLanding(source.replace(marker,'/* missing marker */')),/Diagnostic source marker changed/);
+  assert.throws(()=>instrumentLegacyLanding(source+'\n'+marker),/Diagnostic source marker changed/);
+});
+
+test('空降四组对照使用相同正式波，分开统计隐身、转生和普通狼漏出',async()=>{
+  const {run}=require('../scripts/furnace-airborne-diagnostic.ts');
+  const rows=await run(2,()=>{},{mode:'randomBoss'});
+  assert.deepEqual(rows.map(row=>row.groundSteps),[19,35,19,35]);
+  assert.deepEqual(rows.map(row=>row.case),['baseline','barrier-only','euclidean-only','euclidean+barrier']);
+  assert.ok(rows.every(row=>row.waveDigest===rows[0].waveDigest && !row.noRoute && !row.pending));
+  const current=rows.at(-1);
+  assert.deepEqual(current.leaksByWolf,{daomu6X:1,daomu1:1});
+  assert.equal(current.bosses.daomu6.leaks,0);
+  assert.deepEqual(current.bosses.daomu6X.routeSteps,{3:1});
+  assert.ok(current.bosses.daomu1.hideCasts>0);
+  assert.equal(current.airLeaks,0);
+  assert.equal(current.stats.attempts,current.airCount);
+  const [visible]=await run(2,()=>{},{mode:'randomBoss',variant:current.case,withoutHide:true});
+  assert.equal(visible.waveDigest,current.waveDigest);
+  assert.equal(visible.bosses.daomu1.leaks,0);
+  assert.ok(visible.bosses.daomu1.hideCasts>0);
+  assert.deepEqual(visible.bosses.daomu6X,current.bosses.daomu6X);
+  await assert.rejects(run(1,()=>{},{mode:'ordinary',withoutHide:true}),/randomBoss/);
 });
 
 test('火山封塔插桩只修改临时攻击模块并保持唯一标记检查',()=>{
@@ -55,4 +76,18 @@ test('火山封塔插桩只修改临时攻击模块并保持唯一标记检查',
   assert.equal(instrumentTowerCombat(source.replace(/\n/g,'\r\n')),patched);
   assert.throws(()=>instrumentTowerCombat(source.replace(marker,'/* missing marker */')),/Diagnostic source marker changed/);
   assert.throws(()=>instrumentTowerCombat(source+'\n'+marker),/Diagnostic source marker changed/);
+});
+
+test('普通波火山实验分离燃烧和封塔，使用相同波次且不生成虚构的 BOSS 分组',async()=>{
+  const rows=await run(1,()=>{},{mode:'ordinary'});
+  assert.deepEqual(rows.map(r=>[r.name,r.pulse.burn>0,r.pulse.cloud>0]),[
+    ['baseline',false,false],['burn-only',true,false],['cloud-only',false,true],['burn+cloud',true,true]
+  ]);
+  for (const row of rows) {
+    assert.equal(row.waveDigest,rows[0].waveDigest);
+    assert.equal(row.pending,0);
+    assert.deepEqual(row.groups,{});
+    assert.deepEqual(row.leakTypes,row.leaksByWolf);
+  }
+  await assert.rejects(run(1,()=>{},{mode:'boss'}),/Unknown diagnostic mode/);
 });

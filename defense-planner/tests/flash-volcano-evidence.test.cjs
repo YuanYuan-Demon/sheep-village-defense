@@ -70,3 +70,27 @@ test('原版转生构造参数、默认血量倍率及飞行转地面挤出',()=
   ins(jostle,118,'pushshort',1000);ins(jostle,122,'callproperty','addShiftEvent',2);
   assert.equal(method('ReincarnateSkill','monsterIdList').constants.find(t=>t.name==='REINCARNATE_TIME').value,5);
 });
+
+test('转生体以构造等级初始化生命，战斗队列重算不遍历新加入的 aliveList',()=>{
+  const spawn=method('Monster','startReincarnate');
+  ins(spawn,390,'getproperty','aliveList');
+  ins(spawn,394,'callproperty','push',1);
+  ins(spawn,402,'callproperty','initMonster',0);
+  ins(method('Monster','<init>'),175,'callproperty','updateLevelExp',2);
+  ins(method('Monster','updateLevelExp'),24,'initproperty','level');
+  const entry=swf.abc.find(e=>e.name.endsWith('/Monster'));
+  const abc=readAbc(entry.bytes),cls=abc.classes.find(c=>c.name.endsWith('::Monster'));
+  const setter=cls.instance.find(t=>t.name==='level' && abc.methodSignatures[t.method].parameters.length===1);
+  assert.ok(setter);
+  const level=disassemble(abc,setter.method);
+  ins(level,101,'getproperty','hpRate');
+  ins(level,104,'initproperty','hpMax');
+  const init=method('Monster','initMonster');
+  ins(init,86,'getproperty','hpMax');
+  ins(init,88,'initproperty','hp');
+  assert.ok([spawn,init,level].every(d=>!d.instructions.some(i=>i.args[0]==='refreshLevel')));
+  const refresh=method('Wave','allRefreshLevel');
+  ins(refresh,71,'getproperty','monsterList');
+  ins(refresh,94,'callproperty','refreshLevel',0);
+  assert.ok(!refresh.instructions.some(i=>i.args[0]==='aliveList'));
+});

@@ -27,10 +27,11 @@ test('invalid explicit footprints fail closed; no inferred terrain-code barrier'
   const b={...board(),terrain:[[31,12,32],[10,10,10]]};
   assert.equal(B.findRoutes(b).ground[0].length-1,2);
 });
-test('furnace hypothesis is opt-in and shared by ground route, graph and solver legality',()=>{
+test('the 144w screenshot footprint is shared by ground route, graph and solver legality',()=>{
   const fixture=JSON.parse(fs.readFileSync(path.join(__dirname,'../layouts/烈焰熔炉-玩家-严谨挂机-144w.json'),'utf8'));
   const footprint='F3 G3 H3 F4 G4 H4 F5 G5 H5 D7 E7 I7 J7 D8 E8 I8 J8'.split(' ');
-  const original=B.findRoutes(fixture),blocked={...fixture,barrierCells:footprint};
+  assert.deepEqual(fixture.barrierCells,footprint);
+  const original=B.findRoutes({...fixture,barrierCells:[]}),blocked=fixture;
   const routes=B.findRoutes(blocked);
   assert.equal(original.ground[0].length-1,19);
   assert.equal(routes.ground[0].length-1,35);
@@ -39,4 +40,45 @@ test('furnace hypothesis is opt-in and shared by ground route, graph and solver 
   const invalid={...blocked,cells:{...blocked.cells,F3:{type:'wall'}}};
   const caps={...fixture.limits,silver:1e9};
   assert.equal(S.validateCandidate(invalid,caps,()=>true),null);
+});
+
+test('m0E 地形来自原始地图，截图中的火山占格与配置尺寸一致，其他布局不自动套用',()=>{
+  const { readSwf, readAbc, disassemble } = require('../scripts/flash-combat-reader.ts');
+  const file = path.join(__dirname,'../../archive/flash-original/gameUI/dynamic/m0E.swf');
+  const abc = readAbc(readSwf(fs.readFileSync(file)).abc[0].bytes);
+  const frame = abc.classes.find(c=>c.name==='m0E').instance.find(t=>t.name==='frame1');
+  const ops = disassemble(abc,frame.method).instructions;
+  const start = ops.findIndex(o=>o.op==='findproperty' && o.args[0]==='landformIdMap');
+  const end = ops.findIndex(o=>o.op==='initproperty' && o.args[0]==='landformIdMap');
+  assert.ok(start>=0 && end>start);
+  const stack = [];
+  for (const {op,args:[n]} of ops.slice(start+1,end)) {
+    if (op==='pushbyte') stack.push(n);
+    else if (op==='dup') stack.push(stack.at(-1));
+    else if (op==='newarray') stack.push(stack.splice(-n));
+    else assert.fail('Unexpected m0E terrain instruction ' + op);
+  }
+  const fixture = require('../layouts/烈焰熔炉-玩家-严谨挂机-144w.json');
+  assert.deepEqual(stack,[fixture.terrain]);
+  const data = require('../../data/maps/barriers.json').barrier.data;
+  const cells = [];
+  for (const [key, kind] of [['F3',2],['D7',1],['I7',1]]) {
+    const {x_grid,y_grid} = data['zhangai_huoshan'+kind];
+    const [x,y] = B.position(key);
+    for (let j=0;j<y_grid;j++) for (let i=0;i<x_grid;i++) {
+      assert.equal(fixture.terrain[y+j][x+i],12);
+      cells.push(B.cellKey(x+i,y+j));
+    }
+  }
+  assert.equal(cells.length,17);
+  assert.deepEqual(cells.sort(),[...fixture.barrierCells].sort());
+  assert.equal(require('../layouts/烈焰熔炉-玩家-极限阵-91w.json').barrierCells,undefined);
+});
+
+test('评估说明区分火山占格和未建模的主动效果',()=>{
+  const fixture=require('../layouts/烈焰熔炉-玩家-严谨挂机-144w.json');
+  const notes=S.mapWarnings(fixture).join('');
+  assert.match(notes,/欧氏圆环/);
+  assert.match(notes,/未模拟障碍物的主动效果/);
+  assert.doesNotMatch(S.mapWarnings({...fixture,barrierCells:[]}).join(''),/固定障碍物/);
 });

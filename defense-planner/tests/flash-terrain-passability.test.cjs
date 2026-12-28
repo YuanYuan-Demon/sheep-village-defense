@@ -56,3 +56,11 @@ test('原版传送带读取系统速度，四方向严格近点判定后先归�
   exact('Monster','stepMove',[1936,'callproperty','checkTeleport',2],[1947,'returnvoid'],
     [1958,'callproperty','checkMove',4],[2027,'callproperty','startConveyer',1]);
 });
+
+test('落点检查排除按入口位置注册的传送阵',()=>{
+  exact('GameMap','getNearestSubPos',[161,'callproperty','canWalk',2],[183,'callproperty','getTeleport',2]);
+  exact('GameMapData','onComplete',[575,'getproperty','LEVEL_A_IN'],[584,'getlocal',9],
+    [689,'getproperty','LEVEL_A_OUT'],[698,'getlocal',10],[984,'getlocal',9],[994,'getlocal',10],
+    [999,'constructprop','Teleport',3],[1010,'getproperty','teleportLib'],[1014,'getproperty','posId'],
+    [1018,'setproperty','[runtime]']);
+});

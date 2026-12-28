@@ -70,3 +70,40 @@ test('report display distinguishes rounded perfect rate, pending waves and actua
   const meter=nodes.find(n=>n.attributes.role==='meter');
   assert.equal(meter.attributes['aria-valuetext'],'999999 / 1000000 零漏通关');
 });
+
+test('导入、保存、导出和 HTTP 搜索保留火山占格，历史参考按障碍布局隔离',async()=>{
+  const {serializePlan,readPlan}=require('../web/plan-io.ts');
+  const {validateSearch}=require('../server/search-request.ts');
+  const fixture=require('../layouts/烈焰熔炉-玩家-严谨挂机-144w.json');
+  const board=validatePlan(fixture);
+  assert.deepEqual(board.barrierCells,fixture.barrierCells);
+  assert.notEqual(board.barrierCells,fixture.barrierCells);
+  const json=serializePlan(board,null);
+  const imported=await readPlan({size:Buffer.byteLength(json),text:async()=>json});
+  const data=new Map(),store=createPlanStore(()=>({getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)}));
+  store.save(imported);
+  const reloaded=store.load();
+  assert.deepEqual(reloaded,board);
+  const request={board:reloaded,caps:board.limits,target:.99};
+  const validated=validateSearch(request).board;
+  assert.deepEqual(validated.barrierCells,fixture.barrierCells);
+  assert.equal(B.findRoutes(validated).ground[0].length-1,35);
+  assert.deepEqual(B.budget(validated.cells),B.budget(fixture.cells));
+  store.rememberResult(board);
+  assert.equal(store.savedReference({...board,barrierCells:[]}),null);
+  assert.deepEqual(store.savedReference({...board,barrierCells:[...board.barrierCells].reverse()}),board.cells);
+  for (const barrierCells of [null, 'F3', ['F3','F3'], ['A5'], ['B1'], ['A1'], ['X24']]) {
+    const invalid={...board,barrierCells};
+    assert.throws(()=>validatePlan(invalid));
+    assert.throws(()=>validateSearch({...request,board:invalid}));
+  }
+  assert.throws(()=>validatePlan({...board,barrierCells:['H1'],baseline:{H1:{type:'wall'}}}));
+});
+test('手工棋盘调整尺寸和入口时保留固定障碍物',()=>{
+  const board=validatePlan(B.preset());
+  const key=String.fromCharCode(64+board.width)+'1';
+  board.barrierCells=[key];
+  assert.notEqual(applyCellTool(board,key,'entry'),'');
+  assert.notEqual(applyCellTool(board,key,'wall'),'');
+  assert.match(resizeManualBoard(board,board.width-1,board.height),/障碍物/);
+});

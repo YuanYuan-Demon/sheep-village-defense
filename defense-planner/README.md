@@ -70,6 +70,10 @@ npm run benchmark -- --case kaxi-22k-large --mode review --repeat 3
 
 核心脚本供 Node 服务和浏览器 Worker 共同使用。当前支持范围、兼容接口及模型限制见[算法架构](../docs/当前算法架构.md)和[战斗模拟设计](../docs/战斗模拟设计.md)。历史实验与旧修复说明见[归档](../archive/algorithm-history/README.md)。
 
+## 烈焰熔炉 144w 挂机阵
+
+从仓库根目录执行 `node defense-planner/scripts/player-calibration.ts --case 22-01` 复测普通波、随机 BOSS 和关底。网页端请重新导入 [144w 布局](layouts/烈焰熔炉-玩家-严谨挂机-144w.json)，旧存档不自动推断火山位置。该布局按攻略截图登记三座火山占格，保留左下空位，未模拟火山主动效果。详见[修正前后结果和单因素实验](../docs/validation/烈焰熔炉144w校准.md)。
+
 ## Battle Trace 战斗事件追踪（诊断）
 
 沿用正式复测的固定种子、波序、入口、难度和自适应终止策略。默认扫描各波型正式样本前缀，仅详细重放每类前三个失败波；不会修改阵容或参与求解器训练。指定零基样本编号可重放成功或失败的单波。

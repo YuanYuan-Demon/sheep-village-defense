@@ -1,6 +1,6 @@
 import { cellKey, position, faces } from '../src/simulation/grid-geometry.ts';
 import { towers, supports, towerTypes } from '../src/simulation/tower-attributes.ts';
-import { canBuild, validateTerrain } from '../src/simulation/terrain.ts';
+import { canBuild, fixedBarrierCells, validateTerrain } from '../src/simulation/terrain.ts';
 import { sampleDefaults, maxSamples, defaultSearchSeconds, maxSearchSeconds } from '../src/evaluation/limits.ts';
 import BattleData from '../src/data/data.js';
 import type { EvaluationMap } from '../src/evaluation/board-constraints.ts';
@@ -15,6 +15,7 @@ export type Plan = ({ terrain: null; entry: Endpoint; exit: Endpoint } |
   { terrain: number[][]; entry: null; exit: null }) & {
   width: number; height: number; cells: Record<GridKey, Building>; baseline: Record<GridKey, Building>;
   scenario: { map: string; score: number }; limits: PlanLimits;
+  barrierCells?: readonly GridKey[];
 };
 export const sampleFields = ['samples', 'randomBossSamples', 'bossSamples'] as const;
 const defaultLimits = { silver: 10000, target: 99, ...sampleDefaults, gems: {}, supports: false };
@@ -63,6 +64,11 @@ export function validatePlan(input: unknown): Plan {
   const grid: GridBoard = geometry.terrain
     ? { width, height, terrain: geometry.terrain, entry: null, exit: null, cells: {} }
     : { width, height, terrain: null, entry: geometry.entry!, exit: geometry.exit!, cells: {} };
+  if (input.barrierCells !== undefined) {
+    if (!Array.isArray(input.barrierCells) || !input.barrierCells.every(key => contains(key, width, height)))
+      throw new Error('阵型含无效的障碍物格子。');
+    grid.barrierCells = [...fixedBarrierCells({ ...grid, barrierCells: input.barrierCells })];
+  }
   function validateCells(source: unknown): Record<GridKey, Building> {
     if (!isRecord(source)) throw new Error('格子数据无效。');
     const counts = new Map<SupportType, number>();
@@ -99,6 +105,7 @@ export function validatePlan(input: unknown): Plan {
   return {
     width, height, ...(grid.terrain ? { terrain: geometry.terrain!, entry: null, exit: null } :
       { terrain: null, entry: grid.entry!, exit: grid.exit! }), cells, baseline,
+    ...(grid.barrierCells?.length ? { barrierCells: grid.barrierCells } : {}),
     scenario: { map: scenario.map, score: integer(scenario.score, 0, maps[scenario.map].scoreMax - 1, '积分') },
     limits: {
       silver: integer(limits.silver, 0, 20000000, '银币预算'), target: limits.target,
