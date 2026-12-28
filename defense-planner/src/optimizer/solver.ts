@@ -1,6 +1,7 @@
 import Battle from '../simulation/battle.ts';
 import SolverEvaluation from './solver-evaluation.ts';
 import SolverNeighborhoods from './solver-neighborhoods.ts';
+import { createBudgetRotation } from './resource-neighborhoods.ts';
 import SolverTopology from './solver-topology.ts';
 import SolverSeeds from './solver-seeds.ts';
 import SolverAlns from './solver-alns.ts';
@@ -403,9 +404,10 @@ const api = (() => {
     const adaptive = caps.alnsStrategy !== 'legacy';
     const context: SeedContext & NeighborhoodContext & { refining?: false; adaptive: boolean } = { caps, next, checkpoint, positions, evaluation, canUseRoutes, topologySeeds: [], adaptive };
     const operators = SolverNeighborhoods.create(context);
+    const rotateBudget = createBudgetRotation(layoutKey);
     if (!rules.economy || adaptive) operators.push({
       name: '剩余预算精调',
-      propose: entry => SolverNeighborhoods.budgetVariants(entry, caps),
+      propose: entry => adaptive ? rotateBudget(entry, caps) : SolverNeighborhoods.budgetVariants(entry, caps),
     });
     if (rules.focusCandidate) {
       const focused = SolverNeighborhoods.create({ ...context, refining: true })[0];
@@ -622,26 +624,28 @@ const api = (() => {
     if (positions.length && caps.silver >= B.towers.shaota.price && seedRoom()) {
       const empty = { ...board, cells: {} };
       const wallLimit = Math.min(10, Math.floor(caps.silver * .17 / B.wallCost));
-      const seedLayouts = SolverSeeds.generate(board, caps, context);
-      for await (const candidate of seedLayouts) {
+      async function supplyCuts() {
+        const cuts = await SolverTopology.cuts(empty, wallLimit, next, canUseRoutes, checkpoint, adaptive ? 6 : undefined);
+        return cuts.slice(0, 4).map((cut) => {
+          const cells = Object.fromEntries(cut.map((key): [GridKey, Building] => [key, { type: 'wall' }]));
+          return { cells, routes: B.findRoutes({ ...board, cells }) };
+        });
+      }
+      if (adaptive && wallLimit) context.loadTopologySeeds = supplyCuts;
+      for await (const candidate of SolverSeeds.generate(board, caps, context)) {
         const entry = proposal(candidate);
         if (entry) { await train(entry); seedCount++; }
         if (!counters.reviewed && waiting.length >= 3) await reviewCandidate();
         await checkpoint();
         if (!seedRoom()) break;
       }
-      if (wallLimit && seedRoom()) {
-        const cuts = await SolverTopology.cuts(empty, wallLimit, next, canUseRoutes, checkpoint);
-        context.topologySeeds = cuts.slice(0, 4).map((cut) => {
-          const cells = Object.fromEntries(cut.map((key): [GridKey, Building] => [key, { type: 'wall' }]));
-          return { cells, routes: B.findRoutes({ ...board, cells }) };
-        });
+      if (!adaptive && wallLimit) {
+        context.topologySeeds = await supplyCuts();
         if (context.topologySeeds.length) {
           for await (const candidate of SolverSeeds.generate(board, caps, context)) {
             const entry = proposal(candidate);
             if (entry) { await train(entry); seedCount++; }
             await checkpoint();
-            if (!seedRoom()) break;
           }
         }
       }
@@ -729,7 +733,9 @@ const api = (() => {
               }
             }
             await checkpoint();
-            if (generated >= policy.candidates || performance.now() >= proposalEnd) break;
+            // Duplicates do not consume a unique slot. Bound raw iteration too,
+            // since some repair operators can repeatedly yield the same layout.
+            if (signatures.size >= policy.candidates || generated >= 3 * policy.candidates || performance.now() >= proposalEnd) break;
           }
           options.sort((a, b) => b.quick.score - a.quick.score);
         } finally {
@@ -740,8 +746,12 @@ const api = (() => {
         }
         const cheap = rules.economy && verifiedTarget ? [...options].sort((a, b) => a.cost - b.cost)[0] : options[1];
         const remaining = options.filter(e => e !== options[0] && e !== cheap);
-        const choices = new Set([options[0], cheap,
-          ...(policy.train > 2 ? [remaining[Math.floor(next() * remaining.length)]] : [])]);
+        const choices = new Set([options[0], cheap]);
+        if (policy.train > 2 && remaining.length) {
+          const alternate = remaining.filter(e => routeKey(e) !== routeKey(options[0]) && (!cheap || routeKey(e) !== routeKey(cheap)));
+          const explore = alternate.length ? alternate : remaining;
+          choices.add(explore[Math.floor(next() * explore.length)]);
+        }
         const trained: TimedEntry[] = [];
         for (const entry of choices) {
           if (!entry || seen.has(entry.signature)) continue;
