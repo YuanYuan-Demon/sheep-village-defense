@@ -118,8 +118,9 @@ export function createSearchController({ getPlan, setPlan, valid, clearOutput, r
         if (task.signal.aborted) return;
         lastReport = priorReport;
         if (lastReport) renderReport(lastReport);
-        showStatus(selectedBoard ? '时间到，尚无阵容完成全部复测。已保留当前阵容，未产生新结果。'
-          : '时间到，未找到完成复测的合法阵容；当前棋盘不满足搜索约束，未作为结果返回。', !selectedBoard);
+        const resume = timed?.resumableWaves ? '已保存 ' + formatNumber(timed.resumableWaves) + ' 波复测进度，相同条件下再次搜索可续算。' : '';
+        showStatus(selectedBoard ? '时间到，尚无阵容完成全部复测。已保留当前阵容，未产生新结果。' + resume
+          : '时间到，未找到完成复测的合法阵容；当前棋盘不满足搜索约束，未作为结果返回。' + resume, !selectedBoard);
         return;
       }
       if (task.signal.aborted) return;
