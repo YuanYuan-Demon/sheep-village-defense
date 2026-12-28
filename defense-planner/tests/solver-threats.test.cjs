@@ -1,0 +1,189 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const B = require('../src/simulation/battle.ts');
+const E = require('../src/optimizer/solver-evaluation.ts');
+const N = require('../src/optimizer/solver-neighborhoods.ts');
+const { waveProfile, exitObserver, focusWeight } = require('../src/optimizer/solver-threats.ts');
+const { observedPaths, targetedSwaps } = require('../src/optimizer/solver-reinforcement.ts');
+const { loadBoard, routeRequirements, hasRoutes, canEvaluate, validateCandidate } = require('../src/evaluation/board-constraints.ts');
+const { waveConfig, replayConfig, sampleBossWaves, describeBossWave } = require('../src/evaluation/wave-sampling.ts');
+const { weakestMode, defenseObjective } = require('../src/evaluation/defense-objective.ts');
+const { reviewSeeds } = require('../src/evaluation/formal-review.ts');
+const { workload } = require('../scripts/benchmark.ts');
+
+function close(actual, expected) {
+  assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} != ${expected}`);
+}
+
+function trace(board, wave, onEvent) {
+  const map = B.maps[board.scenario.map];
+  return B.simulate(B.prepare(board), wave.order, { ...replayConfig(waveConfig(board, map), map, wave), onEvent });
+}
+
+test('已启用且可抽样的每类波在快评中等权，缺失编队、关闭项和条件召唤不虚增威胁', () => {
+  for (const map of Object.values(B.maps)) {
+    const profile = waveProfile(map, map.scoreMax - 1, 2, {});
+    const modes = ['ordinary'];
+    if (map.randomBoss.length) modes.push('randomBoss');
+    if (map.boss.length && !describeBossWave(map).missing.length) modes.push('boss');
+    assert.deepEqual([...new Set(profile.map(g => g.mode))], modes);
+    for (const mode of modes) {
+      const groups = profile.filter(g => g.mode === mode);
+      close(groups.reduce((sum, g) => sum + g.weight, 0), 1 / modes.length);
+      assert.ok(groups.every(g => g.hp > 0 && g.speed > 0 && g.weight > 0 && g.count > 0));
+      const count = groups.reduce((sum, g) => sum + g.count, 0);
+      close(count, mode === 'boss' ? map.boss.length
+        : map.expectedCounts.reduce((a, b) => a + b, 0) + Number(mode === 'randomBoss'));
+    }
+  }
+  assert.ok(!waveProfile(B.maps.m8C, 0, 1, {}).some(g => g.mode === 'boss'));
+  assert.ok(!waveProfile(B.maps.m9C, 0, 1, {}).some(g => g.air));
+  const { board, caps } = workload('aiyier-32w', 'timed');
+  const routes = canEvaluate(board);
+  const inspect = limits => E.create(board, B.maps.m5, limits).inspect(board, routes);
+  const full = inspect(caps);
+  assert.deepEqual(Object.keys(full.scores), ['ordinary', 'randomBoss', 'boss']);
+  for (const mode of Object.keys(full.scores)) {
+    assert.ok(full.scores[mode] > 0 && full.scores[mode] < 1);
+  }
+  close(inspect({ randomBossSamples: 0, bossSamples: 0 }).score, full.scores.ordinary);
+  close(inspect({ bossSamples: 0 }).scores.randomBoss, full.scores.randomBoss);
+  close(inspect({ randomBossSamples: 0 }).scores.boss, full.scores.boss);
+  assert.deepEqual(inspect({ bossSamples: 0 }).scores.boss, undefined);
+  assert.deepEqual(inspect({ randomBossSamples: 0 }).scores.randomBoss, undefined);
+  const operators = limits => N.create({ caps, next: () => .5, evaluation: E.create(board, B.maps.m5, limits),
+    positions: [], canUseRoutes: () => true }).map(op => op.name);
+  assert.ok(operators(caps).includes('按狼种补防空'));
+  assert.ok(!operators({ bossSamples: 0 }).includes('按狼种补防空'));
+});
+
+test('混合波保留普通队列，随机 BOSS 按阈值差插入一次，整波血量与战斗生成一致', () => {
+  const board = loadBoard('m5');
+  const map = B.maps.m5;
+  board.scenario.score = map.scoreMax;
+  const synthetic = { ...map, wolves: ['shamol'], expectedCounts: [2],
+    randomBoss: [[.2, 'daomu3', 1.3], [.7, 'daomu4', 1], [.85, 'daomu3', .9]] };
+  const groups = waveProfile(synthetic, board.scenario.score, 1, {}).filter(g => g.mode === 'randomBoss');
+  const hp = [0, 0];
+  synthetic.randomBoss.forEach(([, id, difficulty], index) => {
+    const wave = { order: [id, 'shamol'], entranceRolls: [0, 0], randomBossIndex: 0, difficulty, combatSeed: 99 };
+    trace(board, wave, event => {
+      if (event.type === 'spawn' && event.queueIndex !== undefined) {
+        hp[Number(event.boss)] += [.2, .5, .3][index] * event.maxHP;
+      }
+    });
+  });
+  assert.deepEqual(groups.map(g => g.count), [2, 1]);
+  for (const group of groups) close(group.hp, hp[Number(group.boss)]);
+});
+
+test('关底重复随从与首领分组，按满分血量计入，可攻击路段受防空能力约束', () => {
+  const board = loadBoard('m5');
+  board.scenario.score = 0;
+  const evaluation = E.create(board, B.maps.m5, {});
+  const wave = sampleBossWaves(B.maps.m5, 1, reviewSeeds.boss)[0];
+  const spawn = [];
+  trace(board, wave, e => { if (e.type === 'spawn' && e.queueIndex !== undefined) spawn.push(e); });
+  const paths = evaluation.paths(board, canEvaluate(board));
+  const flying = paths.find(p => p.group.air);
+  assert.equal(flying.group.mode, 'boss');
+  assert.equal(flying.group.count, 8);
+  for (const g of evaluation.profile.filter(g => g.mode === 'boss')) {
+    const members = spawn.filter(e => e.boss === g.boss && (B.wolves[e.id].movement === '飞行') === g.air);
+    close(g.hp, members.reduce((s, e) => s + e.maxHP, 0) / members.length);
+    assert.equal(g.count, members.length);
+  }
+  const [x, y] = flying.path[3];
+  assert.equal(evaluation.exposure(E.towerGeometry(board, 'paota', x, y), flying), 0);
+  assert.ok(evaluation.exposure(E.towerGeometry(board, 'shaota', x, y), flying) > 0);
+});
+
+test('仅按实际出界的末代单位统计，按波型、入口和角色区分，不把空降瞬间当成飞行狼', () => {
+  const focus = new Map();
+  const observer = exitObserver('randomBoss', focus);
+  const route = [[0, 0], [1, 0], [2, 0]];
+  const spawn = { type: 'spawn', entrance: 1, route, maxHP: 100, progress: 0, airborne: true };
+  const leak = { type: 'leak', reason: 'exit', hp: 25 };
+  observer({ ...spawn, id: 'daomu4', boss: true, wolf: 0 });
+  observer({ ...spawn, id: 'feitianl', boss: false, wolf: 1, parent: 0 });
+  observer({ ...spawn, id: 'shamol', boss: false, wolf: 2 });
+  observer({ ...leak, wolf: 2, reason: 'no-route' });
+  observer({ type: 'pending', wolf: 0, reason: 'alive' });
+  observer({ ...leak, wolf: 55 });
+  assert.equal(focus.size, 0);
+  observer({ ...leak, wolf: 1 });
+  observer({ ...spawn, id: 'feitianl', boss: false, wolf: 3, route: route.slice(1) });
+  observer({ ...leak, wolf: 3, hp: 50 });
+  observer({ ...spawn, id: 'shamol', boss: false, wolf: 4 });
+  observer({ ...leak, wolf: 4 });
+  const targets = [...focus.values()];
+  assert.deepEqual(targets.map(x => [x.id, x.count, x.air, x.hp, x.weight]), [
+    ['feitianl', 2, true, 50, 2.75], ['shamol', 1, false, 25, 1.25],
+  ]);
+  assert.deepEqual(targets[0].route, route.slice(1));
+  const lane = { mode: 'randomBoss', boss: false, air: true };
+  assert.equal(focusWeight(focus, { entrance: 1, group: lane }), 2.75);
+  assert.equal(focusWeight(focus, { entrance: 0, group: lane }), 0);
+  assert.equal(focusWeight(focus, { entrance: 1, group: { ...lane, boss: true } }), 0);
+  assert.equal(focusWeight(focus, { entrance: 1, group: { ...lane, mode: 'boss' } }), 0);
+});
+
+test('西利村实际召唤的飞天狼能直接贡献中途出生的飞行段，不要求普通狼池有飞行组', () => {
+  const board = loadBoard('m9C');
+  const focus = new Map();
+  trace(board, sampleBossWaves(B.maps.m9C, 1, 9182)[0], exitObserver('boss', focus));
+  const paths = observedPaths({ board, routes: canEvaluate(board), focus }, 'boss');
+  const child = paths.find(p => p.group.air);
+  assert.ok(child);
+  assert.equal(child.group.boss, false);
+  assert.ok(child.path.length < canEvaluate(board).air[0].length);
+  assert.ok(child.steps.length > 0);
+  assert.deepEqual(observedPaths({ board, focus }, 'randomBoss'), []);
+});
+
+test('艾伊尔村关底的实际漏狼产生同价合法换位，原阵不变，炮塔对空输出不计入收益', async () => {
+  const { board, caps } = workload('aiyier-32w', 'timed');
+  const original = structuredClone(board.cells);
+  const routes = canEvaluate(board);
+  const evaluation = E.create(board, B.maps.m5, caps);
+  const focus = new Map();
+  for (const wave of sampleBossWaves(B.maps.m5, 8, reviewSeeds.boss)) {
+    trace(board, wave, exitObserver('boss', focus));
+  }
+  const entry = { board, routes, focus };
+  const swaps = await targetedSwaps(entry, evaluation, 'boss');
+  assert.ok(swaps.length > 0 && swaps.length <= 32);
+  assert.deepEqual(await targetedSwaps(entry, evaluation, 'randomBoss'), []);
+  assert.deepEqual(await targetedSwaps({ ...entry, focus: new Map() }, evaluation), []);
+  const base = evaluation.inspect(board, routes).scores;
+  let gains = 0;
+  for (const candidate of swaps) {
+    const valid = validateCandidate(candidate, caps, r => hasRoutes(r, routeRequirements(B.maps.m5)));
+    assert.ok(valid);
+    assert.deepEqual(valid.budget, B.budget(board.cells));
+    assert.deepEqual(valid.routes, routes);
+    const changed = Object.keys(board.cells).filter(key => candidate.cells[key] !== board.cells[key]);
+    assert.equal(changed.length, 2);
+    assert.equal(candidate.cells[changed[0]], board.cells[changed[1]]);
+    assert.equal(candidate.cells[changed[1]], board.cells[changed[0]]);
+    const scores = evaluation.inspect(candidate, valid.routes).scores;
+    if (scores.ordinary >= base.ordinary && scores.boss > base.boss) gains++;
+  }
+  assert.ok(gains > 0);
+  assert.deepEqual(board.cells, original);
+  await assert.rejects(targetedSwaps(entry, evaluation, 'boss', () => { throw Error('cancel'); }), /cancel/);
+});
+
+test('补强名额跟随正式目标的最大缺口，关闭项和已达标项不占用', () => {
+  const result = wins => ({ wins, waves: 100 });
+  for (const [modes, expected] of [
+    [[result(90), result(95), null], 'ordinary'],
+    [[result(95), result(95), result(99)], 'randomBoss'],
+    [[result(99), result(100), result(98)], 'boss'],
+    [[result(99), null, result(100)], undefined],
+  ]) {
+    assert.equal(weakestMode(modes, .99), expected);
+    assert.equal(Boolean(defenseObjective(modes, .99).worst), Boolean(expected));
+  }
+});

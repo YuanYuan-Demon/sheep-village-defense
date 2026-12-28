@@ -1,5 +1,8 @@
 import Battle from '../simulation/battle.ts';
 import SolverEvaluation from './solver-evaluation.ts';
+import { focusWeight } from './solver-threats.ts';
+import type { Focus } from './solver-threats.ts';
+import { observedPaths, targetedSwaps } from './solver-reinforcement.ts';
 import SolverTopology from './solver-topology.ts';
 import { towerCost, levelOne, towerEntries, resizeUpgrade, strongerTowers, remainingGems, matchGems,
   gemSwaps, gemPolish, economies, economyVariants, fund, improveByBudget, budgetVariants, wallReassignments } from './resource-neighborhoods.ts';
@@ -11,7 +14,6 @@ import type SolverAlnsPolicy from './solver-alns-policy.ts';
 
 type Evaluation = ReturnType<typeof SolverEvaluation.create>;
 export type NeighborhoodCaps = { silver: number; gems: Readonly<Record<string, number>>; supports?: boolean };
-export type Focus = Map<number, Map<boolean, number>>;
 export type NeighborhoodEntry = { board: EvaluationBoard; routes: Routes; cost: number; quick: QuickInspection; focus?: Focus };
 export type NeighborhoodContext = { caps: NeighborhoodCaps; next: () => number;
   positions: readonly (readonly [GridKey, number, number])[]; evaluation: Evaluation; canUseRoutes: (routes: Routes) => unknown;
@@ -29,7 +31,7 @@ export type NeighborhoodOperator = CompositeOperator | JointOperator;
 type Pair = [string, string, Eligibility, (entry: NeighborhoodEntry, policy: DestroyPolicy) => PartialLayout | null, (partial: PartialLayout, policy: DestroyPolicy) => Proposal];
 type Measure = (tower: TowerGeometry, path: FiringPath, index: number) => number;
 type Adjust = (value: number, tower: TowerGeometry) => number;
-type SiteOptions = { airOnly?: boolean; groundOnly?: boolean; shared?: boolean; accept?: (key: GridKey) => boolean; gem?: string; measure?: Measure; adjust?: Adjust };
+type SiteOptions = { targets?: FiringPath[]; airOnly?: boolean; groundOnly?: boolean; shared?: boolean; accept?: (key: GridKey) => boolean; gem?: string; measure?: Measure; adjust?: Adjust };
 type TowerLevel = number | 'budget';
 type Edits = Record<GridKey, Building | null>;
 function supportEntries(): [SupportType, SupportStat][] {
@@ -60,11 +62,12 @@ const api = (() => {
 
     function rankSites(entry: NeighborhoodEntry, type: TowerType, { airOnly = false, groundOnly = false, shared = false,
       accept = () => true, gem, measure = (tower, path) => evaluation.exposure(tower, path),
-      adjust = (value) => value }: SiteOptions = {}) {
+      adjust = (value) => value, targets }: SiteOptions = {}) {
       const { board, quick } = entry;
-      const paths = quick.paths.map((path, index) => ({
+      const paths = targets ? targets.map((path, index) => ({ path, index, weight: path.weight }))
+        : quick.paths.map((path, index) => ({
         path, index, weight: path.weight * (.25 + .75 / (1 + quick.power[index]))
-          * (entry.focus ? 1 + 5 * (entry.focus.get(path.entrance)?.get(path.group.air) ?? 0) : 1),
+          * (entry.focus ? 1 + 5 * focusWeight(entry.focus, path) : 1),
       })).filter(({ path }) => (!airOnly || path.group.air) && (!groundOnly || !path.group.air));
       return positions.filter(([key]) => accept(key)).map(([key, x, y]) => {
         const tower = towerGeometry(board, type, x, y, gem);
@@ -189,19 +192,23 @@ const api = (() => {
       }).filter(present);
     }
 
-    function reinforceWeakPath(entry: NeighborhoodEntry): EvaluationBoard[] {
+    async function reinforceWeakPath(entry: NeighborhoodEntry): Promise<EvaluationBoard[]> {
       const { board, quick, cost } = entry;
       const focus = entry.focus!;
-      const paths = quick.paths.filter(({ entrance, group }) => focus.get(entrance)?.has(group.air));
+      const actual = observedPaths(entry);
+      const paths = actual.length ? actual : quick.paths.flatMap(path => {
+        const weight = focusWeight(focus, path);
+        return weight ? [{ ...path, weight }] : [];
+      });
       const coverage = (key: GridKey, cell: TowerCell) => {
         const tower = towerGeometry(board, cell.type, ...B.position(key), cell.gem);
-        return sum(paths.map((path) => evaluation.exposure(tower, path) * focus.get(path.entrance)!.get(path.group.air)!));
+        return sum(paths.map(path => evaluation.exposure(tower, path) * path.weight));
       };
       const affected = towerEntries(board).map(([key, cell]) => ({ key, cell, score: coverage(key, cell) }))
         .filter(({ score, cell }) => score > 0 && cell.level < B.towers[cell.type].lev_max)
         .sort((a, b) => b.score - a.score).slice(0, 6);
       const room = caps.silver - cost;
-      const proposals: EvaluationBoard[] = [];
+      const proposals = actual.length ? (await targetedSwaps(entry, evaluation, undefined, checkpoint)).slice(0, 6) : [];
       for (const { key, cell } of affected) {
         for (const share of [.45, 1]) {
           const trial = improveByBudget(entry, { ...caps, silver: cost + Math.floor(room * share) }, key);
@@ -216,9 +223,7 @@ const api = (() => {
         goods.find((gem) => gem.startsWith('lan')), goods.find((gem) => gem.startsWith('hong'))])].filter((gem) => gem !== undefined);
       for (const type of (hasAir && !hasGround ? ['sandanta', 'shaota'] : ['shaota', 'paota', 'sandanta']) as TowerType[]) {
         for (const gem of gemChoices) {
-          const sites = rankSites(entry, type, { gem, airOnly: hasAir && !hasGround, groundOnly: hasGround && !hasAir,
-            accept: (key) => emptyOrWall(board, key), measure: (tower, path) =>
-              focus.get(path.entrance)?.has(path.group.air) ? evaluation.exposure(tower, path) : 0 });
+          const sites = rankSites(entry, type, { gem, targets: paths, accept: key => emptyOrWall(board, key) });
           for (const { key } of sites.slice(0, 3)) {
             proposals.push(...addTower(entry, key, type, gem, ['budget']));
           }
@@ -611,7 +616,7 @@ const api = (() => {
       { propose: reinforceWeakPath },
       { propose: redistribute },
       { propose: gemCoverage },
-      { propose: (entry: NeighborhoodEntry) => entry.quick.paths.some(({ entrance, group }) => group.air && entry.focus!.get(entrance)?.has(true))
+      { propose: (entry: NeighborhoodEntry) => entry.quick.paths.some(path => path.group.air && focusWeight(entry.focus!, path))
         ? reinforceAir(entry) : concentrate(entry) },
       { propose: (entry: NeighborhoodEntry, round: number) => round % 2 ? frostAndCannons(entry) : rebuildMaze(entry, round) },
       ...(caps.supports ? [{ propose: reinforce }] : []),
