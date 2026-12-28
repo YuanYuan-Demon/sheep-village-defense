@@ -99,7 +99,8 @@ main 推送、规划器相关 PR 及手动 CI 运行 `npm run build:site`；仅 
 ## 专项实验
 
 - Battle determinism diagnostic 仅手动触发，固定 Windows + Node 24.22.3，使用两个独立 runner 重复历史固定引擎的 640 波扫描，保留样本和逐帧差异诊断。不再运行 Linux 或跨 Node 版本矩阵；常规同环境门禁保持不变。
-- Player layout calibration 仍为手动工作流，Windows 上保留九个分片及代表性校准套件，原采样数量和报告附件不变。
+- [Player layout calibration](../.github/workflows/player-calibration.yml) 由手动触发。Windows 上九个分片按原采样量独立复测，代表性基准套件单独执行。每片保留原始 JSONL 供排错，缺失归档时该分片失败。
+- 九片全部成功后，汇总任务仅下载本次运行的 `player-calibration-1` 至 `player-calibration-9`，按当前检出提交和布局索引校验环境、分片与记录顺序、三类种子和样本、缺项、造价及统计。失败时不发布汇总。代表性套件不参与合计，其失败仍会使工作流失败。成功时将 Markdown 写入运行摘要，并将 `report.json`、`report.md` 作为 `player-calibration-report` 保存 30 天。参见[报告口径和本地复核](../defense-planner/README.md#玩家阵容复测报告)。
 - Defense planner benchmark 仍为手动 Windows 工作流；默认 core、timed、60 秒、3 次重复、种子 12345、并发 1。样本数不变，JSONL 与可导入布局保留 30 天。共享 runner 性能仅供参考，正式对照以受控 Windows 本机为主。超时或脚本错误不得视为已验证达标。
 
 ## Actions 依赖维护
