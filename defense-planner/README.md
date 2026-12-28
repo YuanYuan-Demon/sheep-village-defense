@@ -22,9 +22,22 @@ npm run build:site
 
 ## 玩家阵容复测报告
 
-手动运行 [Player layout calibration](../.github/workflows/player-calibration.yml)，在运行摘要中查看三类波次的零漏波数、漏狼数、漏血和未结算原因。下载 `player-calibration-report` 可取得 Markdown 和包含逐阵原始结果的 JSON。报告按[正式布局索引](layouts/玩家布局总索引.md)排列，单列实际总造价和面板造价。挂机复核列表只含三类齐全、未达到阈值的攻略挂机阵，最弱一类零漏率较低的排在前面。排名仅供排查，实际差异需用相同阵容和波次的录像核实。
+[攻略“观前须知”第 4 条](../docs/guides/保卫羊村全地图阵型推荐%202026.12.md)将挂机限定在普通波，随机 BOSS 混合波和关底 BOSS 均可手操。手动运行 [Player layout calibration](../.github/workflows/player-calibration.yml)，或从仓库根目录执行 `node defense-planner/scripts/player-calibration.ts --case 22-01` 复测单阵。
 
-每阵普通波 512 次，随机 BOSS 128 次，关底 BOSS 64 次。沿用复测脚本的固定阈值，普通波至少 507 次零漏，两类 BOSS 全部零漏。未结算波不计为零漏。地图无对应波次或关底配置缺失时，相关波次不进入分母，整阵的 `metTarget` 为 `null`。同一波可以同时漏狼并有未结算单位，漏狼数不能与未结算波数相加。
+**BOSS 手操模拟默认关闭。** 要添加手操对照，在工作流中勾选 `manual_boss`，或给单阵及分片命令加上 `--manual-boss`。
+
+```sh
+node defense-planner/scripts/player-calibration.ts --case 22-01 --manual-boss
+node defense-planner/scripts/player-calibration.ts --shard 1/9 --manual-boss
+```
+
+- **玩家挂机判定**　[正式索引](layouts/玩家布局总索引.md)中标注挂机或可挂的阵容按普通波 512 场评估。至少 507 场零漏达到 99% 的复测阈值。`idleMetTarget` 只用于该组，其他用途返回 `null`。复核队列按普通波零漏率升序排列，BOSS 失利或数据缺失不改变顺序。
+- **手操模拟**　开启后只对上述挂机阵额外复跑可用的随机 BOSS 128 场和关底 64 场。`manualBoss` 单列策略和两类结果，关闭或不适用时为 `null`。每个游戏秒最多点名一次，优先选择可见且剩余路程最短的 BOSS，包括仍具 BOSS 身份的转生体。并列时选列表首个。第 i 个样本从第 `i % 25` 帧开始检查，每 25 帧检查一次，编号从 0 开始。未模拟玩家反应、机关、换宝石或引狼。点名频率是实验假设。
+- **全自动对照**　所有正式阵仍保留 `ordinary`、`randomBoss`、`boss` 的原始全自动结果。`metTarget` 沿用三类阈值，普通波至少 99%，两类 BOSS 全胜。缺项记为 `null`，不推定手操能过。零漏须全部结算且无漏狼。求解器目标和网页默认自动评估不变。
+
+工作流的 `player-calibration-report` 提供 Markdown 和 JSON。分片和汇总都记录 `manualBossEnabled`，九个分片必须使用相同设置。汇总格式版本 2 中，`idleOutcomes` 和 `idleReviewIds` 对应玩家挂机，`outcomes`、`scopes` 和 `totals` 对应全自动对照。两种造价分列。漏狼数与未结算波数可能重叠。
+
+`paired-calibration.ts` 默认比较静态和动态寻路的全自动成绩。加上 `--manual-boss` 后，攻略挂机阵的两类 BOSS 在两种寻路中都使用点名策略，每种寻路只跑所选的操作方式。各波型的 `control` 标明操作方式。配对报告中的 `metTarget` 按实际操作方式检查三类阈值，`idleMetTarget` 只看完整普通波。切换开关后须另选 `--out` 目录，避免混用检查点。
 
 本地复核时，将同一次运行的九份 `player-calibration-N.jsonl` 解压到仓库外同一目录。使用与分片相同的 Git 提交、Node.js 版本、系统与架构，在干净工作树的 `defense-planner` 目录执行以下命令。第二个参数指定尚不存在的输出目录，父目录须已存在。
 
