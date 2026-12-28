@@ -1,4 +1,5 @@
 import BattleData from '../data/data.js';
+import { addShift, createShiftMotion, toSub } from './shift-motion.ts';
 import { dynamicPaths } from './dynamic-paths.ts';
 import { directions, cellKey, position, distance, faces, outside } from './grid-geometry.ts';
 import { terrainAt, canBuild, canWalk, canFly, terrainLandmarks } from './terrain.ts';
@@ -9,7 +10,7 @@ import { createWolfLifecycle } from './wolf-lifecycle.ts';
 import { createWolfSkills, isWolfSkill } from './wolf-skills.ts';
 import { createTowerCombat } from './tower-combat.ts';
 import { createProjectiles } from './projectiles.ts';
-import { pathFromPoint, landingCells, terrainAirborneRoute, terrainRebirthRoute } from './battle-path-helpers.ts';
+import { pathFromPoint, landingCells, terrainAirborneRoute, terrainRebirthRoute, routeAfterShift } from './battle-path-helpers.ts';
 import type { StaticJostle } from './battle-path-helpers.ts';
 import { progressSnapshot, hasProgress } from './battle-progress.ts';
 import { createDamageSystem, interruptCasting, shieldAt, frostSlow } from './damage-status.ts';
@@ -158,6 +159,11 @@ const api = (() => {
       return landingRandom / 4294967296;
     }
     let groundLayer: RouteLayer | undefined, airLayer: RouteLayer | undefined;
+    const staticMotion = !paths && board.terrain && roster.some(t => t.knockbackChance)
+      ? createShiftMotion(board, (x, y, flying) => {
+          const tile = terrainAt(board, x, y);
+          return tile !== 32 && tile !== 41 && tile !== 43 && tile !== 45 && (flying || canWalk(board, x, y));
+        }) : null;
     const auraWolves: BattleWolf[] = [];
     const { dying, die, discardClone, clearDependents, sealTower, settleDeaths } = createWolfLifecycle<BattleWolf>({
       cloudTargets, paths, onEvent,
@@ -180,7 +186,7 @@ const api = (() => {
     });
     const { attack, takeDamage, settleWolfStatuses } = createDamageSystem<BattleWolf>({
       activeWolves, roll, die, interrupt, locate,
-      paths: paths && { knockback: (wolf, angle, amount) => paths.knockback(dynamicWolf(wolf), angle, amount) }, onEvent,
+      paths: paths ?? staticMotion, onEvent,
     });
     const { fire, launchPiercing, moveBullets, movePiercingBullets } = createProjectiles<BattleWolf, BattleTower>({
       board, activeWolves, attack, dynamic: Boolean(paths), traceProjectiles, cannonLifetime, onEvent,
@@ -415,6 +421,27 @@ const api = (() => {
       onEvent?.({ type: 'slowf-end', frame, tower: tower.key });
     }
 
+    function moveStaticShift(wolf: BattleWolf, shift: PathShift, frame: number) {
+      if (wolf.jostle) {
+        const { target, frames } = wolf.jostle;
+        addShift(wolf, toSub(target[0]) - toSub(wolf.x), toSub(target[1]) - toSub(wolf.y), frames, 'jostle');
+        wolf.jostle = undefined;
+      }
+      if (!staticMotion || !board.terrain || !staticMotion.advanceShift(wolf, shift)) return;
+      wolf.shift = null;
+      wolf.speed = wolf.speedSub = 0;
+      const layer = wolf.flying
+        ? (airLayer ??= routeLayer(board, true, terrainLandmarks(board)))
+        : (groundLayer ??= routeLayer(board, false, terrainLandmarks(board)));
+      const next = routeAfterShift(layer, wolf.x, wolf.y);
+      wolf.route = next.route ?? [[wolf.x, wolf.y]];
+      wolf.blocked = !next.route;
+      wolf.progress = next.progress;
+      wolf.approach = next.approach;
+      wolf.finish = next.route ? Math.max(.001, next.route.length - 1 - .2) : 1;
+      onEvent?.({ type: 'shift-end', frame, wolf: wolf.index, x: wolf.x, y: wolf.y, blocked: wolf.blocked });
+    }
+
     function moveWolf(wolf: BattleWolf, frame: number): void {
       if (wolf.hp <= 0) return;
       if (wolf.cloneOf && frame >= wolf.cloneUntil!) {
@@ -441,9 +468,10 @@ const api = (() => {
               takeDamage(wolf,wolf.hp,frame,undefined,'jostle');
               return;
             }
-          } else return;
+          } else if (!staticMotion || !wolf.shift) return;
         } else {
-          if (paths && terrain && wolf.shift) {
+          if (staticMotion && wolf.shift) moveStaticShift(wolf, wolf.shift, frame);
+          else if (paths && terrain && wolf.shift) {
             const unit = dynamicWolf(wolf);
             if (hasShift(unit)) paths.displace(unit,frame);
           }
@@ -451,6 +479,10 @@ const api = (() => {
         }
       }
       if (wolf.data.slowf) startSlowf(wolf, frame);
+      if (staticMotion && wolf.shift) {
+        moveStaticShift(wolf, wolf.shift, frame);
+        return;
+      }
       if (paths && wolf.shift) {
         const unit = dynamicWolf(wolf);
         if (hasShift(unit)) paths.displace(unit, frame);

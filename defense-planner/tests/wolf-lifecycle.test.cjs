@@ -84,3 +84,12 @@ test('同一 5 帧周期内倒地的单位从下次衰减起计数，跨周期�
     assert.deepEqual([burstAt,rebornAt,reviveAt],[next+10,next+120,next+195]);
   }
 });
+
+test('a revived wolf never resumes the displacement from its previous life',()=>{
+  const h=harness(),w=wolf(0,{data:{revive:[1,.5]},revives:1,shift:{dx:400,dy:0,frames:2,reason:'knockback'}});
+  h.die(w,3);
+  assert.equal(w.shift,null);
+  h.settleDeaths(200);
+  assert.equal(w.hp,50);
+  assert.equal(w.shift,null);
+});

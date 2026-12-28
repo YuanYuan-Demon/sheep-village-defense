@@ -92,3 +92,29 @@ test('飞行转生先选最近非传送入口格，再寻路，不能跳到更�
   assert.deepEqual(blocked.point,[1.1,0]);
   assert.equal(blocked.jostle,undefined);
 });
+
+test('post-shift route resumes at the fractional point and cannot teleport across a disconnected island',()=>{
+  const { routeAfterShift } = require('../src/simulation/battle-path-helpers.ts');
+  const floor=layer(board([[31,20,10,10,32]]));
+  assert.deepEqual(routeAfterShift(floor,0,0),{route:null,progress:0});
+  assert.deepEqual(routeAfterShift(floor,1,0),{route:null,progress:0});
+  assert.deepEqual(routeAfterShift(floor,2.25,0),{route:[[2,0],[3,0],[4,0]],progress:.25});
+  const returning=routeAfterShift(floor,2.8,0);
+  assert.equal(returning.approach,true);
+  assert.ok(Math.abs(returning.progress-.8)<1e-12);
+});
+test('shift retries halve distance and a second hit combines the remaining displacement',()=>{
+  const { createShiftMotion } = require('../src/simulation/shift-motion.ts');
+  const b=board([[31,10,10,41,20,42,32]]), trials=[];
+  const motion=createShiftMotion(b,x=>{trials.push(x);return x<3;});
+  const unit={x:1,y:0,bottom:0};
+  assert.equal(motion.knockback(unit,0,4),true);
+  assert.deepEqual(trials,[5,3,2]);
+  assert.equal(motion.advanceShift(unit,unit.shift),false);
+  assert.equal(unit.x,1.2);
+  assert.equal(motion.knockback(unit,0,.2),true);
+  assert.deepEqual(unit.shift,{dx:1000,dy:0,frames:5,reason:'knockback'});
+  for(let tick=1;tick<=5;tick++) assert.equal(motion.advanceShift(unit,unit.shift),tick===5);
+  assert.equal(unit.x,2.2);
+  assert.equal(motion.knockback(unit,0,4),false);
+});

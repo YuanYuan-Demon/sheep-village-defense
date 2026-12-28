@@ -15,9 +15,12 @@ test('相同正式首个随机BOSS样本的五组诊断均结算、无速降狼�
   assert.equal(rows.length,5);
   assert.deepEqual(rows.map(r=>r.name),['baseline','reborn-rate','burn-only','burn+cloud','burn+cloud+reborn-rate']);
   assert.ok(rows.every(r=>r.samples===1&&r.pending===0&&r.airLeaks===0));
-  // Fixed diagnostic results, not Flash truth: the two cloud variants now
-  // finish without any leak; keep every variant and the exact sample.
-  assert.deepEqual(rows.map(r=>[r.bossLeaks,r.leaks]),[[1,1],[1,1],[1,1],[0,0],[0,0]]);
+  // All variants now leak the child. Keep the full health ledger separate
+  // so a change in the burn or cloud arm cannot hide behind the same count.
+  assert.ok(rows.every(r=>r.waveDigest===rows[0].waveDigest && !r.noRoute));
+  assert.deepEqual(rows.map(r=>[r.bossLeaks,r.leaks,r.groups.daomu6.bossLeakHP]),
+    [[1,1,823996],[1,1,823996],[1,1,522922],[1,1,550283],[1,1,550283]]);
+  for (const r of rows) assert.deepEqual(r.leaksByWolf,{daomu6X:1});
   assert.equal(rows[0].pulse.burn,0);assert.equal(rows[0].pulse.cloud,0);
   assert.ok(rows[2].pulse.burn>0);assert.equal(rows[2].pulse.cloud,0);
   assert.ok(rows[3].pulse.cloud>0);
@@ -55,10 +58,10 @@ test('空降四组对照使用相同正式波，分开统计隐身、转生和�
   const current=rows.at(-1);
   assert.deepEqual(current.leaksByWolf,{daomu6X:1,daomu1:1});
   assert.equal(current.bosses.daomu6.leaks,0);
-  assert.deepEqual(current.bosses.daomu6X.routeSteps,{3:1});
+  assert.deepEqual(current.bosses.daomu6X.routeSteps,{2:1});
   assert.equal(current.focusOriginalBoss,false);
-  assert.equal(current.bosses.daomu1.hideCasts,8);
-  assert.deepEqual(current.timing.hideWindows,{147:8});
+  assert.equal(current.bosses.daomu1.hideCasts,9);
+  assert.deepEqual(current.timing.hideWindows,{147:9});
   assert.ok(current.timing.hiddenDamage.light>0 && current.timing.hiddenDamage.splash>0);
   assert.deepEqual(current.timing.rebirthDelays,{123:1});
   assert.deepEqual(current.timing.rebirthCells,{'K6→K6':{count:1,leaks:1}});
@@ -77,9 +80,18 @@ test('空降四组对照使用相同正式波，分开统计隐身、转生和�
   assert.equal(focused.focusOriginalBoss,true);
   assert.equal(focused.withoutHide,false);
   assert.deepEqual(focused.timing.hideWindows,{147:focused.bosses.daomu1.hideCasts});
-  assert.deepEqual(focused.timing.rebirthCells,{'C5→C4':{count:1,leaks:0}});
-  assert.equal(focused.timing.jostles,1);
+  assert.deepEqual(focused.timing.rebirthCells,{'E5→E5':{count:1,leaks:0}});
+  assert.equal(focused.timing.jostles,0);
   assert.deepEqual(focused.leaksByWolf,{daomu1:1});
+  // Sample 0 now dies on open ground. Extend the same prefix to include
+  // a blocked spawn with jostle and an actual child exit (sample 5).
+  const [extended]=await run(6,()=>{},{mode:'randomBoss',variant:current.case,focusOriginalBoss:true});
+  assert.deepEqual([extended.noRoute,extended.pending,extended.airLeaks],[0,0,0]);
+  assert.equal(extended.timing.jostles,1);
+  assert.deepEqual(extended.timing.rebirthCells,{
+    'E5→E5':{count:2,leaks:0},'E6→E6':{count:1,leaks:0},'J6→I6':{count:1,leaks:1}
+  });
+  assert.deepEqual(extended.leaksByWolf,{daomu1:2,shanzeil:4,daomu6X:1});
   await assert.rejects(run(1,()=>{},{mode:'ordinary',withoutHide:true}),/randomBoss/);
   await assert.rejects(run(1,()=>{},{mode:'ordinary',focusOriginalBoss:true}),/randomBoss/);
 });

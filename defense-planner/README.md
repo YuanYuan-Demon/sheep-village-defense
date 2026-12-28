@@ -24,11 +24,14 @@ npm run build:site
 
 [攻略“观前须知”第 4 条](../docs/guides/保卫羊村全地图阵型推荐%202026.12.md)将挂机限定在普通波，随机 BOSS 混合波和关底 BOSS 均可手操。手动运行 [Player layout calibration](../.github/workflows/player-calibration.yml)，或从仓库根目录执行 `node defense-planner/scripts/player-calibration.ts --case 22-01` 复测单阵。
 
+[烈焰熔炉 144w 校准记录](../docs/validation/烈焰熔炉144w校准.md)列出固定波次的逐只伤害、击退、眩晕、闪电弹射和火山对照。样本号从 0 开始。
+
 **BOSS 手操模拟默认关闭。** 要添加手操对照，在工作流中勾选 `manual_boss`，或给单阵及分片命令加上 `--manual-boss`。
 
 ```sh
 node defense-planner/scripts/player-calibration.ts --case 22-01 --manual-boss
 node defense-planner/scripts/player-calibration.ts --shard 1/9 --manual-boss
+node defense-planner/scripts/battle-trace.ts --layout "defense-planner/layouts/烈焰熔炉-玩家-严谨挂机-144w.json" --mode ordinary --sample 19 --interval 1
 ```
 
 - **玩家挂机判定**　[正式索引](layouts/玩家布局总索引.md)中标注挂机或可挂的阵容按普通波 512 场评估。至少 507 场零漏达到 99% 的复测阈值。`idleMetTarget` 只用于该组，其他用途返回 `null`。复核队列按普通波零漏率升序排列，BOSS 失利或数据缺失不改变顺序。

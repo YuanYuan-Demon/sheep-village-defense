@@ -15,6 +15,12 @@ export const position = (key: GridKey): GridPosition => [key.charCodeAt(0) - 65,
 export const distance = (ax: number, ay: number, bx: number, by: number): number => Math.hypot(ax - bx, ay - by);
 export const inside = (board: GridBounds, x: number, y: number): boolean => x >= 0 && y >= 0 && x < board.width && y < board.height;
 
+// Monster.distance converts the center distance to int before subtracting
+// one third of the target width. Negative distances are legal.
+export function bodyDistance(x: number, y: number, target: { x: number; y: number; data: { width: number } }): number {
+  return Math.trunc(Math.trunc(distance(x, y, target.x, target.y) * 1000) - target.data.width / 3);
+}
+
 export function faces(x: number, y: number, width: number, height: number): Direction[] {
   return (Object.keys(directions) as Direction[]).filter((direction) => {
     const [dx, dy] = directions[direction];

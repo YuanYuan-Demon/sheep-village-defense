@@ -500,3 +500,17 @@ test('天空萝莉转生无路时仍可在实际坐标变回飞行形态并沿�
     assert.deepEqual([result.leaks,result.bossLeaks,result.pending,result.termination],[1,1,0,'complete']);
   }
 });
+
+test('静态地形击退也按弹道方向分五帧推进，落地后从实际位置继续', () => {
+  const plan = flash({ damage: 1, knockbackChance: 1, knockbackDistance: .75, x: 0, y: 0 });
+  const { events, result } = run(plan, ['dahuil'], { phase: 65, pathMode: 'static' }, 1);
+  const state = frame => events.find(e => e.type === 'state' && e.frame === frame);
+  const delta = state(70).x - state(65).x;
+  assert.ok(delta >= .745 && delta <= .75000000001);
+  for (let f = 66; f <= 70; f++) assert.ok(state(f).x > state(f - 1).x);
+  assert.equal(state(70).speed, 0);
+  assert.equal(state(70).stunnedUntil, 0);
+  assert.ok(state(71).x > state(70).x && state(71).x - state(70).x < .01);
+  assert.deepEqual(events.filter(e => e.type === 'shift-end').map(e => [e.frame, e.blocked]), [[70, false]]);
+  assert.deepEqual([result.leaks, result.pending], [1, 0]);
+});
