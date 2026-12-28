@@ -36,6 +36,7 @@ test('budget separates tower panel, support and wall totals, incremental upgrade
 test('gem rules retain thermal rounding, poison tile bonus and target/projectile flags', () => {
   assert.equal(gemEffects('shaota',1,'hong1').firePower,100);
   assert.equal(gemEffects('shaota',1,'lan1').frostPower,100);
+  assert.equal(gemEffects('xiangqianta',7,'lan3').frostPower,10404);
   const poison = gemEffects('shaota',1,'lv2',10);
   assert.equal(gemEffects('shaota',1,'lv2',60).poison,poison.poison*2);
   assert.equal(poison.poisonTime,100);

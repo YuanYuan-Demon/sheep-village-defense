@@ -103,6 +103,7 @@ export type BattleEvent = DynamicPathEvent | DamageEvent | LifecycleEvent | Skil
   | SpawnEvent | LeakEvent | PendingEvent | StateEvent
   | ({ frame: number; type: 'airborne-placement'; wolf: number } & AirbornePlacement)
   | { frame: number; type: 'mirror'; wolf: number; body: number; count: number; origin: GridPosition; direction: GridPosition }
+  | { frame: number; type: 'shift-end'; wolf: number; x: number; y: number; blocked: boolean }
   | { frame: number; type: 'land'; wolf: number; x: number; y: number }
   | { frame: number; type: 'slowf-start'; tower: string; wolf: number; factor: number }
   | { frame: number; type: 'slowf-end'; tower: string };

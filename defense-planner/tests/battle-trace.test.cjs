@@ -38,7 +38,7 @@ test('烈焰熔炉关底复用正式配置，最终击杀不是漏狼', () => {
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, baseline);
-  assert.equal(report.result.frames, 25784);
+  assert.equal(report.result.frames, 19867);
   assert.equal(report.exitLeaks.length, 0);
   assert.equal(report.pending.length, 0);
   assert.ok(events.some(event => event.type === 'defeat' && event.boss));
@@ -78,11 +78,14 @@ test('无有效路径事件与实际抵达出口区分，保留原仿真计数',
   assert.equal(report.pending.length, 0);
 });
 
-for (const [index, seed, leaks, leakHP, initialHP, bossHP, leakFrame] of [
-  [30, 2800466516, 2, 22770, 215022, 6745, 1240],
-  [49, 3208074489, 6, 314929, 279528, 1287, 1521],
-]) test(`烈焰熔炉移除火山的对照样本 ${index} 直接漏出而未转生，追踪保留全部出口事件`, () => {
-  const { plan, waves } = review({ ...furnace, barrierCells: [] }, 'randomBoss', index + 1);
+// Retain the original seeds, and exercise direct and reborn exits with
+// each barrier setting. Sample numbers here and in the CLI are zero based.
+for (const [index, seed, barriers, leaks, leakHP, initialHP, bossHP, leakFrame] of [
+  [24, 1068461546, false, 3, 187195, 215022, 32525, 1401],
+  [49, 3208074489, false, 2, 221563, 279528, 94473, 1320],
+  [3, 3826732731, true, 1, 56383, 279528, 56383, 1712],
+]) test(`烈焰熔炉随机BOSS样本 ${index} 直接漏出而未转生，追踪保留全部出口事件`, () => {
+  const { plan, waves } = review(barriers ? furnace : { ...furnace, barrierCells: [] }, 'randomBoss', index + 1);
   const wave = waves[index];
   assert.equal(wave.config.combatSeed, seed);
   const events = [];
@@ -107,35 +110,34 @@ for (const [index, seed, leaks, leakHP, initialHP, bossHP, leakFrame] of [
   assert.equal(report.pending.length, 0);
 });
 
-// Corrected landing and ground routing make the former direct exits (3/7)
-// exercise rebirth as well. Keep all four seeds, including the 1.3x parent.
-for (const [index, seed, leaks, leakHP, childHP, damageTaken, frames] of [
-  [0, 950843062, 1, 773249, 773249, 194350, [1252, 1375, 1375, 1926]],
-  [3, 3826732731, 1, 951898, 951898, 15701, [1849, 1970, 1970, 2015]],
-  [7, 1225815750, 1, 661837, 661837, 305762, [1690, 1815, 1815, 2358]],
-  [9, 992513336, 1, 691268, 691268, 276331, [1295, 1420, 1420, 2068]],
+for (const [index, seed, barriers, leakHP, damageTaken, frames] of [
+  [0, 950843062, true, 823996, 143603, [1387, 1510, 1510, 1945]],
+  [5, 1720606978, true, 918380, 49219, [1327, 1450, 1450, 1648]],
+  [7, 1225815750, true, 830094, 137505, [1725, 1850, 1850, 2139]],
+  [9, 992513336, true, 730718, 236881, [1255, 1380, 1380, 1819]],
+  [30, 2800466516, false, 965232, 2367, [1212, 1335, 1335, 1377]],
 ]) test(`烈焰熔炉随机BOSS样本 ${index} 转生漏出具有可关联的父子事件链`, () => {
-  const { plan, waves } = review(furnace, 'randomBoss', index + 1);
+  const { plan, waves } = review(barriers ? furnace : { ...furnace, barrierCells: [] }, 'randomBoss', index + 1);
   const wave = waves[index];
   assert.equal(wave.config.combatSeed, seed);
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, B.simulate(plan, wave.order, wave.config));
-  assert.equal(report.result.leaks, leaks);
+  assert.equal(report.result.leaks, 1);
   assert.equal(report.result.leakHP, leakHP);
   assert.equal(report.result.bossLeaks, 1);
-  assert.equal(report.exitLeaks.length, leaks);
+  assert.equal(report.exitLeaks.length, 1);
   assert.equal(report.routeLeaks.length, 0);
   const leak = report.exitLeaks.find(event => event.boss);
   const child = events.find(event => event.type === 'spawn' && event.wolf === leak.wolf);
   const parent = events.find(event => event.type === 'spawn' && event.wolf === child.parent);
   assert.equal(parent.id, 'daomu6');
   assert.equal(child.id, 'daomu6X');
-  assert.equal(parent.hp, index === 3 ? 279528 : 215022);
-  assert.equal(parent.multiplier, index === 3 ? 1.3 : 1);
+  assert.equal(parent.hp, index === 5 ? 279528 : 215022);
+  assert.equal(parent.multiplier, index === 5 ? 1.3 : 1);
   assert.equal(child.multiplier, 1);
   assert.equal(child.hp, 967599);
-  assert.equal(leak.hp, childHP);
+  assert.equal(leak.hp, leakHP);
   assert.equal(child.boss, true);
   assert.equal(parent.boss, true);
   const death = events.find(event => event.type === 'death' && event.wolf === parent.wolf);
@@ -158,19 +160,17 @@ test('香树镇关底固定样本的隐身狼、复活狼和全部漏出单位�
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, B.simulate(plan, wave.order, wave.config));
-  assert.equal(report.result.bossLeaks, 3);
-  assert.equal(report.result.leaks, 3);
-  assert.equal(report.exitLeaks.length, 3);
+  assert.equal(report.result.bossLeaks, 2);
+  assert.equal(report.result.leaks, 2);
+  assert.equal(report.exitLeaks.length, 2);
   assert.equal(report.routeLeaks.length, 0);
-  assert.equal(report.result.leakHP, 307712);
-  assert.equal(report.result.frames, 7887);
+  assert.equal(report.result.leakHP, 183687);
+  assert.equal(report.result.frames, 8474);
   assert.equal(report.pending.length, 0);
-  // The shared status clock also changes the timing of daomu2_Z's revival.
-  // These values describe the integrated simulator, not verified Flash outcomes.
+  // The integrated simulation is a reproducible ledger, not Flash ground truth.
   const expected = [
-    { id:'wushengl_Z', initial:200000, hp:71550, frame:1947, heal:300000, damage:428450, death:[], revive:[], overkill:0 },
-    { id:'daomu2_Z', initial:200000, hp:117218, frame:2189, heal:302757, damage:512924, death:[994], revive:[[1190,120000]], overkill:7385 },
-    { id:'yemanl_Z', initial:250000, hp:118944, frame:2257, heal:334690, damage:465746, death:[], revive:[], overkill:0 },
+    { id:'wushengl_Z', initial:200000, hp:121912, frame:2014, heal:240000, damage:440119, death:[1486], revive:[[1685,120000]], overkill:2031 },
+    { id:'yemanl_Z', initial:250000, hp:61775, frame:2497, heal:448083, damage:636308, death:[], revive:[], overkill:0 },
   ];
   for (const [index, leak] of report.exitLeaks.entries()) {
     const e = expected[index];
@@ -263,4 +263,38 @@ test('长度为1的无效路线保留实际长度，事件路线为独立快照'
   } });
   assert.deepEqual(traced.result, baseline);
   assert.deepEqual(plan.routes, original);
+});
+
+test('熔炉普通波 19 的两只山贼狼可逐只核对控制、弹射、溅射与最终击杀', () => {
+  const { plan, waves } = review(furnace, 'ordinary', 20);
+  const { order, config } = waves[19];
+  assert.equal(config.combatSeed, 3740471093);
+  const events = [];
+  const report = traceWave(plan, order, config, { interval: 1, write: e => events.push(e) });
+  assert.equal(report.truncated, false);
+  assert.deepEqual(report.result, B.simulate(plan, order, config));
+  assert.deepEqual([report.result.leaks, report.result.pending, report.result.frames], [0, 0, 2951]);
+  for (const [index, frame, stuns, ignored, shifts, lightning, splash, excess] of [
+    [5, 1877, 4, 0, 2, 52, 23466, 2212],
+    [14, 2374, 2, 1, 1, 70, 968, 440],
+  ]) {
+    const history = events.filter(e => e.wolf === index);
+    const all = type => history.filter(e => e.type === type);
+    const [spawn] = all('spawn');
+    assert.deepEqual([spawn.id, spawn.hp], ['shanzeil', 265552]);
+    assert.deepEqual(all('defeat').map(e => e.frame), [frame]);
+    assert.equal(all('leak').length, 0);
+    assert.equal(all('stun').filter(e => e.applied).length, stuns);
+    assert.equal(all('stun').filter(e => !e.applied).length, ignored);
+    assert.equal(all('knockback').length, shifts);
+    assert.deepEqual(all('shift-end').map(e => e.frame), all('knockback').map(e => e.frame + 5));
+    assert.equal(all('lightning').length, lightning);
+    assert.equal(all('damage').filter(e => e.source === 'splash').reduce((n,e) => n + e.damage, 0), splash);
+    let hp = spawn.hp;
+    for (const e of all('damage')) {
+      hp -= e.damage;
+      assert.equal(e.hp, Math.max(0, hp));
+    }
+    assert.equal(hp, -excess);
+  }
 });

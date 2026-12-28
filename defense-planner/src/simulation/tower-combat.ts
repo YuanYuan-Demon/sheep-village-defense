@@ -1,11 +1,11 @@
-import { distance } from './grid-geometry.ts';
+import { bodyDistance } from './grid-geometry.ts';
 import type { GridPosition } from './grid-geometry.ts';
 import type { PiercingLane } from './tower-attributes.ts';
 import type { DamageTower } from './damage-status.ts';
 
 export type CombatTarget = {
   index: number; x: number; y: number; hp: number; data: { width: number; isolation?: boolean };
-  invincible?: boolean; airborne: boolean; flying: boolean; invisibleUntil: number;
+  bottom: number; height: number; invincible?: boolean; airborne: boolean; flying: boolean; invisibleUntil: number;
   awayAim?: boolean; tauntUntil: number;
 };
 export type TargetingTower = Pick<DamageTower, 'x' | 'y' | 'flash' | 'lightning' | 'groundRate' | 'airRate'> & {
@@ -20,6 +20,7 @@ export type CombatTower<W> = DamageTower & TargetingTower & {
 };
 export type TowerCombatEvent =
   | { frame: number; type: 'fire'; tower: string; wolf?: number; combo?: boolean; direction?: GridPosition }
+  | { frame: number; type: 'lightning'; tower: string; wolf: number; aimed: number; bounce: number; damage: number }
   | { frame: number; type: 'focus'; wolf: number; towers: string[] };
 export type TowerCombatDependencies<W extends CombatTarget, T extends CombatTower<W>> = {
   activeWolves: readonly W[]; activeTowers: readonly T[];
@@ -39,7 +40,7 @@ export function targetRange(tower: TargetingTower, wolf: CombatTarget, frame: nu
       || (tower.lightning && wolf.data.isolation)) return Infinity;
   // Monster.distance: integer sub-grid body-edge distance. New single
   // targets include the maximum; list queries and retained targets do not.
-  const range = Math.trunc(Math.trunc(distance(wolf.x, wolf.y, tower.x, tower.y) * 1000) - wolf.data.width / 3);
+  const range = bodyDistance(tower.x, tower.y, wolf);
   const maximum = Math.round(tower.range * 1000), minimum = Math.round(tower.minRange * 1000);
   const strictMax = retained || tower.flash || tower.extraTargets;
   if (strictMax ? range >= maximum : range > maximum) return Infinity;
@@ -87,27 +88,41 @@ export function createTowerCombat<W extends CombatTarget,T extends CombatTower<W
   activeWolves, activeTowers, attack, fire, launchPiercing, roll, decaySlowf, onEvent,
   getWolf = index => activeWolves[index],
 }: TowerCombatDependencies<W,T>) {
-  function strike(tower: T, target: W, frame: number): void {
-    let wolf = target;
-    let multiplier = 1;
-    attack(wolf, tower.damage, frame, tower);
-    if (!tower.bounceCount) return;
-    const hit = new Set([wolf]);
-    for (let bounce = 0; bounce < tower.bounceCount; bounce++) {
-      let nearest = 3;
-      let next: W | undefined;
-      for (const other of activeWolves) {
-        if (other.hp <= 0 || other.invincible || other.data.isolation || frame < other.invisibleUntil || hit.has(other)) continue;
-        const range = distance(wolf.x, wolf.y, other.x, other.y);
-        if (range > nearest) continue;
+  // Wave.getNearestMonster keeps the first equal integer distance. The
+  // jump uses a 3000-unit edge range with no height filter. Bullet.aimAt
+  // then moves bullet100 to the chosen focus and checks a zero-radius hit.
+  function lightningTarget(origin: W, hit: Set<W>, frame: number, collision: boolean) {
+    let nearest = Infinity;
+    let chosen: W | undefined;
+    const z = origin.bottom + origin.height / 2;
+    for (const other of activeWolves) {
+      if (other.hp <= 0 || other.invincible || other.data.isolation || frame < other.invisibleUntil || hit.has(other)) continue;
+      if (collision && (z < other.bottom || z > other.bottom + other.height)) continue;
+      const range = bodyDistance(origin.x, origin.y, other);
+      if (range < nearest && range <= (collision ? 0 : 3000)) {
         nearest = range;
-        next = other;
+        chosen = other;
       }
+    }
+    return chosen;
+  }
+
+  function strike(tower: T, target: W, frame: number): void {
+    let aim = target;
+    let damage = tower.damage;
+    const hit = new Set<W>();
+    for (let bounce = 0; bounce <= tower.bounceCount; bounce++) {
+      const victim = lightningTarget(aim, hit, frame, true);
+      if (!victim) break;
+      onEvent?.({ type: 'lightning', frame, tower: tower.key, wolf: victim.index, aimed: aim.index, bounce, damage });
+      attack(victim, damage, frame, tower);
+      hit.add(victim);
+      if (bounce === tower.bounceCount) break;
+      const next = lightningTarget(aim, hit, frame, false);
       if (!next) break;
-      wolf = next;
-      hit.add(wolf);
-      multiplier *= tower.bounceRate;
-      attack(wolf, tower.damage, frame, tower, multiplier);
+      aim = next;
+      // Bullet.damage is an int field overwritten on every jump.
+      damage = Math.trunc(damage * tower.bounceRate);
     }
   }
 

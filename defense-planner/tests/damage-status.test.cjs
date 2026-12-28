@@ -77,3 +77,47 @@ test('fatal hit invokes death exactly once and skips secondary effects; ice four
   assert.equal(frostSlow({burn:-16,data:{frost:.5}}),.03);
   assert.equal(frostSlow({burn:-4,data:{}}),0);
 });
+
+test('frost hits use the skill strength immediately and signed accumulation on later steps',()=>{
+  const w=wolf(0,{burn:8,data:{width:600,frost:.5}}),h=harness([w]);
+  const ice=tower({frostPower:16,critChance:0});
+  h.attack(w,1,1,ice,.5,'splash');
+  assert.equal(w.burn,0);
+  assert.equal(w.speed,.97);
+  assert.equal(w.speedSub,970);
+  h.attack(w,1,2,ice);
+  h.attack(w,1,3,ice);
+  assert.equal(w.speed,.97*.97*.97);
+  assert.equal(w.burn,-32);
+  assert.equal(frostSlow(w),Math.sqrt(Math.sqrt(32))*.03*.5);
+  w.burn=-8;
+  h.settleWolfStatuses(w,25,false,true);
+  assert.equal(w.burn,-4);
+  assert.equal(frostSlow(w),0);
+  h.settleWolfStatuses(w,50,false,true);
+  assert.equal(w.burn,0);
+});
+test('duplicate vertigo still rolls but cannot extend an existing stun before decay',()=>{
+  const w=wolf(0,{data:{width:600,vertigo:1.18}}),h=harness([w]);
+  const stun=tower({stunTime:50,stunChance:.11,critChance:0});
+  for(const f of [3,59,60]) h.attack(w,1,f,stun,.5,'splash');
+  assert.deepEqual(h.draws,Array(3).fill(.11*1.18*.5));
+  assert.deepEqual(h.events.filter(e=>e.type==='stun').map(e=>[e.frame,e.applied,e.until]),
+    [[3,true,61],[59,false,61],[60,true,121]]);
+  const plain=wolf();
+  h.attack(plain,1,5,stun);
+  assert.equal(plain.stunnedUntil,61); // eleven subtractions, then next movement
+});
+test('splash scales knockback distance only, a failed placement pauses and interrupts casting',()=>{
+  const w=wolf(0,{data:{width:600,beat:.92},casting:{skill:{kind:'cloud'}},castStatusTime:1});
+  const shifts=[];
+  const h=harness([w],{paths:{knockback:(unit,angle,amount)=>{shifts.push([unit.index,angle,amount]);return false;}}});
+  const pulse=tower({knockbackChance:.08,knockbackDistance:.8,critChance:0});
+  h.attack(w,5,3,pulse,.5,'splash',Math.PI);
+  assert.deepEqual(h.draws,[.08*.92]);
+  assert.deepEqual(shifts,[[0,Math.PI,.8*.92*.5]]);
+  assert.equal(h.events.at(-1).outcome,'pause');
+  assert.equal(w.stunnedUntil,6);
+  assert.equal(w.casting,null);
+  assert.equal(w.progress,0);
+});

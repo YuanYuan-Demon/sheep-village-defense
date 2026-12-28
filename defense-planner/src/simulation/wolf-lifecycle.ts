@@ -1,5 +1,6 @@
 import { distance } from './grid-geometry.ts';
 import { statusFrame, toFrames } from './simulation-math.ts';
+import type { PathShift } from './shift-motion.ts';
 import type { PoisonEffect, Curse, Shield, SoulLink, CastingState } from './damage-status.ts';
 
 export type LifecycleData = {
@@ -10,7 +11,7 @@ export type LifecycleData = {
 export type LifecycleWolf<W> = CastingState & {
   id: string; boss: boolean; data: LifecycleData; hp: number; maxHP: number;
   x: number; y: number; finish: number; progress: number;
-  revives: number; awaitingRevive?: boolean;
+  revives: number; awaitingRevive?: boolean; shift?: PathShift | null;
   cloneOf?: W; clones?: W[]; linkGeneration?: number;
   speed: number; speedSub: number; poison: PoisonEffect[]; burn: number; curse: Curse | null;
   stunnedUntil: number; silencedUntil: number; frightenedUntil: number;
@@ -67,6 +68,7 @@ export function createWolfLifecycle<W extends LifecycleWolf<W>>({
       return;
     }
     paths?.clear(wolf, frame, 'death');
+    wolf.shift = null;
     clearDependents(wolf, frame);
     const { burst, reborn, revive } = wolf.data;
     if (!burst && !reborn && !wolf.revives) {

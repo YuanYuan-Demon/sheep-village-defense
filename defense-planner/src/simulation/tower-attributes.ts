@@ -119,7 +119,7 @@ export function gemEffects(type: TowerType, level: number, gem?: string, tile?: 
   const projectile = projectiles[skill?.Bultype?.[0] ?? stat.projectile];
   return {
     firePower: thermal > 0 ? Math.floor(thermal ** 2) : 0,
-    frostPower: thermal < 0 ? Math.ceil(thermal ** 2) : 0,
+    frostPower: thermal < 0 ? Math.trunc(thermal ** 2) : 0,
     fearChance: skill?.Intimidate ? Math.max(0, .05 + skill.Intimidate[0] * skillLevel) : 0,
     fearTime: toFrames(skill?.Intimidate?.[1] ?? 0),
     poison: (skill?.Poison?.[0] ?? 0) * skillLevel * (tile === 60 ? 2 : 1),

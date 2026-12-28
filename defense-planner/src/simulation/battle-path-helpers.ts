@@ -67,6 +67,14 @@ function joinRoute(route: Route, x: number, y: number, gap: number): ChildRoute 
   return { route, progress: 1 - gap, approach: true };
 }
 
+// Resume from the actual cell, without selecting a different connected
+// start if the displacement left the unit stranded.
+export function routeAfterShift(layer: RouteLayer, x: number, y: number): ChildRoute {
+  const grid: GridPosition = [Math.round(x), Math.round(y)];
+  const route = layer.isOpen(...grid) ? shortestRoute(grid, layer) : null;
+  return route ? joinRoute(route, x, y, distance(x, y, ...grid)) : { route: null, progress: 0 };
+}
+
 export type StaticJostle = { target: GridPosition; frames: number };
 export type RebirthRoute = ChildRoute & { point: GridPosition; blocked: boolean; jostle?: StaticJostle };
 

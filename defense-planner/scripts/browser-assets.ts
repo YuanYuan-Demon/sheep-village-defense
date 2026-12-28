@@ -27,6 +27,7 @@ const coreAssets = [
   "src/simulation/route-graph.js",
   "src/simulation/tower-attributes.js",
   "src/simulation/simulation-math.js",
+  "src/simulation/shift-motion.js",
   "src/simulation/dynamic-paths.js",
   "src/simulation/damage-status.js",
   "src/simulation/wolf-lifecycle.js",

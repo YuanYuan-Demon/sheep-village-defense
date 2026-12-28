@@ -1,5 +1,5 @@
 import { distance } from './grid-geometry.ts';
-import { statusInterval, statusTime } from './simulation-math.ts';
+import { framesPerSecond, statusFrame, statusInterval, statusTime } from './simulation-math.ts';
 
 export type Shield = { rate: number; until: number };
 export type PoisonEffect = { damage: number; until: number };
@@ -34,6 +34,8 @@ export type DamageTower = {
 export type DamageEvent =
   | { frame: number; type: 'damage'; wolf: number; tower: string | undefined; source: string;
       damage: number; hp: number; x: number; y: number; progress: number; burn: number }
+  | { frame: number; type: 'knockback'; wolf: number; tower: string; angle: number; amount: number; outcome: 'shift' | 'pause' | 'manual-route' }
+  | { frame: number; type: 'stun'; wolf: number; tower: string; applied: boolean; until: number }
   | { frame: number; type: 'interrupt'; wolf: number; skill: string };
 export type DamageSink = (event: DamageEvent) => void;
 export type DamageDependencies<W extends DamageWolf<W>> = {
@@ -72,11 +74,13 @@ export function liveLink<W extends { linkGeneration?: number }>(wolf: { soulLink
   if (link && frame < link.until && link.caster.linkGeneration === link.generation) return link;
 }
 
+function cold(power: number, data: { frost?: number }): number {
+  // Keep the deterministic fourth root on the IEEE-754 square-root path.
+  return Math.sqrt(Math.sqrt(power)) * .03 * (data.frost ?? 1);
+}
+
 export function frostSlow(wolf: { burn: number; data: { frost?: number } }): number {
-  // Keep the fourth root on the IEEE-754 square-root path. Fractional
-  // exponentiation differed by one ULP between Node 22 and 24 and could
-  // change movement, projectile contacts and the final leak outcome.
-  return wolf.burn < -4 ? Math.sqrt(Math.sqrt(-wolf.burn)) * .03 * (wolf.data.frost ?? 1) : 0;
+  return wolf.burn < -4 ? cold(-wolf.burn, wolf.data) : 0;
 }
 
 export function interruptCasting(wolf: CastingState, frame: number, onEvent?: DamageSink): void {
@@ -101,6 +105,15 @@ export function createDamageSystem<W extends DamageWolf<W>>({ activeWolves, roll
   function periodicDamage(wolf: W, amount: number, susceptibility: number, frame: number, source: string): void {
     const hit = Math.floor(amount * susceptibility);
     if (hit >= 1 && wolf.hp > 0 && !wolf.invincible) takeDamage(wolf, hit, frame, undefined, source);
+  }
+
+  // MapTimer moves before statusDecay. stunnedUntil is the first free
+  // movement frame. A hit AFTER decay can stun again on the expiry frame.
+  function stun(wolf: W, frame: number, seconds: number): boolean {
+    if (frame + 1 < wolf.stunnedUntil) return false;
+    wolf.stunnedUntil = statusFrame(frame, seconds) + 1;
+    interrupt(wolf, frame);
+    return true;
   }
 
   function attack(wolf: W, damage: number, frame: number, tower: DamageTower | undefined, multiplier = 1, source = 'direct', angle?: number, groundAttack = false): void {
@@ -131,8 +144,10 @@ export function createDamageSystem<W extends DamageWolf<W>>({ activeWolves, roll
     if (critical) multiplier *= tower!.critEffect;
     if (tower?.firePower || tower?.frostPower) {
       wolf.burn += (tower.firePower - tower.frostPower) * multiplier;
-      if (tower.frostPower && wolf.burn < -4) {
-        const factor=Math.max(0,1-frostSlow(wolf));
+      // Monster.hit uses BurnColdSkill.cold for lastSpeed. Only the next
+      // movement reads the combined, multiplier-adjusted BurnColdStatus.
+      if (tower.frostPower) {
+        const factor = Math.max(0, 1 - cold(tower.frostPower, wolf.data));
         wolf.speed *= factor;
         wolf.speedSub *= factor;
       }
@@ -146,25 +161,33 @@ export function createDamageSystem<W extends DamageWolf<W>>({ activeWolves, roll
     }
     if (tower?.stunChance) {
       const susceptibility = wolf.data.vertigo ?? 1;
-      const duration = Math.round(tower.stunTime * susceptibility);
-      if (duration > 0 && roll(tower.stunChance * susceptibility * multiplier)) {
-        wolf.stunnedUntil = Math.max(wolf.stunnedUntil, frame + duration);
-        interrupt(wolf, frame);
+      const duration = tower.stunTime / framesPerSecond * susceptibility;
+      // The roll precedes BaseUnit.addStatus, even for a duplicate.
+      if (roll(tower.stunChance * susceptibility * multiplier) && duration > 0) {
+        const applied = stun(wolf, frame, duration);
+        onEvent?.({ type: 'stun', frame, wolf: wolf.index, tower: tower.key, applied, until: wolf.stunnedUntil });
       }
     }
     if (tower?.knockbackChance) {
       const susceptibility = wolf.data.beat ?? 1;
-      if (roll(tower.knockbackChance * susceptibility * multiplier)) {
+      // Unlike vertigo, the splash/crit multiplier scales distance only.
+      if (roll(tower.knockbackChance * susceptibility)) {
         const amount = tower.knockbackDistance * susceptibility * multiplier;
-        if (!paths || !paths.knockback(wolf, angle ?? Math.atan2(wolf.y - tower.y, wolf.x - tower.x), amount)) {
+        const direction = angle ?? Math.atan2(wolf.y - tower.y, wolf.x - tower.x);
+        const shifted = paths?.knockback(wolf, direction, amount);
+        if (!paths) {
+          // A manual board includes approach lanes outside the map.
           wolf.stunnedUntil = Math.max(wolf.stunnedUntil, frame + 5);
           interrupt(wolf, frame);
-          if (!paths) {
-            wolf.progress = Math.max(0, wolf.progress - amount);
-            wolf.speed = wolf.speedSub = 0;
-            locate(wolf);
-          }
+          wolf.progress = Math.max(0, wolf.progress - amount);
+          wolf.speed = wolf.speedSub = 0;
+          locate(wolf);
+        } else if (!shifted) {
+          // Monster.pause also calls breakCast on duplicate vertigo.
+          if (!stun(wolf, frame, .2)) interrupt(wolf, frame);
         }
+        onEvent?.({ type: 'knockback', frame, wolf: wolf.index, tower: tower.key, angle: direction,
+          amount, outcome: !paths ? 'manual-route' : shifted ? 'shift' : 'pause' });
       }
     }
     if (tower) {
@@ -207,9 +230,10 @@ export function createDamageSystem<W extends DamageWolf<W>>({ activeWolves, roll
       }
     }
     if (wolf.hp <= 0) return;
-    if (thermalTick && Math.abs(wolf.burn) > 4) {
-      if (wolf.burn > 0) periodicDamage(wolf, Math.sqrt(wolf.burn), wolf.data.fire, frame, 'burn');
-      wolf.burn *= .5;
+    if (thermalTick && wolf.burn) {
+      if (wolf.burn > 4) periodicDamage(wolf, Math.sqrt(wolf.burn), wolf.data.fire, frame, 'burn');
+      // A sub-threshold status expires at the next decay, not on the hit.
+      wolf.burn = Math.abs(wolf.burn) > 4 ? wolf.burn * .5 : 0;
     }
     // A cast callback may already have fired; STATUS_CAST independently
     // holds movement until the subsequent 200 ms decay ticks release it.

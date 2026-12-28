@@ -10,13 +10,13 @@ import type { GridBoard } from './terrain.ts';
 import { routeLayer, routeGraph } from './route-graph.ts';
 import type { RouteGraph } from './route-graph.ts';
 import type { PathCostMap } from './path-reservations.ts';
-import { framesPerSecond, toFrames } from './simulation-math.ts';
+import { framesPerSecond } from './simulation-math.ts';
+import { addShift, createShiftMotion, toSub } from './shift-motion.ts';
+import type { PathShift } from './shift-motion.ts';
+export type { PathShift } from './shift-motion.ts';
 
 export type DynamicBoard = GridBoard & { scenario?: { map?: string } | null };
 export type PathWolfData = { charm: number; airborne?: readonly number[] };
-export type PathShift = { dx: number; dy: number; frames: number; reason: string };
-type PositionState = { x?: number; y?: number; subX?: number; subY?: number; invincible?: boolean };
-
 // State after the initial plan. Sub-grid coordinates and reached history
 // are used only by terrain movement; a manual board does not initialize them.
 export type DynamicWolf = {
@@ -63,11 +63,6 @@ export function dynamicPaths(board: DynamicBoard, onEvent: DynamicPathSink | und
   const mapPortalRule = maps[board.scenario?.map ?? '']?.teleportRule ?? 0;
   let portalRule = mapPortalRule;
   const portals = new Map<GridKey, Portal>();
-  // BaseUnit.subPosX/Y are AS3 int fields. Preserve exact n/1000 round trips.
-  const toSub = (v: number): number => {
-    const n = Math.round(v * 1000);
-    return v === n / 1000 ? n : Math.trunc(v * 1000);
-  };
   const grid = (x: number, y: number): GridKey => cellKey(Math.round(x), Math.round(y));
   const motionScale = board.terrain ? 1000 : 1;
   function gapTo(wolf: DynamicWolf, x: number, y: number): number {
@@ -126,18 +121,10 @@ export function dynamicPaths(board: DynamicBoard, onEvent: DynamicPathSink | und
     if (count) onEvent?.({ type: 'path-clear', frame, wolf: wolf.index!, reason, count });
   }
 
-  function setSubPosition(wolf: PositionState, x: number, y: number) {
-    wolf.subX = Math.trunc(x); wolf.subY = Math.trunc(y);
-    wolf.x = wolf.subX / 1000; wolf.y = wolf.subY / 1000;
-    wolf.invincible = terrainAt(board, Math.round(wolf.x), Math.round(wolf.y)) === 21;
-  }
-
-  function setPosition(wolf: PositionState, x: number, y: number) {
-    if (board.terrain) return setSubPosition(wolf, toSub(x), toSub(y));
-    wolf.x = x;
-    wolf.y = y;
-    wolf.invincible = terrainAt(board, Math.round(x), Math.round(y)) === 21;
-  }
+  const { knockback, advanceShift, offset, setPosition, setSubPosition } = createShiftMotion(board, (x, y, flying) => {
+    const key = cellKey(x, y);
+    return !portals.has(key) && !floor.exits.includes(key) && (flying || floor.edges.has(key));
+  });
 
   // The original samples terrain before checking structures or reachability.
   function airbornePoint(wolf: Pick<DynamicWolf, 'index' | 'data' | 'flying'>, random: () => number, frame: number): AirbornePlacement {
@@ -427,13 +414,6 @@ export function dynamicPaths(board: DynamicBoard, onEvent: DynamicPathSink | und
       (x,y)=>portals.has(cellKey(x,y)));
   }
 
-  function addShift(wolf: DynamicWolf, dx: number, dy: number, frames: number, reason: string) {
-    const shift = wolf.shift ??= {dx:0,dy:0,frames:0,reason};
-    shift.dx += dx;
-    shift.dy += dy;
-    shift.frames = Math.max(shift.frames,frames);
-  }
-
   function jostle(wolf: DynamicWolf, frame: number, restartMovement = false): boolean {
     const nearest = nearestGround(wolf);
     if (!nearest) return false;
@@ -452,55 +432,8 @@ export function dynamicPaths(board: DynamicBoard, onEvent: DynamicPathSink | und
     return true;
   }
 
-  function offsetSub(wolf: DynamicWolf, dx: number, dy: number, origin: GridPosition = [wolf.subX!,wolf.subY!]): GridPosition | null {
-    for (let scale=1;scale>=.25;scale/=2) {
-      const x=Math.max(0,Math.min((board.width-1)*1000,origin[0]+dx*scale));
-      const y=Math.max(0,Math.min((board.height-1)*1000,origin[1]+dy*scale));
-      const key=grid(Math.trunc(x)/1000,Math.trunc(y)/1000);
-      if (!portals.has(key) && !floor.exits.includes(key) && (wolf.bottom>0 || floor.edges.has(key))) return [x,y];
-    }
-    return null;
-  }
-
-  function offset(wolf: DynamicWolf, dx: number, dy: number, origin: GridPosition = [wolf.x, wolf.y]): GridPosition | null {
-    if (board.terrain) return (offsetSub(wolf,dx*1000,dy*1000,origin.map(toSub) as GridPosition)?.map(v=>Math.trunc(v)/1000) as GridPosition | undefined) ?? null;
-    for (let scale = 1; scale >= .25; scale /= 2) {
-      const x = Math.max(0, Math.min(board.width - 1, origin[0] + dx * scale));
-      const y = Math.max(0, Math.min(board.height - 1, origin[1] + dy * scale));
-      const key = grid(x, y);
-      if (!portals.has(key) && !floor.exits.includes(key) && (wolf.bottom > 0 || floor.edges.has(key))) return [x, y];
-    }
-    return null;
-  }
-
-  function knockback(wolf: DynamicWolf, angle: number, amount: number): boolean {
-    const target = board.terrain
-      ? offsetSub(wolf,Math.cos(angle)*amount*1000,Math.sin(angle)*amount*1000)
-      : offset(wolf,Math.cos(angle)*amount,Math.sin(angle)*amount);
-    if (!target) return false;
-    addShift(wolf,target[0]-(board.terrain?wolf.subX!:wolf.x),target[1]-(board.terrain?wolf.subY!:wolf.y),toFrames(.2),'knockback');
-    return true;
-  }
-
   function displace(wolf: DynamicWolf & { shift: PathShift }, frame: number) {
-    const shift = wolf.shift;
-    const dx = shift.dx / shift.frames, dy = shift.dy / shift.frames;
-    const key = grid(wolf.x, wolf.y);
-    const check = floor.edges.has(key) && !portals.has(key) && !floor.exits.includes(key);
-    // Position.gridToVector takes int coordinates. The direct branch on
-    // blocked cells instead applies the untruncated displacement.
-    let next: GridPosition | null;
-    if (board.terrain) {
-      const ix=Math.trunc(dx),iy=Math.trunc(dy),angle=Math.atan2(iy,ix),len=Math.sqrt(ix*ix+iy*iy);
-      next=check ? offsetSub(wolf,Math.cos(angle)*len,Math.sin(angle)*len) : [wolf.subX!+dx,wolf.subY!+dy];
-      if (next) setSubPosition(wolf,...next);
-    } else {
-      next=check ? offset(wolf,Math.trunc(dx*1000)/1000,Math.trunc(dy*1000)/1000) : [wolf.x+dx,wolf.y+dy];
-      if (next) setPosition(wolf,...next);
-    }
-    shift.dx -= dx;
-    shift.dy -= dy;
-    if (!next || --shift.frames === 0) restart(wolf, frame, shift.reason);
+    if (advanceShift(wolf, wolf.shift)) restart(wolf, frame, wolf.shift.reason);
   }
 
   function finish(frame: number) {

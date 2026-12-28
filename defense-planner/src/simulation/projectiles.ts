@@ -1,11 +1,11 @@
-import { distance } from './grid-geometry.ts';
+import { bodyDistance, distance } from './grid-geometry.ts';
 import { canWalk } from './terrain.ts';
 import type { GridBoard } from './terrain.ts';
 import type { DamageTower } from './damage-status.ts';
 import type { PiercingLane } from './tower-attributes.ts';
 import type { CombatTarget } from './tower-combat.ts';
 
-export type ProjectileTarget = CombatTarget & { bottom: number; height: number };
+export type ProjectileTarget = CombatTarget;
 export type ProjectileTower = DamageTower & {
   damage: number; range: number; speed: number; height: number; arc: number;
   magic: boolean; cannon: boolean; guide?: readonly number[] | null;
@@ -79,7 +79,7 @@ export function createProjectiles<W extends ProjectileTarget,T extends Projectil
     const targets = activeWolves.filter((wolf) => {
       if (wolf === directHit || wolf.hp <= 0 || wolf.invincible
           || z < wolf.bottom || z > wolf.bottom + wolf.height) return false;
-      const range = Math.trunc(Math.trunc(distance(x, y, wolf.x, wolf.y) * 1000) - wolf.data.width / 3);
+      const range = bodyDistance(x, y, wolf);
       return range < radius;
     });
     for (const wolf of targets) attack(wolf, tower.damage, frame, tower, tower.splashMultiplier, 'splash', bullet.angle);
@@ -164,7 +164,7 @@ export function createProjectiles<W extends ProjectileTarget,T extends Projectil
         // Monster.distance: truncate the center distance in sub-grid units,
         // then subtract width / 3 and truncate again. Equal distances keep
         // the first eligible wolf, as in Wave.getNearestMonster.
-        const range = Math.trunc(Math.trunc(distance(bullet.x, bullet.y, candidate.x, candidate.y) * 1000) - candidate.data.width / 3);
+        const range = bodyDistance(bullet.x, bullet.y, candidate);
         if (range < nearest) {
           nearest = range;
           hit = candidate;
@@ -219,7 +219,7 @@ export function createProjectiles<W extends ProjectileTarget,T extends Projectil
       }
       if (!target || nearest > Math.round(tower.projectileRadius * 1000)) continue;
       if (onEvent) endBullet(bullet, frame, 'impact', target);
-      attack(target, tower.damage, frame, tower, 1, 'direct', dynamic ? Math.atan2(dy, dx) : undefined, true);
+      attack(target, tower.damage, frame, tower, 1, 'direct', dynamic || board.terrain ? Math.atan2(dy, dx) : undefined, true);
       hit.add(target);
       if (hit.size >= tower.pierceHits!) piercingBullets.splice(index, 1);
     }
