@@ -12,7 +12,7 @@ function method(name,member){
     cache.set(name,{abc,cls});
   }
   const {abc,cls}=cache.get(name);
-  const id=member==='<init>'?cls.init:member==='<cinit>'?cls.cinit:cls.instance.find(t=>t.name===member)?.method;
+  const id=member==='<init>'?cls.init:member==='<cinit>'?cls.cinit:[...cls.instance,...cls.static].find(t=>t.name===member)?.method;
   assert.notEqual(id,undefined,name+'.'+member);
   return {...disassemble(abc,id),signature:abc.methodSignatures[id],constants:cls.static};
 }
@@ -93,4 +93,70 @@ test('转生体以构造等级初始化生命，战斗队列重算不遍历新�
   ins(refresh,71,'getproperty','monsterList');
   ins(refresh,94,'callproperty','refreshLevel',0);
   assert.ok(!refresh.instructions.some(i=>i.args[0]==='aliveList'));
+});
+
+test('原版隐身先加状态，按全局第 0 相位衰减，解除后同帧才轮到塔开火',()=>{
+  const timer=method('MapTimer','action');
+  ins(timer,393,'callproperty','stepMove',0);
+  ins(timer,412,'pushbyte',5);ins(timer,414,'modulo');ins(timer,415,'pushbyte',0);
+  ins(timer,430,'callproperty','statusDecay',1);
+  ins(timer,442,'pushbyte',5);ins(timer,444,'modulo');ins(timer,445,'pushbyte',3);
+  ins(timer,456,'callproperty','eventSkill',0);ins(timer,530,'callproperty','checkFire',0);
+  const cast=method('Monster','eventSkill');
+  ins(cast,2670,'callproperty','checkEvent',0);ins(cast,2690,'getproperty','STATUS_HIDE');
+  ins(cast,2695,'callproperty','duration',0);ins(cast,2714,'callproperty','addStatus',1);
+  const add=method('BaseUnit','addStatus');
+  ins(add,78,'iffalse',436);ins(add,359,'getproperty','STATUS_HIDE');
+  // For an existing array, HIDE has no merge case. The default branch exits.
+  assert.ok(!add.instructions.some(i=>i.offset>=436 && i.args[0]==='STATUS_HIDE'));
+  ins(add,992,'lookupswitch',773,463,463,463,463,647,685,685,685,729,773);
+  ins(add,774,'jump',1027);
+  const decay=method('BaseUnit','statusDecay');
+  assert.equal(decay.constants.find(t=>t.name==='STATUS_TIME').value,.2);
+  ins(decay,1513,'getproperty','statusTime');ins(decay,1519,'subtract');
+  ins(decay,1520,'setproperty','statusTime');ins(decay,1531,'ifnle',1555);
+  ins(decay,1594,'callproperty','removeStatus',1);
+  const inv=method('Monster','isInvincible');
+  ins(inv,87,'getproperty','STATUS_HIDE');ins(inv,101,'getlocal1');
+  ins(inv,106,'pushfalse');ins(inv,111,'pushtrue');
+  const tower=method('Tower','checkFire');
+  ins(tower,1034,'pushtrue');ins(tower,1035,'callproperty','getNearestMonsterList',6);
+  ins(tower,1415,'callproperty','getNearestMonster',6);
+  assert.equal(method('Wave','getNearestMonster').signature.defaults.at(-1),false);
+  ins(method('Bullet','checkAoe'),160,'pushtrue');
+});
+
+test('原版自爆、复活、转生共用状态衰减，先检查剩余时间，移除转生状态触发出生',()=>{
+  const d=method('BaseUnit','statusDecay');
+  ins(d,1284,'getproperty','STATUS_SUICIDE');ins(d,1305,'getproperty','STATUS_RELIVE');
+  ins(d,1326,'getproperty','STATUS_REINCARNATE');
+  ins(d,1399,'lookupswitch',1203,231,469,798,798,798,798,871,1113,1203);
+  ins(d,826,'getproperty','statusTime');ins(d,830,'getproperty','STATUS_TIME');
+  ins(d,832,'ifnle',864);ins(d,841,'callproperty','removeStatus',1);
+  ins(method('BaseUnit','removeStatus'),681,'callproperty','startReincarnate',0);
+  ins(method('Monster','initMonster'),208,'pushbyte',1);
+  ins(method('Monster','initMonster'),210,'initproperty','liveNum');
+  ins(method('SuicideSkill','<cinit>'),19,'pushdouble',.5);
+  ins(method('ReliveSkill','<cinit>'),9,'pushbyte',8);
+});
+
+test('单体转生偏移为零，挤位先于生命初始化，半径和子格边界取默认值',()=>{
+  const d=method('Monster','startReincarnate');
+  ins(d,217,'getproperty','length');ins(d,219,'pushbyte',1);ins(d,221,'subtract');
+  ins(d,288,'getproperty','DEFAULT_DISTANCE');ins(d,295,'pushbyte',2);
+  ins(d,297,'divide');ins(d,298,'subtract');ins(d,299,'multiply');
+  ins(d,335,'setproperty','subPos');ins(d,373,'callproperty','jostle',0);
+  ins(d,402,'callproperty','initMonster',0);
+  const init=method('Monster','<init>');
+  assert.ok(!init.instructions.some(i=>i.args[0]==='hp'));
+  const hp=cache.get('Monster').cls.instance.find(t=>t.name==='hp');
+  assert.equal(hp.type,'int');assert.equal(hp.value,undefined);
+  ins(method('Monster','injured'),23,'ifnle',28);
+  ins(method('Monster','injured'),27,'returnvoid');
+  ins(method('Monster','initMonster'),88,'initproperty','hp');
+  const nearest=method('GameMap','getNearestSubPos');
+  assert.deepEqual(nearest.signature.defaults,[4]);
+  ins(nearest,103,'callproperty','sortPosList',2);ins(nearest,161,'callproperty','canWalk',2);
+  ins(nearest,183,'callproperty','getTeleport',2);ins(nearest,204,'callproperty','getNearestSubPosInPos',2);
+  assert.deepEqual(method('Position','getNearestSubPosInPos').signature.defaults,[400]);
 });

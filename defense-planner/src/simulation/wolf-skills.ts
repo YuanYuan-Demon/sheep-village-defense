@@ -1,7 +1,7 @@
 import { distance } from './grid-geometry.ts';
 import type { GridPosition } from './grid-geometry.ts';
 import type { TerrainGrid } from './terrain.ts';
-import { toFrames } from './simulation-math.ts';
+import { statusFrame, toFrames } from './simulation-math.ts';
 import { addShield, inFriendlySkillRange, liveLink } from './damage-status.ts';
 import type { DamageWolf } from './damage-status.ts';
 import type { CloudTower } from './wolf-lifecycle.ts';
@@ -53,7 +53,7 @@ export type MirrorSpawn<W> = { cloneOf: W; cloneUntil: number; maxHP: number; hp
 export type LegacySpawn = { point: GridPosition; parent: number; boss: boolean };
 export type SkillEvent =
   | { frame: number; type: 'blink'; wolf: number; distance: number; x: number; y: number }
-  | { frame: number; type: 'cast'; wolf: number; skill: WolfSkill['kind'] }
+  | { frame: number; type: 'cast'; wolf: number; skill: WolfSkill['kind']; invisibleUntil?: number }
   | { frame: number; type: 'cast-start'; wolf: number; skill: WolfSkill['kind']; end: number; tower?: string }
   | { frame: number; type: 'link'; wolf: number; caster: number; until: number }
   | { frame: number; type: 'heal'; wolf: number; caster: number; recovery: number; hp: number };
@@ -100,11 +100,15 @@ export function createWolfSkills<W extends SkillWolf<W,T>, T extends SkillTower<
   }
 
   function useSkill(wolf: W, skill: WolfSkill, frame: number, cloudTarget?: T): void {
+    if (skill.kind === 'invisible') {
+      // BaseUnit.addStatus ignores duplicate STATUS_HIDE. The event skill
+      // still consumed its chance and cooldown before attempting to add it.
+      if (frame >= wolf.invisibleUntil) wolf.invisibleUntil = statusFrame(frame, skill.duration);
+      onEvent?.({ frame, type: 'cast', wolf: wolf.index, skill: skill.kind, invisibleUntil: wolf.invisibleUntil });
+      return;
+    }
     onEvent?.({ frame, type: 'cast', wolf: wolf.index, skill: skill.kind });
     switch (skill.kind) {
-      case 'invisible':
-        wolf.invisibleUntil = frame + toFrames(skill.duration);
-        break;
       case 'sprint':
         wolf.sprintUntil = frame + toFrames(skill.duration);
         wolf.sprintRate = 1 + skill.params[0];

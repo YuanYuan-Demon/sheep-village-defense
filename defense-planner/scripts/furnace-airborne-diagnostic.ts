@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import type { EvaluationBoard } from '../src/evaluation/board-constraints.ts';
 import type { TerrainBoard } from '../src/simulation/terrain.ts';
 import type { BattleEvent, BattleConfig, BattleResult } from '../src/simulation/battle-contracts.ts';
+import { cellKey } from '../src/simulation/grid-geometry.ts';
 
 const filename = fileURLToPath(import.meta.url);
 const root = path.resolve(path.dirname(filename), '..');
@@ -21,13 +22,19 @@ export type DiagnosticEvent = BattleEvent | { type: 'diagnostic-volcano-burn'; f
 type Observation = { mode: Mode; i: number; order: readonly string[]; config: BattleConfig;
   event?: DiagnosticEvent; result?: BattleResult };
 type BossStats = { spawned: number; leaks: number; leakHP: number; hideCasts: number; routeSteps: Record<number, number> };
+type BossTiming = {
+  hideWindows: Record<number, number>; hiddenDamage: Record<string, number>;
+  rebirthDelays: Record<number, number>; jostles: number;
+  rebirthCells: Record<string, { count: number; leaks: number }>;
+};
 type LandingStats = { attempts: number; shifted: number; fallback: number };
 type FirstSample = { i: number; leaks: number; airLeaks: number; pending: number; bossLeaks: number };
 export type DiagnosticRow = { case: string; mode: Mode; samples: number; groundSteps: number; wins: number;
   leaks: number; pending: number; bossLeaks: number; airLeaks: number; airCount: number; leftBottom: number;
   waveDigest: string; withoutHide: boolean; noRoute: number; leaksByWolf: Record<string, number>; bosses: Record<string, BossStats>;
+  focusOriginalBoss: boolean; timing: BossTiming;
   routeMin: number; routeMax: number; routeSum: number; meanAirSteps: number | null; stats: LandingStats; first: FirstSample[] };
-type RunOptions = { variant?: string; mode?: string; withoutHide?: boolean;
+type RunOptions = { variant?: string; mode?: string; withoutHide?: boolean; focusOriginalBoss?: boolean;
   instrument?: (code: string, globals: DiagnosticGlobals, tempSrc: string) => string; observe?: (observation: Observation) => void };
 const footprints = 'F3 G3 H3 F4 G4 H4 F5 G5 H5 D7 E7 I7 J7 D8 E8 I8 J8'.split(' ');
 const cases = [
@@ -47,13 +54,17 @@ export function instrumentLegacyLanding(source: string) {
 }
 function suppressHide(source: string) {
   // Keep skill checks, casts, cooldowns and random draws. Remove only the visibility interval.
-  return replaceOnce(source, 'wolf.invisibleUntil = frame + toFrames(skill.duration);', 'wolf.invisibleUntil = frame;');
+  return replaceOnce(source, 'wolf.invisibleUntil = statusFrame(frame, skill.duration);', 'wolf.invisibleUntil = frame;');
 }
-export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () => {}, {variant: selected, mode: selectedMode, withoutHide = false, instrument, observe}: RunOptions = {}): Promise<DiagnosticRow[]> {
+const grid = (x: number, y: number) => cellKey(Math.round(x), Math.round(y));
+
+export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () => {},
+    {variant: selected, mode: selectedMode, withoutHide = false, focusOriginalBoss = false, instrument, observe}: RunOptions = {}): Promise<DiagnosticRow[]> {
   if (!Number.isInteger(samples) || samples < 1 || samples > 10000) throw Error('samples must be 1..10000');
   if (selected && !cases.some(c=>c.name===selected)) throw Error('Unknown variant');
   if (selectedMode && !['ordinary','randomBoss'].includes(selectedMode)) throw Error('Unknown mode');
   if (withoutHide && selectedMode !== 'randomBoss') throw Error('Use --without-hide only with --mode randomBoss');
+  if (focusOriginalBoss && selectedMode !== 'randomBoss') throw Error('Use --focus-original-boss only with --mode randomBoss');
   const battleSource = fs.readFileSync(path.join(root, 'src/simulation/battle.ts'), 'utf8');
   const fixture = JSON.parse(fs.readFileSync(path.join(root, 'layouts/烈焰熔炉-玩家-严谨挂机-144w.json'), 'utf8')) as DiagnosticBoard;
   if (fixture.scenario.map !== 'm0E' || fixture.scenario.score !== 1799 || fixture.width !== 13 || fixture.height !== 10 ||
@@ -97,10 +108,20 @@ export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () 
         const stats: LandingStats = { attempts:0, shifted:0, fallback:0 };
         const leaksByWolf: Record<string, number> = {};
         const bosses: Record<string, BossStats> = {};
+        const timing: BossTiming = { hideWindows:{}, hiddenDamage:{}, rebirthDelays:{}, jostles:0, rebirthCells:{} };
+        const lights = new Set(plan.roster.filter(t => t.flash).map(t => t.key));
         for (const [i, {order, config}] of waves.entries()) {
           const spawn = new Map<number, Extract<BattleEvent, {type:'spawn'}>>();
+          const deaths = new Map<number, Extract<BattleEvent, {type:'death'}>>();
+          const rebirths = new Map<number, { from: string; to: string; leaked: boolean }>();
+          const hidden = new Map<number, number>();
+          // Diagnostic only. Use the simulator's focus eligibility, leave the
+          // new ground form and all other wolves on automatic targeting.
+          const selectFocus: BattleConfig['selectFocus'] = focusOriginalBoss
+            ? view => view.targets.find(t => t.boss && t.visible && spawn.get(t.index)?.parent === undefined)?.index
+            : undefined;
           let airLeaks = 0;
-          const result = B.simulate(plan, order, { ...config, onEvent(e: DiagnosticEvent) {
+          const result = B.simulate(plan, order, { ...config, selectFocus, onEvent(e: DiagnosticEvent) {
             observe?.({mode,i,order,config,event:e});
             if (e.type === 'airborne-placement') {
               stats.attempts++;
@@ -110,6 +131,14 @@ export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () 
             if (e.type === 'spawn') {
               spawn.set(e.wolf, e);
               if (e.boss) (bosses[e.id] ??= { spawned:0, leaks:0, leakHP:0, hideCasts:0, routeSteps:{} }).spawned++;
+              if (e.boss && e.parent !== undefined && 'x' in e) {
+                const death = deaths.get(e.parent);
+                if (death) {
+                  const delay = e.frame - death.frame;
+                  timing.rebirthDelays[delay] = (timing.rebirthDelays[delay] ?? 0) + 1;
+                  rebirths.set(e.wolf, { from:grid(death.x,death.y), to:grid(e.x,e.y), leaked:false });
+                }
+              }
               if (e.id === 'sujiangl' && Number.isInteger(e.queueIndex)) {
                 sums.airCount++;
                 if ('x' in e && e.x < board.width / 2 && e.y >= board.height / 2) sums.leftBottom++;
@@ -121,9 +150,23 @@ export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () 
                 }
               }
             }
+            if (e.type === 'death' && spawn.get(e.wolf)?.boss) deaths.set(e.wolf, e);
+            if (e.type === 'jostle') {
+              const birth = rebirths.get(e.wolf);
+              if (birth) { timing.jostles++; birth.to = grid(...e.target); }
+            }
             if (e.type === 'cast' && e.skill === 'invisible') {
-              const unit = spawn.get(e.wolf);
-              if (unit?.boss) bosses[unit.id].hideCasts++;
+              const caster = spawn.get(e.wolf);
+              if (!caster?.boss) return;
+              if (e.invisibleUntil === undefined) throw Error('Missing invisibility deadline');
+              bosses[caster.id].hideCasts++;
+              hidden.set(e.wolf, e.invisibleUntil);
+              const span = e.invisibleUntil - e.frame;
+              timing.hideWindows[span] = (timing.hideWindows[span] ?? 0) + 1;
+            }
+            if (e.type === 'damage' && e.frame < (hidden.get(e.wolf) ?? 0)) {
+              const key = e.tower && lights.has(e.tower) ? 'light' : e.source;
+              timing.hiddenDamage[key] = (timing.hiddenDamage[key] ?? 0) + e.damage;
             }
             if (e.type === 'leak') {
               const unit = spawn.get(e.wolf);
@@ -132,6 +175,8 @@ export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () 
               if (e.reason === 'no-route') sums.noRoute++;
               if (unit.id === 'sujiangl') airLeaks++;
               if (unit.boss) {
+                const birth = rebirths.get(e.wolf);
+                if (birth) birth.leaked = true;
                 const group = bosses[unit.id];
                 group.leaks++;
                 group.leakHP += e.hp;
@@ -142,6 +187,11 @@ export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () 
               }
             }
           }});
+          for (const {from,to,leaked} of rebirths.values()) {
+            const cell = timing.rebirthCells[from + '→' + to] ??= { count:0, leaks:0 };
+            cell.count++;
+            cell.leaks += Number(leaked);
+          }
           observe?.({mode,i,order,config,result});
           sums.wins += !result.leaks && !result.pending ? 1 : 0;
           sums.leaks += result.leaks;
@@ -150,7 +200,7 @@ export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () 
           sums.airLeaks += airLeaks;
           if (i < 3) first.push({i, leaks:result.leaks, airLeaks, pending:result.pending, bossLeaks:result.bossLeaks ?? 0});
         }
-        const row = { case:variant.name, mode, samples:waves.length, waveDigest, withoutHide,
+        const row = { case:variant.name, mode, samples:waves.length, waveDigest, withoutHide, focusOriginalBoss, timing,
           groundSteps:plan.routes.ground[0]!.length - 1, ...sums, leaksByWolf, bosses,
           meanAirSteps:sums.airCount ? sums.routeSum / sums.airCount : null, stats, first };
         rows.push(row);
@@ -167,7 +217,9 @@ export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () 
   return rows;
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === filename) {
-  const {values}=parseArgs({options:{samples:{type:'string',default:'16'},variant:{type:'string'},mode:{type:'string'},'without-hide':{type:'boolean'}}});
-  run(Number(values.samples),row=>console.log(JSON.stringify(row)),{variant:values.variant,mode:values.mode,withoutHide:values['without-hide']})
+  const {values}=parseArgs({options:{samples:{type:'string',default:'16'},variant:{type:'string'},mode:{type:'string'},
+    'without-hide':{type:'boolean'},'focus-original-boss':{type:'boolean'}}});
+  run(Number(values.samples),row=>console.log(JSON.stringify(row)),{variant:values.variant,mode:values.mode,
+    withoutHide:values['without-hide'],focusOriginalBoss:values['focus-original-boss']})
     .catch(error => { console.error(error); process.exitCode = 1; });
 }

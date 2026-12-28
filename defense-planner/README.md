@@ -92,7 +92,9 @@ JSONL 包含 wave-start（输入）、按 sequence 排序的事件、wave-end（
 
 mode-summary 的 status=complete 表示指定抽样已执行；all 模式中不可用的波型标记 status=unavailable，并给出 reason、requested 和 scanned=0，失败及漏狼数为 null（不是零漏）。单独请求不可用波型会以非零退出码报错。默认样本数沿用正式复测配置。选定单波时 requested 为抽样池大小，scanned 为实际执行数。
 
-动态模式中，`path` 记录重新规划后的完整预订，替代该狼上一次预订。`path-shift` 表示走完一个节点，`path-clear` 表示一次退还剩余节点。无路时 `path` 为 null，狼停留在原地且能被攻击，终止时仍存活的狼记为 `pending`，原因为 `no-route`。静态模式沿用无路计入漏狼的历史口径。实际进村标记 `reason=exit`，普通击杀及死亡技能最终结算记录 `defeat`。
+动态模式中，`path` 记录重新规划后的完整预订，替代该狼上一次预订。`path-shift` 表示走完一个节点，`path-clear` 表示一次退还剩余节点。无路时 `path` 为 null，狼停留在原地且能被攻击，终止时仍存活的狼记为 `pending`，原因为 `no-route`。静态模式中，地形图飞行转地面时会从死亡位置按子体偏移出生，必要时记录 `jostle` 的位移目标和帧数。无路转生体仍可受击，终止时存活则记为未结算。其他静态无路事件仍计入漏狼。实际进村标记 `reason=exit`，普通击杀及死亡技能最终结算记录 `defeat`。
+
+在 `defense-planner` 目录执行 `node scripts/furnace-airborne-diagnostic.ts --mode randomBoss --samples 128 --variant euclidean+barrier`，可复跑[烈焰熔炉专项对照](../docs/validation/烈焰熔炉144w校准.md)。`timing` 记录隐身窗口帧数和期间伤害、死亡至转生的帧数、挤位次数、死亡格到落点格的次数和漏出数。可单独追加 `--without-hide` 取消隐身持续时间，或追加 `--focus-original-boss` 每帧尝试集火可见的原始 BOSS。两项开关均只用于随机 BOSS 诊断，默认关闭。
 
 追踪用于诊断，不能替代完整验收。特殊地形、随机数与原版逐帧差异见[动态寻路第三阶段](../docs/validation/Flash动态寻路第三阶段.md)。建议 JSONL 使用 UTF-8 保存（旧版 Windows PowerShell 重定向可能生成 UTF-16）。
 
