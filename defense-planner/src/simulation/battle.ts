@@ -310,9 +310,13 @@ const api = (() => {
 
     function spawnNear(wolf: BattleWolf, ids: readonly string[], multiplier: number, frame: number, summoned: boolean, clone?: MirrorSpawn<BattleWolf>, reincarnate = false): void {
       const origin: GridPosition = [wolf.x, wolf.y];
-      const segment = clone && !paths ? Math.floor(wolf.progress) : 0;
-      const [x,y] = clone && !paths ? wolf.route![segment] : [0,0];
-      const [nx,ny] = clone && !paths ? wolf.route[segment+1] : [0,0];
+      // A stranded ground form can still morph back into a flying unit.
+      // A one-point route has no tangent. Keep offsets at the actual origin.
+      const segment = Math.floor(wolf.progress);
+      const route = paths ? undefined : wolf.route;
+      const start = route?.[segment] ?? origin;
+      const [x, y] = start;
+      const [nx, ny] = route?.[segment + 1] ?? start;
       const [dx, dy] = wolf.direction ?? (paths || !clone ? [1,0] : [Math.sign(nx-x),Math.sign(ny-y)]);
       let body = -1;
       if (clone) {
@@ -366,14 +370,11 @@ const api = (() => {
             continue;
           }
         } else {
-          const segment = Math.floor(wolf.progress);
-          const [x, y] = wolf.route![segment];
-          const [nextX, nextY] = wolf.route![segment + 1];
-          const step = distance(x, y, nextX, nextY) || 1;
+          const step = distance(x, y, nx, ny) || 1;
           const layer = wolves[id].movement === '飞行'
             ? (airLayer ??= routeLayer(board, true, board.terrain ? terrainLandmarks(board) : undefined))
             : (groundLayer ??= routeLayer(board, false, board.terrain ? terrainLandmarks(board) : undefined));
-          child = pathFromPoint(board, layer, wolf.x - (nextY - y) / step * offset, wolf.y + (nextX - x) / step * offset);
+          child = pathFromPoint(board, layer, origin[0] - (ny - y) / step * offset, origin[1] + (nx - x) / step * offset);
         }
         const spawned = spawn(id, wolf.entrance, child.progress, frame, summoned,
           { ...child, ...clone, multiplier, parent: wolf.index, boss: !clone && !summoned && wolf.boss && index === 0 });

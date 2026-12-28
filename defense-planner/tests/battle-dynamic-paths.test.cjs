@@ -461,11 +461,16 @@ test('天空萝莉在障碍上转生，两种模式都从死亡坐标逐帧挤�
   }
 });
 
-test('转生半径内无合法格时不跨越整片障碍，不把尚未初始化的生命算作击杀',()=>{
+function blockedRebirthPlan() {
   const width=13, walls=Array.from({length:11},(_,i)=>[B.cellKey(i+1,0),B.cellKey(i+1,1)]).flat();
   const plan=B.prepare(board([[31,...Array(11).fill(10),32],Array(width).fill(10)],
     {barrierCells:walls,cells:{A2:{type:'shaota',level:1}}}));
   Object.assign(plan.roster[0],{flash:true,damage:1e8,cooldown:10000,range:100});
+  return plan;
+}
+
+test('转生半径内无合法格时不跨越整片障碍，不把尚未初始化的生命算作击杀',()=>{
+  const plan=blockedRebirthPlan();
   for (const pathMode of ['static','dynamic']) {
     const {events,result}=run(plan,['daomu6'],{phase:345,pathMode,randomBossIndex:0});
     const child=events.find(e=>e.type==='spawn'&&e.id==='daomu6X');
@@ -473,5 +478,25 @@ test('转生半径内无合法格时不跨越整片障碍，不把尚未初始�
     assert.deepEqual([result.leaks,result.pendingBosses,result.pendingHP,result.termination],[0,1,child.hp,'no-progress']);
     assert.ok(events.some(e=>e.type==='pending'&&e.wolf===child.wolf&&e.reason==='no-route'));
     assert.ok(!events.some(e=>e.type==='defeat'&&e.wolf===child.wolf));
+  }
+});
+
+test('天空萝莉转生无路时仍可在实际坐标变回飞行形态并沿空路进村',()=>{
+  const plan=blockedRebirthPlan();
+  for (const pathMode of ['static','dynamic']) {
+    const {events,result}=run(plan,['daomu8'],{phase:345,pathMode,randomBossIndex:0});
+    const [parent,ground,air]=events.filter(e=>e.type==='spawn');
+    const death=events.find(e=>e.type==='death'&&e.wolf===parent.wolf);
+    const morph=events.find(e=>e.type==='cast'&&e.skill==='morph');
+    assert.deepEqual([ground.id,ground.parent,ground.airborne,ground.frame],['daomu8X',parent.wolf,false,470]);
+    if (pathMode==='static') assert.equal(ground.route.length,1);
+    assert.deepEqual([morph.wolf,morph.frame],[ground.wolf,697]);
+    assert.deepEqual([air.id,air.parent,air.airborne,air.boss,air.frame],['shoumu8',ground.wolf,true,true,morph.frame]);
+    assert.notEqual(death.x,Math.round(death.x));
+    assert.deepEqual([ground.x,ground.y],[death.x,death.y]);
+    assert.deepEqual([air.x,air.y],[death.x,death.y]);
+    const leak=events.find(e=>e.type==='leak');
+    assert.deepEqual([leak.wolf,leak.reason],[air.wolf,'exit']);
+    assert.deepEqual([result.leaks,result.bossLeaks,result.pending,result.termination],[1,1,0,'complete']);
   }
 });
