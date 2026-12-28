@@ -25,7 +25,7 @@ export type SeedCaps = { silver: number; gems: Readonly<Record<string, number>> 
 export type SeedContext = {
   evaluation: Evaluation; canUseRoutes: (routes: Routes) => unknown;
   positions: readonly (readonly [GridKey, number, number])[]; next: () => number;
-  checkpoint?: () => unknown; topologySeeds: readonly Seed[];
+  checkpoint?: () => unknown; topologySeeds: readonly Seed[]; adaptive?: boolean; loadTopologySeeds?: () => Promise<readonly Seed[]>;
 };
 const terrainData: Readonly<Record<string, number[][] | undefined>> = TerrainData;
 
@@ -319,10 +319,12 @@ const api = (() => {
     const air = context.evaluation.profile.some((group) => group.air);
     const sentry: TowerType[] = ['shaota'];
     const mainMix: TowerType[] = air ? ['shaota', 'sandanta'] : ['shaota', 'paota'];
+    const control = controlRecipes(caps);
+    const mixed: Recipe = { count: 3, types: mainMix };
     const recipes: Recipe[] = [
-      ...controlRecipes(caps),
+      ...control,
       { count: 1, types: sentry }, { count: 2, types: sentry, focus: true }, { count: 4, types: sentry },
-      { count: 3, types: mainMix },
+      mixed,
     ];
     const gems = B.availableGems(caps.gems);
     if (gems.length) {
@@ -334,29 +336,54 @@ const api = (() => {
         recipes.push({ count: 3, types: ['xiangqianta', 'shaota', 'shaota'], support: true, gemOffset });
       }
     }
-    if (air) recipes.push({ count: 3, types: ['sandanta'] });
-    if (ground) recipes.push({ count: 2, types: ['bodongta', 'shaota'] });
+    const scatter: Recipe = { count: 3, types: ['sandanta'] };
+    const wave: Recipe = { count: 2, types: ['bodongta', 'shaota'] };
+    if (air) recipes.push(scatter);
+    if (ground) recipes.push(wave);
     const maxSentryCost = B.towerCost('shaota', 0, B.towers.shaota.lev_max);
-    if (caps.silver > 4 * maxSentryCost) {
-      const scaled = Math.min(context.positions.length, Math.ceil(caps.silver / maxSentryCost));
-      recipes.push({ count: Math.min(8, scaled), types: sentry, dense: scaled > 8 });
-    }
-    if (caps.silver >= 3 * maxSentryCost) recipes.push({ count: 4, types: mainMix, dense: true });
-    const initial: Seed[] = [{ cells: {}, routes: naturalRoutes }];
-    if (guide) initial.push(guide);
-    initial.push(...context.topologySeeds.filter(({ cells }) => Object.keys(cells).length > 0).slice(0, 4));
-    for (const [index, seed] of initial.entries()) {
-      const plans = index === 0 || seed === guide ? recipes : recipes.filter(({ count, types, dense }) =>
-        dense || (types === sentry && (count === 2 || count > 4)) || (count === 3 && types === mainMix));
-      for (const recipe of plans) {
-        const { candidate, routes, last } = await construct(board, seed, caps, recipe, context);
-        if (!last) continue;
-        yield candidate;
-        // A player guide's corridor remains intact while the last tower is tried
-        // at a few wall positions. This can move fire to a different lane.
-        if (seed === guide && recipe.count === 4 && recipe.support) {
-          yield* reassignTower(candidate, routes, last, context.evaluation);
+    const scaled = Math.min(context.positions.length, Math.ceil(caps.silver / maxSentryCost));
+    const scaledSentry: Recipe = { count: Math.min(8, scaled), types: sentry, dense: scaled > 8 };
+    const denseMix: Recipe = { count: 4, types: mainMix, dense: true };
+    const largeBudget = caps.silver > 4 * maxSentryCost;
+    if (largeBudget) recipes.push(scaledSentry);
+    if (caps.silver >= 3 * maxSentryCost) recipes.push(denseMix);
+
+    async function* schedule(): AsyncGenerator<[Seed, Recipe]> {
+      const natural = { cells: {}, routes: naturalRoutes };
+      // A short adaptive run may only see the first few layouts. Start with two
+      // budget-scaled variants and keep a separate role even without blue gems.
+      const role = control[0] ?? (ground ? wave : air ? scatter : mixed);
+      const ordered = context.adaptive && largeBudget
+        ? [...new Set([denseMix, scaledSentry, role, ...recipes])] : recipes;
+      const lead = context.adaptive ? (largeBudget ? 2 : 3) : ordered.length;
+      for (const recipe of ordered.slice(0, lead)) yield [natural, recipe];
+
+      // Timed search can supply cuts after consuming the opening pair. Interleave
+      // one layout per cut without reconstructing earlier layouts or scoring ahead.
+      const available = context.loadTopologySeeds ? await context.loadTopologySeeds() : context.topologySeeds;
+      const cuts = available.filter(({ cells }) => Object.keys(cells).length > 0).slice(0, 4);
+      const opening = context.adaptive ? (largeBudget ? denseMix : mixed) : undefined;
+      if (opening) for (let i = 0; i < Math.max(cuts.length, ordered.length - lead); i++) {
+        if (cuts[i]) yield [cuts[i], opening];
+        if (ordered[i + lead]) yield [natural, ordered[i + lead]];
+      }
+      if (guide) for (const recipe of recipes) yield [guide, recipe];
+      for (const cut of cuts) for (const recipe of recipes) {
+        if (recipe === opening) continue;
+        if (recipe.dense || (recipe.types === sentry && (recipe.count === 2 || recipe.count > 4)) || recipe === mixed) {
+          yield [cut, recipe];
         }
+      }
+    }
+
+    for await (const [seed, recipe] of schedule()) {
+      const { candidate, routes, last } = await construct(board, seed, caps, recipe, context);
+      if (!last) continue;
+      yield candidate;
+      // A player guide's corridor remains intact while the last tower is tried
+      // at a few wall positions. This can move fire to a different lane.
+      if (seed === guide && recipe.count === 4 && recipe.support) {
+        yield* reassignTower(candidate, routes, last, context.evaluation);
       }
     }
   }
