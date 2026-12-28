@@ -19,6 +19,12 @@ export type LifecycleWolf<W> = CastingState & {
   shields?: Shield[] | null; soulLink?: SoulLink<W> | null;
 };
 export type CloudTower = { key: string; x: number; y: number; cloudUntil: number; combo?: unknown };
+// BaseUnit.addStatus(CLOUD) calls Tower.rest, which cancels pending combo shots.
+export function applyCloud(tower: CloudTower, until: number): void {
+  tower.cloudUntil = Math.max(tower.cloudUntil, until);
+  tower.combo = null;
+}
+
 export type DeathState<W> = { wolf: W; burstAt: number; rebornAt: number; reviveAt: number };
 export type LifecycleEvent =
   | { frame: number; type: 'defeat'; wolf: number; id: string; boss: boolean; progress: number; finish: number }
@@ -83,9 +89,7 @@ export function createWolfLifecycle<W extends LifecycleWolf<W>>({
   }
 
   function sealTower(tower: CloudTower, wolf: W, frame: number, duration: number): void {
-    tower.cloudUntil = Math.max(tower.cloudUntil, frame + toFrames(duration));
-    // BaseUnit.addStatus(CLOUD) calls Tower.rest, which clears castEvent.
-    tower.combo = null;
+    applyCloud(tower, frame + toFrames(duration));
     onEvent?.({ frame, type: 'cloud', wolf: wolf.index, tower: tower.key, until: tower.cloudUntil });
   }
 

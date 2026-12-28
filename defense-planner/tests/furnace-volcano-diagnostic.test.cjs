@@ -3,39 +3,45 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const test=require('node:test');
-const {deriveVolcanoes,instrumentBattle,run}=require('../scripts/furnace-volcano-diagnostic.ts');
+const {deriveVolcanoes,instrumentInheritedRebirth,run}=require('../scripts/furnace-volcano-diagnostic.ts');
 test('原配置火山周期、范围与状态参数',()=>{
   const data=JSON.parse(fs.readFileSync(path.resolve(__dirname,'../../data/maps/barriers.json'),'utf8')).barrier.data;
   const v=deriveVolcanoes(data);
   assert.deepEqual(v.map(x=>[x.period,x.range,x.ratio,x.cap,x.cloud]),[[250,2500,.04,10000,6],[167,2000,.02,5000,4],[167,2000,.02,5000,4]]);
+  assert.deepEqual(v.map(x=>[x.anchor,x.x,x.y]),[['F3',6,3],['D7',3.5,6.5],['I7',8.5,6.5]]);
   assert.throws(()=>deriveVolcanoes({}),/Invalid volcanic config/);
+  const wrongSize=x_grid=>deriveVolcanoes({...data,zhangai_huoshan2:{...data.zhangai_huoshan2,x_grid}});
+  assert.throws(()=>wrongSize(2),/Incomplete volcanic footprint/);
+  assert.throws(()=>wrongSize(4),/Unexpected volcanic footprint/);
+  assert.throws(()=>wrongSize(0),/Invalid volcanic config/);
 });
 test('相同正式首个随机BOSS样本的五组诊断均结算、无速降狼漏出',async()=>{
   const rows=await run(1);
   assert.equal(rows.length,5);
   assert.deepEqual(rows.map(r=>r.name),['baseline','reborn-rate','burn-only','burn+cloud','burn+cloud+reborn-rate']);
   assert.ok(rows.every(r=>r.samples===1&&r.pending===0&&r.airLeaks===0));
-  // All variants now leak the child. Keep the full health ledger separate
-  // so a change in the burn or cloud arm cannot hide behind the same count.
+  // Sample 0 leaks the reborn child unless both effects are active.
   assert.ok(rows.every(r=>r.waveDigest===rows[0].waveDigest && !r.noRoute));
   assert.deepEqual(rows.map(r=>[r.bossLeaks,r.leaks,r.groups.daomu6.bossLeakHP]),
-    [[1,1,823996],[1,1,823996],[1,1,522922],[1,1,550283],[1,1,550283]]);
-  for (const r of rows) assert.deepEqual(r.leaksByWolf,{daomu6X:1});
+    [[1,1,823996],[1,1,823996],[1,1,555039],[0,0,0],[0,0,0]]);
+  for (const [i,r] of rows.entries()) {
+    assert.deepEqual(r.leaksByWolf, i < 3 ? {daomu6X:1} : {});
+    assert.equal(r.leakHP, r.groups.daomu6.bossLeakHP);
+    assert.deepEqual(r.failed, i < 3 ? [{i:0,leaks:1,leakHP:r.leakHP,pending:0,termination:'complete'}] : []);
+  }
   assert.equal(rows[0].pulse.burn,0);assert.equal(rows[0].pulse.cloud,0);
   assert.ok(rows[2].pulse.burn>0);assert.equal(rows[2].pulse.cloud,0);
   assert.ok(rows[3].pulse.cloud>0);
 });
 
-test('火山插桩对 LF/CRLF 源码一致且保持严格唯一标记检查',()=>{
+test('只有历史转生对照需要修改临时战斗代码，兼容 LF/CRLF 并校验唯一标记',()=>{
   const source=fs.readFileSync(path.resolve(__dirname,'../src/simulation/battle.ts'),'utf8').replace(/\r\n/g,'\n');
-  const marker='      fireTowers(frame);\n      moveBullets(frame);';
-  const effects={burn:true,cloud:true,reborn:true};
-  const instrument=code=>instrumentBattle(code,{},[],effects);
-  const lf=instrument(source);
-  assert.notEqual(lf,source);
-  assert.equal(instrument(source.replace(/\n/g,'\r\n')),lf);
-  assert.throws(()=>instrument(source.replace(marker,'      fireTowers(frame);\n      /* changed marker */\n      moveBullets(frame);')),/Diagnostic source marker changed/);
-  assert.throws(()=>instrument(source+'\n'+marker),/Diagnostic source marker changed/);
+  const marker='spawnNear(wolf, wolf.data.reborn!, rebornRate, frame, false, undefined, true);';
+  const lf=instrumentInheritedRebirth(source);
+  assert.equal(lf,source.replace(marker,marker.replace('rebornRate','wolf.multiplier')));
+  assert.equal(instrumentInheritedRebirth(source.replace(/\n/g,'\r\n')),lf);
+  assert.throws(()=>instrumentInheritedRebirth(source.replace(marker,'')),/Diagnostic source marker changed/);
+  assert.throws(()=>instrumentInheritedRebirth(source+'\n'+marker),/Diagnostic source marker changed/);
 });
 
 test('旧空降对照只切换临时副本的落点分支，兼容 LF/CRLF 并拒绝缺失或重复标记',()=>{
@@ -96,15 +102,24 @@ test('空降四组对照使用相同正式波，分开统计隐身、转生和�
   await assert.rejects(run(1,()=>{},{mode:'ordinary',focusOriginalBoss:true}),/randomBoss/);
 });
 
-test('火山封塔插桩只修改临时攻击模块并保持唯一标记检查',()=>{
-  const {instrumentTowerCombat}=require('../scripts/furnace-volcano-diagnostic.ts');
-  const source=fs.readFileSync(path.resolve(__dirname,'../src/simulation/tower-combat.ts'),'utf8').replace(/\r\n/g,'\n');
-  const marker="      if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;";
-  const patched=instrumentTowerCombat(source);
-  assert.equal(patched,source.replace(marker,"      if(frame < (tower.volcanicCloudUntil??0)){if(frame>0&&frame-1<tower.ready)tower.ready++;return;}\n      if (tower.focus && !canFocus(tower, tower.focus, frame)) tower.focus = null;"));
-  assert.equal(instrumentTowerCombat(source.replace(/\n/g,'\r\n')),patched);
-  assert.throws(()=>instrumentTowerCombat(source.replace(marker,'/* missing marker */')),/Diagnostic source marker changed/);
-  assert.throws(()=>instrumentTowerCombat(source+'\n'+marker),/Diagnostic source marker changed/);
+test('随机和关底 BOSS 可选手操，复用全自动组的输入及当前转生倍率',async()=>{
+  for (const [mode, variant] of [['boss','burn+cloud'],['randomBoss','burn+cloud+reborn-rate']]) {
+    const [auto]=await run(1,()=>{},{mode,variant});
+    const [manual]=await run(1,()=>{},{mode,variant,manualBoss:true});
+    assert.equal(auto.manualBoss,false);
+    assert.equal(manual.manualBoss,true);
+    assert.equal(manual.waveDigest,auto.waveDigest);
+    assert.ok(auto.pulse.cloud>0 && manual.pulse.cloud>0);
+    assert.equal(manual.pending+auto.pending,0);
+    if (mode==='boss') {
+      assert.deepEqual([manual.routeMin,manual.routeMax,manual.meanAirSteps],[null,null,null]);
+      assert.deepEqual(manual.groups,{});
+      assert.equal(auto.wins+manual.wins,2);
+    }
+  }
+  const [focused]=await run(1,()=>{},{mode:'randomBoss',variant:'reborn-rate',manualBoss:true});
+  assert.deepEqual([focused.wins,focused.leaks,focused.pending],[1,0,0]);
+  await assert.rejects(run(1,()=>{},{mode:'ordinary',manualBoss:true}),/BOSS mode/);
 });
 
 test('普通波火山实验分离燃烧和封塔，使用相同波次且不生成虚构的 BOSS 分组',async()=>{
@@ -118,5 +133,5 @@ test('普通波火山实验分离燃烧和封塔，使用相同波次且不生�
     assert.deepEqual(row.groups,{});
     assert.deepEqual(row.leakTypes,row.leaksByWolf);
   }
-  await assert.rejects(run(1,()=>{},{mode:'boss'}),/Unknown diagnostic mode/);
+  await assert.rejects(run(1,()=>{},{mode:'unsupported'}),/Unknown diagnostic mode/);
 });

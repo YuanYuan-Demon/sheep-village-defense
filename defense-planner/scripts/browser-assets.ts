@@ -31,6 +31,7 @@ const coreAssets = [
   "src/simulation/dynamic-paths.js",
   "src/simulation/damage-status.js",
   "src/simulation/wolf-lifecycle.js",
+  "src/simulation/volcano-effects.js",
   "src/simulation/wolf-skills.js",
   "src/simulation/tower-combat.js",
   "src/simulation/projectiles.js",

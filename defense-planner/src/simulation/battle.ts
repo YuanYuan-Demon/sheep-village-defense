@@ -1,12 +1,13 @@
 import BattleData from '../data/data.js';
 import { addShift, createShiftMotion, toSub } from './shift-motion.ts';
 import { dynamicPaths } from './dynamic-paths.ts';
-import { directions, cellKey, position, distance, faces, outside } from './grid-geometry.ts';
+import { directions, cellKey, position, distance, bodyDistance, towerDistance, faces, outside } from './grid-geometry.ts';
 import { terrainAt, canBuild, canWalk, canFly, terrainLandmarks } from './terrain.ts';
 import { routeLayer, shortestRoute, manualRoute, groundGraph, routeGraph, findRoutes, findRoute, walkSegments } from './route-graph.ts';
 import { towers, supports, towerTypes, wallCost, towerCost, budget, inAura, gemEffects, availableGems, piercingLanes, prepareTowerRoster } from './tower-attributes.ts';
 import { framesPerSecond, hardFrameLimit, toFrames, poly, statusInterval } from './simulation-math.ts';
 import { createWolfLifecycle } from './wolf-lifecycle.ts';
+import { fireVolcanoes } from './volcano-effects.ts';
 import { createWolfSkills, isWolfSkill } from './wolf-skills.ts';
 import { createTowerCombat } from './tower-combat.ts';
 import { createProjectiles } from './projectiles.ts';
@@ -129,7 +130,8 @@ const api = (() => {
     const control = roster.some((tower) => tower.frostPower || tower.stunChance || tower.knockbackChance);
     const hasCurse = roster.some((tower) => tower.cursePower);
     const hasPoison = roster.some((tower) => tower.poison);
-    const hasThermal = roster.some((tower) => tower.firePower || tower.frostPower);
+    const { volcanoes } = config;
+    const hasThermal = volcanoes?.burn || roster.some((tower) => tower.firePower || tower.frostPower);
     let hasCasters = false;
     // Estimated travel time is a soft budget, not a game loss condition.
     // Keep the existing absolute safety bound, and extend only unresolved
@@ -405,7 +407,7 @@ const api = (() => {
       const [resist, range] = wolf.data.slowf!;
       for (const tower of activeTowers) {
         if (tower.slowf !== null) continue;
-        const edge = Math.trunc(Math.trunc(distance(wolf.x, wolf.y, tower.x, tower.y) * 1000) - wolf.data.width / 3);
+        const edge = bodyDistance(tower.x, tower.y, wolf);
         if (edge > range) continue;
         tower.slowf = 1 - resist;
         onEvent?.({ type: 'slowf-start', frame, tower: tower.key, wolf: wolf.index, factor: tower.slowf });
@@ -415,7 +417,7 @@ const api = (() => {
     function decaySlowf(tower: BattleTower, frame: number): void {
       if (tower.slowf === null || frame % statusInterval !== 0) return;
       const retained = auraWolves.some(wolf => (wolf.hp > 0 || dying.some(state => state.wolf === wolf))
-        && Math.trunc(Math.trunc(distance(wolf.x, wolf.y, tower.x, tower.y) * 1000) - 350) <= wolf.data.slowf![1]);
+        && towerDistance(wolf.x, wolf.y, tower) <= wolf.data.slowf![1]);
       if (retained) return;
       tower.slowf = null;
       onEvent?.({ type: 'slowf-end', frame, tower: tower.key });
@@ -617,6 +619,7 @@ const api = (() => {
         : selectFocus?.(battleView(frame));
       if (selected !== undefined) focus = { index: selected, towers: focusWolf(selected, frame) };
       fireTowers(frame);
+      if (volcanoes) fireVolcanoes(frame, volcanoes, activeWolves, cloudTargets, onEvent);
       moveBullets(frame);
       movePiercingBullets(frame);
       if (onEvent && traceInterval > 0 && frame % traceInterval === 0) {

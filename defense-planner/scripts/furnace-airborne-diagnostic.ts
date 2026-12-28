@@ -10,17 +10,15 @@ import { createHash } from 'node:crypto';
 import type { EvaluationBoard } from '../src/evaluation/board-constraints.ts';
 import type { TerrainBoard } from '../src/simulation/terrain.ts';
 import type { BattleEvent, BattleConfig, BattleResult } from '../src/simulation/battle-contracts.ts';
+import { bossFocusForSample } from './player-calibration.ts';
 import { cellKey } from '../src/simulation/grid-geometry.ts';
 
 const filename = fileURLToPath(import.meta.url);
 const root = path.resolve(path.dirname(filename), '..');
-type Mode = 'ordinary' | 'randomBoss';
+type Mode = 'ordinary' | 'randomBoss' | 'boss';
 type DiagnosticBoard = EvaluationBoard & TerrainBoard;
-export type DiagnosticGlobals = Record<string, unknown>;
-export type DiagnosticEvent = BattleEvent | { type: 'diagnostic-volcano-burn'; frame: number; wolf: number } |
-  { type: 'diagnostic-volcano-cloud'; frame: number; tower: string };
 type Observation = { mode: Mode; i: number; order: readonly string[]; config: BattleConfig;
-  event?: DiagnosticEvent; result?: BattleResult };
+  event?: BattleEvent; result?: BattleResult };
 type BossStats = { spawned: number; leaks: number; leakHP: number; hideCasts: number; routeSteps: Record<number, number> };
 type BossTiming = {
   hideWindows: Record<number, number>; hiddenDamage: Record<string, number>;
@@ -32,11 +30,12 @@ type FirstSample = { i: number; leaks: number; airLeaks: number; pending: number
 export type DiagnosticRow = { case: string; mode: Mode; samples: number; groundSteps: number; wins: number;
   leaks: number; pending: number; bossLeaks: number; airLeaks: number; airCount: number; leftBottom: number;
   waveDigest: string; withoutHide: boolean; noRoute: number; leaksByWolf: Record<string, number>; bosses: Record<string, BossStats>;
-  focusOriginalBoss: boolean; timing: BossTiming;
-  routeMin: number; routeMax: number; routeSum: number; meanAirSteps: number | null; stats: LandingStats; first: FirstSample[] };
+  focusOriginalBoss: boolean; manualBoss: boolean; timing: BossTiming;
+  routeMin: number | null; routeMax: number | null; routeSum: number; meanAirSteps: number | null; stats: LandingStats; first: FirstSample[] };
 type RunOptions = { variant?: string; mode?: string; withoutHide?: boolean; focusOriginalBoss?: boolean;
-  instrument?: (code: string, globals: DiagnosticGlobals, tempSrc: string) => string; observe?: (observation: Observation) => void };
-const footprints = 'F3 G3 H3 F4 G4 H4 F5 G5 H5 D7 E7 I7 J7 D8 E8 I8 J8'.split(' ');
+  manualBoss?: boolean; volcanoes?: BattleConfig['volcanoes'];
+  instrument?: (code: string) => string; observe?: (observation: Observation) => void };
+export const footprints: readonly string[] = 'F3 G3 H3 F4 G4 H4 F5 G5 H5 D7 E7 I7 J7 D8 E8 I8 J8'.split(' ');
 const cases = [
   { name: 'baseline', ring: false, barrier: false },
   { name: 'barrier-only', ring: false, barrier: true },
@@ -59,12 +58,15 @@ function suppressHide(source: string) {
 const grid = (x: number, y: number) => cellKey(Math.round(x), Math.round(y));
 
 export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () => {},
-    {variant: selected, mode: selectedMode, withoutHide = false, focusOriginalBoss = false, instrument, observe}: RunOptions = {}): Promise<DiagnosticRow[]> {
+    {variant: selected, mode: selectedMode, withoutHide = false, focusOriginalBoss = false,
+      manualBoss = false, volcanoes, instrument, observe}: RunOptions = {}): Promise<DiagnosticRow[]> {
   if (!Number.isInteger(samples) || samples < 1 || samples > 10000) throw Error('samples must be 1..10000');
   if (selected && !cases.some(c=>c.name===selected)) throw Error('Unknown variant');
-  if (selectedMode && !['ordinary','randomBoss'].includes(selectedMode)) throw Error('Unknown mode');
+  if (selectedMode && !['ordinary','randomBoss','boss'].includes(selectedMode)) throw Error('Unknown mode');
   if (withoutHide && selectedMode !== 'randomBoss') throw Error('Use --without-hide only with --mode randomBoss');
   if (focusOriginalBoss && selectedMode !== 'randomBoss') throw Error('Use --focus-original-boss only with --mode randomBoss');
+  if (manualBoss && (focusOriginalBoss || !selectedMode || selectedMode === 'ordinary'))
+    throw Error('Manual boss focus requires an explicit BOSS mode without --focus-original-boss');
   const battleSource = fs.readFileSync(path.join(root, 'src/simulation/battle.ts'), 'utf8');
   const fixture = JSON.parse(fs.readFileSync(path.join(root, 'layouts/烈焰熔炉-玩家-严谨挂机-144w.json'), 'utf8')) as DiagnosticBoard;
   if (fixture.scenario.map !== 'm0E' || fixture.scenario.score !== 1799 || fixture.width !== 13 || fixture.height !== 10 ||
@@ -73,9 +75,6 @@ export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () 
   const rows = [];
   for (const variant of cases.filter(c=>!selected||c.name===selected)) {
     const board = { ...fixture, barrierCells: variant.barrier ? fixture.barrierCells : [] };
-    const g = globalThis as unknown as DiagnosticGlobals;
-    const globalKeys = ['diagnosticVolcanoes', 'diagnosticEffects'];
-    const previous = new Map(globalKeys.map(key => [key, { had: Object.hasOwn(g, key), value: g[key] }]));
     const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sheep-village-furnace-'));
     try {
       const tempSrc = path.join(tempRoot, 'src');
@@ -86,7 +85,7 @@ export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () 
         const file = path.join(tempSrc, 'simulation/wolf-skills.ts');
         fs.writeFileSync(file, suppressHide(fs.readFileSync(file, 'utf8')));
       }
-      if(instrument) code=instrument(code,g,tempSrc);
+      if(instrument) code=instrument(code);
       fs.writeFileSync(path.join(tempSrc, 'simulation/battle.ts'), code);
       const [battleModule, stabilityModule] = await Promise.all([
         import(pathToFileURL(path.join(tempSrc, 'simulation/battle.ts')).href),
@@ -99,8 +98,10 @@ export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () 
         const [x,y] = B.position(key);
         return board.terrain[y][x] !== 12 || board.cells[key];
       })) throw Error('Diagnostic footprint or exit changed');
-      for (const mode of (['ordinary','randomBoss'] as const).filter(m => !selectedMode || m === selectedMode)) {
+      const modes: Mode[] = selectedMode === 'boss' ? ['boss'] : ['ordinary', 'randomBoss'];
+      for (const mode of modes.filter(m => !selectedMode || m === selectedMode)) {
         const { plan, waves } = S.prepareTraceReview(board,mode,samples,{ terminationPolicy: 'adaptive' });
+        if (!waves.length) throw Error('No waves for ' + mode);
         const waveDigest = createHash('sha256').update(JSON.stringify(waves)).digest('hex');
         const sums = { wins:0, leaks:0, noRoute:0, pending:0, bossLeaks:0, airLeaks:0, airCount:0, leftBottom:0,
           routeMin:Infinity, routeMax:0, routeSum:0 };
@@ -115,13 +116,13 @@ export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () 
           const deaths = new Map<number, Extract<BattleEvent, {type:'death'}>>();
           const rebirths = new Map<number, { from: string; to: string; leaked: boolean }>();
           const hidden = new Map<number, number>();
-          // Diagnostic only. Use the simulator's focus eligibility, leave the
-          // new ground form and all other wolves on automatic targeting.
+          // The original-only control excludes reborn children. The standard
+          // manual comparison uses the player calibration's staggered clicks.
           const selectFocus: BattleConfig['selectFocus'] = focusOriginalBoss
             ? view => view.targets.find(t => t.boss && t.visible && spawn.get(t.index)?.parent === undefined)?.index
-            : undefined;
+            : manualBoss ? bossFocusForSample(i) : undefined;
           let airLeaks = 0;
-          const result = B.simulate(plan, order, { ...config, selectFocus, onEvent(e: DiagnosticEvent) {
+          const result = B.simulate(plan, order, { ...config, volcanoes, selectFocus, onEvent(e: BattleEvent) {
             observe?.({mode,i,order,config,event:e});
             if (e.type === 'airborne-placement') {
               stats.attempts++;
@@ -200,17 +201,14 @@ export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () 
           sums.airLeaks += airLeaks;
           if (i < 3) first.push({i, leaks:result.leaks, airLeaks, pending:result.pending, bossLeaks:result.bossLeaks ?? 0});
         }
-        const row = { case:variant.name, mode, samples:waves.length, waveDigest, withoutHide, focusOriginalBoss, timing,
+        const row = { case:variant.name, mode, samples:waves.length, waveDigest, withoutHide, focusOriginalBoss, manualBoss, timing,
           groundSteps:plan.routes.ground[0]!.length - 1, ...sums, leaksByWolf, bosses,
+          routeMin:sums.airCount ? sums.routeMin : null, routeMax:sums.airCount ? sums.routeMax : null,
           meanAirSteps:sums.airCount ? sums.routeSum / sums.airCount : null, stats, first };
         rows.push(row);
         emit(row);
       }
     } finally {
-      for (const [key, state] of previous) {
-        if (state.had) g[key] = state.value;
-        else delete g[key];
-      }
       fs.rmSync(tempRoot, { recursive: true, force: true });
     }
   }
