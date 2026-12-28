@@ -126,6 +126,7 @@ export function renderResult(report: DisplayReport, state: Plan, document: Docum
     if (report.timed.screened !== undefined) {
       const { screened, heuristicRejected, reviewWaves, trainingWaves } = report.timed;
       line('提前筛除 ' + formatNumber(screened) + ' 阵（统计筛选 ' + formatNumber(heuristicRejected) + '）');
+      if (report.timed.reusedWaves) line('复用已完成的正式样本 ' + formatNumber(report.timed.reusedWaves) + ' 波');
       line('实际仿真波数：训练 ' + formatNumber(trainingWaves) + ' · 复测 ' + formatNumber(reviewWaves));
     }
   }

@@ -30,7 +30,7 @@ type TimedEntry = NeighborhoodEntry & TrainingMetrics & { signature: string; ori
 type VerifiedStatus = { key?: string; metTarget: boolean };
 type EvolveRules = SearchRules & { waveBatches: readonly WaveSample[]; validationBatches?: readonly (readonly WaveSample[])[];
   started: number; deadline: number; profile?: SearchProfile | null; profileSource?: (name: string) => ProfileSource | null;
-  focusCandidate?: (entry: NeighborhoodEntry) => Promise<Focus>; verifiedStatus?: () => VerifiedStatus };
+  focusCandidate?: (entry: NeighborhoodEntry) => Promise<Focus>; verifiedStatus?: () => VerifiedStatus; reviewDue?: () => boolean; reviewed?: ReadonlySet<string> };
 type Verify = (board: EvaluationBoard, reference?: boolean, origin?: string) => Promise<boolean>;
 type Controller = ReturnType<typeof SolverAlnsPolicy.createController>;
 type FixedResult = {board: EvaluationBoard;tested: number;alternatives?: EvaluationBoard[];searchStats?: {initialLayouts:number;startingRoutes:number;iterations:number}};
@@ -558,7 +558,7 @@ const api = (() => {
           return;
         }
       } else if (adaptive && attempt % 4 === 0) evaluationStats.validationBypass++;
-      if (await review(entry.board, false, entry.origin)) champion = entry;
+      if (await review(entry.board, adaptive && entry.origin === '参考阵', entry.origin)) champion = entry;
       const after = rules.verifiedStatus?.();
       const improved = Boolean(after?.key && after.key !== before?.key);
       if (adaptive) {
@@ -596,7 +596,16 @@ const api = (() => {
       const entry = proposal({ ...board, cells }, '参考阵');
       if (!entry) continue;
       await train(entry);
-      if (await review(entry.board, false, entry.origin)) champion = entry;
+      // Unreviewed secondary references compete with proposals for the
+      // remaining time. Do not let a verified parent occupy a queue slot.
+      if (adaptive && rules.reviewed) {
+        if (!rules.reviewed.has(entry.signature)) continue;
+        if (rules.verifiedStatus?.().key === entry.signature) champion = entry;
+      } else if (await review(entry.board, false, entry.origin)) champion = entry;
+      if (adaptive) {
+        const index = waiting.indexOf(entry);
+        if (index >= 0) waiting.splice(index, 1);
+      }
       syncStage();
     }
     for (const cells of [board.cells, board.baseline, referenceSeed].filter(present)) {
@@ -609,7 +618,7 @@ const api = (() => {
     const seedDeadline = rules.started + (rules.deadline - rules.started) * .35;
     let seedCount = 0;
     const seedRoom = () => !adaptive || !pool.length ||
-      (seedCount < 6 && performance.now() < seedDeadline);
+      (seedCount < 6 && performance.now() < seedDeadline && !(waiting.length && rules.reviewDue?.()));
     if (positions.length && caps.silver >= B.towers.shaota.price && seedRoom()) {
       const empty = { ...board, cells: {} };
       const wallLimit = Math.min(10, Math.floor(caps.silver * .17 / B.wallCost));
@@ -643,7 +652,7 @@ const api = (() => {
       if (!counters.reviewed) await review(empty);
       return;
     }
-    await reviewCandidate();
+    if (!adaptive || !champion || rules.reviewDue?.()) await reviewCandidate();
     if (!positions.length || caps.silver < B.towers.shaota.price) return;
 
     // Short ALNS runs alternate the verified champion and diverse restarts.
@@ -760,7 +769,7 @@ const api = (() => {
         // best queued candidate is genuinely better in L1, expedite after two
         // rounds; otherwise allow four rounds between reviews.
         const sinceReview = iteration - lastReviewRound;
-        if (!champion || sinceReview >= 4 ||
+        if (!champion || sinceReview >= 4 || (waiting.length && rules.reviewDue?.()) ||
             (sinceReview >= 2 && waiting.length >= 8 && rank(waiting[0], champion) < 0)) {
           lastReviewRound = iteration;
           await reviewCandidate();

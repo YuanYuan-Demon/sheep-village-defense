@@ -25,7 +25,18 @@ export type Evaluator = (waves: readonly WaveSample[], checkpoint?: Checkpoint, 
 export type ReviewReport = { seed: string; stats: EvaluationStats | null;
   randomBoss: { score: number; seed: number; bosses: string[]; stats: EvaluationStats | null };
   boss: BossDescription & { seed: number; stats: EvaluationStats | null } };
+// Only canonical prefixes are resumable. Probe-only results are deliberately
+// dropped on interruption so a wave cannot contribute twice to the next run.
+export type ReviewPrefix = {
+  partial?: (EvaluationStats | null)[];
+  failed: number[][];
+  elapsed: number[];
+};
+export type ReviewBatch = (board: EvaluationBoard, waves: readonly WaveSample[]) => Promise<BattleResult[]>;
 export type ProgressiveOptions = {
+  prefix?: ReviewPrefix;
+  batch?: ReviewBatch;
+  onBatch?: (count: number) => unknown; remainingMs?: () => number;
   onWave?: (partial: (WinCount | null)[], totals: number[]) => void;
   onStage?: (partial: (EvaluationStats | null)[], totals: number[]) => void;
   priorityWaves?: readonly WaveSample[]; onPriority?: () => void;
@@ -150,17 +161,37 @@ export function prepareReview(board: EvaluationBoard, limits?: SampleLimits, sim
   // even floating-point leakHP totals match an ordinary full evaluation.
   let reviewPositions: Map<WaveSample, number>[] | undefined;
   review.progressive = async (candidate: EvaluationBoard, order: readonly number[], checkpoint?: Checkpoint, onFailure?: ReviewFailure, {
-    onWave, onStage, priorityWaves = [], onPriority, orderStage,
+    onWave, onStage, priorityWaves = [], onPriority, orderStage, prefix, batch, onBatch, remainingMs,
   }: ProgressiveOptions = {}): Promise<ReviewReport> => {
     const run = prepareEvaluator(candidate, canEvaluate(candidate), simulationOptions);
     const groups: readonly WaveSample[][] = [ordinary, mixed, final];
     const labels = ['普通波', '随机 BOSS 混合波', '关底 BOSS'];
     const totals = groups.map((waves) => waves.length);
-    const partial = groups.map((waves) => waves.length ? stats() : null);
-    const actual = totals.map(total => total ? { waves: 0, wins: 0 } : null);
-    let remaining = goal(totals);
+    const partial = prefix?.partial ?? groups.map((waves) => waves.length ? stats() : null);
+    const actual = partial.map(value => value && { waves: value.waves, wins: value.wins });
+    let remaining = goal(totals) - goal(actual.map(value => value?.waves ?? 0));
     const replay = groups.map(() => new Map<WaveSample, BattleResult>());
-    const remember = (index: number): WaveFailure => (wave, simulation) => onFailure?.(labels[index], wave, simulation);
+    const config = { ...waveConfig(candidate, map), terminationPolicy: simulationOptions?.terminationPolicy ?? 'adaptive' as const };
+    const simulationFor = (wave: WaveSample) => replayConfig(config, map, wave);
+    if (prefix) {
+      prefix.partial = partial;
+      reviewPositions ??= groups.map(waves => new Map(waves.map((wave, index) => [wave, index])));
+      for (const [index, group] of groups.entries()) {
+        // Rebind failures to this review's WaveSample identities. Preserve the
+        // first eight for diagnosis and the latest eight for priority probes.
+        const count = partial[index]?.waves ?? 0;
+        prefix.failed[index] = prefix.failed[index].filter(i => i < count);
+        for (const i of prefix.failed[index]) onFailure?.(labels[index], group[i], simulationFor(group[i]));
+      }
+    }
+    const remember = (index: number): WaveFailure => (wave, simulation) => {
+      if (prefix) {
+        const ids = prefix.failed[index];
+        ids.push(reviewPositions![index].get(wave)!);
+        if (ids.length > 16) ids.splice(8, 1);
+      }
+      onFailure?.(labels[index], wave, simulation);
+    };
     function observed(index: number, priority = false): WaveResult {
       return (wave, test) => {
         if (priority) {
@@ -183,17 +214,50 @@ export function prepareReview(board: EvaluationBoard, limits?: SampleLimits, sim
       for (const index of orderStage?.(actual, totals) ?? order) {
         const current = partial[index];
         if (!current || current.waves >= Math.min(limit, totals[index])) continue;
-        // A tight family must not wait behind probes from a looser family.
-        // Probe each family just before its first canonical prefix.
-        if (limit === 16 && requested.length) {
-          const positions = reviewPositions![index];
-          const probes = requested.filter(wave => positions.has(wave))
-            .sort((a, b) => positions.get(a)! - positions.get(b)!);
-          if (probes.length) await run(probes, checkpoint, stats(), remember(index), observed(index, true));
+        const began = prefix ? performance.now() : 0;
+        try {
+          await extend(index, limit, current);
+        } finally {
+          if (prefix) prefix.elapsed[index] += performance.now() - began;
         }
-        await run(groups[index].slice(current.waves, limit), checkpoint, current,
-          remember(index), observed(index), replay[index]);
         if (remaining) onStage?.(partial, totals);
+      }
+    }
+
+    async function extend(index: number, limit: number, current: EvaluationStats) {
+      // A tight family must not wait behind probes from a looser family.
+      // Probe each family just before its first canonical prefix.
+      if (limit === 16 && requested.length) {
+        const positions = reviewPositions![index];
+        const probes = requested.filter(wave => (positions.get(wave) ?? -1) >= current.waves)
+          .sort((a, b) => positions.get(a)! - positions.get(b)!);
+        if (probes.length) await run(probes, checkpoint, stats(), remember(index), observed(index, true));
+      }
+      const waves = groups[index].slice(current.waves, limit);
+      if (!batch || !onBatch || requested.length || onWave || onStage || simulationOptions?.terminationPolicy === 'legacy') {
+        await run(waves, checkpoint, current, remember(index), observed(index), replay[index]);
+        return;
+      }
+      // Only an unscreened first review can run ahead. A batch is committed
+      // atomically in sample order, then time and cancellation are checked.
+      const failed = remember(index), record = observed(index);
+      let elapsed = prefix?.elapsed[index] ?? 0;
+      for (let offset = 0; offset < waves.length;) {
+        const began = performance.now();
+        const perWave = current.waves && elapsed / current.waves;
+        const size = perWave && remainingMs ? Math.max(1, Math.min(8, Math.floor(remainingMs() / perWave))) : 8;
+        const chunk = waves.slice(offset, offset + size);
+        const results = await batch(candidate, chunk);
+        if (results.length !== chunk.length) throw new Error('并行复测返回的波次数不完整。');
+        for (const [i, wave] of chunk.entries()) {
+          const test = results[i];
+          addResult(current, test);
+          if (test.leaks || test.pending) failed(wave, simulationFor(wave));
+          record(wave, test);
+        }
+        elapsed += performance.now() - began;
+        offset += chunk.length;
+        await onBatch(chunk.length);
       }
     }
     return {
