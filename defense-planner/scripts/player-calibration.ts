@@ -6,6 +6,7 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import type { EvaluationBoard, EvaluationMap } from '../src/evaluation/board-constraints.ts';
 import type { SearchCaps } from '../src/evaluation/search-orchestration.ts';
+import type { WinCount } from '../src/evaluation/evaluation-stats.ts';
 
 const filename = fileURLToPath(import.meta.url);
 const root = path.resolve(path.dirname(filename), '..');
@@ -14,6 +15,11 @@ export type LayoutFixture = EvaluationBoard & { schema: number; limits: SearchCa
 type BattleApi = Pick<typeof import('../src/simulation/battle.ts').default, 'budget'> & { maps: Readonly<Record<string, EvaluationMap>> };
 type StabilityApi = Pick<typeof import('../src/evaluation/stability.ts').default, 'canEvaluate' | 'validateCandidate' | 'evaluateLayout'>;
 export const counts = Object.freeze({ samples: 512, randomBossSamples: 128, bossSamples: 64 });
+// Missing families are not wins. This is a calibration threshold, not a claim about unattended play.
+export function meetsCalibrationTarget(ordinary: WinCount, randomBoss: WinCount | null, boss: WinCount | null) {
+  return randomBoss && boss ? ordinary.wins / ordinary.waves >= .99 &&
+    randomBoss.wins === randomBoss.waves && boss.wins === boss.waves : null;
+}
 export function parseIndex(markdown: string): PlayerEntry[] {
   const entries: PlayerEntry[] = [];
   const ids = new Set(), files = new Set();
@@ -66,18 +72,18 @@ export async function reviewLayout(entry: PlayerEntry, fixture: LayoutFixture, B
     boss: report.boss.stats ? null : report.boss.missing.length ? 'missing-boss-data' : 'no-boss-wave',
   };
   const ordinary = report.stats, randomBoss = report.randomBoss.stats, boss = report.boss.stats;
-  // Not all indexed arrays are intended for unattended play or all wave families.
-  // Do not treat missing wave families as wins.
-  const metTarget = randomBoss && boss ? ordinary.wins / ordinary.waves >= .99 &&
-    randomBoss.wins === randomBoss.waves && boss.wins === boss.waves : null;
+  const metTarget = meetsCalibrationTarget(ordinary, randomBoss, boss);
   return { type: 'layout-review', status: 'completed', ...entry, map: board.scenario.map,
     score: board.scenario.score, cost: budget.total, panelCost: budget.panelCost,
     requested: counts, seed: report.seed, randomBossSeed: report.randomBoss.seed, bossSeed: report.boss.seed,
     terminationPolicy: 'adaptive', elapsedMs, metTarget, unavailable, missingBossData: report.boss.missing,
     ordinary, randomBoss, boss };
 }
-function readEntries() {
+export function readEntries() {
   return parseIndex(fs.readFileSync(path.join(root, 'layouts', '玩家布局总索引.md'), 'utf8'));
+}
+export function readFixture(entry: PlayerEntry): LayoutFixture {
+  return JSON.parse(fs.readFileSync(path.join(root, 'layouts', entry.file), 'utf8'));
 }
 async function main(argv = process.argv.slice(2)) {
   const { values } = parseArgs({ args: argv, options: { case: { type: 'string' }, shard: { type: 'string', default: '1/1' } } });
@@ -87,8 +93,7 @@ async function main(argv = process.argv.slice(2)) {
     if (!entry) throw new Error('Unknown official layout: ' + values.case);
     const { default: B } = await import('../src/simulation/battle.ts');
     const { default: S } = await import('../src/evaluation/stability.ts');
-    const fixture = JSON.parse(fs.readFileSync(path.join(root, 'layouts', entry.file), 'utf8')) as LayoutFixture;
-    console.log(JSON.stringify(await reviewLayout(entry, fixture, B, S)));
+    console.log(JSON.stringify(await reviewLayout(entry, readFixture(entry), B, S)));
     return;
   }
   const match = values.shard.match(/^(\d+)\/(\d+)$/);
