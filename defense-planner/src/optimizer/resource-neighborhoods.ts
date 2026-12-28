@@ -55,6 +55,21 @@ export function strongerTowers({ board, quick }: RankedEntry): TowerEntry[] {
     (quick.keys.get(b) ?? 0) - (quick.keys.get(a) ?? 0) || right.level - left.level);
 }
 
+// Shared by ordinary redistribution and targeted reinforcement. Callers
+// provide spare silver and distinct donors, excluding the recipient.
+export function transferLevels(board: EvaluationBoard, [key, tower]: TowerEntry, donors: TowerEntry[], silver: number): EvaluationBoard | null {
+  const cells = { ...board.cells };
+  for (const [from, cell] of donors) {
+    const reduced = { ...cell, level: Math.max(1, Math.floor(cell.level * .65)) };
+    cells[from] = reduced;
+    silver += towerCost(cell) - towerCost(reduced);
+  }
+  const upgraded = resizeUpgrade(tower, towerCost(tower) + silver);
+  if (upgraded.level <= tower.level) return null;
+  cells[key] = upgraded;
+  return { ...board, cells };
+}
+
 export function remainingGems(board: EvaluationBoard, caps: GemCap, released: readonly (string | undefined)[] = []): Record<string, number> {
   const available = { ...caps.gems };
   for (const [, cell] of towerEntries(board)) {

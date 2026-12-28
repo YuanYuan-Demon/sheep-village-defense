@@ -1,22 +1,21 @@
 import Battle from '../simulation/battle.ts';
-import type { BattleBoard, BattlePlan, WolfData } from '../simulation/battle-contracts.ts';
+import type { BattleBoard, BattlePlan } from '../simulation/battle-contracts.ts';
+import type { SampleLimits } from '../evaluation/board-constraints.ts';
+import type { ReviewMode } from '../evaluation/formal-review.ts';
+import { waveProfile } from './solver-threats.ts';
+import type { ProfileMap, ProfileGroup, WeightedGroup } from './solver-threats.ts';
 import type { GridKey } from '../simulation/grid-geometry.ts';
 import type { Route, Routes, WalkSegment } from '../simulation/route-graph.ts';
 import type { TowerType, PiercingLane } from '../simulation/tower-attributes.ts';
 
+export type { ProfileMap, WeightedGroup } from './solver-threats.ts';
 export type EvaluationBoard = BattleBoard & { scenario: { map: string; score: number } };
-export type ProfileMap = { baseLevel: number; scoreScale: number; wolves: readonly string[]; expectedCounts: readonly number[]; spacing: number; entranceRule: number };
 type RosterTower = BattlePlan['roster'][number];
 export type TowerGeometry = { x: number; y: number; range: number; minRange?: number; cannon: boolean; guided: boolean; pierceRadius?: number; lanes: readonly PiercingLane[] | null };
-type ProfileGroup = {
-  air: boolean; count: number; hp: number; speed: number; pressure: number; radius: number;
-  fire: number; poison: number; crit: number; frost: number; light: number; beat: number;
-  vertigo: number; electric: number; nurses: number; fastFlyers: number; train: number;
-};
-export type WeightedGroup = ProfileGroup & { weight: number };
 export type FiringStep = { segment: WalkSegment; from: number; to: number };
 export type FiringPath = { group: WeightedGroup; weight: number; entrance: number; path: Route; steps: FiringStep[]; population: number };
-export type QuickInspection = { score: number; keys: Map<GridKey, number>; paths: FiringPath[]; power: number[] };
+export type QuickInspection = { score: number; scores: Partial<Record<ReviewMode, number>>;
+  keys: Map<GridKey, number>; paths: FiringPath[]; power: number[] };
 type Field = { output: Float64Array; cannon: Float64Array; frost: Float64Array; poison: Float64Array };
 type Interval = [number, number];
 type NumericArray = readonly number[] | Float64Array;
@@ -105,47 +104,25 @@ const api = (() => {
     });
   }
 
-  function waveProfile(map: ProfileMap, score: number, entrances: number): WeightedGroup[] {
-    const level = Math.sqrt(map.baseLevel + score * map.scoreScale);
-    const groups: ProfileGroup[] = [];
-    for (const air of [false, true]) {
-      const members = map.wolves.map((id, index) => ({ wolf: B.wolves[id], count: map.expectedCounts[index] }))
-        .filter(({ wolf, count }) => wolf && count > 0 && (wolf.movement === '飞行') === air);
-      const count = sum(members.map((member) => member.count));
-      if (!count) continue;
-      const mean = (fn: (wolf: WolfData) => number): number => sum(members.map(({ wolf, count }) => count * fn(wolf))) / count;
-      const speed = mean((wolf) => wolf.speed) / 1000;
-      const hp = mean(({ hp_factor: { a, b, c } }) => Math.max(1, Math.floor(1.3 * (a + b * level + c * level ** 2))));
-      groups.push({
-        air, count, hp, speed, pressure: count * hp * speed,
-        radius: mean((wolf) => wolf.width) / 3000,
-        fire: mean((wolf) => wolf.fire), poison: mean((wolf) => wolf.poison),
-        crit: mean((wolf) => wolf.crit ?? 1), frost: mean((wolf) => wolf.frost ?? 1),
-        light: mean((wolf) => wolf.light ?? 1), beat: mean((wolf) => wolf.beat ?? 1),
-        vertigo: mean((wolf) => wolf.vertigo ?? 1), electric: mean((wolf) => Number(!wolf.isolation)),
-        nurses: mean((wolf) => Number(wolf.name === '护士狼')),
-        fastFlyers: air ? mean((wolf) => Number(wolf.name === '沙漠飞天狼')) : 0,
-        train: Math.max(0, count - 1) * speed * map.spacing / (map.entranceRule === 0 ? entrances : 1),
-      });
-    }
-    const total = sum(groups.map((group) => group.pressure));
-    return groups.map((group) => ({ ...group, weight: group.pressure / total }));
+  function firingSteps(board: BattleBoard, path: Route): FiringStep[] {
+    const walk = B.walkSegments(path);
+    return walk.map((segment, index) => {
+      const [x, y, dx, dy] = segment;
+      const from = board.terrain?.[y]?.[x] === 21 ? .5 : 0;
+      const to = board.terrain?.[y + dy]?.[x + dx] === 21 ? .5 : index === walk.length - 1 ? .8 : 1;
+      return { segment, from, to };
+    });
   }
 
   function firingPaths(board: BattleBoard, routes: Routes, profile: readonly WeightedGroup[]): FiringPath[] {
+    const geometry = new Map<Route, FiringStep[]>();
     return profile.flatMap((group) => {
       const lanes = group.air ? routes.air : routes.ground;
       const count = lanes.filter(Boolean).length;
       return lanes.flatMap((path, entrance) => {
         if (!path) return [];
-        const walk = B.walkSegments(path);
-        const steps = walk.map((segment, index) => {
-          const [x, y, dx, dy] = segment;
-          const from = board.terrain?.[y]?.[x] === 21 ? .5 : 0;
-          const to = board.terrain?.[y + dy]?.[x + dx] === 21 ? .5 : index === walk.length - 1 ? .8 : 1;
-          return { segment, from, to };
-        });
-        return [{ group, weight: group.weight / count, entrance, path, steps, population: group.count / count }];
+        if (!geometry.has(path)) geometry.set(path, firingSteps(board, path));
+        return [{ group, weight: group.weight / count, entrance, path, steps: geometry.get(path)!, population: group.count / count }];
       });
     });
   }
@@ -289,9 +266,10 @@ const api = (() => {
     return { power: sum(powerByTower), powerByTower };
   }
 
-  function create(board: EvaluationBoard, map: ProfileMap) {
+  function create(board: EvaluationBoard, map: ProfileMap, limits?: SampleLimits) {
     const endpoints = board.terrain?.flat().filter((tile) => tile === 31).length ?? 1;
-    const profile = waveProfile(map, board.scenario.score, endpoints);
+    const profile = waveProfile(map, board.scenario.score, endpoints, limits);
+    const modeCount = new Set(profile.map(group => group.mode)).size;
     const cachedPaths = new WeakMap<Routes, FiringPath[]>();
     const cachedFields = new WeakMap<BattleBoard, Field[]>();
     function paths(candidate: BattleBoard, routes: Routes): FiringPath[] {
@@ -335,7 +313,20 @@ const api = (() => {
       const estimates = walks.map((path) => pathPower(roster, path));
       const power = estimates.map((estimate) => estimate.power);
       const saturated = power.map((value) => value / (1 + value));
-      const score = saturated.length ? .8 * fieldScore(walks, saturated) + .2 * Math.min(...saturated) : 0;
+      const scores: QuickInspection['scores'] = {};
+      let score = 0;
+      // Profile groups and their paths are contiguous by family. Restore
+      // per-family weights so enabling a boss never rescales ordinary scores.
+      for (let from = 0; from < walks.length;) {
+        const mode = walks[from].group.mode;
+        let to = from + 1;
+        while (to < walks.length && walks[to].group.mode === mode) to++;
+        const values = saturated.slice(from, to);
+        const value = .8 * modeCount * fieldScore(walks.slice(from, to), values) + .2 * Math.min(...values);
+        scores[mode] = value;
+        score += value / modeCount;
+        from = to;
+      }
       for (let index = 0; index < roster.length; index++) {
         const { x, y } = roster[index];
         const value = sum(estimates.map(({ power, powerByTower }, lane) =>
@@ -363,13 +354,13 @@ const api = (() => {
         }
         keys.set(key, value);
       }
-      return { score, keys, paths: walks, power };
+      return { score, scores, keys, paths: walks, power };
     }
 
     return { profile, inspect, exposure, paths, stepCoverage, fields };
   }
 
-  const api = { create, routeMetrics, fieldScore, towerGeometry, damageFactor, controlFactor };
+  const api = { create, routeMetrics, fieldScore, firingSteps, towerGeometry, damageFactor, controlFactor };
   return api;
 })();
 export { api as default, api as SolverEvaluation, api as 'module.exports' };

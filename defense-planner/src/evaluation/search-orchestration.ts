@@ -7,7 +7,9 @@ import LayoutSolver from '../optimizer/solver.ts';
 import SolverEvaluation from '../optimizer/solver-evaluation.ts';
 import SolverNeighborhoods from '../optimizer/solver-neighborhoods.ts';
 import { budgetVariants } from '../optimizer/resource-neighborhoods.ts';
-import type { BattleConfig, BattleEvent } from '../simulation/battle-contracts.ts';
+import { exitObserver, focusWeight } from '../optimizer/solver-threats.ts';
+import type { Focus } from '../optimizer/solver-threats.ts';
+import type { BattleConfig } from '../simulation/battle-contracts.ts';
 import type { Routes } from '../simulation/route-graph.ts';
 import type { Buildings, Building, TowerType } from '../simulation/tower-attributes.ts';
 import { random, sampleWaves, sampleBossWaves, sampleRandomBossWaves } from './wave-sampling.ts';
@@ -15,9 +17,9 @@ import type { WaveSample } from './wave-sampling.ts';
 import { maps, routeRequirements, hasRoutes, canEvaluate, withinBudget, validateCandidate } from './board-constraints.ts';
 import type { EvaluationBoard, BudgetCaps, SampleLimits, RouteRequirements } from './board-constraints.ts';
 import { sampleDefaults, prepareEvaluator, prepareReview, reviewSeeds } from './formal-review.ts';
-import type { Review, ReviewReport, Checkpoint, ReviewPrefix, ReviewBatch } from './formal-review.ts';
+import type { Review, ReviewReport, ReviewMode, Checkpoint, ReviewPrefix, ReviewBatch } from './formal-review.ts';
 import type { EvaluationStats, WinCount } from './evaluation-stats.ts';
-import { defenseObjective, compareCandidates, compareEconomy, reviewModes, compareReviewed, noWinRegression,
+import { defenseObjective, weakestMode, compareCandidates, compareEconomy, reviewModes, compareReviewed, noWinRegression,
   improvesReviewed, improvesRefinement, screeningModes, cannotImprove, reviewOrder, compareKeys, residualThreat, residualRates } from './defense-objective.ts';
 
 export type SearchBoard = EvaluationBoard & { searchReference?: Buildings | null; searchMode?: string };
@@ -30,7 +32,6 @@ type CanUseRoutes = (routes: Routes) => unknown;
 type Reference = { source?: string; cells: Buildings };
 type Failure = { wave: WaveSample; simulation: BattleConfig };
 type Failures = Map<string, Failure[]>;
-type Focus = Map<number, Map<boolean, number>>;
 type QuickInspection = ReturnType<ReturnType<typeof SolverEvaluation.create>['inspect']>;
 type FocusInput = { board: EvaluationBoard; routes?: Routes; quick: QuickInspection; failures: readonly Failure[] };
 type SearchEvaluation = ReturnType<typeof SolverEvaluation.create>;
@@ -121,29 +122,33 @@ function budgetReferences(board: SearchBoard, caps: SearchCaps, required: RouteR
   return references;
 }
 
-async function focusRoutes(entry: FocusInput, checkpoint?: Checkpoint): Promise<Focus> {
-  const plan = B.prepare(entry.board, entry.routes);
+function failureMode({ wave }: Failure): ReviewMode {
+  return wave.bossWave ? 'boss' : wave.randomBossIndex !== undefined ? 'randomBoss' : 'ordinary';
+}
+
+async function focusRoutes(entry: FocusInput, checkpoint?: Checkpoint, preferred?: ReviewMode): Promise<Focus> {
   const focus: Focus = new Map();
-  function emphasize(entrance: number, air: boolean) {
-    if (!focus.has(entrance)) focus.set(entrance, new Map());
-    const weights = focus.get(entrance)!;
-    weights.set(air, (weights.get(air) ?? 0) + 1);
-  }
-  for (const { wave, simulation } of entry.failures) {
-    const spawned = new Map<number, Extract<BattleEvent, { type: 'spawn' }>>();
-    B.simulate(plan, wave.order, { ...simulation, onEvent(event) {
-      if (event.type === 'spawn') spawned.set(event.wolf, event);
-      if (event.type === 'leak' && spawned.has(event.wolf)) {
-        const { entrance, id } = spawned.get(event.wolf)!;
-        emphasize(entrance, B.wolves[id].movement === '飞行');
+  if (entry.failures.length) {
+    const plan = B.prepare(entry.board, entry.routes);
+    async function replay(failures: readonly Failure[]) {
+      for (const failure of failures) {
+        const { wave, simulation } = failure;
+        B.simulate(plan, wave.order, { ...simulation, onEvent: exitObserver(failureMode(failure), focus) });
+        await checkpoint?.();
       }
-    } });
-    await checkpoint?.();
+    }
+    // A focused proposal uses the largest deficit first. Avoid consuming
+    // its time window simulating other families only to discard them.
+    if (preferred) await replay(entry.failures.filter(f => failureMode(f) === preferred));
+    if (!focus.size) await replay(entry.failures.filter(f => failureMode(f) !== preferred));
   }
   if (!focus.size) {
     const index = entry.quick.power.indexOf(Math.min(...entry.quick.power));
     const path = entry.quick.paths[index];
-    if (path) emphasize(path.entrance, path.group.air);
+    if (path) {
+      const { mode, air, boss } = path.group;
+      focus.set('estimate', { mode, air, boss, entrance: path.entrance, weight: 1 });
+    }
   }
   return focus;
 }
@@ -273,7 +278,7 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
   if (!valid) throw new Error('当前阵容不满足预算、建造或路线约束，请调整后再补强。');
   const { budget } = valid;
   const map = maps[board.scenario.map];
-  const evaluation: SearchEvaluation = SolverEvaluation.create(board, map);
+  const evaluation: SearchEvaluation = SolverEvaluation.create(board, map, caps);
   const positions: [string, number, number][] = [];
   for (let y = 0; y < board.height; y++) {
     for (let x = 0; x < board.width; x++) {
@@ -328,7 +333,7 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
         const { routes } = valid;
         const quick = evaluation.inspect(candidate, routes);
         const priority = quick.paths.reduce((sum, path, lane) => sum
-          + quick.power[lane] * (focus.get(path.entrance)?.get(path.group.air) ?? 0), quick.score);
+          + quick.power[lane] * focusWeight(focus, path), quick.score);
         proposals.push({ candidate, routes, priority });
         await checkpoint?.();
       }
@@ -556,9 +561,12 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
   }
 
   // Replay failures only for the accepted incumbent; other parents use their weakest quick-score route.
-  const focusCandidate = (entry: Omit<FocusInput, 'failures'>) => focusRoutes({ ...entry,
-    failures: best?.key === layoutKey(entry.board.cells) ? best!.failures : [],
-  }, check);
+  const focusCandidate = async (entry: Omit<FocusInput, 'failures'>) => {
+    const incumbent = best;
+    if (!incumbent || incumbent.key !== layoutKey(entry.board.cells)) return focusRoutes({ ...entry, failures: [] }, check);
+    return incumbent.focus ??= await focusRoutes({ ...entry, failures: incumbent.failures }, check,
+      weakestMode(reviewModes(incumbent.review), target));
+  };
   const map = maps[board.scenario.map];
   // Freeze training sample counts for the entire run so all training scores
   // remain comparable. Allocate more independent cases to the weakest reference mode.
@@ -585,7 +593,10 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
       (caps.randomBossSamples ?? sampleDefaults.randomBossSamples) ? sampleRandomBossWaves(map, 4, 0x5a77c8a3) : [],
       (caps.bossSamples ?? sampleDefaults.bossSamples) ? sampleBossWaves(map, 2, 0xf4137d91) : [],
     ];
-    const verifiedStatus = () => ({ key: best?.key, metTarget: meets(best) });
+    const verifiedStatus = () => {
+      const weakest = best && weakestMode(reviewModes(best.review), target);
+      return { key: best?.key, metTarget: Boolean(best && !weakest), weakest };
+    };
     await LayoutSolver.evolve(board, caps, { ...rules, references, reviewDue, reviewed,
       waveBatches: trainingBatches(), validationBatches,
       verifiedStatus, focusCandidate, profile, profileSource, started, deadline }, check, verify, counters);
