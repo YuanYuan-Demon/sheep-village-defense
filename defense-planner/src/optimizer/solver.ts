@@ -419,9 +419,7 @@ const api = (() => {
       operators.push({ name: '失败路线定向补强', propose: async (entry: NeighborhoodEntry, round: number) => {
         // Refresh on each focused proposal: a previously explored parent may now be the verified incumbent.
         const focus = await focusCandidate(entry);
-        const mode = rules.verifiedStatus?.().weakest;
-        const primary = new Map([...focus].filter(([, leak]) => leak.mode === mode && leak.id));
-        return focused.propose({ ...entry, focus: primary.size ? primary : focus }, round);
+        return focused.propose({ ...entry, focus }, round);
       } });
     }
     let pool: TimedEntry[] = [];

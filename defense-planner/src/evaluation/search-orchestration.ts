@@ -17,7 +17,7 @@ import type { WaveSample } from './wave-sampling.ts';
 import { maps, routeRequirements, hasRoutes, canEvaluate, withinBudget, validateCandidate } from './board-constraints.ts';
 import type { EvaluationBoard, BudgetCaps, SampleLimits, RouteRequirements } from './board-constraints.ts';
 import { sampleDefaults, prepareEvaluator, prepareReview, reviewSeeds } from './formal-review.ts';
-import type { Review, ReviewReport, Checkpoint, ReviewPrefix, ReviewBatch } from './formal-review.ts';
+import type { Review, ReviewReport, ReviewMode, Checkpoint, ReviewPrefix, ReviewBatch } from './formal-review.ts';
 import type { EvaluationStats, WinCount } from './evaluation-stats.ts';
 import { defenseObjective, weakestMode, compareCandidates, compareEconomy, reviewModes, compareReviewed, noWinRegression,
   improvesReviewed, improvesRefinement, screeningModes, cannotImprove, reviewOrder, compareKeys, residualThreat, residualRates } from './defense-objective.ts';
@@ -122,15 +122,25 @@ function budgetReferences(board: SearchBoard, caps: SearchCaps, required: RouteR
   return references;
 }
 
-async function focusRoutes(entry: FocusInput, checkpoint?: Checkpoint): Promise<Focus> {
+function failureMode({ wave }: Failure): ReviewMode {
+  return wave.bossWave ? 'boss' : wave.randomBossIndex !== undefined ? 'randomBoss' : 'ordinary';
+}
+
+async function focusRoutes(entry: FocusInput, checkpoint?: Checkpoint, preferred?: ReviewMode): Promise<Focus> {
   const focus: Focus = new Map();
   if (entry.failures.length) {
     const plan = B.prepare(entry.board, entry.routes);
-    for (const { wave, simulation } of entry.failures) {
-      const mode = wave.bossWave ? 'boss' : wave.randomBossIndex !== undefined ? 'randomBoss' : 'ordinary';
-      B.simulate(plan, wave.order, { ...simulation, onEvent: exitObserver(mode, focus) });
-      await checkpoint?.();
+    async function replay(failures: readonly Failure[]) {
+      for (const failure of failures) {
+        const { wave, simulation } = failure;
+        B.simulate(plan, wave.order, { ...simulation, onEvent: exitObserver(failureMode(failure), focus) });
+        await checkpoint?.();
+      }
     }
+    // A focused proposal uses the largest deficit first. Avoid consuming
+    // its time window simulating other families only to discard them.
+    if (preferred) await replay(entry.failures.filter(f => failureMode(f) === preferred));
+    if (!focus.size) await replay(entry.failures.filter(f => failureMode(f) !== preferred));
   }
   if (!focus.size) {
     const index = entry.quick.power.indexOf(Math.min(...entry.quick.power));
@@ -554,7 +564,8 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
   const focusCandidate = async (entry: Omit<FocusInput, 'failures'>) => {
     const incumbent = best;
     if (!incumbent || incumbent.key !== layoutKey(entry.board.cells)) return focusRoutes({ ...entry, failures: [] }, check);
-    return incumbent.focus ??= await focusRoutes({ ...entry, failures: incumbent.failures }, check);
+    return incumbent.focus ??= await focusRoutes({ ...entry, failures: incumbent.failures }, check,
+      weakestMode(reviewModes(incumbent.review), target));
   };
   const map = maps[board.scenario.map];
   // Freeze training sample counts for the entire run so all training scores

@@ -277,6 +277,38 @@ test('定向种子沿用原有时间窗，首阵复测较慢时改用第一轮 A
   assert.equal((await run(0, 0))['漏狼定向换位'], undefined);
 });
 
+test('先回放最大缺口类型，只有该类没有真实出界时才回退到其他失败波型', async t => {
+  const { board, caps } = workload('aiyier-32w', 'timed');
+  const replayed = [];
+  let pendingOnly = false;
+  t.mock.method(B, 'simulate', (plan, _, { bossWave, onEvent }) => {
+    const pending = Boolean(pendingOnly && bossWave);
+    if (onEvent) {
+      replayed.push(bossWave ? 'boss' : 'ordinary');
+      onEvent({ type: 'spawn', wolf: 0, id: 'shamol', maxHP: 100, entrance: 0, boss: false,
+        progress: 0, route: plan.routes.ground[0] });
+      onEvent(pending ? { type: 'pending', wolf: 0, reason: 'alive' }
+        : { type: 'leak', wolf: 0, reason: 'exit', hp: 20 });
+    }
+    return { leaks: Number(!pending), pending: Number(pending), leakHP: pending ? 0 : 20, minMargin: 0, frames: 1 };
+  });
+  t.mock.method(Solver, 'evolve', async (candidate, limits, rules) => {
+    const routes = canEvaluate(candidate);
+    const quick = E.create(candidate, B.maps.m5, limits).inspect(candidate, routes);
+    assert.equal(rules.verifiedStatus().weakest, 'boss');
+    const focus = await rules.focusCandidate({ board: candidate, routes, quick });
+    assert.deepEqual([...focus.values()].map(e => e.mode), [pendingOnly ? 'ordinary' : 'boss']);
+  });
+  for (pendingOnly of [false, true]) {
+    replayed.length = 0;
+    const result = await S.search({ ...board, searchMode: 'timed' }, {
+      ...caps, samples: 3, randomBossSamples: 0, bossSamples: 2, searchSeconds: 5, searchSeed: 11,
+    }, .99);
+    assert.equal(result.timed.reviewWaves, 5);
+    assert.deepEqual(replayed, pendingOnly ? ['boss', 'boss', 'ordinary', 'ordinary', 'ordinary'] : ['boss', 'boss']);
+  }
+});
+
 test('补强名额跟随正式目标的最大缺口，关闭项和已达标项不占用', () => {
   const result = wins => ({ wins, waves: 100 });
   for (const [modes, expected] of [
