@@ -59,11 +59,14 @@ test('旧目标到达最大射程时失去锁定，重新选择更近对象', ()
   const tower = { x: x - 1.2, y, range: 1, cooldown: 1 };
   assert.deepEqual(fires(trace({ order: ['dahuil', 'dahuil'], tower })).slice(0, 2), [[0, 0], [1, 1]]);
 });
-test('旧目标位于最小射程边界可继续开火，即使新列表为空', () => {
+test('非零最小射程的边界同时排除旧目标和新目标，向外一个子格允许保留', () => {
   const { x, y } = state(baseline(), 1);
   const tower = { x: x + .5505, y, range: 20, minRange: .35, cooldown: 1, extraTargets: 1 };
-  assert.deepEqual(fires(trace({ tower })).slice(0, 2), [[0, 0], [1, 0]]);
-  assert.ok(fires(trace({ tower, phase: 1 }))[0][0] > 1);
+  const retained = fires(trace({ tower }));
+  assert.deepEqual(retained[0], [0, 0]);
+  assert.ok(retained[1][0] > 1);
+  assert.deepEqual(retained[1], fires(trace({ tower, phase: 1 }))[0]);
+  assert.deepEqual(fires(trace({ tower: { ...tower, x: x + .5515 } })).slice(0, 2), [[0, 0], [1, 0]]);
 });
 
 test('原版三类索敌边界及 Tower.checkFire 保留目标的闭包证据', () => {
@@ -86,7 +89,12 @@ test('原版三类索敌边界及 Tower.checkFire 保留目标的闭包证据', 
   op(inside, 367, 'callproperty', 'distance', 1);
   op(inside, 380, 'ifnlt', 408);
   op(inside, 390, 'ifne', 396);
+  op(inside, 394, 'pushtrue');
+  op(inside, 399, 'getlocal', 8);
+  op(inside, 401, 'getlocal3');
   op(inside, 402, 'ifngt', 408);
+  op(inside, 406, 'pushtrue');
+  op(inside, 411, 'pushfalse');
   const dist = method('Monster', 'distance');
   op(dist, 47, 'convert_i');
   op(dist, 56, 'getproperty', 'width');
@@ -103,4 +111,38 @@ test('原版三类索敌边界及 Tower.checkFire 保留目标的闭包证据', 
   op(retained, 52, 'getproperty', 'isAwayAim');
   op(retained, 94, 'callproperty', 'isInternally', 4);
   op(retained, 115, 'callproperty', 'isInvincible', 1);
+});
+
+test('原版点名先排除无敌和隐身，再向整张塔表写目标，冷却到期才检查旧目标', () => {
+  const { readDefaultSwf, readSwf, readAbc, disassemble, inspect } = require('../scripts/flash-combat-reader.ts');
+  const raw = readDefaultSwf();
+  const op = (result, offset, name, ...args) => assert.deepEqual(
+    result.instructions.find(row => row.offset === offset), { offset, op: name, args });
+  const click = inspect(raw, 'Monster', 'mouseClick');
+  op(click, 381, 'pushfalse');
+  op(click, 382, 'callproperty', 'isInvincible', 1);
+  op(click, 386, 'iffalse', 391);
+  op(click, 390, 'returnvoid');
+  op(click, 395, 'pushfalse');
+  op(click, 396, 'initproperty', 'isAwayAim');
+  op(click, 409, 'callproperty', 'allTowerAiming', 1);
+  const all = inspect(raw, 'GameMap', 'allTowerAiming');
+  op(all, 29, 'getproperty', 'towerLib');
+  op(all, 42, 'nextvalue');
+  op(all, 54, 'getlocal1');
+  op(all, 55, 'setproperty', 'target');
+  op(all, 64, 'iftrue', 38);
+  const abc = readAbc(readSwf(raw).abc.find(entry => entry.name.endsWith('/Tower')).bytes);
+  const tower = abc.classes.find(c => c.name.endsWith('::Tower'));
+  assert.deepEqual(tower.instance.find(t => t.name === 'target'), { name: 'target', kind: 0, type: 'Monster' });
+  const fire = disassemble(abc, tower.instance.find(t => t.name === 'checkFire').method);
+  op(fire, 301, 'call', 1);
+  op(fire, 561, 'getproperty', 'm_cooldownNum');
+  op(fire, 565, 'ifngt', 570);
+  op(fire, 569, 'returnvoid');
+  op(fire, 622, 'newfunction', 79);
+  op(fire, 765, 'call', 0);
+  op(fire, 1319, 'call', 0);
+  op(fire, 1438, 'getproperty', 'target');
+  op(fire, 1440, 'callproperty', 'fire', 1);
 });

@@ -1,10 +1,9 @@
 // Only 22-01 supplies this inferred instance list. Do not use for acceptance.
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { footprints, run as airborneDiagnostic } from './furnace-airborne-diagnostic.ts';
-import type { DiagnosticRow } from './furnace-airborne-diagnostic.ts';
+import { footprints, parseDiagnosticArgs, run as airborneDiagnostic } from './furnace-airborne-diagnostic.ts';
+import type { DiagnosticOptions, DiagnosticRow } from './furnace-airborne-diagnostic.ts';
 import { cellKey, position } from '../src/simulation/grid-geometry.ts';
 import type { Volcano } from '../src/simulation/volcano-effects.ts';
 import type { BattleEvent, BattleResult } from '../src/simulation/battle-contracts.ts';
@@ -59,9 +58,8 @@ export function instrumentInheritedRebirth(source: string) {
 }
 
 export async function run(samples=16, emit: (row: VolcanoRow) => void =()=>{},
-    {variant:selected,mode='randomBoss',manualBoss=false}: {variant?: string; mode?: string; manualBoss?: boolean}={}): Promise<VolcanoRow[]> {
+    { variant: selected, mode='randomBoss', ...controls }: DiagnosticOptions={}): Promise<VolcanoRow[]> {
   if (!['ordinary','randomBoss','boss'].includes(mode)) throw Error('Unknown diagnostic mode');
-  if (mode === 'ordinary' && manualBoss) throw Error('Manual focus requires a BOSS mode');
   const cases = mode === 'randomBoss' ? randomBossCases : ordinaryCases;
   if(selected&&!cases.some(([name])=>name===selected))throw Error('Unknown diagnostic variant');
   const volcanoes=deriveVolcanoes(JSON.parse(fs.readFileSync(configs,'utf8')).barrier.data);
@@ -73,7 +71,7 @@ export async function run(samples=16, emit: (row: VolcanoRow) => void =()=>{},
     const group=(k: string)=>groups[k]??={samples:0,passed:0,bossLeaks:0,bossLeakHP:0,children:0,childHPMin:null,childHPMax:0};
     await airborneDiagnostic(samples,row=>{
       const result={name,...row,groups,pulse,leakHP,failed,leakTypes:row.leaksByWolf};rows.push(result);emit(result);
-    },{variant:'euclidean+barrier',mode,manualBoss,
+    },{variant:'euclidean+barrier',mode,...controls,
       volcanoes: burn || cloud ? { sources: volcanoes, burn, cloud } : undefined,
       instrument: reborn ? undefined : instrumentInheritedRebirth,
       observe({event:e,order,config,result,i}){
@@ -106,7 +104,7 @@ export async function run(samples=16, emit: (row: VolcanoRow) => void =()=>{},
   return rows;
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === filename) {
-  const {values}=parseArgs({options:{samples:{type:'string',default:'16'},variant:{type:'string'},mode:{type:'string'},'manual-boss':{type:'boolean'}}});
-  run(Number(values.samples),row=>console.log(JSON.stringify(row)),{variant:values.variant,mode:values.mode,manualBoss:values['manual-boss']})
+  const { samples, ...options } = parseDiagnosticArgs();
+  run(samples,row=>console.log(JSON.stringify(row)),options)
     .catch(error => { console.error(error); process.exitCode = 1; });
 }

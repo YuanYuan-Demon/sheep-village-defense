@@ -9,7 +9,7 @@ import { framesPerSecond, hardFrameLimit, toFrames, poly, statusInterval } from 
 import { createWolfLifecycle } from './wolf-lifecycle.ts';
 import { fireVolcanoes } from './volcano-effects.ts';
 import { createWolfSkills, isWolfSkill } from './wolf-skills.ts';
-import { createTowerCombat } from './tower-combat.ts';
+import { canFocus, createTowerCombat } from './tower-combat.ts';
 import { createProjectiles } from './projectiles.ts';
 import { pathFromPoint, landingCells, terrainAirborneRoute, terrainRebirthRoute, routeAfterShift } from './battle-path-helpers.ts';
 import type { StaticJostle } from './battle-path-helpers.ts';
@@ -584,7 +584,7 @@ const api = (() => {
         index: wolf.index, id: wolf.id, x: wolf.x, y: wolf.y, hp: wolf.hp, maxHP: wolf.maxHP,
         boss: wolf.boss, airborne: wolf.airborne, visible: frame >= wolf.invisibleUntil,
         remaining: wolf.finish - wolf.progress,
-        focused: activeTowers.some((tower) => tower.focus === wolf),
+        focused: activeTowers.some((tower) => tower.focus === wolf && canFocus(tower, wolf, frame)),
       }));
       return { frame, targets, focus, spawned, defeated, leaks, bossLeaks };
     }

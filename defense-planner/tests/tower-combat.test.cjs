@@ -17,7 +17,10 @@ function harness(activeWolves,activeTowers,extra={}){
 test('acquisition and retention use distinct integer maximum and minimum edges',()=>{
   const t=tower({range:2,minRange:1}),w=wolf(0,{x:2});
   assert.equal(targetRange(t,w,0),2000);assert.equal(targetRange(t,w,0,true),Infinity);
-  w.x=1;assert.equal(targetRange(t,w,0),Infinity);assert.equal(targetRange(t,w,0,true),1000);
+  w.x=1;assert.equal(targetRange(t,w,0),Infinity);assert.equal(targetRange(t,w,0,true),Infinity);
+  w.x=1.0015;assert.equal(targetRange(t,w,0,true),1001);
+  w.x=0;assert.equal(targetRange({...t,minRange:0},w,0,true),0);
+  assert.equal(targetRange({...t,minRange:0},w,0),Infinity);
   w.x=1.5;w.invisibleUntil=5;assert.equal(targetRange(t,w,4),Infinity);
   assert.equal(targetRange({...t,flash:true},w,4),1500);
   assert.equal(canFocus({...t,flash:true},w,5),false);
@@ -72,4 +75,77 @@ test('lightning rechecks the aim point for overlapping bodies at the focus heigh
   const t=tower({lightning:true,target:aimed,bounceCount:2,bounceRate:.7}),h=harness([aimed,wide,high],[t]);
   h.fireTowers(0);
   assert.deepEqual(h.events.filter(e=>e.type==='lightning').map(e=>[e.aimed,e.wolf,e.bounce]),[[0,1,0],[2,2,1],[0,0,2]]);
+});
+
+test('点名时在射程外的目标可在冷却结束前入射程，反馈只列当时能瞄准的塔',()=>{
+  const near=wolf(), boss=wolf(1,{x:4});
+  const short=tower({target:near,cooldownLeft:300}), long=tower({key:'B1',range:5,cooldownLeft:300});
+  const h=harness([near,boss],[short,long]);
+  assert.equal(h.focusWolf(1,0),1);
+  assert.deepEqual(h.events[0].towers,['B1']);
+  assert.equal(short.target,boss);
+  h.fireTowers(0);
+  boss.x=2;
+  h.fireTowers(1);
+  assert.deepEqual(h.shots,[]);
+  h.fireTowers(2);
+  assert.deepEqual(h.shots,[[1,0],[1,0]]);
+});
+
+test('冷却或封塔时短暂隐身不丢失点名，开火时仍隐身才重新索敌',()=>{
+  for (const until of [3,4]) {
+    const first=wolf(), boss=wolf(1,{x:2}), t=tower({target:first,cooldownLeft:200,cloudUntil:2});
+    const h=harness([first,boss],[t]);
+    h.focusWolf(1,0);
+    boss.invisibleUntil=until;
+    for(let i=0;i<4;i++) h.fireTowers(i);
+    assert.deepEqual(h.shots,[[until===3?1:0,0]]);
+    t.cooldownLeft=0;
+    h.fireTowers(4);
+    assert.deepEqual(h.shots[1],h.shots[0]);
+  }
+});
+
+test('无效点击不解除分身脱锁，也不覆盖旧目标，新的合法点名可以覆盖旧嘲讽',()=>{
+  const original=wolf(), boss=wolf(1,{x:2,awayAim:true,invisibleUntil:4});
+  const t=tower({target:original,taunt:original}), h=harness([original,boss],[t]);
+  original.tauntUntil=10;
+  assert.equal(h.focusWolf(1,3),0);
+  boss.invincible=true;
+  assert.equal(h.focusWolf(1,4),0);
+  assert.equal(boss.awayAim,true);
+  assert.equal(t.target,original);
+  assert.equal(t.taunt,original);
+  assert.deepEqual(h.events,[]);
+  boss.invincible=false;
+  assert.equal(h.focusWolf(1,5),1);
+  assert.equal(boss.awayAim,false);
+  h.fireTowers(5);
+  assert.deepEqual(h.shots,[[1,0]]);
+});
+
+test('点名覆盖旧锁定，开火时失效后按当前距离重选，不回到点击前的目标',()=>{
+  const old=wolf(0,{x:2}), other=wolf(1,{x:1}), boss=wolf(2,{x:4});
+  const t=tower({target:old}), h=harness([old,other,boss],[t]);
+  assert.equal(h.focusWolf(2,0),0);
+  h.fireTowers(0);
+  assert.deepEqual(h.shots,[[1,0]]);
+  assert.equal(t.focus,null);
+  boss.x=1.5;
+  t.cooldownLeft=0;
+  h.fireTowers(1);
+  assert.equal(t.target,other);
+});
+
+test('点名发生在连击间隔时，普通连击保留回调目标，波动连击按当前目标定向',()=>{
+  const first=wolf(), next=wolf(1,{x:0,y:2});
+  const options={comboChance:1,comboShots:1};
+  const normal=tower(options), wave=tower({...options,key:'B1',range:-.006,
+    lanes:[{dx:1,dy:0,length:5.5},{dx:0,dy:1,length:5.5}]});
+  const h=harness([first,next],[normal,wave]);
+  h.fireTowers(0);
+  assert.equal(h.focusWolf(1,1),2);
+  h.fireTowers(1);
+  h.fireTowers(2);
+  assert.deepEqual(h.shots,[[0,0],[0,1,0],[0,0],[1,0,1]]);
 });

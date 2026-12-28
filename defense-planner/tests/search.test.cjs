@@ -220,7 +220,7 @@ test('关底保留卡西村双 BOSS 编队，并报告坦克尔村的缺失数�
   assert.equal((await S.evaluate(incompleteBoard, S.sampleWaves(B.maps.m8C, 1, 123))).waves, 1);
 });
 
-test('卡西村关底点名只切换射程内的塔，逐帧与批量回放一致', () => {
+test('卡西村关底点名反馈当前射程内的塔，逐帧与批量回放一致', () => {
   const board = require('../layouts/卡西村-玩家挂机三塔基准.json');
   const { plan, order, config } = S.prepareBossBattle(board);
   const selectFocus = ({ frame }) => frame === 60 ? 1 : [350, 1600].includes(frame) ? 4 : undefined;

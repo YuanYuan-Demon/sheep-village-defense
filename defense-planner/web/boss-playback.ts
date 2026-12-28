@@ -79,7 +79,7 @@ export function createBossPlayback({ document, getPlan, boardBounds, showStatus 
     if (view.focus && view.focus !== bossSession.view?.focus) {
       const { index, towers } = view.focus;
       $('boss-feedback').textContent = '第 ' + (index + 1) + ' 只狼 · '
-        + (towers ? towers + ' 座塔接到集火指令。' : '没有可集火的塔。');
+        + (towers ? '当前有 ' + towers + ' 座塔可瞄准，开火时重新判断。' : '当前没有塔可瞄准。');
     }
     bossSession.view = view;
   }

@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import type { EvaluationBoard } from '../src/evaluation/board-constraints.ts';
 import type { TerrainBoard } from '../src/simulation/terrain.ts';
 import type { BattleEvent, BattleConfig, BattleResult } from '../src/simulation/battle-contracts.ts';
-import { bossFocusForSample } from './player-calibration.ts';
+import { bossFocusForSample, manualBossOption } from './player-calibration.ts';
 import { cellKey } from '../src/simulation/grid-geometry.ts';
 
 const filename = fileURLToPath(import.meta.url);
@@ -19,7 +19,7 @@ type Mode = 'ordinary' | 'randomBoss' | 'boss';
 type DiagnosticBoard = EvaluationBoard & TerrainBoard;
 type Observation = { mode: Mode; i: number; order: readonly string[]; config: BattleConfig;
   event?: BattleEvent; result?: BattleResult };
-type BossStats = { spawned: number; leaks: number; leakHP: number; hideCasts: number; routeSteps: Record<number, number> };
+type BossStats = { spawned: number; leaks: number; leakHP: number; hideCasts: number; hiddenLeaks: number; routeSteps: Record<number, number> };
 type BossTiming = {
   hideWindows: Record<number, number>; hiddenDamage: Record<string, number>;
   rebirthDelays: Record<number, number>; jostles: number;
@@ -32,8 +32,10 @@ export type DiagnosticRow = { case: string; mode: Mode; samples: number; groundS
   waveDigest: string; withoutHide: boolean; noRoute: number; leaksByWolf: Record<string, number>; bosses: Record<string, BossStats>;
   focusOriginalBoss: boolean; manualBoss: boolean; timing: BossTiming;
   routeMin: number | null; routeMax: number | null; routeSum: number; meanAirSteps: number | null; stats: LandingStats; first: FirstSample[] };
-type RunOptions = { variant?: string; mode?: string; withoutHide?: boolean; focusOriginalBoss?: boolean;
-  manualBoss?: boolean; volcanoes?: BattleConfig['volcanoes'];
+export type DiagnosticOptions = {
+  variant?: string; mode?: string; withoutHide?: boolean; focusOriginalBoss?: boolean; manualBoss?: boolean;
+};
+type RunOptions = DiagnosticOptions & { volcanoes?: BattleConfig['volcanoes'];
   instrument?: (code: string) => string; observe?: (observation: Observation) => void };
 export const footprints: readonly string[] = 'F3 G3 H3 F4 G4 H4 F5 G5 H5 D7 E7 I7 J7 D8 E8 I8 J8'.split(' ');
 const cases = [
@@ -131,7 +133,7 @@ export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () 
             }
             if (e.type === 'spawn') {
               spawn.set(e.wolf, e);
-              if (e.boss) (bosses[e.id] ??= { spawned:0, leaks:0, leakHP:0, hideCasts:0, routeSteps:{} }).spawned++;
+              if (e.boss) (bosses[e.id] ??= { spawned:0, leaks:0, leakHP:0, hideCasts:0, hiddenLeaks:0, routeSteps:{} }).spawned++;
               if (e.boss && e.parent !== undefined && 'x' in e) {
                 const death = deaths.get(e.parent);
                 if (death) {
@@ -180,6 +182,7 @@ export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () 
                 if (birth) birth.leaked = true;
                 const group = bosses[unit.id];
                 group.leaks++;
+                if (e.reason === 'exit' && e.frame < (hidden.get(e.wolf) ?? 0)) group.hiddenLeaks++;
                 group.leakHP += e.hp;
                 if ('route' in unit) {
                   const steps = unit.route.length - 1;
@@ -214,10 +217,16 @@ export async function run(samples = 16, emit: (row: DiagnosticRow) => void = () 
   }
   return rows;
 }
+export function parseDiagnosticArgs(args = process.argv.slice(2)) {
+  const { values } = parseArgs({ args, options: {
+    samples: { type: 'string', default: '16' }, variant: { type: 'string' }, mode: { type: 'string' },
+    'without-hide': { type: 'boolean' }, 'focus-original-boss': { type: 'boolean' }, ...manualBossOption,
+  } });
+  return { samples: Number(values.samples), variant: values.variant, mode: values.mode,
+    manualBoss: values['manual-boss'], withoutHide: values['without-hide'], focusOriginalBoss: values['focus-original-boss'] };
+}
 if (process.argv[1] && path.resolve(process.argv[1]) === filename) {
-  const {values}=parseArgs({options:{samples:{type:'string',default:'16'},variant:{type:'string'},mode:{type:'string'},
-    'without-hide':{type:'boolean'},'focus-original-boss':{type:'boolean'}}});
-  run(Number(values.samples),row=>console.log(JSON.stringify(row)),{variant:values.variant,mode:values.mode,
-    withoutHide:values['without-hide'],focusOriginalBoss:values['focus-original-boss']})
+  const { samples, ...options } = parseDiagnosticArgs();
+  run(samples,row=>console.log(JSON.stringify(row)),options)
     .catch(error => { console.error(error); process.exitCode = 1; });
 }

@@ -89,15 +89,22 @@ test('空降四组对照使用相同正式波，分开统计隐身、转生和�
   assert.deepEqual(focused.timing.rebirthCells,{'E5→E5':{count:1,leaks:0}});
   assert.equal(focused.timing.jostles,0);
   assert.deepEqual(focused.leaksByWolf,{daomu1:1});
-  // Sample 0 now dies on open ground. Extend the same prefix to include
-  // a blocked spawn with jostle and an actual child exit (sample 5).
+  // After broadcasting the click the child in sample 5 now exits from I6.
+  // Keep that full prefix and extend through sample 14 for a blocked D5 spawn.
   const [extended]=await run(6,()=>{},{mode:'randomBoss',variant:current.case,focusOriginalBoss:true});
   assert.deepEqual([extended.noRoute,extended.pending,extended.airLeaks],[0,0,0]);
-  assert.equal(extended.timing.jostles,1);
+  assert.equal(extended.timing.jostles,0);
   assert.deepEqual(extended.timing.rebirthCells,{
-    'E5→E5':{count:2,leaks:0},'E6→E6':{count:1,leaks:0},'J6→I6':{count:1,leaks:1}
+    'E5→E5':{count:2,leaks:0},'E6→E6':{count:1,leaks:0},'I6→I6':{count:1,leaks:1}
   });
-  assert.deepEqual(extended.leaksByWolf,{daomu1:2,shanzeil:4,daomu6X:1});
+  assert.deepEqual(extended.leaksByWolf,{daomu1:2,shanzeil:1,daomu6X:1});
+  const [blocked]=await run(15,()=>{},{mode:'randomBoss',variant:current.case,focusOriginalBoss:true});
+  assert.deepEqual([blocked.noRoute,blocked.pending,blocked.airLeaks,blocked.timing.jostles],[0,0,0,1]);
+  assert.deepEqual(blocked.timing.rebirthCells,{
+    'E5→E5':{count:5,leaks:1},'E6→E6':{count:2,leaks:0},
+    'I6→I6':{count:1,leaks:1},'D5→E5':{count:1,leaks:0}
+  });
+  assert.deepEqual(blocked.leaksByWolf,{daomu1:3,shanzeil:1,daomu6X:2});
   await assert.rejects(run(1,()=>{},{mode:'ordinary',withoutHide:true}),/randomBoss/);
   await assert.rejects(run(1,()=>{},{mode:'ordinary',focusOriginalBoss:true}),/randomBoss/);
 });
@@ -134,4 +141,28 @@ test('普通波火山实验分离燃烧和封塔，使用相同波次且不生�
     assert.deepEqual(row.leakTypes,row.leaksByWolf);
   }
   await assert.rejects(run(1,()=>{},{mode:'unsupported'}),/Unknown diagnostic mode/);
+});
+
+test('同一火山实验可单独切换隐身对照与逐帧点名，拒绝同时选择两种点名策略', async()=>{
+  const {parseDiagnosticArgs}=require('../scripts/furnace-airborne-diagnostic.ts');
+  const read=async flags=>{
+    const {samples,...options}=parseDiagnosticArgs(['--mode','randomBoss','--samples','2',
+      '--variant','burn+cloud+reborn-rate',...flags]);
+    return (await run(samples,()=>{},options))[0];
+  };
+  const standard=await read(['--manual-boss']);
+  const every=await read(['--focus-original-boss']);
+  const visible=await read(['--manual-boss','--without-hide']);
+  assert.equal(standard.manualBoss,true);
+  assert.equal(every.focusOriginalBoss,true);
+  assert.equal(every.manualBoss,false);
+  assert.equal(visible.withoutHide,true);
+  for(const row of [standard,every,visible]){
+    assert.equal(row.waveDigest,standard.waveDigest);
+    assert.equal(row.pending+row.noRoute,0);
+    assert.ok(row.pulse.burn>0 && row.pulse.cloud>0);
+    assert.deepEqual(row.timing.hideWindows,{[row.withoutHide?0:147]:row.bosses.daomu1.hideCasts});
+  }
+  assert.equal(visible.bosses.daomu1.hiddenLeaks,0);
+  await assert.rejects(read(['--manual-boss','--focus-original-boss']),/without --focus-original-boss/);
 });
