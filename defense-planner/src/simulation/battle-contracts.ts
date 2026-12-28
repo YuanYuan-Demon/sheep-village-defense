@@ -4,6 +4,7 @@ import type { TerrainGrid } from './terrain.js';
 import type { Route, Routes } from './route-graph.js';
 import type { DynamicPathEvent, DynamicWolf, PathWolfData, AirbornePlacement } from './dynamic-paths.js';
 import type { DamageEvent, DamageResistance, PoisonEffect } from './damage-status.js';
+import type { VolcanoEffects, VolcanoEvent } from './volcano-effects.js';
 import type { LifecycleData, LifecycleEvent, CloudTower } from './wolf-lifecycle.js';
 import type { SkillWolf, WolfSkill, SkillEvent } from './wolf-skills.js';
 import type { CombatTower, TowerCombatEvent } from './tower-combat.js';
@@ -100,7 +101,7 @@ type StateEvent = {
   silencedUntil: number; frightenedUntil: number; invisibleUntil: number; sprintUntil: number; tauntUntil: number;
 };
 export type BattleEvent = DynamicPathEvent | DamageEvent | LifecycleEvent | SkillEvent | TowerCombatEvent | ProjectileEvent
-  | SpawnEvent | LeakEvent | PendingEvent | StateEvent
+  | SpawnEvent | LeakEvent | PendingEvent | StateEvent | VolcanoEvent
   | ({ frame: number; type: 'airborne-placement'; wolf: number } & AirbornePlacement)
   | { frame: number; type: 'mirror'; wolf: number; body: number; count: number; origin: GridPosition; direction: GridPosition }
   | { frame: number; type: 'shift-end'; wolf: number; x: number; y: number; blocked: boolean }
@@ -108,6 +109,7 @@ export type BattleEvent = DynamicPathEvent | DamageEvent | LifecycleEvent | Skil
   | { frame: number; type: 'slowf-start'; tower: string; wolf: number; factor: number }
   | { frame: number; type: 'slowf-end'; tower: string };
 export type BattleConfig = {
+  volcanoes?: VolcanoEffects;
   score: number; difficulty: number; spacing: number; intervalMs?: number; density?: number;
   soloEntrance?: number; baseLevel?: number; scoreScale?: number; childAhead?: number;
   phase?: number; castOffset?: number; castTime?: number; castStopExtra?: number; castInterval?: number;

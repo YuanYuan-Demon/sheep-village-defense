@@ -4,7 +4,7 @@ const test=require('node:test');
 const {readDefaultSwf,readSwf,readAbc,disassemble}=require('../scripts/flash-combat-reader.ts');
 const swf=readSwf(readDefaultSwf());
 const cache=new Map();
-function method(name,member){
+function method(name,member,arity){
   if(!cache.has(name)){
     const entry=swf.abc.find(e=>e.name===name||e.name.endsWith('/'+name));
     assert.ok(entry,name);const abc=readAbc(entry.bytes);
@@ -12,7 +12,8 @@ function method(name,member){
     cache.set(name,{abc,cls});
   }
   const {abc,cls}=cache.get(name);
-  const id=member==='<init>'?cls.init:member==='<cinit>'?cls.cinit:[...cls.instance,...cls.static].find(t=>t.name===member)?.method;
+  const id=member==='<init>'?cls.init:member==='<cinit>'?cls.cinit:[...cls.instance,...cls.static].find(t=>
+    t.name===member && (arity===undefined || abc.methodSignatures[t.method]?.parameters.length===arity))?.method;
   assert.notEqual(id,undefined,name+'.'+member);
   return {...disassemble(abc,id),signature:abc.methodSignatures[id],constants:cls.static};
 }
@@ -39,6 +40,69 @@ test('火山燃烧平方、状态参数、目标范围与冷却原版证据',()=
   ins(building,280,'callproperty','round',1);ins(building,283,'initproperty','rate');
   ins(method('GameMap','startFight'),823,'callproperty','refreshCD',0);
 });
+test('火山按占地矩形中心取子坐标，只有锚点存放可攻击的障碍物对象',()=>{
+  const add=method('GameMap','addBarrier');
+  ins(add,54,'callproperty','getPosIdList',0);
+  ins(add,69,'getproperty','posId');ins(add,72,'getlocal1');ins(add,73,'setproperty','[runtime]');
+  ins(add,99,'getproperty','posId');ins(add,102,'setproperty','[runtime]');
+  const pos=method('BaseUnit','posId',1);
+  ins(pos,50,'initproperty','posX');ins(pos,75,'initproperty','posY');
+  const cells=method('BaseUnit','getPosIdList');
+  ins(cells,62,'getproperty','posX');ins(cells,71,'getproperty','posY');
+  ins(cells,120,'callproperty','getPosID',2);
+  for(const axis of ['X','Y']){
+    const setter=method('BaseUnit','pos'+axis,1);
+    ins(setter,26,'getproperty',axis.toLowerCase()+'Grid');
+    ins(setter,29,'callproperty','gridToSubGridSolo',2);
+    ins(setter,33,'initproperty','subPos'+axis);
+  }
+  const grid=method('Position','gridToSubGridSolo');
+  ins(grid,28,'pushbyte',1);ins(grid,30,'subtract');ins(grid,31,'pushbyte',2);
+  ins(grid,33,'divide');ins(grid,34,'add');ins(grid,37,'getproperty','SUB_GRID_AMOUNT');
+  ins(grid,39,'multiply');ins(grid,40,'callproperty','floor',1);
+  ins(method('Position','<cinit>'),118,'pushshort',1000);
+  const attack=method('Barrier','checkFire');
+  ins(attack,280,'getproperty','subPos');ins(attack,458,'getproperty','subPos');
+});
+
+test('首只狼先于计时器动作，冷却从 1 开始扣，塔衰减后喷发，随后移动弹丸',()=>{
+  const start=method('GameMap','startFight'),clock=method('MapTimer','startTimer');
+  ins(start,584,'callproperty','startTimer',0);ins(start,605,'callproperty','startWave',0);
+  ins(method('Wave','startWave'),142,'callproperty','addWolf',0);
+  ins(clock,24,'pushbyte',0);ins(clock,26,'setproperty','count');ins(clock,44,'getproperty','onFrame');
+  const tick=method('MapTimer','onFrame');
+  ins(tick,109,'getproperty','count');ins(tick,111,'increment_i');ins(tick,118,'setproperty','count');
+  ins(tick,129,'getproperty','count');ins(tick,138,'callproperty','action',1);
+  const action=method('MapTimer','action');
+  ins(action,530,'callproperty','checkFire',0);
+  ins(action,538,'pushbyte',5);ins(action,540,'modulo');ins(action,556,'callproperty','statusDecay',1);
+  ins(action,645,'getproperty','barrierLib');ins(action,672,'istypelate');ins(action,673,'iffalse',700);
+  ins(action,696,'callproperty','checkFire',0);ins(action,891,'callproperty','stepMove',0);
+  const reset=method('Barrier','refreshCD'),attack=method('Barrier','checkFire');
+  ins(method('GameMap','<cinit>'),31,'pushbyte',40);
+  ins(reset,13,'getproperty','COOLDOWN_NUM');ins(reset,15,'initproperty','m_cooldownNum');
+  ins(attack,139,'getproperty','m_cooldownNum');ins(attack,145,'getproperty','rate');
+  ins(attack,148,'initproperty','m_cooldownNum');
+  ins(attack,235,'getproperty','m_cooldownNum');ins(attack,237,'pushbyte',0);
+  ins(attack,239,'ifngt',244);ins(attack,243,'returnvoid');
+});
+
+test('火山封塔按塔边缘严格小于范围筛选，热量相加，重复云雾和黑暗取较长剩余时间',()=>{
+  const nearest=method('GameMap','getNearestTowerList');
+  ins(nearest,98,'getproperty','towerLib');ins(nearest,160,'callproperty','distance',1);
+  ins(nearest,173,'ifnlt',271);
+  const width=method('Tower','<cinit>'),range=method('Tower','distance');
+  ins(width,53,'pushshort',700);ins(width,56,'initproperty','TOWER_WIDTH');
+  ins(range,52,'convert_i');ins(range,62,'pushbyte',2);ins(range,64,'divide');ins(range,65,'subtract');
+  const add=method('BaseUnit','addStatus');
+  ins(add,879,'getproperty','STATUS_BURN_COLD');ins(add,887,'pushshort',4);
+  ins(add,675,'add');ins(add,676,'setproperty','statusValue');
+  ins(add,717,'callproperty','max',2);ins(add,720,'setproperty','statusTime');
+  ins(add,921,'getproperty','STATUS_CLOUD');ins(add,929,'pushshort',6);
+  ins(add,942,'getproperty','STATUS_DARK');ins(add,950,'pushshort',7);
+  ins(add,992,'lookupswitch',773,463,463,463,463,647,685,685,685,729,773);
+});
+
 test('原版封塔取消待发攻击，dark 显示滤镜与目标筛选',()=>{
   ins(method('BaseUnit','addStatus'),263,'callproperty','rest',0);
   const rest=method('Tower','rest');ins(rest,25,'pushfalse');ins(rest,33,'initproperty','castEvent');

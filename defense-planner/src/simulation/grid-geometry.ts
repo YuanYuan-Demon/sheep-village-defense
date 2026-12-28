@@ -21,6 +21,11 @@ export function bodyDistance(x: number, y: number, target: { x: number; y: numbe
   return Math.trunc(Math.trunc(distance(x, y, target.x, target.y) * 1000) - target.data.width / 3);
 }
 
+// Tower.distance uses a fixed 700-subunit width, including for inactive towers.
+export function towerDistance(x: number, y: number, tower: { x: number; y: number }): number {
+  return Math.trunc(distance(x, y, tower.x, tower.y) * 1000) - 350;
+}
+
 export function faces(x: number, y: number, width: number, height: number): Direction[] {
   return (Object.keys(directions) as Direction[]).filter((direction) => {
     const [dx, dy] = directions[direction];

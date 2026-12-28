@@ -88,7 +88,9 @@ npm run benchmark -- --case kaxi-22k-large --mode review --repeat 3
 
 ## 烈焰熔炉 144w 挂机阵
 
-从仓库根目录执行 `node defense-planner/scripts/player-calibration.ts --case 22-01` 复测普通波、随机 BOSS 和关底。网页端请重新导入 [144w 布局](layouts/烈焰熔炉-玩家-严谨挂机-144w.json)，旧存档不自动推断火山位置。该布局按攻略截图登记三座火山占格，保留左下空位，未模拟火山主动效果。详见[修正前后结果和单因素实验](../docs/validation/烈焰熔炉144w校准.md)。
+从仓库根目录执行 `node defense-planner/scripts/player-calibration.ts --case 22-01` 复测普通波、随机 BOSS 和关底。网页端请重新导入 [144w 布局](layouts/烈焰熔炉-玩家-严谨挂机-144w.json)，旧存档不自动推断火山位置。该布局按攻略截图登记三座火山占格，保留左下空位。网页和正式复测默认只计占地。详见[修正前后结果和单因素实验](../docs/validation/烈焰熔炉144w校准.md)。
+
+单独运行 `node defense-planner/scripts/furnace-volcano-diagnostic.ts --mode ordinary --samples 512` 可按相同波序对比关闭、仅燃烧、仅封塔和两者合用。随机 BOSS 用 `--mode randomBoss --samples 128`，关底用 `--mode boss --samples 64`。两类 BOSS 均可加 `--manual-boss`。三座火山实例来自截图与配置推定，结果只供[火山校准](../docs/validation/烈焰熔炉144w校准.md#火山主动效果校准)。
 
 ## Battle Trace 战斗事件追踪（诊断）
 

@@ -1,4 +1,4 @@
-import { distance } from './grid-geometry.ts';
+import { distance, towerDistance } from './grid-geometry.ts';
 import type { GridPosition } from './grid-geometry.ts';
 import type { TerrainGrid } from './terrain.ts';
 import { statusFrame, toFrames } from './simulation-math.ts';
@@ -202,7 +202,7 @@ export function createWolfSkills<W extends SkillWolf<W,T>, T extends SkillTower<
     let selected: T | undefined;
     for (const tower of cloudTargets) {
       if (frame < tower.cloudUntil || tower.ability < minimumAbility) continue;
-      const range = Math.trunc(Math.trunc(distance(wolf.x, wolf.y, tower.x, tower.y) * 1000) - 350);
+      const range = towerDistance(wolf.x, wolf.y, tower);
       if (range > closest || (selected && range === closest)) continue;
       closest = range;
       selected = tower;
