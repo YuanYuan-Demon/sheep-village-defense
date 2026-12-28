@@ -120,3 +120,16 @@ test('cloud cooldown continues while the only tower is sealed; retries after exp
   assert.deepEqual(events.filter(event => event.type === 'cast-start' && event.skill === 'cloud')
     .map(event => event.frame).slice(0, 2), [3, 78]);
 });
+
+test('盗墓老大第 53 帧隐身，第 200 帧普通塔恢复索敌，下一次隐身在第 308 帧', () => {
+  const tower = { range: 30, flash: false, cooldown: 1 };
+  const events = trace([], { order: ['daomu1'], tower });
+  const windows = events.filter(e => e.type === 'cast' && e.skill === 'invisible');
+  assert.deepEqual(windows.slice(0, 2).map(e => [e.frame,e.invisibleUntil]), [[53,200],[308,455]]);
+  const fires = events.filter(e => e.type === 'fire').map(e => e.frame);
+  assert.ok(fires.includes(52) && fires.includes(200));
+  assert.ok(!fires.some(frame => frame >= 53 && frame < 200));
+  const light = trace([], { order: ['daomu1'], tower: { ...tower, flash: true } });
+  assert.ok(light.some(e => e.type === 'damage' && e.frame === 53));
+  assert.ok(light.some(e => e.type === 'damage' && e.frame === 199));
+});

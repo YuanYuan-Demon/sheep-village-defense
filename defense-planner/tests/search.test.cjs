@@ -554,7 +554,8 @@ test('隐身期间普通塔无法攻击，光镶仍可命中', () => {
   }, ['wushil'], { baseLevel: 18 });
   const hide = events.find((event) => event.skill === 'invisible');
   assert.equal(hide.frame, 53);
-  const until = hide.frame + 150;
+  const until = 200;
+  assert.equal(hide.invisibleUntil, until);
   const hiddenHits = events.filter((event) => event.type === 'damage' && event.frame >= hide.frame && event.frame < until);
   assert.ok(hiddenHits.length > 0);
   assert.ok(hiddenHits.every(({ tower }) => tower === 'C2'));
@@ -617,7 +618,7 @@ test('乌云以塔等级和宝石品质判定门槛，空镶计入平均值而�
   assert.equal(run({ ...cells, F2: { type: 'xiangqianta', level: 5, gem: '' } })?.tower, 'C2');
 });
 
-test('僵尸狼在 8 秒后于原处恢复配置血量，重生次数用完才结算击杀', () => {
+test('僵尸狼在第 40 次状态衰减时于原处恢复配置血量，重生次数用完才结算击杀', () => {
   const { events, result } = traceBattle({ C2: { type: 'xiangqianta', level: 1, gem: 'huang5' } }, ['jiangshil'], {}, ([tower]) => {
     Object.assign(tower, { damage: 10000, cooldown: 1, range: 2 });
   });
@@ -625,7 +626,7 @@ test('僵尸狼在 8 秒后于原处恢复配置血量，重生次数用完才�
   const death = events.find(({ type }) => type === 'death');
   const revivals = events.filter(({ type }) => type === 'revive');
   assert.deepEqual(revivals.map(({ frame, hp }) => [frame, hp]),
-    [[Math.ceil((death.frame + 200) / 5) * 5, Math.floor(spawn.hp * .8)]]);
+    [[(Math.floor(death.frame / 5) + 40) * 5, Math.floor(spawn.hp * .8)]]);
   assert.ok(events.every(({ type, frame }) => type !== 'damage' || frame <= death.frame || frame >= revivals[0].frame));
   assert.deepEqual([result.defeated, result.pending, result.leaks], [1, 0, 0]);
 });
@@ -636,7 +637,7 @@ test('搬运狼死后在尸体位置转生，护士沿空中路线继续前进',
   }, 'S....^......E\n.............\n#############');
   const death = events.find(({ type }) => type === 'death');
   const nurse = events.find(({ type, id }) => type === 'spawn' && id === 'hushil');
-  assert.equal(nurse.frame, Math.ceil((death.frame + 125) / 5) * 5);
+  assert.equal(nurse.frame, (Math.floor(death.frame / 5) + 25) * 5);
   assert.equal(nurse.airborne, true);
   assert.ok(Math.abs(nurse.x - death.x) < 1e-8 && Math.abs(nurse.y - death.y) < 1e-8);
   const leak = events.find(({ type, wolf }) => type === 'leak' && wolf === nurse.wolf);
@@ -655,7 +656,7 @@ test('死亡自爆有延迟，会同时封锁半径内的强塔和弱塔', () =>
   });
   const death = events.find(({ type }) => type === 'death');
   const burst = events.find(({ type }) => type === 'burst');
-  assert.equal(burst.frame, Math.ceil((death.frame + 13) / 5) * 5);
+  assert.equal(burst.frame, (Math.floor(death.frame / 5) + 3) * 5);
   assert.deepEqual(events.filter(({ type }) => type === 'cloud').map(({ tower, until }) => [tower, until]),
     [['B2', burst.frame + 50], ['C2', burst.frame + 50]]);
   assert.equal(result.defeated, 1);

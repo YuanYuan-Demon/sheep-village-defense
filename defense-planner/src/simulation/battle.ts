@@ -4,12 +4,13 @@ import { directions, cellKey, position, distance, faces, outside } from './grid-
 import { terrainAt, canBuild, canWalk, canFly, terrainLandmarks } from './terrain.ts';
 import { routeLayer, shortestRoute, manualRoute, groundGraph, routeGraph, findRoutes, findRoute, walkSegments } from './route-graph.ts';
 import { towers, supports, towerTypes, wallCost, towerCost, budget, inAura, gemEffects, availableGems, piercingLanes, prepareTowerRoster } from './tower-attributes.ts';
-import { framesPerSecond, toFrames, poly, statusInterval } from './simulation-math.ts';
+import { framesPerSecond, hardFrameLimit, toFrames, poly, statusInterval } from './simulation-math.ts';
 import { createWolfLifecycle } from './wolf-lifecycle.ts';
 import { createWolfSkills, isWolfSkill } from './wolf-skills.ts';
 import { createTowerCombat } from './tower-combat.ts';
 import { createProjectiles } from './projectiles.ts';
-import { pathFromPoint, landingCells, terrainAirborneRoute } from './battle-path-helpers.ts';
+import { pathFromPoint, landingCells, terrainAirborneRoute, terrainRebirthRoute } from './battle-path-helpers.ts';
+import type { StaticJostle } from './battle-path-helpers.ts';
 import { progressSnapshot, hasProgress } from './battle-progress.ts';
 import { createDamageSystem, interruptCasting, shieldAt, frostSlow } from './damage-status.ts';
 import type { GridPosition } from './grid-geometry.ts';
@@ -25,6 +26,7 @@ export type { BattleBoard, BattlePlan, BattleConfig, BattleFrame, BattleFocus, B
 
 type SpawnChild = Partial<MirrorSpawn<BattleWolf>> & {
   point?: GridPosition; route?: Route | null; progress?: number; approach?: boolean;
+  blocked?: boolean; jostle?: StaticJostle;
   boss: boolean; multiplier?: number; parent?: number; reincarnateJostle?: boolean;
 };
 function assertPositioned(wolf: InitialBattleWolf): asserts wolf is BattleWolf {
@@ -132,7 +134,6 @@ const api = (() => {
     // Keep the existing absolute safety bound, and extend only unresolved
     // battles near the soft limit. Legacy is a diagnostic comparison policy.
     if (!['adaptive', 'legacy'].includes(terminationPolicy)) throw new Error('无效的仿真终止策略。');
-    const hardFrameLimit = 100000;
     const initialFrameLimit = Math.min(hardFrameLimit, Math.max(3300,
       Math.ceil(order.length * spawnInterval + (control ? 8 : 2) * longestRoute / slowest + 300)));
     const progressWindow = 1000;
@@ -195,6 +196,7 @@ const api = (() => {
     }
 
     function locate(wolf: InitialBattleWolf): void {
+      if (wolf.blocked || wolf.jostle || wolf.route!.length < 2) return;
       let segment = Math.floor(wolf.progress);
       let [x, y] = wolf.route![segment];
       let [nextX, nextY] = wolf.route![segment + 1];
@@ -246,7 +248,7 @@ const api = (() => {
       const maxHP = child?.maxHP ?? Math.max(1, Math.floor(poly(data.hp_factor, level) * multiplier));
       const hp = child?.hp ?? maxHP;
       if (summoned) summonedCount++;
-      if (!paths && (!route || route.length < 2)) {
+      if (!paths && (!route || (route.length < 2 && !child?.reincarnateJostle))) {
         if (child?.cloneOf) return;
         leaks++;
         leakHP += hp;
@@ -279,6 +281,12 @@ const api = (() => {
           onEvent?.({ frame, type: 'airborne-placement', wolf: wolf.index, ...landing });
         }
         paths.plan(wolf, frame, 'spawn', pointOnMap, landing?.method === 'unresolved', child?.reincarnateJostle);
+      } else if (child?.reincarnateJostle && child.point) {
+        [wolf.x, wolf.y] = child.point;
+        wolf.invincible = terrain?.[Math.round(wolf.y)]?.[Math.round(wolf.x)] === 21;
+        wolf.jostle = child.jostle;
+        wolf.blocked = child.blocked;
+        if (wolf.blocked) wolf.finish = 1;
       } else {
         wolf.progress = Math.min(wolf.progress, wolf.finish - .05);
         locate(wolf);
@@ -292,16 +300,23 @@ const api = (() => {
       onEvent?.({ frame, type: 'spawn', wolf: wolf.index, id, entrance, hp, maxHP, x: wolf.x, y: wolf.y,
         airborne, bottom, boss, cloneOf: wolf.cloneOf?.index, parent: child?.parent, summoned,
         queueIndex, multiplier, progress: wolf.progress, finish: wolf.finish, route: wolf.route.map(point => [...point]) });
-      if (paths && terrain && child?.reincarnateJostle && !paths.jostle(dynamicWolf(wolf),frame))
-        takeDamage(wolf,wolf.hp,frame,undefined,'jostle');
+      // Reincarnation calls jostle before initMonster assigns HP. A missing
+      // landing cannot kill the initialized child (injured returns at hp <= 0).
+      if (paths && terrain && child?.reincarnateJostle) paths.jostle(dynamicWolf(wolf),frame);
+      if (wolf.jostle) onEvent?.({type:'jostle',frame,wolf:wolf.index,from:[wolf.x,wolf.y],
+        target:[...wolf.jostle.target],frames:wolf.jostle.frames});
       return wolf;
     }
 
     function spawnNear(wolf: BattleWolf, ids: readonly string[], multiplier: number, frame: number, summoned: boolean, clone?: MirrorSpawn<BattleWolf>, reincarnate = false): void {
       const origin: GridPosition = [wolf.x, wolf.y];
-      const segment = clone && !paths ? Math.floor(wolf.progress) : 0;
-      const [x,y] = clone && !paths ? wolf.route![segment] : [0,0];
-      const [nx,ny] = clone && !paths ? wolf.route[segment+1] : [0,0];
+      // A stranded ground form can still morph back into a flying unit.
+      // A one-point route has no tangent. Keep offsets at the actual origin.
+      const segment = Math.floor(wolf.progress);
+      const route = paths ? undefined : wolf.route;
+      const start = route?.[segment] ?? origin;
+      const [x, y] = start;
+      const [nx, ny] = route?.[segment + 1] ?? start;
       const [dx, dy] = wolf.direction ?? (paths || !clone ? [1,0] : [Math.sign(nx-x),Math.sign(ny-y)]);
       let body = -1;
       if (clone) {
@@ -317,6 +332,7 @@ const api = (() => {
       if (clone) onEvent?.({type:'mirror',frame,wolf:wolf.index,body,count,origin:[...origin],direction:[dx,dy]});
       for (let index = 0; index < count; index++) {
         const id = ids[index] ?? wolf.id;
+        const reincarnateJostle = Boolean(reincarnate && wolf.flying && wolves[id].movement !== '飞行');
         const offset = .75 * (paths && summoned ? (1 + Math.floor(index / 2)) * (index % 2 ? -1 : 1)
           : index - (count - 1) / 2);
         let child: Omit<SpawnChild, 'boss'> & { progress: number };
@@ -326,8 +342,11 @@ const api = (() => {
             paths.plan(wolf, frame, 'mirror', point);
             continue;
           }
-          child = { point, progress: 0,
-            reincarnateJostle: Boolean(reincarnate && wolf.flying && wolves[id].movement !== '飞行') };
+          child = { point, progress: 0, reincarnateJostle };
+        } else if (board.terrain && reincarnateJostle) {
+          const layer = groundLayer ??= routeLayer(board, false, terrainLandmarks(board));
+          const point: GridPosition = [origin[0] + dx * offset, origin[1] + dy * offset];
+          child = { ...terrainRebirthRoute(board, layer, point), reincarnateJostle };
         } else if (clone) {
           // Static mode uses its own route representation. Retry shorter
           // offsets at blocked cells/teleports/exits, then the saved origin.
@@ -351,14 +370,11 @@ const api = (() => {
             continue;
           }
         } else {
-          const segment = Math.floor(wolf.progress);
-          const [x, y] = wolf.route![segment];
-          const [nextX, nextY] = wolf.route![segment + 1];
-          const step = distance(x, y, nextX, nextY) || 1;
+          const step = distance(x, y, nx, ny) || 1;
           const layer = wolves[id].movement === '飞行'
             ? (airLayer ??= routeLayer(board, true, board.terrain ? terrainLandmarks(board) : undefined))
             : (groundLayer ??= routeLayer(board, false, board.terrain ? terrainLandmarks(board) : undefined));
-          child = pathFromPoint(board, layer, wolf.x - (nextY - y) / step * offset, wolf.y + (nextX - x) / step * offset);
+          child = pathFromPoint(board, layer, origin[0] - (ny - y) / step * offset, origin[1] + (nx - x) / step * offset);
         }
         const spawned = spawn(id, wolf.entrance, child.progress, frame, summoned,
           { ...child, ...clone, multiplier, parent: wolf.index, boss: !clone && !summoned && wolf.boss && index === 0 });
@@ -440,6 +456,15 @@ const api = (() => {
         if (hasShift(unit)) paths.displace(unit, frame);
         return;
       }
+      if (wolf.jostle) {
+        const { target, frames } = wolf.jostle;
+        wolf.x += (target[0] - wolf.x) / frames;
+        wolf.y += (target[1] - wolf.y) / frames;
+        wolf.invincible = terrain?.[Math.round(wolf.y)]?.[Math.round(wolf.x)] === 21;
+        if (--wolf.jostle.frames === 0) wolf.jostle = undefined;
+        return;
+      }
+      if (!paths && wolf.blocked) return;
       if (wolf.stopped > frame || wolf.castStatusTime > 0 || frame < wolf.stunnedUntil || frame < wolf.tauntUntil) return;
       const frightened = frame < wolf.frightenedUntil;
       if (!paths && frightened) {

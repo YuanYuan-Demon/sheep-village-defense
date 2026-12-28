@@ -110,8 +110,8 @@ for (const [index, seed, leaks, leakHP, initialHP, bossHP, leakFrame] of [
 // Corrected landing and ground routing make the former direct exits (3/7)
 // exercise rebirth as well. Keep all four seeds, including the 1.3x parent.
 for (const [index, seed, leaks, leakHP, childHP, damageTaken, frames] of [
-  [0, 950843062, 1, 729584, 729584, 238015, [1252, 1380, 1380, 1989]],
-  [3, 3826732731, 1, 940597, 940597, 27002, [1849, 1975, 1975, 2026]],
+  [0, 950843062, 1, 773249, 773249, 194350, [1252, 1375, 1375, 1926]],
+  [3, 3826732731, 1, 951898, 951898, 15701, [1849, 1970, 1970, 2015]],
   [7, 1225815750, 1, 661837, 661837, 305762, [1690, 1815, 1815, 2358]],
   [9, 992513336, 1, 691268, 691268, 276331, [1295, 1420, 1420, 2068]],
 ]) test(`烈焰熔炉随机BOSS样本 ${index} 转生漏出具有可关联的父子事件链`, () => {
@@ -141,6 +141,7 @@ for (const [index, seed, leaks, leakHP, childHP, damageTaken, frames] of [
   const death = events.find(event => event.type === 'death' && event.wolf === parent.wolf);
   const reborn = events.find(event => event.type === 'reborn' && event.wolf === parent.wolf);
   assert.deepEqual([death.frame, reborn.frame, child.frame, leak.frame], frames);
+  assert.equal(reborn.frame, 5 * (Math.floor(death.frame / 5) + 25));
   assert.ok(death.sequence < reborn.sequence && reborn.sequence < child.sequence && child.sequence < leak.sequence);
   assert.equal(child.x, death.x);
   assert.equal(child.y, death.y);
@@ -152,23 +153,24 @@ for (const [index, seed, leaks, leakHP, childHP, damageTaken, frames] of [
   assert.equal(report.pending.length, 0);
 });
 
-test('香树镇关底样本中实际漏出的武生狼及野蛮狼血量收支可核对', () => {
+test('香树镇关底固定样本的隐身狼、复活狼和全部漏出单位血量收支可核对', () => {
   const { plan, waves: [wave] } = review(tree, 'boss', 1);
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, B.simulate(plan, wave.order, wave.config));
-  assert.equal(report.result.bossLeaks, 2);
-  assert.equal(report.result.leaks, 2);
-  assert.equal(report.exitLeaks.length, 2);
+  assert.equal(report.result.bossLeaks, 3);
+  assert.equal(report.result.leaks, 3);
+  assert.equal(report.exitLeaks.length, 3);
   assert.equal(report.routeLeaks.length, 0);
-  assert.equal(report.result.leakHP, 248386);
-  assert.equal(report.result.frames, 8124);
+  assert.equal(report.result.leakHP, 307712);
+  assert.equal(report.result.frames, 7887);
   assert.equal(report.pending.length, 0);
-  // Combined #75/#76/#77/#84 snapshot for the same fixed input.
+  // The shared status clock also changes the timing of daomu2_Z's revival.
   // These values describe the integrated simulator, not verified Flash outcomes.
   const expected = [
-    { id:'wushengl_Z', initial:200000, hp:124836, frame:2095, heal:360000, damage:435164, death:[], revive:[], overkill:0 },
-    { id:'yemanl_Z', initial:250000, hp:123550, frame:2194, heal:486156, damage:612606, death:[], revive:[], overkill:0 },
+    { id:'wushengl_Z', initial:200000, hp:71550, frame:1947, heal:300000, damage:428450, death:[], revive:[], overkill:0 },
+    { id:'daomu2_Z', initial:200000, hp:117218, frame:2189, heal:302757, damage:512924, death:[994], revive:[[1190,120000]], overkill:7385 },
+    { id:'yemanl_Z', initial:250000, hp:118944, frame:2257, heal:334690, damage:465746, death:[], revive:[], overkill:0 },
   ];
   for (const [index, leak] of report.exitLeaks.entries()) {
     const e = expected[index];

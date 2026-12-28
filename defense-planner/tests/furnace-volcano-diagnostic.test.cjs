@@ -56,15 +56,32 @@ test('空降四组对照使用相同正式波，分开统计隐身、转生和�
   assert.deepEqual(current.leaksByWolf,{daomu6X:1,daomu1:1});
   assert.equal(current.bosses.daomu6.leaks,0);
   assert.deepEqual(current.bosses.daomu6X.routeSteps,{3:1});
-  assert.ok(current.bosses.daomu1.hideCasts>0);
+  assert.equal(current.focusOriginalBoss,false);
+  assert.equal(current.bosses.daomu1.hideCasts,8);
+  assert.deepEqual(current.timing.hideWindows,{147:8});
+  assert.ok(current.timing.hiddenDamage.light>0 && current.timing.hiddenDamage.splash>0);
+  assert.deepEqual(current.timing.rebirthDelays,{123:1});
+  assert.deepEqual(current.timing.rebirthCells,{'K6→K6':{count:1,leaks:1}});
+  assert.equal(current.timing.jostles,0);
   assert.equal(current.airLeaks,0);
   assert.equal(current.stats.attempts,current.airCount);
   const [visible]=await run(2,()=>{},{mode:'randomBoss',variant:current.case,withoutHide:true});
   assert.equal(visible.waveDigest,current.waveDigest);
   assert.equal(visible.bosses.daomu1.leaks,0);
   assert.ok(visible.bosses.daomu1.hideCasts>0);
+  assert.deepEqual(visible.timing.hideWindows,{0:visible.bosses.daomu1.hideCasts});
+  assert.deepEqual(visible.timing.hiddenDamage,{});
   assert.deepEqual(visible.bosses.daomu6X,current.bosses.daomu6X);
+  const [focused]=await run(2,()=>{},{mode:'randomBoss',variant:current.case,focusOriginalBoss:true});
+  assert.equal(focused.waveDigest,current.waveDigest);
+  assert.equal(focused.focusOriginalBoss,true);
+  assert.equal(focused.withoutHide,false);
+  assert.deepEqual(focused.timing.hideWindows,{147:focused.bosses.daomu1.hideCasts});
+  assert.deepEqual(focused.timing.rebirthCells,{'C5→C4':{count:1,leaks:0}});
+  assert.equal(focused.timing.jostles,1);
+  assert.deepEqual(focused.leaksByWolf,{daomu1:1});
   await assert.rejects(run(1,()=>{},{mode:'ordinary',withoutHide:true}),/randomBoss/);
+  await assert.rejects(run(1,()=>{},{mode:'ordinary',focusOriginalBoss:true}),/randomBoss/);
 });
 
 test('火山封塔插桩只修改临时攻击模块并保持唯一标记检查',()=>{

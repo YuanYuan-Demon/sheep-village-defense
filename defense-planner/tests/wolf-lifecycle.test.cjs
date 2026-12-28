@@ -51,12 +51,12 @@ test('burst rounds its deadline to status frames, seals inclusive range and defe
 test('reborn takes precedence over revive and keeps death queue isolated per battle',()=>{
   const h=harness(),other=harness(),w=wolf(0,{data:{reborn:['a','b'],revive:[1,.5]},revives:1});
   h.die(w,2);assert.equal(w.awaitingRevive,false);
-  assert.equal(h.dying[0].rebornAt,130);assert.equal(h.dying[0].reviveAt,205);
+  assert.equal(h.dying[0].rebornAt,125);assert.equal(h.dying[0].reviveAt,200);
   assert.equal(other.dying.length,0);
-  h.settleDeaths(130);
+  h.settleDeaths(125);
   assert.deepEqual(h.events.map(e=>e.type),['death','reborn','defeat']);
-  assert.deepEqual(h.reborns,[[0,130]]);assert.equal(h.removed,1);
-  h.settleDeaths(205);assert.equal(h.events.length,3);assert.equal(h.dying.length,0);
+  assert.deepEqual(h.reborns,[[0,125]]);assert.equal(h.removed,1);
+  h.settleDeaths(200);assert.equal(h.events.length,3);assert.equal(h.dying.length,0);
 });
 test('revival restores truncated HP, clears transient statuses and replans without another defeat',()=>{
   const w=wolf(0,{maxHP:101,revives:1,data:{revive:[1,.5]},poison:[{damage:3,until:999}],burn:8,
@@ -64,13 +64,23 @@ test('revival restores truncated HP, clears transient statuses and replans witho
     castAt:7,casting:{skill:{kind:'cloud'}},castStatusTime:1,invisibleUntil:9,sprintUntil:9,tauntUntil:9,
     shields:[{rate:.5,until:999}],soulLink:{caster:null,ratio:.5,until:999}});
   const h=harness();h.die(w,1);assert.equal(w.awaitingRevive,true);
-  assert.equal(h.dying[0].reviveAt,205);
-  h.settleDeaths(205);
+  assert.equal(h.dying[0].reviveAt,200);
+  h.settleDeaths(200);
   assert.equal(w.hp,50);assert.equal(w.revives,0);assert.equal(w.awaitingRevive,false);
   assert.deepEqual(w.poison,[]);assert.equal(w.curse,null);assert.equal(w.casting,null);
   assert.equal(w.shields,null);assert.equal(w.soulLink,null);assert.equal(w.castAt,-1);
   for(const key of ['speed','speedSub','burn','stopped','stunnedUntil','silencedUntil','frightenedUntil','castStatusTime','invisibleUntil','sprintUntil','tauntUntil'])assert.equal(w[key],0,key);
-  assert.deepEqual(h.paths,[['clear',0,1,'death'],['plan',0,205,'revive']]);
+  assert.deepEqual(h.paths,[['clear',0,1,'death'],['plan',0,200,'revive']]);
   assert.equal(h.removed,0);assert.deepEqual(h.defeats,[]);assert.equal(h.dying.length,0);
-  assert.deepEqual(h.events.at(-1),{frame:205,type:'revive',wolf:0,hp:50});
+  assert.deepEqual(h.events.at(-1),{frame:200,type:'revive',wolf:0,hp:50});
+});
+
+test('同一 5 帧周期内倒地的单位从下次衰减起计数，跨周期才改变到期帧',()=>{
+  for (const frame of [0,1,2,3,4,5,1252,1690]) {
+    const h=harness();
+    h.die(wolf(0,{data:{reborn:['a'],burst:[1000,1],revive:[1,.5]},revives:1}),frame);
+    const {burstAt,rebornAt,reviveAt}=h.dying[0];
+    const next=frame+5-frame%5;
+    assert.deepEqual([burstAt,rebornAt,reviveAt],[next+10,next+120,next+195]);
+  }
 });

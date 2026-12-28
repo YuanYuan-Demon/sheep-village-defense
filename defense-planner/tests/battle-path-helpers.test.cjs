@@ -78,3 +78,17 @@ test('空降排除传送入口，出口仍可作为落点',()=>{
   assert.notDeepEqual(drop(3).grid,[1,0]);
   assert.deepEqual(drop(2).grid,[2,0]);
 });
+
+test('飞行转生先选最近非传送入口格，再寻路，不能跳到更远的连通区域',()=>{
+  const {terrainRebirthRoute}=require('../src/simulation/battle-path-helpers.ts');
+  const b=board([[31,10,41,20,42,10,32]]);
+  const isolated=terrainRebirthRoute(b,layer(b),[1.9,0]);
+  assert.deepEqual(isolated.jostle.target,[1.4,0]);
+  // A portal is a valid next waypoint, but not a landing.
+  assert.equal(isolated.blocked,false);
+  const split=board([[31,10,20,20,10,32]]);
+  const blocked=terrainRebirthRoute(split,layer(split),[1.1,0]);
+  assert.equal(blocked.blocked,true);
+  assert.deepEqual(blocked.point,[1.1,0]);
+  assert.equal(blocked.jostle,undefined);
+});

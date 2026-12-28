@@ -436,3 +436,67 @@ test('原版整数子格逐帧移动，正反方向均与独立递推一致',()=
     }
   }
 });
+
+test('天空萝莉在障碍上转生，两种模式都从死亡坐标逐帧挤出，再沿地面移动',()=>{
+  const plan=B.prepare(board([[31,10,10,10,32],[10,10,10,10,10]],
+    {barrierCells:['B1'],cells:{A2:{type:'shaota',level:1}}}));
+  Object.assign(plan.roster[0],{flash:true,damage:1e8,cooldown:10000,range:100});
+  for (const pathMode of ['static','dynamic']) {
+    const {events,result}=run(plan,['daomu6'],{phase:70,pathMode,randomBossIndex:0},1);
+    const death=events.find(e=>e.type==='death');
+    const child=events.find(e=>e.type==='spawn'&&e.id==='daomu6X');
+    const shift=events.find(e=>e.type==='jostle'&&e.wolf===child.wolf);
+    assert.deepEqual([death.frame,child.frame,child.parent,child.airborne],[70,195,death.wolf,false]);
+    assert.deepEqual([child.x,child.y],[death.x,death.y]);
+    assert.deepEqual(shift.from,[death.x,death.y]);
+    assert.deepEqual(shift.target,[1.6,0]);
+    assert.equal(shift.frames,Math.trunc((1.6-death.x)*25));
+    const states=events.filter(e=>e.type==='state'&&e.wolf===child.wolf);
+    assert.equal(states[0].frame,shift.frame);
+    assert.ok(states[0].x>child.x && states[0].x<1.6);
+    assert.ok(states.slice(0,shift.frames).every(e=>e.speed===0));
+    assert.equal(states[shift.frames-1].x,1.6);
+    assert.ok(states[shift.frames].x>1.6);
+    assert.deepEqual([result.leaks,result.bossLeaks,result.pending],[1,1,0]);
+  }
+});
+
+function blockedRebirthPlan() {
+  const width=13, walls=Array.from({length:11},(_,i)=>[B.cellKey(i+1,0),B.cellKey(i+1,1)]).flat();
+  const plan=B.prepare(board([[31,...Array(11).fill(10),32],Array(width).fill(10)],
+    {barrierCells:walls,cells:{A2:{type:'shaota',level:1}}}));
+  Object.assign(plan.roster[0],{flash:true,damage:1e8,cooldown:10000,range:100});
+  return plan;
+}
+
+test('转生半径内无合法格时不跨越整片障碍，不把尚未初始化的生命算作击杀',()=>{
+  const plan=blockedRebirthPlan();
+  for (const pathMode of ['static','dynamic']) {
+    const {events,result}=run(plan,['daomu6'],{phase:345,pathMode,randomBossIndex:0});
+    const child=events.find(e=>e.type==='spawn'&&e.id==='daomu6X');
+    assert.equal(Math.round(child.x),6);
+    assert.deepEqual([result.leaks,result.pendingBosses,result.pendingHP,result.termination],[0,1,child.hp,'no-progress']);
+    assert.ok(events.some(e=>e.type==='pending'&&e.wolf===child.wolf&&e.reason==='no-route'));
+    assert.ok(!events.some(e=>e.type==='defeat'&&e.wolf===child.wolf));
+  }
+});
+
+test('天空萝莉转生无路时仍可在实际坐标变回飞行形态并沿空路进村',()=>{
+  const plan=blockedRebirthPlan();
+  for (const pathMode of ['static','dynamic']) {
+    const {events,result}=run(plan,['daomu8'],{phase:345,pathMode,randomBossIndex:0});
+    const [parent,ground,air]=events.filter(e=>e.type==='spawn');
+    const death=events.find(e=>e.type==='death'&&e.wolf===parent.wolf);
+    const morph=events.find(e=>e.type==='cast'&&e.skill==='morph');
+    assert.deepEqual([ground.id,ground.parent,ground.airborne,ground.frame],['daomu8X',parent.wolf,false,470]);
+    if (pathMode==='static') assert.equal(ground.route.length,1);
+    assert.deepEqual([morph.wolf,morph.frame],[ground.wolf,697]);
+    assert.deepEqual([air.id,air.parent,air.airborne,air.boss,air.frame],['shoumu8',ground.wolf,true,true,morph.frame]);
+    assert.notEqual(death.x,Math.round(death.x));
+    assert.deepEqual([ground.x,ground.y],[death.x,death.y]);
+    assert.deepEqual([air.x,air.y],[death.x,death.y]);
+    const leak=events.find(e=>e.type==='leak');
+    assert.deepEqual([leak.wolf,leak.reason],[air.wolf,'exit']);
+    assert.deepEqual([result.leaks,result.bossLeaks,result.pending,result.termination],[1,1,0,'complete']);
+  }
+});

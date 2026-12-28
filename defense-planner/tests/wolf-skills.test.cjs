@@ -32,7 +32,13 @@ test('all generated event skill kinds match their positional parameter contracts
 test('fractional warmup and cooldown keep threshold-reaching ticks blocked',()=>{
   const w=wolf(0,{events:[clock(skill('invisible',[],{warmup:1.5,cooldown:.3}))]}),h=harness([w]);
   for(let frame=3;frame<=63;frame+=5)h.updateSkills(w,frame);
-  assert.deepEqual(h.events.map(e=>e.frame),[43,53,63]);assert.equal(w.invisibleUntil,88);
+  assert.deepEqual(h.events.map(e=>e.frame),[43,53,63]);
+  // Six AS3 Number subtractions for 1 s. Duplicate casts consume the
+  // cooldown but do not replace the existing STATUS_HIDE.
+  assert.deepEqual(h.events.map(e=>e.invisibleUntil),[70,70,70]);
+  assert.equal(w.invisibleUntil,70);
+  h.updateSkills(w,68);h.updateSkills(w,73);
+  assert.equal(w.invisibleUntil,100);
 });
 test('blocked ticks advance clocks without drawing; no-route blink is skipped before clock and RNG',()=>{
   const blink=clock(skill('blink',[1000],{warmup:1})),other=clock(skill('invisible',[],{warmup:.2}));

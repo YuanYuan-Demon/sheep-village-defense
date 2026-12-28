@@ -1,4 +1,5 @@
 import type { GridPosition } from './grid-geometry.js';
+import type { StaticJostle } from './battle-path-helpers.js';
 import type { TerrainGrid } from './terrain.js';
 import type { Route, Routes } from './route-graph.js';
 import type { DynamicPathEvent, DynamicWolf, PathWolfData, AirbornePlacement } from './dynamic-paths.js';
@@ -40,6 +41,7 @@ export interface BattleWolf extends SkillWolf<BattleWolf, BattleCloudTower> {
   flying: boolean; boss: boolean; bottom: number; height: number; radius: number; velocity: number;
   revives: number; awaitingRevive?: boolean; cloneUntil?: number; approach?: boolean;
   placementUnresolved?: boolean;
+  jostle?: StaticJostle;
   subX?: number; subY?: number; pathStep?: number; bookedFrom?: number; exitIndex?: number;
   reached?: DynamicWolf['reached']; shift?: DynamicWolf['shift']; forwardPositions?: Set<string>;
 }

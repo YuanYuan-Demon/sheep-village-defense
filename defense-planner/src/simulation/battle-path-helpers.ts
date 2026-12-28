@@ -6,6 +6,7 @@ import type { GridBoard, TerrainBoard } from './terrain.ts';
 import BattleData from '../data/data.js';
 import geometry from './flash-airborne-geometry.ts';
 import type { CellPredicate, RandomSource } from './flash-airborne-geometry.ts';
+import { framesPerSecond } from './simulation-math.ts';
 
 export type AirbornePlacement =
   | { method: 'ring'; point: GridPosition; ring: GridPosition; raw: GridPosition; grid: GridPosition }
@@ -53,6 +54,35 @@ export function terrainAirborneRoute(board: TerrainBoard, layer: RouteLayer, ent
 
 export type ChildRoute = { route: Route | null; progress: number; approach?: boolean };
 
+// Express a fractional start on the selected route without changing the
+// constant per-segment speed of the static movement model.
+function joinRoute(route: Route, x: number, y: number, gap: number): ChildRoute {
+  if (gap < 1e-8 || gap > 1) return { route, progress: 0 };
+  if (route.length > 1) {
+    const [nextX, nextY] = route[1];
+    if (Math.abs(gap + distance(x, y, nextX, nextY) - 1) < 1e-8) return { route, progress: gap };
+  }
+  const [column, row] = route[0];
+  route.unshift([column + (x - column) / gap, row + (y - row) / gap]);
+  return { route, progress: 1 - gap, approach: true };
+}
+
+export type StaticJostle = { target: GridPosition; frames: number };
+export type RebirthRoute = ChildRoute & { point: GridPosition; blocked: boolean; jostle?: StaticJostle };
+
+// Monster.startReincarnate sets the child's position before jostle. Select
+// the nearest walkable non-portal cell first, without filtering by exit
+// reachability. A disconnected landing must not teleport to a better route.
+export function terrainRebirthRoute(board: TerrainBoard, layer: RouteLayer, point: GridPosition): RebirthRoute {
+  const landing = geometry.nearestLanding(point, layer.isOpen, (x, y) => [41, 43, 45].includes(board.terrain[y][x]));
+  if (!landing) return { point, route: [point], progress: 0, blocked: true };
+  const { grid, sub } = landing;
+  const frames = Math.trunc(distance(...point, ...sub) * framesPerSecond);
+  const route = shortestRoute(grid, layer);
+  const path = route ? joinRoute(route, ...sub, distance(...grid, ...sub)) : { route: [sub], progress: 0 };
+  return { ...path, point, blocked: !route, jostle: frames ? { target: sub, frames } : undefined };
+}
+
 export function pathFromPoint(board: GridBoard, layer: RouteLayer, x: number, y: number): ChildRoute {
   const spots: [number, number, number][] = [];
   for (let row = 0; row < board.height; row++) {
@@ -67,14 +97,7 @@ export function pathFromPoint(board: GridBoard, layer: RouteLayer, x: number, y:
     if (!board.terrain) {
       for (let step = 1; step <= board.exit.length; step++) route.push(outside(board.exit, step));
     }
-    if (gap < 1e-8 || gap > 1) return { route, progress: 0 };
-    if (route.length > 1) {
-      const [nextX, nextY] = route[1];
-      if (Math.abs(gap + distance(x, y, nextX, nextY) - 1) < 1e-8) return { route, progress: gap };
-    }
-    // Start partway along a unit segment ending at the entry cell, so fractional movement keeps its speed.
-    route.unshift([column + (x - column) / gap, row + (y - row) / gap]);
-    return { route, progress: 1 - gap, approach: true };
+    return joinRoute(route, x, y, gap);
   }
   return { route: null, progress: 0 };
 }
