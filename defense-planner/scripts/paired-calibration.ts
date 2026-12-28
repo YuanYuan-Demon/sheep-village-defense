@@ -6,7 +6,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { promisify, parseArgs } from 'node:util';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { parseIndex, counts } from './player-calibration.ts';
+import { parseIndex, counts, manualBossPolicy, meetsIdleTarget, bossFocusForSample } from './player-calibration.ts';
 import type { PlayerEntry, LayoutFixture } from './player-calibration.ts';
 import { hash, canonical, outcome } from './battle-determinism.ts';
 import type { Environment } from './battle-determinism.ts';
@@ -24,7 +24,7 @@ type Checkpoint = SampleInterval & { id: string; mode: ReviewMode; manifestHash:
 type Metadata = ReturnType<typeof prepare>['metadata'];
 type Manifest = { schema: number; commit: string; toolHash: string; environment: Environment; counts: typeof counts;
   chunkSize: number; terminationPolicy: string; layouts: (PlayerEntry & { families: Record<ReviewMode, Metadata> })[] };
-type FamilySummary = { requested: number; available: number; unavailable: Metadata['unavailable']; seed: Metadata['seed'];
+type FamilySummary = { requested: number; available: number; unavailable: Metadata['unavailable']; seed: Metadata['seed']; control: string;
   completed: number; complete: boolean; static: ReturnType<typeof summarize>; dynamic: ReturnType<typeof summarize> };
 const modeNames = ['ordinary', 'randomBoss', 'boss'] as const;
 const sideNames = ['static', 'dynamic'] as const;
@@ -71,10 +71,13 @@ export function prepare(engine: ReturnType<typeof loadEngine>, entry: PlayerEntr
   if (review.waves.length !== modes[mode] && !(review.waves.length === 0 && review.unavailableReason))
     throw Error('Unexpected sample count: ' + entry.id + '/' + mode);
   if (!review.waves.length && mode === 'ordinary') throw Error('Missing ordinary waves');
-  const inputs = review.waves.map(({ order, config }) => hash({ board, order, config }));
+  const control = entry.scope === 'reported-idle' && mode !== 'ordinary' ? manualBossPolicy : 'auto';
+  // The click phase depends on the absolute sample, including after resume.
+  const inputs = review.waves.map(({ order, config }, sample) => control === 'auto'
+    ? hash({ board, order, config }) : hash({ board, order, config, control, sample }));
   return { board, ...review, inputs, metadata: {
     map: board.scenario.map, score: board.scenario.score, cost: budget.total, panelCost: budget.panelCost,
-    fixtureHash: hash(fixture), seed: review.seed, unavailable: review.unavailableReason, inputs,
+    fixtureHash: hash(fixture), seed: review.seed, unavailable: review.unavailableReason, inputs, control,
   } };
 }
 export function evaluateChunk(engine: ReturnType<typeof loadEngine>, entry: PlayerEntry, mode: ReviewMode, start: number, end: number): PairRow[] {
@@ -82,8 +85,9 @@ export function evaluateChunk(engine: ReturnType<typeof loadEngine>, entry: Play
   if (!chunks(review.waves.length).some(c => c.start === start && c.end === end))
     throw Error('Invalid sample interval');
   return review.waves.slice(start, end).map(({ order, config }, i) => {
+    const selectFocus = review.metadata.control === manualBossPolicy ? bossFocusForSample(start + i) : undefined;
     const evaluate = (pathMode: Side): BattleEvidence => {
-      const result = engine.B.simulate(review.plan, order, { ...config, pathMode });
+      const result = engine.B.simulate(review.plan, order, { ...config, pathMode, selectFocus });
       return { resultHash: hash(result), outcome: outcome(result),
         pendingUnits: result.pendingUnits ?? result.pending ?? 0, leakHP: result.leakHP ?? 0 };
     };
@@ -147,18 +151,20 @@ export function reportFor(manifest: Manifest, tasks: readonly Task[], cache: Rea
       const m = layout.families[mode], rows = tasks.filter(t => t.id === layout.id && t.mode === mode)
         .flatMap(t => cache.get(t.key) ?? []);
       families[mode] = { requested: modes[mode], available: m.inputs.length, unavailable: m.unavailable,
-        seed: m.seed, completed: rows.length, complete: rows.length === m.inputs.length,
+        seed: m.seed, control: m.control, completed: rows.length, complete: rows.length === m.inputs.length,
         static: summarize(rows, 'static'), dynamic: summarize(rows, 'dynamic') };
     }
     return { id: layout.id, title: layout.title, file: layout.file, scope: layout.scope,
       map: layout.families.ordinary.map, score: layout.families.ordinary.score,
       cost: layout.families.ordinary.cost, panelCost: layout.families.ordinary.panelCost,
       complete: Object.values(families).every(f => f.complete), families,
+      idleMetTarget: { static: meetsIdleTarget(layout.scope, families.ordinary.static),
+        dynamic: meetsIdleTarget(layout.scope, families.ordinary.dynamic) },
       metTarget: { static: target(families, 'static'), dynamic: target(families, 'dynamic') } };
   });
   const total = tasks.reduce((sum, t) => sum + t.end - t.start, 0);
   const completed = [...cache.values()].reduce((sum, rows) => sum + rows.length, 0);
-  return { schema: 1, commit: manifest.commit, environment: manifest.environment,
+  return { schema: 2, commit: manifest.commit, environment: manifest.environment,
     manifestHash: hash(manifest), total, completed, remaining: total - completed,
     completeLayouts: layouts.filter(l => l.complete).length, layouts };
 }
@@ -168,9 +174,11 @@ export function markdown(report: ReturnType<typeof reportFor>) {
   return ['# 固定玩家布局配对验收', '', 'Engine: ' + report.commit,
     '配对样本: ' + report.completed + '/' + report.total + '；完整布局: ' +
       report.completeLayouts + '/' + report.layouts.length, '',
-    '| ID | 布局 | 普通零漏 | 随机BOSS零漏 | 关底零漏 |',
-    '|---|---|---:|---:|---:|',
+    '攻略挂机只看完整普通波。手操模拟每个游戏秒最多点名一次可见且离出口最近的 BOSS。两种寻路使用相同的操作规则。', '',
+    '| ID | 布局 | BOSS 操作 | 普通零漏 | 随机BOSS零漏 | 关底零漏 |',
+    '|---|---|---|---:|---:|---:|',
     ...report.layouts.map(l => '| ' + l.id + ' | ' + l.title.replace(/\|/g, '\\|') + ' | ' +
+      (l.families.randomBoss.control === manualBossPolicy ? '手操模拟' : '自动') + ' | ' +
       modeNames.map(m => cell(l.families[m])).join(' | ') + ' |'), '',
     '未完成及不可用波型不计为达标；详细漏狼、BOSS、未结算及终止原因见 report.json。', ''].join('\n');
 }

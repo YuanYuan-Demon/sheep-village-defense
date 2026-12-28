@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { counts, meetsCalibrationTarget, readEntries, readFixture, shardEntries } from './player-calibration.ts';
+import { counts, manualBossPolicy, meetsCalibrationTarget, meetsIdleTarget, readEntries, readFixture, shardEntries } from './player-calibration.ts';
 import type { PlayerEntry, reviewLayout } from './player-calibration.ts';
 import { reviewSeeds } from '../src/evaluation/formal-review.ts';
 import type { ReviewMode } from '../src/evaluation/formal-review.ts';
@@ -18,8 +18,9 @@ const modes = ['ordinary', 'randomBoss', 'boss'] as const;
 const labels = { ordinary: '普通波', randomBoss: '随机 BOSS', boss: '关底 BOSS' };
 const scopeNames = { 'reported-idle': '攻略标注挂机', manual: '手操', extreme: '极限', 'boss-only': '关底专用', unknown: '未分类' };
 type Stats = Omit<EvaluationStats, 'margin'> & { margin: number | null };
-type Layout = Omit<Awaited<ReturnType<typeof reviewLayout>>, ReviewMode> & {
+type Layout = Omit<Awaited<ReturnType<typeof reviewLayout>>, ReviewMode | 'manualBoss'> & {
   ordinary: Stats; randomBoss: Stats | null; boss: Stats | null;
+  manualBoss: { policy: string; randomBoss: Stats | null; boss: Stats | null } | null;
 };
 
 function checkStats(stats: Stats | null, expected: number, id: string, mode: ReviewMode) {
@@ -75,6 +76,12 @@ function checkLayout(row: Layout, entry: PlayerEntry) {
   checkStats(row.randomBoss, unavailable.randomBoss ? 0 : counts.randomBossSamples, id, 'randomBoss');
   checkStats(row.boss, unavailable.boss ? 0 : counts.bossSamples, id, 'boss');
   assert.equal(row.metTarget, meetsCalibrationTarget(row.ordinary, row.randomBoss, row.boss), id + '/metTarget');
+  assert.equal(row.idleMetTarget, meetsIdleTarget(entry.scope, row.ordinary), id + '/idleMetTarget');
+  if (entry.scope === 'reported-idle') {
+    assert(row.manualBoss && row.manualBoss.policy === manualBossPolicy, id + '/manualBoss');
+    checkStats(row.manualBoss.randomBoss, row.randomBoss?.waves ?? 0, id + '/manualBoss', 'randomBoss');
+    checkStats(row.manualBoss.boss, row.boss?.waves ?? 0, id + '/manualBoss', 'boss');
+  } else assert.equal(row.manualBoss, null, id + '/manualBoss');
 }
 
 function totals(layouts: Layout[], mode: ReviewMode) {
@@ -129,11 +136,12 @@ export function collectReport(input: string, commit: string) {
     const rows = layouts.filter(row => row.scope === scope);
     return { scope, count: rows.length, ...outcomes(rows) };
   });
-  // Triage only. A low simulated win rate does not establish a discrepancy with an actual recording.
-  const weakest = (row: Layout) => Math.min(...modes.map(mode => row[mode]!.wins / row[mode]!.waves));
-  const idleReviewIds = layouts.filter(r => r.scope === 'reported-idle' && r.metTarget === false)
-    .sort((a, b) => weakest(a) - weakest(b) || a.id.localeCompare(b.id)).map(r => r.id);
-  return { schema: 1, ...environment, shards, requested: counts, outcomes: outcomes(layouts), scopes,
+  // All ordinary samples are complete and have the same denominator.
+  const idle = layouts.filter(r => r.scope === 'reported-idle');
+  const idleReviewIds = idle.filter(r => r.idleMetTarget === false)
+    .sort((a, b) => a.ordinary.wins - b.ordinary.wins || a.id.localeCompare(b.id)).map(r => r.id);
+  const idleOutcomes = { passed: idle.filter(r => r.idleMetTarget).length, failed: idleReviewIds.length };
+  return { schema: 2, ...environment, shards, requested: counts, outcomes: outcomes(layouts), scopes, idleOutcomes,
     totals: { ordinary: totals(layouts, 'ordinary'), randomBoss: totals(layouts, 'randomBoss'), boss: totals(layouts, 'boss') },
     idleReviewIds, layouts };
 }
@@ -153,26 +161,38 @@ export function renderMarkdown(report: Report) {
   const lines = [
     '# 玩家阵容复测', '',
     '提交 `' + report.commit + '` · Node.js ' + report.node + ' · ' + report.platform + '/' + report.arch, '',
-    report.shards + ' 个分片共 ' + layouts.length + ' 份阵容。' + result.passed + ' 份达到三类阈值，' +
-      result.failed + ' 份未达到，' + result.unavailable + ' 份缺项。', '',
-    '普通波零漏率至少 99%，随机和关底 BOSS 波均需全胜。零漏要求没有漏狼且全部结算。缺项不计入通过或失败。', '',
-    '## 各类波次', '',
+    report.shards + ' 个分片共 ' + layouts.length + ' 份阵容。攻略挂机阵中，' + report.idleOutcomes.passed +
+      ' 份普通波达到 99% 零漏阈值，' + report.idleOutcomes.failed + ' 份待复核。零漏要求没有漏狼且全部结算。', '',
+    '## 玩家挂机阵', '',
+    '挂机只评普通波。随机和关底 BOSS 均可手操，默认每个游戏秒最多点名一次可见且离出口最近的 BOSS。' +
+      '首个点名检查帧为样本下标对 25 取余。手操模拟和全自动对照都不影响挂机判定。缺项用长横线标记。', '',
+    '| 编号 | 阵容 | 普通波挂机 | 挂机判定 | 随机 BOSS 手操模拟 | 关底 BOSS 手操模拟 |',
+    '|---|---|---:|---|---:|---:|',
+  ];
+  for (const row of layouts) {
+    if (!row.manualBoss) continue;
+    lines.push('| ' + [row.id, row.title.replaceAll('|', '\\|'), ratio(row.ordinary),
+      row.idleMetTarget ? '达到阈值' : '待复核', ratio(row.manualBoss.randomBoss), ratio(row.manualBoss.boss)].join(' | ') + ' |');
+  }
+  lines.push('', '## 挂机阵复核顺序', '',
+    '仅按普通波零漏率从低到高排列，BOSS 波缺项也可复核。有限样本无法证明实战稳定性。', '',
+    report.idleReviewIds.join('、') || '无', '', '## 三类全自动对照', '',
+    result.passed + ' 份达到全自动阈值，' + result.failed + ' 份未达到，' + result.unavailable + ' 份缺项。' +
+      '全自动阈值要求普通波零漏率至少 99%，随机和关底 BOSS 波均全胜。缺项不计入通过或失败。', '',
     '| 波次 | 可评阵容 | 零漏波 / 总波数 | 漏狼数 | 漏血 | 未结算波 | 帧数上限 | 停滞终止 |',
     '|---|---:|---:|---:|---:|---:|---:|---:|',
-  ];
+  );
   for (const mode of modes) {
     const s = report.totals[mode];
     lines.push('| ' + [labels[mode], s.layouts, s.wins + '/' + s.waves, s.leaks, s.leakHP,
       s.pending, s.frameLimitWaves, s.noProgressWaves].join(' | ') + ' |');
   }
   lines.push('', '漏狼数沿用仿真统计，包含进村和无路判漏。未结算波分为帧数上限和停滞终止。同一波可能既有漏狼又有未结算单位。', '',
-    '## 按攻略用途分组', '',
+    '### 全自动对照按攻略用途分组', '',
     '| 用途 | 阵容数 | 达到阈值 | 未达到 | 缺项 |', '|---|---:|---:|---:|---:|');
   for (const s of report.scopes)
     lines.push('| ' + [scopeNames[s.scope], s.count, s.passed, s.failed, s.unavailable].join(' | ') + ' |');
-  lines.push('', '## 挂机阵复核顺序', '',
-    '仅列三类齐全且未达到阈值的挂机阵，按最弱一类的零漏率从低到高排列。攻略标签和有限样本无法证明实战稳定性。', '',
-    report.idleReviewIds.join('、') || '无', '', '## 阵容明细', '',
+  lines.push('', '### 全自动阵容明细', '',
     '造价以银币计，面板只计塔。三类波次分别列出零漏波数与总波数。', '',
     '| 编号 | 阵容 | 总造价 | 面板 | 普通波 | 随机 BOSS | 关底 BOSS | 结果 |', '|---|---|---:|---:|---:|---:|---:|---|');
   for (const row of layouts)
