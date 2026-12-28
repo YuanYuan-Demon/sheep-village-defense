@@ -26,12 +26,14 @@ function fixture() {
   return { board, caps, cells };
 }
 
-test('原精调起点在校准引擎中已全样本零漏，组合算子仍可生成合法墙转塔与升级', async () => {
+test('卡西村原精调起点保留完整基线，组合算子可生成合法墙转塔与升级', async () => {
   const { board, caps, cells } = fixture();
   const original = structuredClone(cells);
   const candidate = { ...board, cells, limits: caps };
   const report = await S.evaluateLayout(candidate);
-  assert.deepEqual([report.stats.wins, report.randomBoss.stats.wins, report.boss.stats.wins], [512, 128, 64]);
+  assert.deepEqual([report.stats.wins, report.randomBoss.stats.wins, report.boss.stats.wins], [510, 128, 64]);
+  assert.deepEqual([report.stats.leaks, report.stats.leakHP], [2, 430]);
+  assert.deepEqual([report.stats.pending, report.randomBoss.stats.pending, report.boss.stats.pending], [0, 0, 0]);
   assert.deepEqual([report.stats.waves, report.randomBoss.stats.waves, report.boss.stats.waves], [512, 128, 64]);
   assert.equal(B.budget(cells).total, 21502);
   const variants = SolverNeighborhoods.budgetVariants;
@@ -54,20 +56,25 @@ test('原精调起点在校准引擎中已全样本零漏，组合算子仍可�
   assert.deepEqual(cells, original);
 });
 
-test('剩余预算精调修复未达标的随机BOSS样本，三类完整复测不退步', async (t) => {
+// Preserve both historical F3 levels. Level 40 now covers ordinary failures
+// only. At level 39 the same wave prefix also exercises a random boss loss.
+for (const [level, cost, wins, ordinaryHP, bossHP] of [
+  [40, 21275, [510, 128, 64], 532, 0],
+  [39, 21054, [508, 127, 64], 1473, 780],
+]) test(`卡西村 F3 等级 ${level} 的剩余预算精调修复漏出，三类完整复测不退步`, async (t) => {
   const { board, caps, cells } = fixture();
-  // The unchanged former fixture now passes all 704 samples and would skip
-  // polishBudget. Lower only one tower level in the test fixture; restoring
-  // that level is known to be feasible without changing the budget or goals.
-  cells.F3.level = 40;
+  cells.F3.level = level;
   const before = structuredClone(cells);
   const candidate = { ...board, cells, limits: caps };
   const original = await S.evaluateLayout(candidate);
-  assert.deepEqual([original.stats.wins, original.randomBoss.stats.wins, original.boss.stats.wins], [511, 127, 64]);
+  assert.deepEqual([original.stats.wins, original.randomBoss.stats.wins, original.boss.stats.wins], wins);
+  assert.deepEqual([original.stats.leakHP, original.randomBoss.stats.leakHP], [ordinaryHP, bossHP]);
+  assert.deepEqual([original.stats.pending, original.randomBoss.stats.pending, original.boss.stats.pending], [0, 0, 0]);
   assert.deepEqual([original.stats.waves, original.randomBoss.stats.waves, original.boss.stats.waves], [512, 128, 64]);
-  assert.equal(B.budget(cells).total, 21275);
+  assert.equal(B.budget(cells).total, cost);
   t.mock.method(LayoutSolver, 'search', async () => ({ board: candidate, tested: 1 }));
   const result = await S.search({ ...board, limits: caps }, caps, .99);
+  assert.ok(result.tested > 1);
   assert.ok(result.review.stats.wins >= 511, JSON.stringify(result.review));
   assert.equal(result.review.randomBoss.stats.wins, 128);
   assert.equal(result.review.boss.stats.wins, 64);
