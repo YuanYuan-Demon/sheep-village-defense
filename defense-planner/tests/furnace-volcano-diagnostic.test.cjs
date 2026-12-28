@@ -23,7 +23,7 @@ test('相同正式首个随机BOSS样本的五组诊断均结算、无速降狼�
   // Sample 0 leaks the reborn child unless both effects are active.
   assert.ok(rows.every(r=>r.waveDigest===rows[0].waveDigest && !r.noRoute));
   assert.deepEqual(rows.map(r=>[r.bossLeaks,r.leaks,r.groups.daomu6.bossLeakHP]),
-    [[1,1,823996],[1,1,823996],[1,1,555039],[0,0,0],[0,0,0]]);
+    [[1,1,823996],[1,1,823996],[1,1,486423],[0,0,0],[0,0,0]]);
   for (const [i,r] of rows.entries()) {
     assert.deepEqual(r.leaksByWolf, i < 3 ? {daomu6X:1} : {});
     assert.equal(r.leakHP, r.groups.daomu6.bossLeakHP);

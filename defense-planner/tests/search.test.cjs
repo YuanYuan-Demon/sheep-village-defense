@@ -544,8 +544,8 @@ test('较强的两秒毒失效后恢复弱毒，且每秒只扣一次血', () =>
     roster[1].damage = 40;
   });
   const ticks = events.filter((event) => event.source === 'poison');
-  assert.deepEqual(ticks.slice(0, 3).map(({ frame, damage }) => [frame, damage]), [[25, 20], [50, 10], [75, 10]]);
-  assert.equal(ticks.at(-1).frame, 275);
+  assert.deepEqual(ticks.map(({ frame, damage }) => [frame, damage]),
+    Array.from({ length: 12 }, (_, i) => [(i + 1) * 25, i < 2 ? 20 : 10]));
 });
 
 test('隐身期间普通塔无法攻击，光镶仍可命中', () => {

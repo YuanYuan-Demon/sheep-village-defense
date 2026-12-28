@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { traceWave } = require('../src/simulation/battle-trace.ts');
 const { prepareTraceReview: review } = require('../src/evaluation/formal-review.ts');
+const { bossFocusForSample } = require('../scripts/player-calibration.ts');
 const B = Battle, S = Stability;
 const furnace = require('../layouts/烈焰熔炉-玩家-严谨挂机-144w.json');
 const tree = require('../layouts/香树镇-玩家-严谨挂机-914w.json');
@@ -38,10 +39,36 @@ test('烈焰熔炉关底复用正式配置，最终击杀不是漏狼', () => {
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, baseline);
-  assert.equal(report.result.frames, 19867);
+  assert.equal(report.result.frames, 19733);
   assert.equal(report.exitLeaks.length, 0);
   assert.equal(report.pending.length, 0);
   assert.ok(events.some(event => event.type === 'defeat' && event.boss));
+});
+
+test('烈焰熔炉样本 1 的在途弹、隐身期间毒伤和解除后首发可以分别追踪', () => {
+  const { plan, waves } = review(furnace, 'randomBoss', 2);
+  const { order, config } = waves[1];
+  const events = [];
+  const options = { ...config, selectFocus: bossFocusForSample(1) };
+  const result = B.simulate(plan, order, { ...options, traceProjectiles: true,
+    onEvent(e) { if (e.frame <= 667) events.push(e); } });
+  assert.deepEqual(result, B.simulate(plan, order, options));
+  assert.equal(result.pending, 0);
+  const boss = events.find(e => e.type === 'spawn' && e.id === 'daomu1').wolf;
+  const hide = events.find(e => e.type === 'cast' && e.wolf === boss && e.skill === 'invisible');
+  assert.deepEqual([hide.frame, hide.invisibleUntil], [503, 650]);
+  const shot = events.find(e => e.type === 'projectile-state' && e.tower === 'B7' &&
+    e.target === boss && e.frame === 499 && e.age === 1);
+  const impact = events.find(e => e.type === 'impact' && e.projectile === shot.projectile);
+  assert.deepEqual([impact.frame, impact.age, impact.wolf], [508, 10, 10]);
+  assert.notEqual(impact.wolf, boss);
+  const hidden = events.filter(e => e.wolf === boss && e.frame >= hide.frame && e.frame < hide.invisibleUntil);
+  assert.ok(hidden.some(e => e.source === 'splash' && e.tower === 'B8' && e.frame === 550));
+  assert.ok(hidden.some(e => e.source === 'poison' && e.frame === 575 && e.damage === 837));
+  const ordinary = new Set(plan.roster.filter(t => !t.lanes && !t.flash && !t.lightning).map(t => t.key));
+  const first = events.find(e => e.type === 'fire' && !e.combo && e.wolf === boss &&
+    ordinary.has(e.tower) && e.frame >= hide.frame);
+  assert.deepEqual([first.frame, first.tower], [667, 'B3']);
 });
 
 test('香树镇随机BOSS正式抽样前缀及结果一致', async () => {
@@ -81,8 +108,8 @@ test('无有效路径事件与实际抵达出口区分，保留原仿真计数',
 // Retain the original seeds, and exercise direct and reborn exits with
 // each barrier setting. Sample numbers here and in the CLI are zero based.
 for (const [index, seed, barriers, leaks, leakHP, initialHP, bossHP, leakFrame] of [
-  [24, 1068461546, false, 3, 187195, 215022, 32525, 1401],
-  [49, 3208074489, false, 2, 221563, 279528, 94473, 1320],
+  [35, 3056299319, false, 3, 82582, 215022, 43604, 1431],
+  [49, 3208074489, false, 4, 488656, 279528, 94473, 1320],
   [3, 3826732731, true, 1, 56383, 279528, 56383, 1712],
 ]) test(`烈焰熔炉随机BOSS样本 ${index} 直接漏出而未转生，追踪保留全部出口事件`, () => {
   const { plan, waves } = review(barriers ? furnace : { ...furnace, barrierCells: [] }, 'randomBoss', index + 1);
@@ -110,11 +137,15 @@ for (const [index, seed, barriers, leaks, leakHP, initialHP, bossHP, leakFrame] 
   assert.equal(report.pending.length, 0);
 });
 
-for (const [index, seed, barriers, leakHP, damageTaken, frames] of [
+for (const [index, seed, barriers, leakHP, damageTaken, frames, otherLeaks = []] of [
   [0, 950843062, true, 823996, 143603, [1387, 1510, 1510, 1945]],
   [5, 1720606978, true, 918380, 49219, [1327, 1450, 1450, 1648]],
   [7, 1225815750, true, 830094, 137505, [1725, 1850, 1850, 2139]],
   [9, 992513336, true, 730718, 236881, [1255, 1380, 1380, 1819]],
+  // The corrected poison clock changes the crowd ahead of the BOSS. Keep
+  // sample 24 including every non-BOSS exit, plus sample 35 for a direct leak.
+  [24, 1068461546, false, 922823, 44776, [1442, 1565, 1565, 1676],
+    [[1477, 32351], [1796, 83285], [1901, 67579]]],
   [30, 2800466516, false, 965232, 2367, [1212, 1335, 1335, 1377]],
 ]) test(`烈焰熔炉随机BOSS样本 ${index} 转生漏出具有可关联的父子事件链`, () => {
   const { plan, waves } = review(barriers ? furnace : { ...furnace, barrierCells: [] }, 'randomBoss', index + 1);
@@ -123,10 +154,11 @@ for (const [index, seed, barriers, leakHP, damageTaken, frames] of [
   const events = [];
   const report = traceWave(plan, wave.order, wave.config, { interval: 0, write: event => events.push(event) });
   assert.deepEqual(report.result, B.simulate(plan, wave.order, wave.config));
-  assert.equal(report.result.leaks, 1);
-  assert.equal(report.result.leakHP, leakHP);
+  assert.equal(report.result.leaks, 1 + otherLeaks.length);
+  assert.deepEqual(report.exitLeaks.filter(e => !e.boss).map(e => [e.frame, e.hp]), otherLeaks);
+  assert.equal(report.result.leakHP, leakHP + otherLeaks.reduce((sum, [, hp]) => sum + hp, 0));
   assert.equal(report.result.bossLeaks, 1);
-  assert.equal(report.exitLeaks.length, 1);
+  assert.equal(report.exitLeaks.length, 1 + otherLeaks.length);
   assert.equal(report.routeLeaks.length, 0);
   const leak = report.exitLeaks.find(event => event.boss);
   const child = events.find(event => event.type === 'spawn' && event.wolf === leak.wolf);
@@ -164,15 +196,24 @@ test('香树镇关底固定样本的隐身狼、复活狼和全部漏出单位�
   assert.equal(report.result.leaks, 2);
   assert.equal(report.exitLeaks.length, 2);
   assert.equal(report.routeLeaks.length, 0);
-  assert.equal(report.result.leakHP, 183687);
+  assert.equal(report.result.leakHP, 182280);
   // At the nonzero minimum range H2 must release wolf 3 and find a new target.
   const boundary = events.find(e => e.type === 'fire' && e.tower === 'H2' && e.frame === 1374);
   assert.equal(boundary.wolf, 5);
-  assert.equal(report.result.frames, 7150);
+  assert.equal(report.result.frames, 7122);
   assert.equal(report.pending.length, 0);
+  // H1 reapplies four-second poison after the frame 775 tick. The last
+  // dose on frame 875 is the first damage event missing in the old trace.
+  const poisonTarget = events.find(e => e.type === 'spawn' && e.id === 'wushengl_Z').wolf;
+  assert.deepEqual(events.filter(e => e.type === 'damage' && e.wolf === poisonTarget &&
+    e.frame >= 775 && e.frame <= 875 && (e.source === 'poison' || e.tower === 'H1'))
+    .map(e => [e.frame, e.source, e.damage]), [
+    [775, 'poison', 5723], [775, 'direct', 7630], [800, 'poison', 5723],
+    [825, 'poison', 5723], [850, 'poison', 5723], [875, 'poison', 5723],
+  ]);
   // The integrated simulation is a reproducible ledger, not Flash ground truth.
   const expected = [
-    { id:'wushengl_Z', initial:200000, hp:121912, frame:2014, heal:240000, damage:440119, death:[1486], revive:[[1685,120000]], overkill:2031 },
+    { id:'wushengl_Z', initial:200000, hp:120505, frame:2014, heal:240000, damage:445156, death:[1475], revive:[[1675,120000]], overkill:5661 },
     { id:'yemanl_Z', initial:250000, hp:61775, frame:2497, heal:448083, damage:636308, death:[], revive:[], overkill:0 },
   ];
   for (const [index, leak] of report.exitLeaks.entries()) {

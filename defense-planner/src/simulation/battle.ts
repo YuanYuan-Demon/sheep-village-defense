@@ -568,7 +568,7 @@ const api = (() => {
         if (hasCasters) legacySummon(wolf, frame);
         moveWolf(wolf, frame);
         if (wolf.hp <= 0) continue;
-        if (hasCurse || poisonTick || thermalTick || decayTick && wolf.castStatusTime > 0) {
+        if (hasCurse || thermalTick || decayTick && (wolf.castStatusTime > 0 || wolf.poison.length > 0)) {
           settleWolfStatuses(wolf, frame, poisonTick, thermalTick);
         }
         if (skillTick && !wolf.cloneOf && !(wolf.descent && wolf.descentHeight > 0)
