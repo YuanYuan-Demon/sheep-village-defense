@@ -35,7 +35,7 @@ node defense-planner/scripts/battle-trace.ts --layout "defense-planner/layouts/�
 ```
 
 - **玩家挂机判定**　[正式索引](layouts/玩家布局总索引.md)中标注挂机或可挂的阵容按普通波 512 场评估。至少 507 场零漏达到 99% 的复测阈值。`idleMetTarget` 只用于该组，其他用途返回 `null`。复核队列按普通波零漏率升序排列，BOSS 失利或数据缺失不改变顺序。
-- **手操模拟**　开启后只对上述挂机阵额外复跑可用的随机 BOSS 128 场和关底 64 场。`manualBoss` 单列策略和两类结果，关闭或不适用时为 `null`。每个游戏秒最多点名一次，优先选择可见且剩余路程最短的 BOSS，包括仍具 BOSS 身份的转生体。并列时选列表首个。第 i 个样本从第 `i % 25` 帧开始检查，每 25 帧检查一次，编号从 0 开始。未模拟玩家反应、机关、换宝石或引狼。点名频率是实验假设。
+- **手操模拟**　开启后只对上述挂机阵额外复跑可用的随机 BOSS 128 场和关底 64 场。`manualBoss` 单列策略和两类结果，关闭或不适用时为 `null`。每个游戏秒最多点名一次，优先选择可见且剩余路程最短的 BOSS，包括仍具 BOSS 身份的转生体。并列时选列表首个。第 i 个样本从第 `i % 25` 帧开始检查，每 25 帧检查一次，编号从 0 开始。未模拟玩家反应、机关、换宝石或引狼。点名频率是实验假设。仿真先将合法点名写入各塔，普通攻击冷却结束时才复核射程和目标资格。预览显示当前可以瞄准的塔数。
 - **全自动对照**　所有正式阵仍保留 `ordinary`、`randomBoss`、`boss` 的原始全自动结果。`metTarget` 沿用三类阈值，普通波至少 99%，两类 BOSS 全胜。缺项记为 `null`，不推定手操能过。零漏须全部结算且无漏狼。求解器目标和网页默认自动评估不变。
 
 工作流的 `player-calibration-report` 提供 Markdown 和 JSON。分片和汇总都记录 `manualBossEnabled`，九个分片必须使用相同设置。汇总格式版本 2 中，`idleOutcomes` 和 `idleReviewIds` 对应玩家挂机，`outcomes`、`scopes` 和 `totals` 对应全自动对照。两种造价分列。漏狼数与未结算波数可能重叠。
@@ -90,7 +90,7 @@ npm run benchmark -- --case kaxi-22k-large --mode review --repeat 3
 
 从仓库根目录执行 `node defense-planner/scripts/player-calibration.ts --case 22-01` 复测普通波、随机 BOSS 和关底。网页端请重新导入 [144w 布局](layouts/烈焰熔炉-玩家-严谨挂机-144w.json)，旧存档不自动推断火山位置。该布局按攻略截图登记三座火山占格，保留左下空位。网页和正式复测默认只计占地。详见[修正前后结果和单因素实验](../docs/validation/烈焰熔炉144w校准.md)。
 
-单独运行 `node defense-planner/scripts/furnace-volcano-diagnostic.ts --mode ordinary --samples 512` 可按相同波序对比关闭、仅燃烧、仅封塔和两者合用。随机 BOSS 用 `--mode randomBoss --samples 128`，关底用 `--mode boss --samples 64`。两类 BOSS 均可加 `--manual-boss`。三座火山实例来自截图与配置推定，结果只供[火山校准](../docs/validation/烈焰熔炉144w校准.md#火山主动效果校准)。
+单独运行 `node defense-planner/scripts/furnace-volcano-diagnostic.ts --mode ordinary --samples 512` 可按相同波序对比关闭、仅燃烧、仅封塔和两者合用。随机 BOSS 用 `--mode randomBoss --samples 128`，关底用 `--mode boss --samples 64`。两类 BOSS 均可加 `--manual-boss`。盗墓老大专项另支持 [逐帧点名与取消隐身对照](../docs/validation/烈焰熔炉144w校准.md#复现点名对照)。三座火山实例来自截图与配置推定，结果只供[火山校准](../docs/validation/烈焰熔炉144w校准.md#火山主动效果校准)。
 
 ## Battle Trace 战斗事件追踪（诊断）
 

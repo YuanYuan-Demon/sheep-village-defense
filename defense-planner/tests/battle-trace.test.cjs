@@ -165,7 +165,10 @@ test('香树镇关底固定样本的隐身狼、复活狼和全部漏出单位�
   assert.equal(report.exitLeaks.length, 2);
   assert.equal(report.routeLeaks.length, 0);
   assert.equal(report.result.leakHP, 183687);
-  assert.equal(report.result.frames, 8474);
+  // At the nonzero minimum range H2 must release wolf 3 and find a new target.
+  const boundary = events.find(e => e.type === 'fire' && e.tower === 'H2' && e.frame === 1374);
+  assert.equal(boundary.wolf, 5);
+  assert.equal(report.result.frames, 7150);
   assert.equal(report.pending.length, 0);
   // The integrated simulation is a reproducible ledger, not Flash ground truth.
   const expected = [

@@ -1,14 +1,27 @@
 # Flash 正射程炮塔索敌边界复原
 
-基线 main `ab1e473bba11feccdb1c74eeab0c758257443db3`。从 GitHub 重新读取 MainClass.swf 969585 字节，424 SWF 标签、413 ABC；校验 CWS 解压长度及 Adler-32，使用仓库 ABC 解析器，未独立重算 SHA-256。
+初次复原基线 main `ab1e473bba11feccdb1c74eeab0c758257443db3`。从 GitHub 重新读取 MainClass.swf 969585 字节，424 SWF 标签、413 ABC；校验 CWS 解压长度及 Adler-32，使用仓库 ABC 解析器，未独立重算 SHA-256。
 
 | 原版方法 | 字节码 | 规则 |
 | --- | --- | --- |
 | Monster.distance | 45–63 | 欧氏中心距离转 int，减目标宽度/3，再转 int |
 | Wave.getNearestMonster | 401–430、473–497 | 新单目标距离严格大于最小射程、包含最大射程；仅更小距离替换，等距保留 aliveList 首个 |
 | Wave.getNearestMonsterList | 370–398、424–495 | 列表两端严格排除，按整数距离升序，等距保留先出现者 |
-| Monster.isInternally | 365–408 | 保留目标严格小于最大射程，最小射程非零时包含下界 |
+| Monster.isInternally | 365–408 | 保留目标严格小于最大射程，最小射程非零时严格大于下界，零时跳过下界判断 |
 | Tower.checkFire / 内部方法79 | 622、748、1035、1415 / 52、94、115 | 普通保留目标走 isInternally，分裂和光镶列表走各自查询，普通首次选择单目标 |
+
+## 点名与保留时机修正
+
+[原版回归断言](../../defense-planner/tests/flash-tower-targeting.test.cjs)核对了以下调用链。
+
+- `Monster.mouseClick` 在 381–390 用 `isInvincible(false)` 拒绝隐身或无敌目标。通过后在 396 清除脱锁标记，409 调用 `allTowerAiming`。
+- `GameMap.allTowerAiming` 在 29–64 遍历整张塔表并直接写入 `Tower.target`。该字段是 Monster 类型的普通槽位。距离只决定点击当下的界面反馈，冷却中的塔可以在目标进入射程后开火。
+- `Tower.checkFire` 在 301 执行已到期的连击回调，561–569 在普通冷却未结束时返回。分裂和普通开火分别在 765、1319 调用保留判断。普通连击使用已保存的回调目标，波动连击从当前目标计算方向。
+- `Monster.isInternally` 在 399–402 比较整数距离和非零下界。距离不大于下界时跳到 408，返回 false。此前把等号误算为可保留。最小射程为 0 时走 394 的提前返回，仍允许重叠目标。
+
+[受控样本](../../defense-planner/tests/tower-combat.test.cjs)分别覆盖封塔、冷却、隐身、无效点击、重新索敌及连击。[烈焰熔炉与香树镇对照](烈焰熔炉144w校准.md#盗墓老大隐身与手操点名)保留了新增失败和自动评估的变化。
+
+## 初次复原范围
 
 修复正射程塔目标范围及锁定判断，光镶仍无最小距离，旧目标符合保留规则时即使新列表为空也可开火。未变更地空/隔离/隐身/瞬态传送资格、手动点名、嘲讽优先级、isAwayAim 生命周期、负射程波动塔、分裂额外目标从列表 splice(-1,1) 的边界特例、连击时序、塔级冷却计数或 RNG。不得把专项距离校准等同全索敌复原。
 
