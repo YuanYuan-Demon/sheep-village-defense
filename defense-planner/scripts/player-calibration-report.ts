@@ -56,7 +56,7 @@ function checkStats(stats: Stats | null, expected: number, id: string, mode: Rev
     label + ' inconsistent frame counts');
 }
 
-function checkLayout(row: Layout, entry: PlayerEntry) {
+function checkLayout(row: Layout, entry: PlayerEntry, manualBossEnabled: boolean) {
   const { id } = entry;
   const { scenario, cells } = readFixture(entry);
   const map = maps[scenario.map], { missing } = describeBossWave(map);
@@ -68,7 +68,7 @@ function checkLayout(row: Layout, entry: PlayerEntry) {
   const expected = { type: 'layout-review', status: 'completed', ...entry, map: scenario.map, score: scenario.score,
     cost: total, panelCost, requested: counts, seed: reviewSeeds.ordinary.toString(16).padStart(8, '0'),
     randomBossSeed: reviewSeeds.randomBoss, bossSeed: reviewSeeds.boss, terminationPolicy: 'adaptive',
-    unavailable, missingBossData: missing };
+    unavailable, missingBossData: missing, manualBossEnabled };
   for (const key of Object.keys(expected) as (keyof typeof expected)[])
     assert.deepEqual(row[key], expected[key], id + '/' + key);
   assert(Number.isFinite(row.elapsedMs) && row.elapsedMs >= 0, id + '/elapsedMs');
@@ -77,7 +77,7 @@ function checkLayout(row: Layout, entry: PlayerEntry) {
   checkStats(row.boss, unavailable.boss ? 0 : counts.bossSamples, id, 'boss');
   assert.equal(row.metTarget, meetsCalibrationTarget(row.ordinary, row.randomBoss, row.boss), id + '/metTarget');
   assert.equal(row.idleMetTarget, meetsIdleTarget(entry.scope, row.ordinary), id + '/idleMetTarget');
-  if (entry.scope === 'reported-idle') {
+  if (manualBossEnabled && entry.scope === 'reported-idle') {
     assert(row.manualBoss && row.manualBoss.policy === manualBossPolicy, id + '/manualBoss');
     checkStats(row.manualBoss.randomBoss, row.randomBoss?.waves ?? 0, id + '/manualBoss', 'randomBoss');
     checkStats(row.manualBoss.boss, row.boss?.waves ?? 0, id + '/manualBoss', 'boss');
@@ -106,6 +106,7 @@ export function collectReport(input: string, commit: string) {
   const entries = readEntries();
   const environment = { commit, dirty: false, node: process.version, platform: process.platform, arch: process.arch };
   const byId = new Map<string, Layout>();
+  let manualBossEnabled: boolean | undefined;
   const files = Array.from({ length: shards }, (_, i) => 'player-calibration-' + (i + 1) + '.jsonl');
   assert.deepEqual(fs.readdirSync(input).filter(f => /^player-calibration-\d+\.jsonl$/.test(f)).sort(), files,
     'Expected exactly nine player calibration shards');
@@ -119,18 +120,22 @@ export function collectReport(input: string, commit: string) {
       try { return JSON.parse(line); }
       catch (cause) { throw Error(file + ' invalid JSON at line ' + (i + 1), { cause }); }
     });
+    const enabled: unknown = rows[0]?.manualBossEnabled;
+    assert(typeof enabled === 'boolean', file + ' manualBossEnabled');
+    manualBossEnabled ??= enabled;
     assert.deepEqual(rows[0], { type: 'environment', ...environment, shard, total: entries.length,
-      selected, requested: counts }, file + ' environment');
+      selected, requested: counts, manualBossEnabled }, file + ' environment');
     assert.deepEqual(rows.at(-1), { type: 'shard-summary', shard, selected, completed: selected, errors: 0 },
       file + ' incomplete shard');
     for (const [offset, entry] of batch.entries()) {
       const row: Layout = rows[offset + 1];
       assert.equal(row?.id, entry.id, file + ' expected ' + entry.id + ' at line ' + (offset + 2));
-      checkLayout(row, entry);
+      checkLayout(row, entry, manualBossEnabled);
       byId.set(row.id, row);
     }
   }
   assert.equal(byId.size, entries.length, 'Incomplete player layout index');
+  assert(manualBossEnabled !== undefined);
   const layouts = entries.map(entry => byId.get(entry.id)!);
   const scopes = [...new Set(entries.map(row => row.scope))].sort().map(scope => {
     const rows = layouts.filter(row => row.scope === scope);
@@ -141,7 +146,7 @@ export function collectReport(input: string, commit: string) {
   const idleReviewIds = idle.filter(r => r.idleMetTarget === false)
     .sort((a, b) => a.ordinary.wins - b.ordinary.wins || a.id.localeCompare(b.id)).map(r => r.id);
   const idleOutcomes = { passed: idle.filter(r => r.idleMetTarget).length, failed: idleReviewIds.length };
-  return { schema: 2, ...environment, shards, requested: counts, outcomes: outcomes(layouts), scopes, idleOutcomes,
+  return { schema: 2, ...environment, shards, requested: counts, manualBossEnabled, outcomes: outcomes(layouts), scopes, idleOutcomes,
     totals: { ordinary: totals(layouts, 'ordinary'), randomBoss: totals(layouts, 'randomBoss'), boss: totals(layouts, 'boss') },
     idleReviewIds, layouts };
 }
@@ -156,7 +161,7 @@ function verdict(row: Layout) {
 }
 
 export function renderMarkdown(report: Report) {
-  const { layouts, outcomes: result } = report;
+  const { layouts, outcomes: result, manualBossEnabled } = report;
   const ratio = (s: Stats | null) => s ? s.wins + '/' + s.waves : '—';
   const lines = [
     '# 玩家阵容复测', '',
@@ -164,15 +169,18 @@ export function renderMarkdown(report: Report) {
     report.shards + ' 个分片共 ' + layouts.length + ' 份阵容。攻略挂机阵中，' + report.idleOutcomes.passed +
       ' 份普通波达到 99% 零漏阈值，' + report.idleOutcomes.failed + ' 份待复核。零漏要求没有漏狼且全部结算。', '',
     '## 玩家挂机阵', '',
-    '挂机只评普通波。随机和关底 BOSS 均可手操，默认每个游戏秒最多点名一次可见且离出口最近的 BOSS。' +
-      '首个点名检查帧为样本下标对 25 取余。手操模拟和全自动对照都不影响挂机判定。缺项用长横线标记。', '',
-    '| 编号 | 阵容 | 普通波挂机 | 挂机判定 | 随机 BOSS 手操模拟 | 关底 BOSS 手操模拟 |',
-    '|---|---|---:|---|---:|---:|',
+    '挂机只评普通波。' + (manualBossEnabled
+      ? '已开启 BOSS 手操模拟。每个游戏秒最多点名一次可见且离出口最近的 BOSS，首个检查帧为样本下标对 25 取余。' +
+        '手操模拟和全自动对照都不影响挂机判定。缺项用长横线标记。'
+      : 'BOSS 手操模拟已关闭。两类 BOSS 的自动成绩见下方全自动对照。'), '',
+    '| 编号 | 阵容 | 普通波挂机 | 挂机判定 |' + (manualBossEnabled ? ' 随机 BOSS 手操模拟 | 关底 BOSS 手操模拟 |' : ''),
+    '|---|---|---:|---|' + (manualBossEnabled ? '---:|---:|' : ''),
   ];
   for (const row of layouts) {
-    if (!row.manualBoss) continue;
-    lines.push('| ' + [row.id, row.title.replaceAll('|', '\\|'), ratio(row.ordinary),
-      row.idleMetTarget ? '达到阈值' : '待复核', ratio(row.manualBoss.randomBoss), ratio(row.manualBoss.boss)].join(' | ') + ' |');
+    if (row.scope !== 'reported-idle') continue;
+    const cells = [row.id, row.title.replaceAll('|', '\\|'), ratio(row.ordinary), row.idleMetTarget ? '达到阈值' : '待复核'];
+    if (row.manualBoss) cells.push(ratio(row.manualBoss.randomBoss), ratio(row.manualBoss.boss));
+    lines.push('| ' + cells.join(' | ') + ' |');
   }
   lines.push('', '## 挂机阵复核顺序', '',
     '仅按普通波零漏率从低到高排列，BOSS 波缺项也可复核。有限样本无法证明实战稳定性。', '',

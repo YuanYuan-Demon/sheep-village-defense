@@ -6,7 +6,7 @@ import { execFile, execFileSync } from 'node:child_process';
 import { promisify, parseArgs } from 'node:util';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { parseIndex, counts, manualBossPolicy, meetsIdleTarget, bossFocusForSample } from './player-calibration.ts';
+import { parseIndex, counts, manualBossOption, manualBossArgs, manualBossPolicy, meetsIdleTarget, bossFocusForSample } from './player-calibration.ts';
 import type { PlayerEntry, LayoutFixture } from './player-calibration.ts';
 import { hash, canonical, outcome } from './battle-determinism.ts';
 import type { Environment } from './battle-determinism.ts';
@@ -23,7 +23,8 @@ type Task = SampleInterval & { id: string; mode: ReviewMode; inputs: string[]; m
 type Checkpoint = SampleInterval & { id: string; mode: ReviewMode; manifestHash: string; rows: PairRow[]; checksum: string };
 type Metadata = ReturnType<typeof prepare>['metadata'];
 type Manifest = { schema: number; commit: string; toolHash: string; environment: Environment; counts: typeof counts;
-  chunkSize: number; terminationPolicy: string; layouts: (PlayerEntry & { families: Record<ReviewMode, Metadata> })[] };
+  chunkSize: number; terminationPolicy: string; manualBossEnabled: boolean;
+  layouts: (PlayerEntry & { families: Record<ReviewMode, Metadata> })[] };
 type FamilySummary = { requested: number; available: number; unavailable: Metadata['unavailable']; seed: Metadata['seed']; control: string;
   completed: number; complete: boolean; static: ReturnType<typeof summarize>; dynamic: ReturnType<typeof summarize> };
 const modeNames = ['ordinary', 'randomBoss', 'boss'] as const;
@@ -45,7 +46,7 @@ export function selectEntries<T extends { id: string }>(entries: T[], cases?: st
     throw Error('Unknown or duplicate --case ID');
   return ids.map(id => entries.find(e => e.id === id)!);
 }
-function loadEngine(root: string) {
+function loadEngine(root: string, manualBossEnabled: boolean) {
   const git = (args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
   const commit = git(['rev-parse', 'HEAD']);
   if (git(['status', '--porcelain', '--untracked-files=all'])) throw Error('Engine worktree must be clean');
@@ -56,7 +57,7 @@ function loadEngine(root: string) {
   const S = requireEngine(fs.existsSync(stability) ? stability : path.join(planner, 'src/evaluation/stability.js')) as typeof import('../src/evaluation/stability.ts').default;
   if (!B.pathModes?.includes('dynamic') || !S.prepareTraceReview) throw Error('Unsupported engine');
   const entries = parseIndex(fs.readFileSync(path.join(planner, 'layouts', '玩家布局总索引.md'), 'utf8'));
-  return { root, planner, commit, B, S, entries, git };
+  return { root, planner, commit, B, S, entries, git, manualBossEnabled };
 }
 export function prepare(engine: ReturnType<typeof loadEngine>, entry: PlayerEntry, mode: ReviewMode) {
   const { B, S, planner } = engine;
@@ -71,7 +72,7 @@ export function prepare(engine: ReturnType<typeof loadEngine>, entry: PlayerEntr
   if (review.waves.length !== modes[mode] && !(review.waves.length === 0 && review.unavailableReason))
     throw Error('Unexpected sample count: ' + entry.id + '/' + mode);
   if (!review.waves.length && mode === 'ordinary') throw Error('Missing ordinary waves');
-  const control = entry.scope === 'reported-idle' && mode !== 'ordinary' ? manualBossPolicy : 'auto';
+  const control = engine.manualBossEnabled && entry.scope === 'reported-idle' && mode !== 'ordinary' ? manualBossPolicy : 'auto';
   // The click phase depends on the absolute sample, including after resume.
   const inputs = review.waves.map(({ order, config }, sample) => control === 'auto'
     ? hash({ board, order, config }) : hash({ board, order, config, control, sample }));
@@ -165,7 +166,7 @@ export function reportFor(manifest: Manifest, tasks: readonly Task[], cache: Rea
   const total = tasks.reduce((sum, t) => sum + t.end - t.start, 0);
   const completed = [...cache.values()].reduce((sum, rows) => sum + rows.length, 0);
   return { schema: 2, commit: manifest.commit, environment: manifest.environment,
-    manifestHash: hash(manifest), total, completed, remaining: total - completed,
+    manualBossEnabled: manifest.manualBossEnabled, manifestHash: hash(manifest), total, completed, remaining: total - completed,
     completeLayouts: layouts.filter(l => l.complete).length, layouts };
 }
 export function markdown(report: ReturnType<typeof reportFor>) {
@@ -174,7 +175,9 @@ export function markdown(report: ReturnType<typeof reportFor>) {
   return ['# 固定玩家布局配对验收', '', 'Engine: ' + report.commit,
     '配对样本: ' + report.completed + '/' + report.total + '；完整布局: ' +
       report.completeLayouts + '/' + report.layouts.length, '',
-    '攻略挂机只看完整普通波。手操模拟每个游戏秒最多点名一次可见且离出口最近的 BOSS。两种寻路使用相同的操作规则。', '',
+    '攻略挂机只看完整普通波。' + (report.manualBossEnabled
+      ? '已开启 BOSS 手操模拟。两种寻路对挂机阵都按每个游戏秒最多一次的频率点名可见且离出口最近的 BOSS。'
+      : 'BOSS 手操模拟已关闭。两种寻路均使用全自动战斗。'), '',
     '| ID | 布局 | BOSS 操作 | 普通零漏 | 随机BOSS零漏 | 关底零漏 |',
     '|---|---|---|---:|---:|---:|',
     ...report.layouts.map(l => '| ' + l.id + ' | ' + l.title.replace(/\|/g, '\\|') + ' | ' +
@@ -186,10 +189,10 @@ async function main(argv = process.argv.slice(2)) {
   const { values: v } = parseArgs({ args: argv, options: {
     'engine-root': { type: 'string', default: defaultRoot }, out: { type: 'string' },
     jobs: { type: 'string', default: String(Math.max(1, Math.floor(os.availableParallelism() * .75))) },
-    case: { type: 'string' }, worker: { type: 'string' }, 'max-chunks': { type: 'string' },
+    case: { type: 'string' }, worker: { type: 'string' }, 'max-chunks': { type: 'string' }, ...manualBossOption,
   } });
   const root = fs.realpathSync(path.resolve(v['engine-root']));
-  const engine = loadEngine(root);
+  const engine = loadEngine(root, v['manual-boss']);
   if (v.worker) {
     const [id, mode, a, b, commit] = v.worker.split(':');
     const entry = engine.entries.find(e => e.id === id);
@@ -202,7 +205,7 @@ async function main(argv = process.argv.slice(2)) {
   }
   const jobs = Number(v.jobs);
   if (!Number.isSafeInteger(jobs) || jobs < 1 || jobs > 256 || !v.out)
-    throw Error('Use --out <external-directory> [--jobs N] [--case ID,ID] [--engine-root path]');
+    throw Error('Use --out <external-directory> [--jobs N] [--case ID,ID] [--engine-root path] [--manual-boss]');
   const maxChunks = v['max-chunks'] === undefined ? Infinity : Number(v['max-chunks']);
   if (maxChunks !== Infinity && (!Number.isSafeInteger(maxChunks) || maxChunks < 1) || v['max-chunks'] !== undefined && maxChunks === Infinity)
     throw Error('Invalid --max-chunks');
@@ -219,7 +222,7 @@ async function main(argv = process.argv.slice(2)) {
     const manifest: Manifest = { schema: 1, commit: engine.commit, toolHash: hash([filename, path.join(directory, 'player-calibration.ts'), path.join(directory, 'battle-determinism.ts')]
       .map(f => fs.readFileSync(f, 'utf8'))),
       environment: { node: process.version, v8: process.versions.v8, platform: process.platform, arch: process.arch },
-      counts, chunkSize, terminationPolicy: 'adaptive',
+      counts, chunkSize, terminationPolicy: 'adaptive', manualBossEnabled: engine.manualBossEnabled,
       layouts: engine.entries.map(e => ({ ...e, families: Object.fromEntries(modeNames
         .map(mode => [mode, prepare(engine, e, mode).metadata])) as Record<ReviewMode, Metadata> })) };
     const manifestFile = path.join(out, 'manifest.json');
@@ -255,7 +258,8 @@ async function main(argv = process.argv.slice(2)) {
         const t = queue[next++];
         try {
           const { stdout } = await runChild(process.execPath, [filename, '--engine-root', root,
-            '--worker', [t.id, t.mode, t.start, t.end, engine.commit].join(':')], { maxBuffer: 4 * 1024 * 1024 });
+            '--worker', [t.id, t.mode, t.start, t.end, engine.commit].join(':'), ...manualBossArgs(engine.manualBossEnabled)],
+            { maxBuffer: 4 * 1024 * 1024 });
           const rows = JSON.parse(stdout) as PairRow[];
           const cp = { manifestHash, id: t.id, mode: t.mode, start: t.start, end: t.end,
             rows, checksum: hash(rows) };
@@ -276,7 +280,7 @@ async function main(argv = process.argv.slice(2)) {
         throw Error('Engine worktree changed during run; do not use these results');
       const report = publish();
       console.log(JSON.stringify({ commit: report.commit, completed: report.completed, remaining: report.remaining,
-        completeLayouts: report.completeLayouts, output: out }));
+        manualBossEnabled: report.manualBossEnabled, completeLayouts: report.completeLayouts, output: out }));
       if (failure) throw failure;
       if (stopped) process.exitCode = 130;
     } finally {

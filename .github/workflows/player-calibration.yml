@@ -2,6 +2,12 @@ name: Player layout calibration
 
 on:
   workflow_dispatch:
+    inputs:
+      manual_boss:
+        description: '对玩家挂机阵额外模拟随机 BOSS 和关底 BOSS 手操'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -35,10 +41,13 @@ jobs:
         shell: bash
         env:
           SHARD: ${{ matrix.shard }}
+          MANUAL_BOSS: ${{ inputs.manual_boss }}
         run: |
           set -o pipefail
           temp_dir=$(cygpath -u "$RUNNER_TEMP")
-          node defense-planner/scripts/player-calibration.ts --shard "$SHARD/9" | tee "$temp_dir/player-calibration-$SHARD.jsonl"
+          args=(--shard "$SHARD/9")
+          if [[ "$MANUAL_BOSS" == "true" ]]; then args+=(--manual-boss); fi
+          node defense-planner/scripts/player-calibration.ts "${args[@]}" | tee "$temp_dir/player-calibration-$SHARD.jsonl"
       - name: Archive layout results
         if: always()
         uses: actions/upload-artifact@v7

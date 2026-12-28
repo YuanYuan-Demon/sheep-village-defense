@@ -53,13 +53,14 @@ test('同一攻略挂机阵的两种寻路共用手操策略，只在两类 BOSS
   const B=require('../src/simulation/battle.ts');
   const S=require('../src/evaluation/stability.ts');
   const calls=[];
-  const engine={planner:require('node:path').resolve(__dirname,'..'),S,B:{...B,
+  const engine={manualBossEnabled:true,planner:require('node:path').resolve(__dirname,'..'),S,B:{...B,
     simulate(_plan,order,config) {
       calls.push([config.pathMode,config.selectFocus]);
       return {leaks:0,bossLeaks:0,pending:0,termination:'complete'};
     },
   }};
-  const families={};
+  const autoEngine={...engine,manualBossEnabled:false};
+  const families={},autoFamilies={};
   for(const mode of ['ordinary','randomBoss','boss']) {
     const meta=prepare(engine,entry,mode).metadata;
     families[mode]=meta;
@@ -67,7 +68,13 @@ test('同一攻略挂机阵的两种寻路共用手操策略，只在两类 BOSS
     assert.equal(meta.control,assisted?manualBossPolicy:'auto');
     const automatic=prepare(engine,{...entry,scope:'manual'},mode).metadata;
     assert.equal(automatic.control,'auto');
+    autoFamilies[mode]=prepare(autoEngine,entry,mode).metadata;
+    assert.deepEqual(autoFamilies[mode],automatic);
     assert.equal(meta.inputs[0]===automatic.inputs[0],!assisted);
+    calls.length=0;
+    evaluateChunk(autoEngine,entry,mode,16,32);
+    assert.equal(calls.length,32);
+    assert.ok(calls.every(([,fn])=>fn===undefined));
     calls.length=0;
     evaluateChunk(engine,entry,mode,16,32);
     assert.equal(calls.length,32);
@@ -81,8 +88,14 @@ test('同一攻略挂机阵的两种寻路共用手操策略，只在两类 BOSS
       assert.equal(fn,calls[i-i%2][1]);
     });
   }
-  const manifest={commit:'a'.repeat(40),layouts:[{...entry,families}]};
+  const manifest={commit:'a'.repeat(40),manualBossEnabled:true,layouts:[{...entry,families}]};
   const partial=reportFor(manifest,[],new Map());
+  const off=reportFor({...manifest,manualBossEnabled:false,layouts:[{...entry,families:autoFamilies}]},[],new Map());
+  assert.notEqual(off.manifestHash,partial.manifestHash);
+  assert.equal(off.manualBossEnabled,false);
+  assert.match(markdown(off),/BOSS 手操模拟已关闭/);
+  assert.match(markdown(off),/22-01 .*\| 自动 \|/);
+  assert.equal(partial.manualBossEnabled,true);
   assert.deepEqual(partial.layouts[0].idleMetTarget,{static:null,dynamic:null});
   assert.match(markdown(partial),/22-01 .*手操模拟/);
   const task={id:entry.id,mode:'ordinary',key:'ordinary',start:0,end:512};

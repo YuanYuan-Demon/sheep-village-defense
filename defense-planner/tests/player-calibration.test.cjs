@@ -58,7 +58,8 @@ test('固定全样本复测不改预算、布局或缺项判定', async () => {
   assert.equal(result.metTarget, null);
   assert.deepEqual(result.unavailable, { randomBoss: 'no-random-boss', boss: 'missing-boss-data' });
   const idle={id:'22-01',scope:'reported-idle'};
-  const missing=await reviewLayout(idle,fixture,B,S);
+  const missing=await reviewLayout(idle,fixture,B,S,{manualBossEnabled:true});
+  assert.equal(missing.manualBossEnabled,true);
   assert.equal(missing.idleMetTarget,true);
   assert.equal(missing.metTarget,null);
   assert.equal(missing.manualBoss.randomBoss,null);
@@ -68,14 +69,23 @@ test('固定全样本复测不改预算、布局或缺项判定', async () => {
   await assert.rejects(reviewLayout({ id: '01-01' }, fixture, B, { ...S, evaluateLayout: async () => ({ stats: { waves: 511 } }) }), /Incomplete/);
 });
 
-test('手操复测拒绝更换基线种子或少跑 BOSS 样本', async()=>{
+test('默认不触发手操，开启后只复跑挂机阵且拒绝换种子或少跑 BOSS 样本', async()=>{
   const fixture={schema:2,scenario:{map:'m',score:1},cells:{},limits:{}};
   const B={budget:()=>({total:0,panelCost:0}),maps:{m:{randomBoss:['boss'],boss:[]}}};
   const S={canEvaluate:()=>({}),validateCandidate:()=>true,evaluateLayout:async()=>({
     stats:{waves:512,wins:512},randomBoss:{seed:123,stats:{waves:128,wins:0}},boss:{stats:null,missing:[]},
   })};
+  const idle={scope:'reported-idle'};
+  const automatic=await reviewLayout(idle,fixture,B,S);
+  assert.equal(automatic.manualBossEnabled,false);
+  assert.equal(automatic.manualBoss,null);
+  assert.equal(automatic.idleMetTarget,true);
+  assert.equal(automatic.randomBoss.wins,0);
+  const nonIdle=await reviewLayout({scope:'manual'},fixture,B,S,{manualBossEnabled:true});
+  assert.equal(nonIdle.manualBossEnabled,true);
+  assert.equal(nonIdle.manualBoss,null);
   for(const [seed,length] of [[124,128],[123,127]]) {
     const prepareTraceReview=()=>({seed,waves:Array(length),unavailableReason:null});
-    await assert.rejects(reviewLayout({scope:'reported-idle'},fixture,B,{...S,prepareTraceReview}),/Mismatched manual review/);
+    await assert.rejects(reviewLayout(idle,fixture,B,{...S,prepareTraceReview},{manualBossEnabled:true}),/Mismatched manual review/);
   }
 });
