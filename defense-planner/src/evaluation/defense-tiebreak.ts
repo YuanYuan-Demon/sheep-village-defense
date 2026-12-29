@@ -6,6 +6,7 @@ import type { Checkpoint, ReviewReport } from './formal-review.ts';
 import { sampleRandomBossWaves } from './wave-sampling.ts';
 
 const batchSize = sampleDefaults.randomBossSamples;
+const marginCap = 10;
 const firstSeed = 0xa968fa00; // Separate from training, validation and formal review.
 type Reviewed = { board: EvaluationBoard; review: ReviewReport; cost: number };
 export type Finalist<T> = { entry: T; batchMs: number };
@@ -26,6 +27,16 @@ export function nominate<T extends Reviewed>(pool: Finalist<T>[], entry: T, best
   if (pool.length > 4) pool.length = 4;
 }
 
+// A formal winner already at the margin cap has less to gain from extra
+// batches. Keep searching for a cheaper winner until one batch plus slack.
+export function decisionTime<T extends Reviewed>(pool: Finalist<T>[], started: number, deadline: number): number {
+  if (pool.length < 2) return Infinity;
+  const earliest = started + (deadline - started) * .75;
+  if (pool[0].entry.review.randomBoss.stats!.margin < marginCap) return earliest;
+  const batchMs = pool.reduce((sum, finalist) => sum + finalist.batchMs, 0);
+  return batchMs ? Math.max(earliest, deadline - batchMs * 1.15) : earliest;
+}
+
 // Estimate a common batch from observed mixed review time. When time is
 // scarce keep fewer opponents, or leave the remainder to ordinary search.
 export function fitFinalists<T>(pool: Finalist<T>[], remainingMs: number): T[] {
@@ -41,7 +52,9 @@ export function fitFinalists<T>(pool: Finalist<T>[], remainingMs: number): T[] {
   return entries;
 }
 
-function compare(a: Score, b: Score) {
+function compare(a: Score, b: Score, batches: number) {
+  // Never pay more for a margin difference alone when both won every wave.
+  if (a.perfect === batches && b.perfect === batches) return a.cost - b.cost || b.tailMargin - a.tailMargin;
   return b.perfect - a.perfect || b.wins - a.wins || b.tailMargin - a.tailMargin || a.cost - b.cost;
 }
 
@@ -61,7 +74,7 @@ export async function breakTie<T extends Reviewed>(entries: T[], check: Checkpoi
       for (const trial of trials) {
         const margins: number[] = [];
         const stats = await trial.run(waves, tick, undefined, undefined, (_, test) => {
-          margins.push(test.pending || test.leaks ? 0 : Math.max(0, Math.min(10, test.minMargin)));
+          margins.push(test.pending || test.leaks ? 0 : Math.max(0, Math.min(marginCap, test.minMargin)));
         });
         completed.push({ trial, stats, margins });
       }
@@ -85,7 +98,7 @@ export async function breakTie<T extends Reviewed>(entries: T[], check: Checkpoi
     for (const trial of trials) {
       const tail = trial.margins.sort((a, b) => a - b).slice(0, count);
       trial.score.tailMargin = tail.reduce((sum, value) => sum + value, 0) / count;
-      if (compare(trial.score, winner.score) < 0) winner = trial;
+      if (compare(trial.score, winner.score, batches) < 0) winner = trial;
     }
   }
   const summary: TieBreak = { candidates: entries.length, batches, batchSize, simulatedWaves,

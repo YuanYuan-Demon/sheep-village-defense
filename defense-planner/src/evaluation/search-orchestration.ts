@@ -19,7 +19,7 @@ import type { EvaluationBoard, BudgetCaps, SampleLimits, RouteRequirements } fro
 import { sampleDefaults, prepareEvaluator, prepareReview, reviewSeeds } from './formal-review.ts';
 import type { Review, ReviewReport, ReviewMode, Checkpoint, ReviewPrefix, ReviewBatch } from './formal-review.ts';
 import type { EvaluationStats, WinCount } from './evaluation-stats.ts';
-import { nominate, fitFinalists, breakTie } from './defense-tiebreak.ts';
+import { nominate, decisionTime, fitFinalists, breakTie } from './defense-tiebreak.ts';
 import type { Finalist, TieBreak } from './defense-tiebreak.ts';
 import { defenseObjective, weakestMode, compareCandidates, compareEconomy, reviewModes, compareReviewed, noWinRegression,
   improvesReviewed, improvesRefinement, screeningModes, cannotImprove, reviewOrder, compareKeys, residualThreat, residualRates } from './defense-objective.ts';
@@ -571,7 +571,7 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
     }
     if (adaptive && !economy && prefix) {
       nominate(finalists, entry, best, prefix.elapsed[1]);
-      if (finalists.length >= 2) decideAt = started + (deadline - started) * .75;
+      decideAt = decisionTime(finalists, started, deadline);
     }
     return best === entry;
   }

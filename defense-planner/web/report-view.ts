@@ -130,7 +130,7 @@ export function renderResult(report: DisplayReport, state: Plan, document: Docum
       line('实际仿真波数：训练 ' + formatNumber(trainingWaves) + ' · 复测 ' + formatNumber(reviewWaves));
       const tie = report.timed.tieBreak;
       if (tie) {
-        line('全胜阵换波决胜 · ' + tie.candidates + ' 阵共模拟 ' + formatNumber(tie.simulatedWaves) + ' 波，另计于正式复测之外');
+        line('全胜阵换波决胜 · ' + tie.candidates + ' 阵共模拟 ' + formatNumber(tie.simulatedWaves) + ' 波，与正式复测分开计数');
         if (tie.batches) {
           const { selected, original, batches, batchSize } = tie;
           line('每批 ' + batchSize + ' 场随机 BOSS 混合波 · 入选阵整批全胜 ' + selected.perfect + ' / ' + batches

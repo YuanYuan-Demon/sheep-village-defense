@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const S = require('../src/evaluation/stability.ts');
 const B = require('../src/simulation/battle.ts');
 const LayoutSolver = require('../src/optimizer/solver.ts');
-const { fitFinalists } = require('../src/evaluation/defense-tiebreak.ts');
+const { decisionTime, fitFinalists } = require('../src/evaluation/defense-tiebreak.ts');
 const { reviewSeeds } = require('../src/evaluation/formal-review.ts');
 const cells = level => ({ C2: { type: 'shaota', level } });
 
@@ -19,7 +19,7 @@ function fixture(t, { opponent = [2], stop = 257, extra = () => ({}), formal = (
   const time = { now: 0, stages: [], waves: [], calls: 0 };
   t.mock.method(performance, 'now', () => time.now);
   t.mock.method(B, 'simulate', (plan, order, config) => {
-    const level = plan.board.cells.C2.level;
+    const level = (plan.board.cells.C2 ?? plan.board.cells.D2).level;
     let result;
     if (time.now < 750) {
       result = formal(level, time.calls++, config);
@@ -33,7 +33,7 @@ function fixture(t, { opponent = [2], stop = 257, extra = () => ({}), formal = (
     return { leaks: 0, pending: 0, leakHP: 0, frames: 12, minMargin: level, ...result };
   });
   t.mock.method(LayoutSolver, 'evolve', async (candidate, _, rules, check, verify) => {
-    for (const level of opponent) await verify({ ...candidate, cells: cells(level) });
+    for (const other of opponent) await verify({ ...candidate, cells: typeof other === 'number' ? cells(other) : other });
     time.now = 749;
     await check();
     time.now = 750;
@@ -99,21 +99,39 @@ test('整批全胜次数优先于总胜场，再比较总胜场，未结算计�
   assert.deepEqual(result.board.cells, cells(2));
 });
 
-test('最多保留原阵和三个高余量对手，余量截顶，平局取低价', async t => {
+test('入围阵换波全部获胜，不为提高余量增加造价', async t => {
+  const { run } = fixture(t, { stop: 513, extra: level => ({ minMargin: level === 1 ? 1 : 10 }) });
+  const { board, timed } = await run();
+  assert.equal(timed.tieBreak.batches, 2);
+  assert.equal(timed.tieBreak.selected.perfect, 2);
+  assert.equal(timed.tieBreak.changed, false);
+  assert.deepEqual(board.cells, cells(1));
+});
+
+test('换波均全胜且同价时，优先保留尾部余量更高的阵', async t => {
+  const other = { D2: cells(1).C2 };
+  const { run } = fixture(t, { opponent: [other], extra: (_, i) => ({ minMargin: i < 128 ? 1 : 2 }) });
+  const { board, timed } = await run();
+  assert.equal(timed.tieBreak.changed, true);
+  assert.equal(timed.tieBreak.original.cost, timed.tieBreak.selected.cost);
+  assert.deepEqual(board.cells, other);
+});
+
+test('最多保留原阵和三个高余量对手，同样漏一场时余量截顶，平局取低价', async t => {
   const { run, time } = fixture(t, { opponent: [2, 3, 4, 5, 6], stop: 513,
-    extra: level => ({ minMargin: level === 1 ? 9 : 10 + level }) });
+    extra: (level, i) => ({ leaks: +(i % 128 === 127), minMargin: level === 1 ? 9 : 10 + level }) });
   const result = await run();
   assert.deepEqual([...new Set(time.waves.map(w => w.level))], [1, 6, 5, 4]);
-  assert.equal(result.timed.tieBreak.selected.tailMargin, 10);
+  assert.equal(result.timed.tieBreak.selected.tailMargin, 60 / 7);
   assert.deepEqual(result.board.cells, cells(4));
 });
 
 test('只看最差 5% 的平均余量，换入便宜阵后仍可重选原阵', async t => {
   const { run } = fixture(t, { initial: 2, opponent: [1],
-    extra: (level, i) => ({ minMargin: level === 2 ? 4 : i < 7 ? 1 : 9 }) });
+    extra: (level, i) => ({ leaks: +(i % 128 === 127), minMargin: level === 2 ? 4 : i < 7 ? 1 : 9 }) });
   const result = await run();
-  assert.equal(result.timed.tieBreak.original.tailMargin, 1);
-  assert.equal(result.timed.tieBreak.selected.tailMargin, 4);
+  assert.equal(result.timed.tieBreak.original.tailMargin, 6 / 7);
+  assert.equal(result.timed.tieBreak.selected.tailMargin, 24 / 7);
   assert.deepEqual(result.board.cells, cells(2));
 });
 
@@ -122,6 +140,15 @@ test('取消决胜透传异常，不提交本次复测缓存', async t => {
   const { run, session } = fixture(t, { extra: () => { cancel.abort(); return {}; } });
   await assert.rejects(run(cancel.signal), { name: 'AbortError' });
   assert.deepEqual(session, {});
+});
+
+test('正式第一名的混合波最小余量达到上限才延后决胜，仍保留一批用时和缓冲', () => {
+  const item = (margin, batchMs = 50) => ({ entry: { review: { randomBoss: { stats: { margin } } } }, batchMs });
+  assert.equal(decisionTime([item(10)], 100, 1100), Infinity);
+  assert.equal(decisionTime([item(9), item(12)], 100, 1100), 850);
+  assert.equal(decisionTime([item(10), item(8)], 100, 1100), 985);
+  assert.equal(decisionTime([item(12), item(10, 200)], 100, 1100), 850);
+  assert.equal(decisionTime([item(12, 0), item(10, 0)], 100, 1100), 850);
 });
 
 test('剩余时间不足时缩小入围池，不可跳过原第一名', () => {
