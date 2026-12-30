@@ -21,6 +21,20 @@ export function bodyDistance(x: number, y: number, target: { x: number; y: numbe
   return Math.trunc(Math.trunc(distance(x, y, target.x, target.y) * 1000) - target.data.width / 3);
 }
 
+// Each truncation in bodyDistance can shorten the edge distance by less
+// than one subunit. Only discard targets beyond both allowances. Keep the
+// original hypot and both integer conversions for every possible hit.
+export function bodyReach(maximum: number, width: number): number {
+  return (maximum + width / 3 + 2) / 1000;
+}
+
+export function boundedBodyDistance(x: number, y: number, target: { x: number; y: number; data: { width: number } }, maximum: number): number {
+  const dx = x - target.x, dy = y - target.y;
+  const reach = bodyReach(maximum, target.data.width);
+  if (dx * dx + dy * dy > reach * reach) return Infinity;
+  return bodyDistance(x, y, target);
+}
+
 // Tower.distance uses a fixed 700-subunit width, including for inactive towers.
 export function towerDistance(x: number, y: number, tower: { x: number; y: number }): number {
   return Math.trunc(distance(x, y, tower.x, tower.y) * 1000) - 350;

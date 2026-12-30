@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { createTowerCombat, targetRange, piercingDirection, piercingGridDistance, canFocus } = require('../src/simulation/tower-combat.ts');
 const { gemEffects } = require('../src/simulation/tower-attributes.ts');
+const { bodyDistance, boundedBodyDistance } = require('../src/simulation/grid-geometry.ts');
 const wolf=(index=0,extra={})=>({index,x:1,y:0,hp:100,bottom:0,height:.8,data:{width:0},airborne:false,flying:false,invisibleUntil:0,tauntUntil:0,...extra});
 const tower=(extra={})=>({key:'A1',x:0,y:0,...gemEffects('shaota',1),range:3,minRange:0,lanes:null,damage:10,height:1,
   cooldownBudget:2500,cooldownLeft:0,cooldownRate:100,ready:0,cloudUntil:0,slowf:null,target:null,...extra});
@@ -60,6 +61,79 @@ test('lightning retains the first equal distance and truncates damage after each
   const primary=wolf(0,{x:1}),a=wolf(1,{x:2,y:1}),b=wolf(2,{x:2,y:-1});
   const t=tower({lightning:true,bounceCount:2,bounceRate:.5}),h=harness([primary,a,b],[t]);
   h.fireTowers(0);assert.deepEqual(h.hits,[[0,10,1,0],[1,5,1,0],[2,2,1,0]]);
+});
+
+test('距离粗筛保留两次取整后可能命中的目标，含零半径和负距离', () => {
+  for (const width of [0, 599, 600, 601, 850, 1500, 2200]) {
+    for (const maximum of [0, 1, 1000, 3000, 5150]) {
+      for (const step of [-2, -1, 0, .01, .9999, 1, 1.5, 1.9999, 2, 5]) {
+        const d = (maximum + width / 3 + step) / 1000;
+        for (const [x, y] of [[d, 0], [.6 * d, .8 * d]]) {
+          const target = { x, y, data: { width } };
+          const edge = bodyDistance(0, 0, target);
+          const actual = boundedBodyDistance(0, 0, target, maximum);
+          assert.equal(actual <= maximum, edge <= maximum);
+          if (edge <= maximum) assert.equal(actual, edge);
+        }
+      }
+    }
+  }
+});
+
+test('单目标取首次最小整数距离，多目标保留主目标并按出场顺序处理等距副目标', () => {
+  const targets = [wolf(7,{x:1.0009}), wolf(3,{x:1.0001}), wolf(5,{x:2}), wolf(4,{x:1.5})];
+  const single = tower(), multi = tower({extraTargets:2, target:targets[2]});
+  const h = harness(targets,[single,multi]);
+  h.fireTowers(0);
+  assert.deepEqual(h.shots,[[7,0],[5,0],[7,0],[3,0]]);
+  assert.equal(single.target,targets[0]);
+  assert.equal(multi.target,targets[2]);
+});
+
+test('逐格索敌与全量扫描一致，覆盖符号位、超员、超宽、越界和逐帧换格', () => {
+  function run(grid) {
+    const targets = Array.from({length:32}, (_,i) => wolf(70+i,{x:11,y:7}));
+    const last = targets.at(-1);
+    Object.assign(last,{x:3.5009,y:0,data:{width:1500}});
+    const towers = [
+      tower(), tower({flash:true}), tower({extraTargets:2}),
+      tower({range:-.006,lanes:[{dx:1,dy:0,length:5.5}]}),
+      tower({lightning:true,bounceCount:1,bounceRate:.8}),
+      ...Array.from({length:10}, (_,i) => tower({x:i,y:4,range:1.75})),
+    ];
+    towers.forEach((t,i) => { t.key = 't' + i; });
+    const h = harness(targets,towers,{grid});
+    const states = [];
+    function frame(n) {
+      for (const t of towers) t.cooldownLeft = 0;
+      h.fireTowers(n);
+      states.push(towers.map(t => [t.target?.index, t.taunt?.index, t.cooldownLeft]));
+    }
+    frame(0);
+    assert.equal(towers[0].target,last);
+    last.x = 9;
+    targets.push(wolf(105,{x:1}));
+    frame(1);
+    assert.equal(towers[0].target.index,105);
+    targets.pop().hp = 0;
+    Object.assign(last,{x:4.1,data:{width:3600}});
+    frame(2);
+    assert.equal(towers[0].target,last);
+    Object.assign(last,{x:-1,data:{width:0}});
+    frame(3);
+    Object.assign(last,{x:2.51,y:1,tauntUntil:6});
+    towers[0].taunt = last;
+    Object.assign(targets[0],{x:1,y:0});
+    Object.assign(targets[1],{x:1,y:1});
+    frame(4);
+    targets.splice(0,2);
+    last.x = 8;
+    frame(5);
+    assert.equal(towers[0].taunt,null);
+    assert.equal(towers[0].target,null);
+    return {states,shots:h.shots,hits:h.hits,events:h.events,decays:h.decays};
+  }
+  assert.deepEqual(run({width:12,height:8}), run(undefined));
 });
 
 test('lightning jumps to the inclusive body edge on another layer and skips unavailable targets',()=>{

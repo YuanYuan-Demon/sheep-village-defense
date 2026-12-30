@@ -51,7 +51,7 @@ const prefixSize = (p?: ReviewPrefix) => p?.partial?.reduce((sum, m) => sum + (m
 async function reviewScope(board: EvaluationBoard, caps: SearchCaps) {
   // Bump the engine revision on simulation, sampling or policy changes. The
   // generated catalog and terrain are compared exactly, including custom maps.
-  const data = JSON.stringify(['engine-1', 'automatic', 'static', 'adaptive', BattleData,
+  const data = JSON.stringify(['engine-2', 'automatic', 'static', 'adaptive', BattleData,
     board.width, board.height, board.terrain, board.entry, board.exit, board.barrierCells,
     board.scenario.map, board.scenario.score, reviewSeeds, caps.samples ?? sampleDefaults.samples,
     caps.randomBossSamples ?? sampleDefaults.randomBossSamples, caps.bossSamples ?? sampleDefaults.bossSamples]);

@@ -1,7 +1,7 @@
 import BattleData from '../data/data.js';
 import { addShift, createShiftMotion, toSub } from './shift-motion.ts';
 import { dynamicPaths } from './dynamic-paths.ts';
-import { directions, cellKey, position, distance, bodyDistance, towerDistance, faces, outside } from './grid-geometry.ts';
+import { directions, cellKey, position, distance, boundedBodyDistance, towerDistance, faces, outside } from './grid-geometry.ts';
 import { terrainAt, canBuild, canWalk, canFly, terrainLandmarks } from './terrain.ts';
 import { routeLayer, shortestRoute, manualRoute, groundGraph, routeGraph, findRoutes, findRoute, walkSegments } from './route-graph.ts';
 import { towers, supports, towerTypes, wallCost, towerCost, budget, inAura, gemEffects, availableGems, piercingLanes, prepareTowerRoster } from './tower-attributes.ts';
@@ -116,7 +116,7 @@ const api = (() => {
       // fixtures, not by prepared production towers.
       const cooldownBudget = tower.cooldownRate !== undefined && tower.cooldown === Math.ceil(2500 / rate)
         ? 2500 : Math.max(0, Math.round(tower.cooldown * rate));
-      return { ...tower, cooldownRate: rate, cooldownBudget, cooldownLeft: 0,
+      return { combo: null, taunt: null, focus: null, ...tower, cooldownRate: rate, cooldownBudget, cooldownLeft: 0,
         ready: phase, target: null, extraShots: 0, cloudUntil: 0, slowf: null };
     });
     const cloudTargets: BattleCloudTower[] = inactiveTowers?.length
@@ -125,6 +125,16 @@ const api = (() => {
     const activeWolves: BattleWolf[] = [];
     // Static no-route spawns consume a stable event/focus index, not an actor.
     const wolfSlots: (BattleWolf | undefined)[] = [];
+    // Drop retired actors between frames, never during a traversal that can
+    // append children. Keep reviving wolves in their original tie-break order.
+    // Death callbacks, auras, projectiles and UI IDs hold separate references.
+    function compactWolves() {
+      let kept = 0;
+      for (const wolf of activeWolves) {
+        if (wolf.hp > 0 || wolf.awaitingRevive) activeWolves[kept++] = wolf;
+      }
+      activeWolves.length = kept;
+    }
     const slowest = Math.min(wolves.xiaohuil.speed, ...order.map((id) => wolves[id].speed)) / 1000;
     const longestRoute = Math.max(...routes.ground.concat(routes.air).map((route) => route?.length ?? 0));
     const control = roster.some((tower) => tower.frostPower || tower.stunChance || tower.knockbackChance);
@@ -196,6 +206,9 @@ const api = (() => {
     const { fireTowers, focusWolf } = createTowerCombat<BattleWolf, BattleTower>({
       activeWolves, activeTowers, attack, fire, launchPiercing, roll, decaySlowf, onEvent,
       getWolf: index => wolfSlots[index],
+      // Terrain displacement is scheduled for a later movement step. On a
+      // manual board knockback can change positions between two tower shots.
+      grid: terrain ? board : undefined,
     });
 
     function roll(chance: number): boolean {
@@ -280,6 +293,11 @@ const api = (() => {
         casting: null, castStatusTime: 0, skillRandom: (combatSeed ^ Math.imul(wolfSlots.length + 1, 0x9e3779b9)) >>> 0,
         revives: data.revive?.[0] ?? 0,
         cloneOf: child?.cloneOf, cloneUntil: child?.cloneUntil,
+        // Keep the same fields on live actors across displacement, links,
+        // shields, splitting and revival. These are also read in hot loops.
+        shift: null, subX: undefined, subY: undefined, blocked: undefined, jostle: undefined,
+        awaitingRevive: false, awayAim: false, clones: undefined,
+        shields: null, soulLink: null, linkGeneration: undefined,
       };
       if (paths) {
         const landing = descending && !child ? paths.airbornePoint(wolf, nextLandingRandom, frame) : null;
@@ -407,7 +425,7 @@ const api = (() => {
       const [resist, range] = wolf.data.slowf!;
       for (const tower of activeTowers) {
         if (tower.slowf !== null) continue;
-        const edge = bodyDistance(tower.x, tower.y, wolf);
+        const edge = boundedBodyDistance(tower.x, tower.y, wolf, range);
         if (edge > range) continue;
         tower.slowf = 1 - resist;
         onEvent?.({ type: 'slowf-start', frame, tower: tower.key, wolf: wolf.index, factor: tower.slowf });
@@ -614,6 +632,7 @@ const api = (() => {
       if (alive === 0 && spawned === order.length) break;
       if (dying.length && frame % statusInterval === 0) settleDeaths(frame);
       if (alive === 0 && spawned === order.length) break;
+      if (activeWolves.length > alive) compactWolves();
       stepWolves(frame);
       const selected = interactive ? yield battleView(frame, focus)
         : selectFocus?.(battleView(frame));

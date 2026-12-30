@@ -1,5 +1,5 @@
-import { bodyDistance } from './grid-geometry.ts';
-import type { GridPosition } from './grid-geometry.ts';
+import { bodyReach, boundedBodyDistance, inside } from './grid-geometry.ts';
+import type { GridBounds, GridPosition } from './grid-geometry.ts';
 import type { PiercingLane } from './tower-attributes.ts';
 import type { DamageTower } from './damage-status.ts';
 
@@ -24,6 +24,8 @@ export type TowerCombatEvent =
   | { frame: number; type: 'focus'; wolf: number; towers: string[] };
 export type TowerCombatDependencies<W extends CombatTarget, T extends CombatTower<W>> = {
   activeWolves: readonly W[]; activeTowers: readonly T[];
+  // Only supply a grid if positions stay fixed during the tower phase.
+  grid?: GridBounds;
   getWolf?: (index: number) => W | undefined;
   attack: (wolf: W, damage: number, frame: number, tower: T, multiplier?: number) => void;
   fire: (tower: T, wolf: W, spread?: number) => void;
@@ -40,11 +42,12 @@ export function targetRange(tower: TargetingTower, wolf: CombatTarget, frame: nu
       || (tower.lightning && wolf.data.isolation)) return Infinity;
   // Monster.distance: integer sub-grid body-edge distance. New single
   // targets include the maximum; list queries and retained targets do not.
-  const range = bodyDistance(tower.x, tower.y, wolf);
-  const maximum = Math.round(tower.range * 1000), minimum = Math.round(tower.minRange * 1000);
+  const maximum = Math.round(tower.range * 1000);
+  const range = boundedBodyDistance(tower.x, tower.y, wolf, maximum);
   const strictMax = retained || tower.flash || tower.extraTargets;
   if (strictMax ? range >= maximum : range > maximum) return Infinity;
   // Monster.isInternally bypasses the inner edge only when rangeMin is zero.
+  const minimum = Math.round(tower.minRange * 1000);
   if (!tower.flash && (!retained || minimum !== 0) && range <= minimum) return Infinity;
   return range;
 }
@@ -85,10 +88,50 @@ export function canFocus(tower: TargetingTower, wolf: CombatTarget, frame: numbe
   return !tower.flash && Number.isFinite(targetRange(tower, wolf, frame, true));
 }
 
+// Invert the range query for large rosters. Cache possible shooters for
+// each visited cell, including its entire half-cell border. A bit describes
+// the wolf's current array position, never its persistent event ID.
+function createTargetIndex(grid: GridBounds, towers: readonly TargetingTower[]) {
+  const maxWidth = 1500; // half a cell after the width / 3 adjustment
+  const byCell: number[][] = [];
+  const masks = new Int32Array(towers.length);
+  function shooters(x: number, y: number) {
+    const indices: number[] = [];
+    for (let i = 0; i < towers.length; i++) {
+      const tower = towers[i];
+      if (tower.lanes) {
+        if (Math.round(tower.x) === x || Math.round(tower.y) === y) indices.push(i);
+        continue;
+      }
+      const dx = Math.max(0, Math.abs(tower.x - x) - .5);
+      const dy = Math.max(0, Math.abs(tower.y - y) - .5);
+      const reach = bodyReach(Math.round(tower.range * 1000), maxWidth);
+      if (dx * dx + dy * dy <= reach * reach) indices.push(i);
+    }
+    return indices;
+  }
+  return (wolves: readonly CombatTarget[]) => {
+    // Fall back to the entire list if a single actor cannot be indexed.
+    if (wolves.length > 32) return;
+    masks.fill(0);
+    for (let i = 0; i < wolves.length; i++) {
+      const wolf = wolves[i];
+      if (wolf.hp <= 0) continue;
+      const x = Math.round(wolf.x), y = Math.round(wolf.y);
+      if (wolf.data.width > maxWidth || !inside(grid, x, y)) return;
+      const indices = byCell[y * grid.width + x] ??= shooters(x, y);
+      for (const tower of indices) masks[tower] |= 1 << i;
+    }
+    return masks;
+  };
+}
+
 export function createTowerCombat<W extends CombatTarget,T extends CombatTower<W>>({
-  activeWolves, activeTowers, attack, fire, launchPiercing, roll, decaySlowf, onEvent,
+  activeWolves, activeTowers, grid, attack, fire, launchPiercing, roll, decaySlowf, onEvent,
   getWolf = index => activeWolves[index],
 }: TowerCombatDependencies<W,T>) {
+  const indexTargets = grid && activeTowers.length >= 12 ? createTargetIndex(grid, activeTowers) : undefined;
+
   // Wave.getNearestMonster keeps the first equal integer distance. The
   // jump uses a 3000-unit edge range with no height filter. Bullet.aimAt
   // then moves bullet100 to the chosen focus and checks a zero-radius hit.
@@ -99,7 +142,7 @@ export function createTowerCombat<W extends CombatTarget,T extends CombatTower<W
     for (const other of activeWolves) {
       if (other.hp <= 0 || other.invincible || other.data.isolation || frame < other.invisibleUntil || hit.has(other)) continue;
       if (collision && (z < other.bottom || z > other.bottom + other.height)) continue;
-      const range = bodyDistance(origin.x, origin.y, other);
+      const range = boundedBodyDistance(origin.x, origin.y, other, collision ? 0 : 3000);
       if (range < nearest && range <= (collision ? 0 : 3000)) {
         nearest = range;
         chosen = other;
@@ -186,12 +229,14 @@ export function createTowerCombat<W extends CombatTarget,T extends CombatTower<W
     return true;
   }
 
-  function firePiercing(tower: T, frame: number): void {
+  function firePiercing(tower: T, frame: number, mask: number): void {
     if (!Number.isFinite(piercingGridDistance(tower, tower.target, frame, true))) {
       let nearest = Infinity;
       tower.focus = null;
       tower.target = null;
-      for (const wolf of activeWolves) {
+      for (let i = 0; i < activeWolves.length; i++) {
+        if (!(mask & (1 << i))) continue;
+        const wolf = activeWolves[i];
         const gap = piercingGridDistance(tower, wolf, frame);
         if (gap < nearest) {
           nearest = gap;
@@ -213,68 +258,88 @@ export function createTowerCombat<W extends CombatTarget,T extends CombatTower<W
     if (!fired) tower.cooldownLeft = cooldownLeft;
   }
 
-  function checkTowerFire(tower: T, frame: number): void {
-      if (frame < tower.cloudUntil) {
-        // Tower.rest disables checkFire, including callback and subtraction.
-        if (frame > 0 && frame - 1 < tower.ready) tower.ready++;
-        return;
+  // Retention has different edges from acquisition. A single-target tower
+  // only needs the first minimum on a miss, including ties after truncation.
+  // Flash and multi-target attacks still snapshot the list before any hit.
+  function acquire(tower: T, frame: number, mask: number) {
+    const retained = !tower.flash && tower.target && Number.isFinite(targetRange(tower, tower.target, frame, true));
+    const targets: { wolf: W; range: number }[] | null = tower.flash || tower.extraTargets ? [] : null;
+    if (retained && !targets) return null;
+    let nearest = Infinity, first: W | null = null;
+    for (let i = 0; i < activeWolves.length; i++) {
+      if (!(mask & (1 << i))) continue;
+      const wolf = activeWolves[i];
+      const range = targetRange(tower, wolf, frame);
+      if (!Number.isFinite(range)) continue;
+      if (range < nearest) {
+        nearest = range;
+        first = wolf;
       }
-      fireCombo(tower, frame);
-      // AS3 int assignment truncates the remaining counter after subtraction,
-      // not the rate first. An exhausted counter stays at zero while idle.
-      tower.cooldownLeft = Math.max(0, Math.trunc(tower.cooldownLeft - tower.cooldownRate * (tower.slowf ?? 1)));
-      if (frame < tower.ready || tower.cooldownLeft > 0) return;
-      if (tower.lanes) {
-        firePiercing(tower, frame);
-        return;
+      targets?.push({ wolf, range });
+    }
+    if (!tower.flash && !retained) {
+      tower.focus = null;
+      tower.target = first;
+    }
+    return targets;
+  }
+
+  function checkTowerFire(tower: T, frame: number, mask: number): void {
+    if (frame < tower.cloudUntil) {
+      // Tower.rest disables checkFire, including callback and subtraction.
+      if (frame > 0 && frame - 1 < tower.ready) tower.ready++;
+      return;
+    }
+    fireCombo(tower, frame);
+    // AS3 int assignment truncates the remaining counter after subtraction,
+    // not the rate first. An exhausted counter stays at zero while idle.
+    tower.cooldownLeft = Math.max(0, Math.trunc(tower.cooldownLeft - tower.cooldownRate * (tower.slowf ?? 1)));
+    if (frame < tower.ready || tower.cooldownLeft > 0) return;
+    if (!mask && !tower.target && !tower.taunt && !tower.focus) return;
+    if (tower.lanes) {
+      firePiercing(tower, frame, mask);
+      return;
+    }
+    const targets = acquire(tower, frame, mask);
+    if (tower.flash) {
+      if (!targets?.length) return;
+      onEvent?.({ frame, type: 'fire', tower: tower.key });
+      for (const { wolf } of targets) attack(wolf, tower.damage, frame, tower);
+      afterOrdinaryShot(tower, undefined, frame);
+      return;
+    }
+    if (tower.taunt && (tower.taunt.tauntUntil <= frame || !activeWolves.includes(tower.taunt)
+        || !Number.isFinite(targetRange(tower, tower.taunt, frame)))) {
+      tower.taunt = null;
+    }
+    const primary = tower.taunt ?? tower.target;
+    if (!primary) return;
+    onEvent?.({ frame, type: 'fire', tower: tower.key, wolf: primary.index });
+    if (tower.lightning) strike(tower, primary, frame);
+    else fire(tower, primary);
+    if (!tower.lightning && tower.scatterShots) {
+      for (let extra = 1; extra <= tower.scatterShots; extra++) {
+        fire(tower, primary, extra * 2 * Math.PI / (1 + tower.scatterShots));
       }
-      let comboTarget: W | undefined;
-      const targets = [];
-      for (const wolf of activeWolves) {
-        const range = targetRange(tower, wolf, frame);
-        if (Number.isFinite(range)) targets.push({ wolf, range });
+    } else if (targets) {
+      targets.sort((a, b) => a.range - b.range);
+      let remaining = tower.extraTargets;
+      for (const { wolf } of targets) {
+        if (wolf === primary) continue;
+        if (tower.lightning) strike(tower, wolf, frame);
+        else fire(tower, wolf);
+        if (--remaining === 0) break;
       }
-      if (tower.flash) {
-        if (!targets.length) return;
-        onEvent?.({ frame, type: 'fire', tower: tower.key });
-        for (const { wolf } of targets) attack(wolf, tower.damage, frame, tower);
-      } else {
-        targets.sort((a, b) => a.range - b.range);
-        if (!tower.target || !Number.isFinite(targetRange(tower, tower.target, frame, true))) {
-          tower.focus = null;
-          tower.target = targets[0]?.wolf ?? null;
-        }
-        if (tower.taunt && (tower.taunt.tauntUntil <= frame || !targets.some(({ wolf }) => wolf === tower.taunt))) {
-          tower.taunt = null;
-        }
-        const primary = tower.taunt ?? tower.target;
-        if (!primary) return;
-        onEvent?.({ frame, type: 'fire', tower: tower.key, wolf: primary.index });
-        comboTarget = primary;
-        if (tower.lightning) {
-          strike(tower, primary, frame);
-          if (tower.extraTargets) {
-            for (const { wolf } of targets.filter(({ wolf }) => wolf !== primary).slice(0, tower.extraTargets)) {
-              strike(tower, wolf, frame);
-            }
-          }
-        } else {
-          fire(tower, primary);
-          if (tower.scatterShots) {
-            for (let extra = 1; extra <= tower.scatterShots; extra++) {
-              fire(tower, primary, extra * 2 * Math.PI / (1 + tower.scatterShots));
-            }
-          } else if (tower.extraTargets) {
-            for (const { wolf } of targets.filter(({ wolf }) => wolf !== primary).slice(0, tower.extraTargets)) fire(tower, wolf);
-          }
-        }
-      }
-      afterOrdinaryShot(tower, comboTarget, frame);
+    }
+    afterOrdinaryShot(tower, primary, frame);
   }
 
   function fireTowers(frame: number): void {
-    for (const tower of activeTowers) {
-      checkTowerFire(tower, frame);
+    const masks = indexTargets?.(activeWolves);
+    for (let i = 0; i < activeTowers.length; i++) {
+      const tower = activeTowers[i];
+      // All bits set also covers the unindexed case with more than 32 actors.
+      checkTowerFire(tower, frame, masks?.[i] ?? -1);
       decaySlowf(tower, frame);
     }
   }
