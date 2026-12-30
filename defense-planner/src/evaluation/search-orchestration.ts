@@ -19,6 +19,8 @@ import type { EvaluationBoard, BudgetCaps, SampleLimits, RouteRequirements } fro
 import { sampleDefaults, prepareEvaluator, prepareReview, reviewSeeds } from './formal-review.ts';
 import type { Review, ReviewReport, ReviewMode, Checkpoint, ReviewPrefix, ReviewBatch } from './formal-review.ts';
 import type { EvaluationStats, WinCount } from './evaluation-stats.ts';
+import { nominate, decisionTime, fitFinalists, breakTie } from './defense-tiebreak.ts';
+import type { Finalist, TieBreak } from './defense-tiebreak.ts';
 import { defenseObjective, weakestMode, compareCandidates, compareEconomy, reviewModes, compareReviewed, noWinRegression,
   improvesReviewed, improvesRefinement, screeningModes, cannotImprove, reviewOrder, compareKeys, residualThreat, residualRates } from './defense-objective.ts';
 
@@ -39,7 +41,7 @@ type LegalEntry = { board: EvaluationBoard; routes: Routes; cost: number; quick?
 type ScreenedEntry = LegalEntry & { trial: EvaluationStats };
 type ReviewedEntry = { board: EvaluationBoard; routes?: Routes; cost: number; review: ReviewReport; failures: Failure[];
   source?: string; quick?: QuickInspection | number; focus?: Focus; trial?: EvaluationStats };
-type VerifiedEntry = ReviewedEntry & { key: string };
+type VerifiedEntry = ReviewedEntry & { key: string; saved?: SavedReview };
 type RefinementOperator = { propose: (entry: ReviewedEntry & {routes: Routes; quick: QuickInspection; focus: Focus}, round: number) => Iterable<EvaluationBoard> | Promise<Iterable<EvaluationBoard>> };
 type ReviewOutcome = 'complete' | 'screened' | 'duplicate' | 'invalid' | 'interrupted';
 type ReviewTrace = { outcome: ReviewOutcome };
@@ -51,7 +53,7 @@ const prefixSize = (p?: ReviewPrefix) => p?.partial?.reduce((sum, m) => sum + (m
 async function reviewScope(board: EvaluationBoard, caps: SearchCaps) {
   // Bump the engine revision on simulation, sampling or policy changes. The
   // generated catalog and terrain are compared exactly, including custom maps.
-  const data = JSON.stringify(['engine-2', 'automatic', 'static', 'adaptive', BattleData,
+  const data = JSON.stringify(['engine-4', 'automatic', 'static', 'adaptive', BattleData,
     board.width, board.height, board.terrain, board.entry, board.exit, board.barrierCells,
     board.scenario.map, board.scenario.score, reviewSeeds, caps.samples ?? sampleDefaults.samples,
     caps.randomBossSamples ?? sampleDefaults.randomBossSamples, caps.bossSamples ?? sampleDefaults.bossSamples]);
@@ -76,7 +78,8 @@ export type SearchProgress = (count: number, stage: string, detail?: Counters & 
 export type SearchStats = { initialLayouts: number; startingRoutes: number; iterations: number };
 export type SearchResult = { board: EvaluationBoard | null; review: ReviewReport | null; tested: number; improved?: number;
   searchStats?: SearchStats; retainedReference?: string | null;
-  timed?: Counters & { seconds: number; timedOut: boolean; reusedWaves?: number; resumableWaves?: number; profile?: SearchProfile; economy?: boolean; metTarget?: boolean } };
+  timed?: Counters & { seconds: number; timedOut: boolean; reusedWaves?: number; resumableWaves?: number;
+    profile?: SearchProfile; economy?: boolean; metTarget?: boolean; tieBreak?: TieBreak } };
 type FixedSearchResult = { board: EvaluationBoard | null; alternatives?: EvaluationBoard[]; tested: number; searchStats?: SearchStats };
 export type RemoteSearch = { search: (board: SearchBoard, caps: SearchCaps, target: number, checkpoint?: Checkpoint,
   progress?: SearchProgress, signal?: AbortSignal) => Promise<SearchResult> };
@@ -402,15 +405,28 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
   const meets = (entry?: VerifiedEntry) => Boolean(entry && !defenseObjective(reviewModes(entry.review), target).worst);
   let best: VerifiedEntry | undefined;
   let updateAt = started;
+  const decide = Symbol('全胜阵换波决胜');
+  const finalists: Finalist<VerifiedEntry>[] = [];
+  let decideAt = Infinity;
+  let contenders: VerifiedEntry[] = [];
+  let tieBreak: TieBreak | undefined;
 
   function check() {
     signal?.throwIfAborted();
     const now = performance.now();
     if (now >= deadline) throw expired;
+    if (now >= decideAt) {
+      decideAt = Infinity;
+      const entries = fitFinalists(finalists, deadline - now);
+      if (entries.length >= 2) {
+        contenders = entries;
+        throw decide;
+      }
+    }
     const wait = checkpoint?.();
     if (now < updateAt || !progress) return wait;
     updateAt = now + 250;
-    return Promise.resolve(wait).then(() => progress(counters.rounds, '持续搜索', {
+    return Promise.resolve(wait).then(() => progress(counters.rounds, contenders.length ? '全胜阵换波决胜' : '持续搜索', {
       ...counters, remaining: Math.ceil((deadline - now) / 1000),
     }));
   }
@@ -433,7 +449,7 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
     const others = references.filter(({ cells }) => !keys.has(layoutKey(cells)));
     references.splice(0, references.length, ...recovered.map(({ cells }) => ({ cells })), ...others);
   }
-  let saved: SavedReview | undefined, pending: SavedReview | undefined;
+  let pending: SavedReview | undefined;
   let reusedWaves = 0, estimatedMs = 0;
   const reviewDue = () => estimatedMs > 0 && deadline - performance.now() <= estimatedMs * 1.15;
   // Per-search, bounded recency pool; only actual failures from this exact
@@ -547,17 +563,26 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
       estimatedMs = !incumbent && batch ? duration * 2 : duration;
     }
     if (trace) trace.outcome = 'complete';
-    const entry: VerifiedEntry = { board: candidate, review: report, cost, key, failures: [...failures.values()].flat() };
+    const entry: VerifiedEntry = { board: candidate, review: report, cost, key, saved: complete, failures: [...failures.values()].flat() };
     if (!best || (economy ? compareEconomy({ cost, modes: reviewModes(report) }, { cost: best.cost, modes: reviewModes(best.review) }, target) < 0
       : improvesReviewed(entry, best, target))) {
       best = entry;
-      saved = complete;
-      if (profile) profile.convergence.push({ elapsedMs: performance.now() - started, rounds: counters.rounds,
-        cost, metTarget: meets(best), ...defenseObjective(reviewModes(report), target),
-        modes: reviewModes(report).map(mode => mode && { wins: mode.wins, waves: mode.waves }),
-        residualRates: residualRates(reviewModes(report)) });
+      recordBest(entry);
+    }
+    if (adaptive && !economy && prefix) {
+      nominate(finalists, entry, best, prefix.elapsed[1]);
+      decideAt = decisionTime(finalists, started, deadline);
     }
     return best === entry;
+  }
+
+  function recordBest(entry: VerifiedEntry) {
+    if (!profile) return;
+    const modes = reviewModes(entry.review);
+    profile.convergence.push({ elapsedMs: performance.now() - started, rounds: counters.rounds,
+      cost: entry.cost, metTarget: meets(entry), ...defenseObjective(modes, target),
+      modes: modes.map(mode => mode && { wins: mode.wins, waves: mode.waves }),
+      residualRates: residualRates(modes) });
   }
 
   // Replay failures only for the accepted incumbent; other parents use their weakest quick-score route.
@@ -601,12 +626,19 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
       waveBatches: trainingBatches(), validationBatches,
       verifiedStatus, focusCandidate, profile, profileSource, started, deadline }, check, verify, counters);
   } catch (error) {
-    if (error !== expired) throw error;
+    if (error === decide) {
+      updateAt = 0;
+      const decision = await breakTie(contenders, check, expired);
+      signal?.throwIfAborted();
+      best = decision.winner;
+      tieBreak = decision.summary;
+      if (tieBreak.changed) recordBest(best);
+    } else if (error !== expired) throw error;
     timedOut = true;
   }
   if (session) {
     if (!prefixSize(pending?.prefix)) pending = undefined;
-    Object.assign(session, { scope, settings, inputs, best: structuredClone(saved), pending: structuredClone(pending) });
+    Object.assign(session, { scope, settings, inputs, best: structuredClone(best?.saved), pending: structuredClone(pending) });
   }
   return {
     // An unfinished search is not a verified success. Keep a legal input only;
@@ -615,6 +647,7 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
     review: best?.review ?? null, tested: counters.tested,
     timed: { ...counters, ...(session ? { reusedWaves, resumableWaves: prefixSize(pending?.prefix) } : {}),
       seconds: (performance.now() - started) / 1000, timedOut,
+      ...(tieBreak ? { tieBreak } : {}),
       ...(profile ? { profile } : {}),
       ...(economy ? { economy: true, metTarget: meets(best) } : {}) },
   };

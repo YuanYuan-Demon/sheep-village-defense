@@ -43,10 +43,13 @@ test('空中爆炸不波及高度不符的地面狼，落地爆炸不波及飞�
 });
 
 test('溅射半径严格排除相等的整数距离，落地高度零包含在地面狼区间', () => {
-  for (const [splashRadius, expected] of [[.299, []], [.3, [[1, 'splash', 5]]],
-    [.32, [[1, 'splash', 5]]], [.321, [[0, 'splash', 5], [1, 'splash', 5]]]]) {
+  for (const [splashRadius, expected] of [
+    [.295, []], [.296, [[1, 'splash', 5]]], [.299, [[1, 'splash', 5]]], [.3, [[1, 'splash', 5]]],
+    [.316, [[1, 'splash', 5]]], [.317, [[0, 'splash', 5], [1, 'splash', 5]]],
+    [.32, [[0, 'splash', 5], [1, 'splash', 5]]], [.321, [[0, 'splash', 5], [1, 'splash', 5]]],
+  ]) {
     const { impact, z, damage } = trace(['dahuil', 'dahuil'], { height: .3, splashRadius });
-    assert.equal(impact.age, 32);
+    assert.deepEqual([impact.age, impact.x, impact.y], [32, 0, -.069]);
     assert.equal(impact.wolf, undefined);
     assert.equal(z, 0);
     assert.deepEqual(damage, expected);

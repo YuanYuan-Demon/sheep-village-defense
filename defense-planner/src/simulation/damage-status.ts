@@ -2,6 +2,7 @@ import { distance } from './grid-geometry.ts';
 import { framesPerSecond, statusFrame, statusInterval, statusTime } from './simulation-math.ts';
 
 export type Shield = { rate: number; until: number };
+// Last decay frame. A poison tick on this frame runs before removal.
 export type PoisonEffect = { damage: number; until: number };
 export type Curse = { power: number; damage: number; until: number };
 export type DamageResistance = {
@@ -99,12 +100,11 @@ export function createDamageSystem<W extends DamageWolf<W>>({ activeWolves, roll
     if (wolf.hp <= 0) die(wolf, frame);
   }
 
-  // Flash BaseUnit.statusDecay applies resistance before converting to int.
-  // Sub-unit ticks do not call Monster.injured. Keep the current terrain
-  // immunity policy until status/terrain interactions are reconstructed.
+  // BaseUnit.statusDecay calls Monster.injured directly. Unlike a new hit,
+  // an existing effect doesn't recheck visibility or terrain invincibility.
   function periodicDamage(wolf: W, amount: number, susceptibility: number, frame: number, source: string): void {
     const hit = Math.floor(amount * susceptibility);
-    if (hit >= 1 && wolf.hp > 0 && !wolf.invincible) takeDamage(wolf, hit, frame, undefined, source);
+    if (hit >= 1 && wolf.hp > 0) takeDamage(wolf, hit, frame, undefined, source);
   }
 
   // MapTimer moves before statusDecay. stunnedUntil is the first free
@@ -200,8 +200,8 @@ export function createDamageSystem<W extends DamageWolf<W>>({ activeWolves, roll
     if (tower?.poison) {
       const amount = Math.round(damage * multiplier * tower.poison);
       const current = wolf.poison.find((effect) => effect.damage === amount);
-      const until = Math.ceil((frame + tower.poisonTime) / statusInterval) * statusInterval;
-      if (current) current.until = until;
+      const until = statusFrame(frame, tower.poisonTime / framesPerSecond);
+      if (current) current.until = Math.max(current.until, until);
       else wolf.poison.push({ damage: amount, until });
     }
   }
@@ -222,11 +222,18 @@ export function createDamageSystem<W extends DamageWolf<W>>({ activeWolves, roll
       }
       if (wolf.hp <= 0) return;
     }
-    if (poisonTick && wolf.poison.length) {
-      wolf.poison = wolf.poison.filter((effect) => effect.until > frame);
-      if (wolf.poison.length) {
-        const amount = Math.max(...wolf.poison.map((effect) => effect.damage));
-        periodicDamage(wolf, amount, wolf.data.poison, frame, 'poison');
+    if (wolf.poison.length && frame % statusInterval === 0) {
+      // BaseUnit.addStatus sorts by descending strength. Read the strongest
+      // live dose before expiring all layers on this five-frame decay.
+      if (poisonTick) {
+        let strongest = 0;
+        for (const effect of wolf.poison) {
+          if (effect.until >= frame) strongest = Math.max(strongest, effect.damage);
+        }
+        periodicDamage(wolf, strongest, wolf.data.poison, frame, 'poison');
+      }
+      for (let i = wolf.poison.length - 1; i >= 0; i--) {
+        if (wolf.poison[i].until <= frame) wolf.poison.splice(i, 1);
       }
     }
     if (wolf.hp <= 0) return;

@@ -68,6 +68,8 @@ npm run benchmark -- --case kaxi-22k-large --mode review --repeat 3
 
 限时模式的 `searchSeed` 固定 ALNS 随机序列，但墙钟截止时完成的迭代数受机器负载影响，不能保证完全复现；固定阵复测用于比较单波仿真吞吐量（reviewWavesPerSecond）。建议同机、相同 Node 版本、同一参数运行至少 3 次，并记录 Git 提交；不以单次耗时作为性能断言。
 
+自适应「预算内最强防御」在至少两个不同阵容完成三类正式全胜后，可使用最后最多四分之一时限，让至多四阵接受同一批新随机 BOSS 混合波复核。优先选整批全胜次数多的阵。换波后仍全部打赢的阵容中选实际造价最低者。原阵在新波次有失利时，可能花更多银币，仍受原预算和库存限制。决胜结果单列在 `timed.tieBreak`，未完成的批次不计分，正式三类成绩保持独立。「达标最低成本」沿用原策略。详见[算法和同预算实测](../docs/validation/全胜阵换波决胜对照.md)。
+
 性能统计默认只在 benchmark 开启，常规搜索通过 `caps.profile: true` 可选启用，输出在 `result.timed.profile`。记录训练、复测、候选准备、算子提案墙钟耗时及各来源的候选、训练和实际替换 incumbent 次数。算子提案时间包含其中的候选准备，不可直接相加；计时包含检查点和调度等待，不等同 CPU 时间。复测计数包括中断前已完成波次；完整复测、筛除、重复、非法和中断分开计数。初始 incumbent 计为一次改善。`timed.profile.reviewScheduling` 分别记录已通过检查点的优先试打波数、数学剪枝、统计剪枝和成本剪枝次数（截止中断的最后一波可能只计入总复测波数）。使用 `--no-profile` 进行不带埋点的对照。
 
 ## 目录
@@ -91,6 +93,8 @@ npm run benchmark -- --case kaxi-22k-large --mode review --repeat 3
 ## 烈焰熔炉 144w 挂机阵
 
 从仓库根目录执行 `node defense-planner/scripts/player-calibration.ts --case 22-01` 复测普通波、随机 BOSS 和关底。网页端请重新导入 [144w 布局](layouts/烈焰熔炉-玩家-严谨挂机-144w.json)，旧存档不自动推断火山位置。该布局按攻略截图登记三座火山占格，保留左下空位。网页和正式复测默认只计占地。详见[修正前后结果和单因素实验](../docs/validation/烈焰熔炉144w校准.md)。
+
+[山贼狼移动对照](../docs/validation/烈焰熔炉移动时序对照.md)固定静态寻路，逐组检查进村判定、整数步进和击退后的下一路点。运行 `node defense-planner/scripts/furnace-movement-diagnostic.ts --samples 512` 可复现普通波配对结果。正式评分保持不变。
 
 单独运行 `node defense-planner/scripts/furnace-volcano-diagnostic.ts --mode ordinary --samples 512` 可按相同波序对比关闭、仅燃烧、仅封塔和两者合用。随机 BOSS 用 `--mode randomBoss --samples 128`，关底用 `--mode boss --samples 64`。两类 BOSS 均可加 `--manual-boss`。盗墓老大专项另支持 [逐帧点名与取消隐身对照](../docs/validation/烈焰熔炉144w校准.md#复现点名对照)。三座火山实例来自截图与配置推定，结果只供[火山校准](../docs/validation/烈焰熔炉144w校准.md#火山主动效果校准)。
 

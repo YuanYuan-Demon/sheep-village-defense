@@ -128,6 +128,18 @@ export function renderResult(report: DisplayReport, state: Plan, document: Docum
       line('提前筛除 ' + formatNumber(screened) + ' 阵（统计筛选 ' + formatNumber(heuristicRejected) + '）');
       if (report.timed.reusedWaves) line('复用已完成的正式样本 ' + formatNumber(report.timed.reusedWaves) + ' 波');
       line('实际仿真波数：训练 ' + formatNumber(trainingWaves) + ' · 复测 ' + formatNumber(reviewWaves));
+      const tie = report.timed.tieBreak;
+      if (tie) {
+        line('全胜阵换波决胜 · ' + tie.candidates + ' 阵共模拟 ' + formatNumber(tie.simulatedWaves) + ' 波，与正式复测分开计数');
+        if (tie.batches) {
+          const { selected, original, batches, batchSize } = tie;
+          line('每批 ' + batchSize + ' 场随机 BOSS 混合波 · 入选阵整批全胜 ' + selected.perfect + ' / ' + batches
+            + ' · 共胜 ' + formatNumber(selected.wins) + ' / ' + formatNumber(batches * batchSize) + ' 场');
+          if (selected.pending) line('决胜中有 ' + selected.pending + ' 场未结算，按未通过计。', true);
+          line(tie.changed ? '已换阵 · 原阵全胜 ' + original.perfect + ' 批 · 实际造价 '
+            + formatNumber(original.cost) + ' → ' + formatNumber(selected.cost) : '保留原全胜阵。');
+        } else line('没有全部候选都完成的批次，保留原全胜阵。');
+      }
     }
   }
   if (!withinBudget(report.budget, state.limits)) line('当前阵容不满足银币、宝石或支援建筑限制。', true);
