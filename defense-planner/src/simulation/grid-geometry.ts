@@ -16,8 +16,15 @@ export const distance = (ax: number, ay: number, bx: number, by: number): number
 export const inside = (board: GridBounds, x: number, y: number): boolean => x >= 0 && y >= 0 && x < board.width && y < board.height;
 
 // Monster.distance converts the center distance to int before subtracting
-// one third of the target width. Negative distances are legal.
-export function bodyDistance(x: number, y: number, target: { x: number; y: number; data: { width: number } }): number {
+// one third of the target width. Negative distances are legal. A caller
+// interested only in hits may bound the calculation. Beyond that bound
+// the result is either the exact distance or Infinity.
+export function bodyDistance(x: number, y: number, target: { x: number; y: number; data: { width: number } }, maximum?: number): number {
+  if (maximum !== undefined) {
+    const dx = x - target.x, dy = y - target.y;
+    const reach = bodyReach(maximum, target.data.width);
+    if (dx * dx + dy * dy > reach * reach) return Infinity;
+  }
   return Math.trunc(Math.trunc(distance(x, y, target.x, target.y) * 1000) - target.data.width / 3);
 }
 
@@ -26,13 +33,6 @@ export function bodyDistance(x: number, y: number, target: { x: number; y: numbe
 // original hypot and both integer conversions for every possible hit.
 export function bodyReach(maximum: number, width: number): number {
   return (maximum + width / 3 + 2) / 1000;
-}
-
-export function boundedBodyDistance(x: number, y: number, target: { x: number; y: number; data: { width: number } }, maximum: number): number {
-  const dx = x - target.x, dy = y - target.y;
-  const reach = bodyReach(maximum, target.data.width);
-  if (dx * dx + dy * dy > reach * reach) return Infinity;
-  return bodyDistance(x, y, target);
 }
 
 // Tower.distance uses a fixed 700-subunit width, including for inactive towers.

@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { createTowerCombat, targetRange, piercingDirection, piercingGridDistance, canFocus } = require('../src/simulation/tower-combat.ts');
 const { gemEffects } = require('../src/simulation/tower-attributes.ts');
-const { bodyDistance, boundedBodyDistance } = require('../src/simulation/grid-geometry.ts');
+const { bodyDistance } = require('../src/simulation/grid-geometry.ts');
 const wolf=(index=0,extra={})=>({index,x:1,y:0,hp:100,bottom:0,height:.8,data:{width:0},airborne:false,flying:false,invisibleUntil:0,tauntUntil:0,...extra});
 const tower=(extra={})=>({key:'A1',x:0,y:0,...gemEffects('shaota',1),range:3,minRange:0,lanes:null,damage:10,height:1,
   cooldownBudget:2500,cooldownLeft:0,cooldownRate:100,ready:0,cloudUntil:0,slowf:null,target:null,...extra});
@@ -71,7 +71,7 @@ test('距离粗筛保留两次取整后可能命中的目标，含零半径和�
         for (const [x, y] of [[d, 0], [.6 * d, .8 * d]]) {
           const target = { x, y, data: { width } };
           const edge = bodyDistance(0, 0, target);
-          const actual = boundedBodyDistance(0, 0, target, maximum);
+          const actual = bodyDistance(0, 0, target, maximum);
           assert.equal(actual <= maximum, edge <= maximum);
           if (edge <= maximum) assert.equal(actual, edge);
         }

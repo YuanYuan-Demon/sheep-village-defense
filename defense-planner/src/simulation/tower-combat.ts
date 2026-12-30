@@ -1,4 +1,4 @@
-import { bodyReach, boundedBodyDistance, inside } from './grid-geometry.ts';
+import { bodyDistance, bodyReach, inside } from './grid-geometry.ts';
 import type { GridBounds, GridPosition } from './grid-geometry.ts';
 import type { PiercingLane } from './tower-attributes.ts';
 import type { DamageTower } from './damage-status.ts';
@@ -43,7 +43,7 @@ export function targetRange(tower: TargetingTower, wolf: CombatTarget, frame: nu
   // Monster.distance: integer sub-grid body-edge distance. New single
   // targets include the maximum; list queries and retained targets do not.
   const maximum = Math.round(tower.range * 1000);
-  const range = boundedBodyDistance(tower.x, tower.y, wolf, maximum);
+  const range = bodyDistance(tower.x, tower.y, wolf, maximum);
   const strictMax = retained || tower.flash || tower.extraTargets;
   if (strictMax ? range >= maximum : range > maximum) return Infinity;
   // Monster.isInternally bypasses the inner edge only when rangeMin is zero.
@@ -142,7 +142,7 @@ export function createTowerCombat<W extends CombatTarget,T extends CombatTower<W
     for (const other of activeWolves) {
       if (other.hp <= 0 || other.invincible || other.data.isolation || frame < other.invisibleUntil || hit.has(other)) continue;
       if (collision && (z < other.bottom || z > other.bottom + other.height)) continue;
-      const range = boundedBodyDistance(origin.x, origin.y, other, collision ? 0 : 3000);
+      const range = bodyDistance(origin.x, origin.y, other, collision ? 0 : 3000);
       if (range < nearest && range <= (collision ? 0 : 3000)) {
         nearest = range;
         chosen = other;
