@@ -88,7 +88,7 @@ export function createSearchController({ getPlan, setPlan, valid, clearOutput, r
         const found = await S.search(source, board.limits, board.limits.target / 100, checkpoint, async (count, stage, detail) => {
           task.signal.throwIfAborted();
           if (timing && detail) {
-            showStatus('剩余 ' + detail.remaining + ' 秒 · 已迭代 ' + formatNumber(detail.rounds)
+            showStatus((stage === '全胜阵换波决胜' ? stage + ' · ' : '') + '剩余 ' + detail.remaining + ' 秒 · 已迭代 ' + formatNumber(detail.rounds)
               + ' 轮 · ' + formatNumber(detail.reviewed) + ' 阵完成复测'
               + (detail.screened === undefined ? '' : ' · ' + formatNumber(detail.screened) + ' 阵提前筛除'));
           } else if (refining) {
@@ -141,6 +141,7 @@ export function createSearchController({ getPlan, setPlan, valid, clearOutput, r
       save();
       renderReport(lastReport);
       showStatus(timed?.economy ? (timed.metTarget ? '已载入本次搜索找到的最低造价达标阵（非全局最优保证）。' : '未找到全部启用波型达标的阵容，已载入最佳复测候选。')
+        : timed?.tieBreak?.batches ? '时间到，已载入换波决胜选出的正式全胜阵容。'
         : timed ? (timed.timedOut ? '时间到，已载入按目标排序的最佳复测阵容。' : '已检查预算内的起步阵并载入结果。')
         : refining ? (improved ? '已接受 ' + improved + ' 轮补强。' : '本轮未找到更稳的改法，已保留当前阵。')
         : retainedReference ? '同批波次复测后，保留' + retainedReference + '。'
