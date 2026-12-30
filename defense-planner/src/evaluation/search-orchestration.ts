@@ -53,7 +53,7 @@ const prefixSize = (p?: ReviewPrefix) => p?.partial?.reduce((sum, m) => sum + (m
 async function reviewScope(board: EvaluationBoard, caps: SearchCaps) {
   // Bump the engine revision on simulation, sampling or policy changes. The
   // generated catalog and terrain are compared exactly, including custom maps.
-  const data = JSON.stringify(['engine-4', 'automatic', 'static', 'adaptive', BattleData,
+  const data = JSON.stringify(['engine-5', 'automatic', 'static', 'adaptive', BattleData,
     board.width, board.height, board.terrain, board.entry, board.exit, board.barrierCells,
     board.scenario.map, board.scenario.score, reviewSeeds, caps.samples ?? sampleDefaults.samples,
     caps.randomBossSamples ?? sampleDefaults.randomBossSamples, caps.bossSamples ?? sampleDefaults.bossSamples]);
@@ -520,6 +520,13 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
     reusedWaves += prefixSize(prefix);
     if (session && prefix) pending = { cells: candidate.cells, key, prefix };
     const priorityWaves = incumbent && !reference && !previous ? [...recentFailures.values()].flatMap(pool => [...pool]) : [];
+    // Preserve first-seen repair examples and recency during this search.
+    // Only a completed review can supply a new repair parent. The resumable
+    // prefix is maintained independently in canonical order by prepareReview.
+    const observeFailure = (label: string, wave: WaveSample, simulation: BattleConfig) => {
+      rememberFailure(failures, label, wave, simulation);
+      trackFailure(label, wave);
+    };
     const useHeuristic = Boolean(incumbent && !reference && ++challengers % 8 !== 0);
     let report;
     try {
@@ -527,9 +534,9 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
         counters.reviewWaves++;
         return check();
       }, (label, wave, simulation) => {
-        rememberFailure(failures, label, wave, simulation);
-        trackFailure(label, wave);
+        if (!priorityWaves.includes(wave)) observeFailure(label, wave, simulation);
       }, {
+        onProbeFailure: observeFailure,
         priorityWaves, prefix, batch: incumbent ? undefined : batch, remainingMs: () => deadline - performance.now(),
         onBatch: count => { counters.reviewWaves += count; return check(); },
         onPriority: profile ? () => { profile.reviewScheduling.priorityWaves++; } : undefined,
