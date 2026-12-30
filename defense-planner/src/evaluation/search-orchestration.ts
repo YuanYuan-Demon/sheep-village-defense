@@ -162,6 +162,27 @@ function rememberFailure(failures: Failures, label: string, wave: WaveSample, si
   if (pool.length < 8) pool.push({ wave, simulation });
 }
 
+// Complete the unplayed suffix with wins and zero additional threats. A new
+// tie at the cutoff cannot outrank an earlier entry in a stable sort.
+function compareTrial(a: EvaluationStats, b: EvaluationStats, remaining = 0) {
+  return b.wins - a.wins - remaining || compareKeys(residualThreat(a), residualThreat(b));
+}
+
+async function screenTrial(board: EvaluationBoard, routes: Routes, waves: readonly WaveSample[],
+  checkpoint: Checkpoint | undefined, eligible: (trial: EvaluationStats, remaining: number) => boolean) {
+  const ruledOut = Symbol('试打候选无法入围');
+  const result = stats();
+  try {
+    await prepareEvaluator(board, routes)(waves, checkpoint, result, undefined, () => {
+      if (result.waves < waves.length && !eligible(result, waves.length - result.waves)) throw ruledOut;
+    });
+  } catch (error) {
+    if (error !== ruledOut) throw error;
+    return null;
+  }
+  return eligible(result, 0) ? result : null;
+}
+
 // Bounded local beam: single edits, then a second upgrade on promising edits.
 // Screening mixes known failures with separate seeded controls; only complete
 // three-family review may accept a result. Review samples used for diagnosis
@@ -185,8 +206,8 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
   const seen = new Set([layoutKey(initial.board.cells)]);
   const screened: ScreenedEntry[] = [];
 
-  const rank = (a: ScreenedEntry, b: ScreenedEntry) => b.trial.wins - a.trial.wins
-    || compareKeys(residualThreat(a.trial), residualThreat(b.trial)) || a.cost - b.cost;
+  const beamSize = 12;
+  const rank = (a: ScreenedEntry, b: ScreenedEntry) => compareTrial(a.trial, b.trial) || a.cost - b.cost;
   async function gather(candidates: Iterable<EvaluationBoard>, limit: number, waves: readonly WaveSample[] = control, output: ScreenedEntry[] = screened, visited = seen): Promise<void> {
     const legal: LegalEntry[] = [];
     for (const board of candidates) {
@@ -206,14 +227,20 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
       legal.sort((a, b) => b.quick! - a.quick! || a.cost - b.cost);
     }
     for (const entry of legal.slice(0, limit)) {
-      const trial = await prepareEvaluator(entry.board, entry.routes)(waves, checkpoint);
-      output.push(Object.assign(entry, { trial }));
+      const last = output[beamSize - 1];
+      const trial = await screenTrial(entry.board, entry.routes, waves, checkpoint, (result, left) =>
+        !last || (compareTrial(result, last.trial, left) || entry.cost - last.cost) < 0);
+      if (trial) {
+        output.push({ ...entry, trial });
+        output.sort(rank);
+        if (output.length > beamSize) output.pop();
+      }
       tested++;
       await progress?.(tested, '剩余预算精调');
     }
   }
   await gather(variants(initial, caps), 128);
-  const beam = screened.sort(rank).slice(0, 12);
+  const beam = screened.slice();
   function* combinations() {
     for (const entry of beam) yield* variants(entry, caps, true);
   }
@@ -245,7 +272,7 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
       if (improvesReviewed(candidate, best, target)) best = candidate;
     }
   }
-  await reviewCandidates(screened.sort(rank).slice(0, 12));
+  await reviewCandidates(screened);
 
   // A maximum-level first edit often spends nearly all remaining silver,
   // starving the second beam expansion. Reserve a separate half-budget
@@ -259,16 +286,16 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
     const partial: ScreenedEntry[] = [], combined: ScreenedEntry[] = [];
     const splitSeen = new Set([layoutKey(initial.board.cells)]);
     await gather(variants(initial, splitCaps), 64, probes, partial, splitSeen);
-    const splitBeam = partial.sort(rank).slice(0, 12);
     function* splitCombinations() {
-      for (const entry of splitBeam) yield* variants(entry, caps, true);
+      for (const entry of partial) yield* variants(entry, caps, true);
     }
     await gather(splitCombinations(), 96, probes, combined, splitSeen);
-    const shortlisted = combined.sort(rank).slice(0, 12);
-    for (const entry of shortlisted) {
-      entry.trial = await prepareEvaluator(entry.board, entry.routes)(control, checkpoint);
+    // Probes are the exact prefix of control, with the same board and order.
+    const rest = control.slice(probes.length);
+    for (const entry of combined) {
+      await prepareEvaluator(entry.board, entry.routes)(rest, checkpoint, entry.trial);
     }
-    await reviewCandidates(shortlisted.sort(rank));
+    await reviewCandidates(combined.sort(rank));
   }
   return { best, tested };
 }
@@ -331,7 +358,7 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
   let improved = best !== initial ? 1 : 0;
 
   const compare = (a: EvaluationStats, b: EvaluationStats, remaining = 0) =>
-    b.wins - a.wins - remaining || compareKeys(residualThreat(a), residualThreat(b))
+    compareTrial(a, b, remaining)
     || (a.margin === b.margin ? 0 : b.margin > a.margin ? 1 : -1);
   for (let round = 1; round <= 3; round++) {
     await progress?.(round, '迭代补强');
@@ -360,25 +387,14 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
       }
       proposals.sort((a, b) => b.priority - a.priority);
       for (const item of proposals.slice(0, index === 0 ? 18 : 5)) {
-        const result = stats();
         // A perfect suffix cannot undo threats or raise the minimum margin.
         // Use the same priority tie-break as the final stable sort.
         const fourth = screened[3];
-        const eligible = () => {
-          const left = cases.length - result.waves;
-          return compare(result, previous, left) <= 0 && (!fourth ||
-            (compare(result, fourth.result, left) || fourth.priority - item.priority) < 0);
-        };
+        const result = await screenTrial(item.candidate, item.routes, cases, checkpoint, (partial, left) =>
+          compare(partial, previous, left) <= 0 && (!fourth ||
+            (compare(partial, fourth.result, left) || fourth.priority - item.priority) < 0));
         tested++;
-        try {
-          await prepareEvaluator(item.candidate, item.routes)(cases, checkpoint, result, undefined, () => {
-            if (result.waves < cases.length && !eligible()) throw impossible;
-          });
-        } catch (error) {
-          if (error !== impossible) throw error;
-          continue;
-        }
-        if (!eligible()) continue;
+        if (!result) continue;
         screened.push({ ...item, result });
         screened.sort((a, b) => compare(a.result, b.result) || b.priority - a.priority);
         if (screened.length > 4) screened.pop();

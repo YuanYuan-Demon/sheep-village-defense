@@ -45,15 +45,18 @@ test('补强分段上界保留所有仍有可能严格改善的候选，包括�
   assert.ok(canImproveRefinement([count(wave({ minMargin: .32 })), null, null], best));
 });
 
-function setup(t, proposals) {
-  const { board, caps } = workload('kaxi-22k', 'review');
-  const map = B.maps[board.scenario.map];
-  Object.assign(caps, { silver: B.budget(board.cells).total, samples: 32, randomBossSamples: 16, bossSamples: 8 });
-  const formal = new Set([
+function formalSeeds(map) {
+  return new Set([
     ...sampleWaves(map, 32, reviewSeeds.ordinary),
     ...sampleRandomBossWaves(map, 16, reviewSeeds.randomBoss),
     ...sampleBossWaves(map, 8, reviewSeeds.boss),
   ].map(w => w.combatSeed));
+}
+
+function setup(t, proposals) {
+  const { board, caps } = workload('kaxi-22k', 'review');
+  const formal = formalSeeds(B.maps[board.scenario.map]);
+  Object.assign(caps, { silver: B.budget(board.cells).total, samples: 32, randomBossSamples: 16, bossSamples: 8 });
   const id = b => board.cells.H2.level - b.cells.H2.level;
   const variants = proposals.map(delta => ({ ...board, cells: { ...board.cells,
     H2: { ...board.cells.H2, level: board.cells.H2.level - delta },
@@ -128,4 +131,43 @@ test('补强筛选只拦截内部淘汰标记，保留外部取消原因', async
     return wave();
   });
   await assert.rejects(run(() => { if (started) throw cancelled; }), error => error === cancelled);
+});
+
+test('剩余预算精调在试打持平时保留造价最低的十二阵，组合补测复用失败波前缀', async t => {
+  const { board, caps } = workload('kaxi-22k', 'review');
+  const original = B.budget(board.cells).total;
+  Object.assign(caps, { silver: original + 1200, samples: 32, randomBossSamples: 16, bossSamples: 8 });
+  const map = B.maps[board.scenario.map];
+  const lost = sampleWaves(map, 32, reviewSeeds.ordinary)[0].combatSeed;
+  const formal = formalSeeds(map);
+  const trials = [], calls = [];
+  t.mock.method(Neighborhoods, 'create', () => []);
+  // Every edit reproduces the same one failure. After the first probe, the
+  // optimistic defense ties the cutoff, so cost alone can reject an edit.
+  t.mock.method(B, 'simulate', ({ board: candidate }, order, config) => {
+    const cost = B.budget(candidate.cells).total;
+    if (cost > original && (config.combatSeed === lost || !formal.has(config.combatSeed))) {
+      calls.push({ id: JSON.stringify(candidate.cells), cost, seed: config.combatSeed });
+    }
+    return config.combatSeed === lost ? wave({ leaks: 1, leakHP: 12 }) : wave();
+  });
+  const result = await S.search({ ...board, searchMode: 'refine' }, caps, .99, undefined, (_, stage) => {
+    if (stage === '剩余预算精调') trials.push(calls.splice(0));
+  });
+  assert.deepEqual(result.board.cells, board.cells);
+  assert.equal(result.improved, 0);
+  assert.equal(result.tested, trials.length);
+  // The first split-budget trial follows the twelve full-budget finalists.
+  const split = trials.findIndex(row => row.some(shot => shot.id !== row[0].id));
+  assert.ok(split > 12);
+  const first = trials.slice(0, split);
+  assert.ok(first.some(row => row.length === 1));
+  assert.ok(first.every(row => row[0].seed === lost && (row.length === 1 || row.length === 33)));
+  const expected = first.map(row => row[0]).sort((a, b) => a.cost - b.cost).slice(0, 12);
+  assert.deepEqual(trials[split].slice(0, -1), expected);
+  // The twelve split-budget finalists each resume at control wave one.
+  // Only the following formal review probes the original failure again.
+  assert.equal(calls.length, 12 * (32 + 1));
+  assert.equal(calls.slice(0, 12 * 32).some(shot => shot.seed === lost), false);
+  assert.ok(calls.slice(-12).every(shot => shot.seed === lost));
 });
