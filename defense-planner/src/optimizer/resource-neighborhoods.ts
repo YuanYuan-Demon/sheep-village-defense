@@ -189,12 +189,11 @@ export function* compressionMoves(entry: RankedEntry, caps: GemCap): Generator<E
     if (cell.level === B.towers[cell.type].lev_max) capped += spent;
     upgrades.push({ key, cell, spent, value: (quick.keys.get(key) ?? 0) / spent });
   }
-  // Distributed spending favors coordinated cuts. Try a deeper first cut
-  // when most of the upgrade money is in fully leveled towers. Concentrated
-  // layouts otherwise retain the original single-site order.
+  // Start with whole-level cuts across the formation. Include two deeper
+  // cuts if fully upgraded towers account for most of the upgrade spend.
   const saturated = capped > total * .75;
-  if (saturated || largest < total * .25) {
-    yield* scaleUpgrades(entry, saturated ? [.36, .72, .84, .92] : [.72, .84, .92]);
+  if (total > 0) {
+    yield* scaleUpgrades(entry, saturated ? [.16, .36, .56, .72, .84, .92] : [.56, .72, .84, .92]);
     const donors = upgrades.filter(tower => tower.spent >= largest * .25)
       .sort((a, b) => a.value - b.value || b.spent - a.spent).slice(0, 5);
     for (const fraction of [.06, .025]) {

@@ -43,6 +43,7 @@ const coreAssets = [
   "src/optimizer/solver-evaluation.js",
   "src/optimizer/solver-seeds.js",
   "src/optimizer/resource-neighborhoods.js",
+  "src/optimizer/price-cut-screen.js",
   "src/optimizer/solver-reinforcement.js",
   "src/optimizer/solver-neighborhoods.js",
   "src/optimizer/solver-alns.js",

@@ -4,6 +4,7 @@ import SolverNeighborhoods from './solver-neighborhoods.ts';
 import { targetedReinforcements, reinforcementSeeds, trainingPair } from './solver-reinforcement.ts';
 import type { Focus } from './solver-threats.ts';
 import { compressionMoves, createBudgetRotation } from './resource-neighborhoods.ts';
+import { priceCutScreen } from './price-cut-screen.ts';
 import SolverTopology from './solver-topology.ts';
 import SolverSeeds from './solver-seeds.ts';
 import SolverAlns from './solver-alns.ts';
@@ -519,6 +520,11 @@ const api = (() => {
       if (waiting.length > 12) waiting.pop();
     }
 
+    async function reviewTrained(entry: TimedEntry) {
+      if (survivesPriceCut && verifiedTarget && champion && entry.cost < champion.cost && !await survivesPriceCut(entry)) return;
+      if (await review(entry.board, adaptive && entry.origin === '参考阵', entry.origin)) champion = entry;
+    }
+
     async function validateExpanded(entry: TimedEntry): Promise<CandidateScore> {
       if (entry.expanded) return entry.expanded;
       const started = performance.now();
@@ -564,7 +570,7 @@ const api = (() => {
           return;
         }
       } else if (adaptive && attempt % 4 === 0) evaluationStats.validationBypass++;
-      if (await review(entry.board, adaptive && entry.origin === '参考阵', entry.origin)) champion = entry;
+      await reviewTrained(entry);
       const after = rules.verifiedStatus?.();
       const improved = Boolean(after?.key && after.key !== before?.key);
       if (adaptive) {
@@ -578,7 +584,7 @@ const api = (() => {
       if (!rules.economy || !champion || (adaptive && !rules.verifiedStatus?.().metTarget)) return false;
       if (compressionKey !== champion.signature) {
         compressionKey = champion.signature;
-        compression = adaptive ? compressionMoves(champion, caps) : SolverNeighborhoods.economyVariants(champion, caps);
+        compression = survivesPriceCut ? compressionMoves(champion, caps) : SolverNeighborhoods.economyVariants(champion, caps);
       }
       // Limit each pass so that compression cannot starve other neighborhoods.
       for (let attempts = 0; attempts < 12; attempts++) {
@@ -591,7 +597,7 @@ const api = (() => {
         // Full review is the only authority for accepting a cheaper result.
         const index = waiting.indexOf(entry);
         if (index >= 0) waiting.splice(index, 1);
-        if (await review(entry.board, false, entry.origin)) champion = entry;
+        await reviewTrained(entry);
         syncStage();
         return true;
       }
@@ -614,6 +620,12 @@ const api = (() => {
       }
       syncStage();
     }
+    // If an alternative reference already reduced the input price and
+    // passed formal review, keep its fine-grained cost search. Otherwise
+    // reserve the bulk cuts and their extra probes for the feasible stage.
+    const alreadyCheaper = verifiedTarget && champion && champion.cost < B.budget(board.cells).total;
+    const survivesPriceCut = adaptive && rules.economy && !alreadyCheaper
+      ? priceCutScreen(map, caps, rules, evaluationStats, checkpoint) : null;
     for (const cells of [board.cells, board.baseline, referenceSeed].filter(present)) {
       if (!Object.keys(cells).length) continue;
       const entry = proposal({ ...board, cells: reuse(cells, caps) });
@@ -694,6 +706,21 @@ const api = (() => {
       if (!canUseRoutes(B.findRoutes(empty))) throw new Error('预算内没有路线可用的候选布局。');
       if (!counters.reviewed) await review(empty);
       return;
+    }
+    if (survivesPriceCut && verifiedTarget && champion) {
+      // Several affordable starts can already be in the training queue.
+      for (let i = 0; i < 3 && !rules.reviewDue?.(); i++) {
+        const first = waiting[0];
+        if (!first || first.cost >= champion.cost * .8 || defenseObjective(modes(first, 'training'), target).worst) break;
+        await reviewCandidate();
+      }
+      // Spend the first part of a feasible economy run on known legal cuts.
+      // Each proposal still observes the shared deadline and full review.
+      const until = rules.started + (rules.deadline - rules.started) * .6;
+      for (let i = 0; i < 6 && performance.now() < until && !rules.reviewDue?.(); i++) {
+        if (!await compressChampion()) break;
+        counters.rounds++;
+      }
     }
     if (!adaptive || !champion || rules.reviewDue?.()) await reviewCandidate();
     if (!positions.length || caps.silver < B.towers.shaota.price) return;
