@@ -3,7 +3,7 @@ import { canWalk } from './terrain.ts';
 import type { GridBoard } from './terrain.ts';
 import type { DamageTower } from './damage-status.ts';
 import type { PiercingLane } from './tower-attributes.ts';
-import type { CombatTarget } from './tower-combat.ts';
+import type { CombatTarget, NearbyTargets } from './tower-combat.ts';
 
 export type ProjectileTarget = CombatTarget;
 export type ProjectileTower = DamageTower & {
@@ -42,6 +42,7 @@ export type ProjectileDependencies<W extends ProjectileTarget, T extends Project
 const projectileGuideFrames = 50; // Flash MAX_LIFE_FRAME
 const unlimitedRange = 0x7fffffff / 1000; // AS3 int.MAX_VALUE in grid units
 const subGrid = 1000;
+const impactPadding = 4;
 const projectileMaxHeight = 5000;
 const projectileFallThreshold = -7;
 const turn = Math.PI * 2;
@@ -60,7 +61,7 @@ function impactDistance(x: number, y: number, height: number, wolf: ProjectileTa
   // Projecting each coordinate can move the center by < sqrt(2) subunits.
   // The two subsequent truncations can shorten the distance by < 2 more.
   // Only skip the projection and height test beyond both allowances.
-  const reach = radius + wolf.data.width / 3 + 4;
+  const reach = radius + wolf.data.width / 3 + impactPadding;
   const sx = x - wolf.x * subGrid, sy = y - wolf.y * subGrid;
   if (sx * sx + sy * sy > reach * reach || !inHeight(height, wolf)) return Infinity;
   const dx = x - toSub(wolf.x), dy = y - toSub(wolf.y);
@@ -169,7 +170,7 @@ export function createProjectiles<W extends ProjectileTarget,T extends Projectil
     onEvent!(event);
   }
 
-  function moveBullets(frame: number): void {
+  function moveBullets(frame: number, near?: NearbyTargets): void {
     for (let index = bullets.length - 1; index >= 0; index--) {
       const bullet = bullets[index];
       const { tower } = bullet;
@@ -205,7 +206,10 @@ export function createProjectiles<W extends ProjectileTarget,T extends Projectil
       let hit: W | null = null;
       let nearest = Infinity;
       const radius = bullet.radiusSub;
-      if (bullet.active) for (const candidate of activeWolves) {
+      const mask = near?.(bullet.subX, bullet.subY, radius + impactPadding) ?? -1;
+      if (bullet.active && mask) for (let i = 0; i < activeWolves.length; i++) {
+        if (!(mask & (1 << i))) continue;
+        const candidate = activeWolves[i];
         if (candidate.hp <= 0 || candidate.invincible || frame < candidate.invisibleUntil
             || !(candidate.airborne ? tower.airRate : tower.groundRate)) continue;
         // Monster.distance: truncate the center distance in sub-grid units,

@@ -299,3 +299,63 @@ test('点名发生在连击间隔时，普通连击保留回调目标，波动�
   h.fireTowers(2);
   assert.deepEqual(h.shots,[[0,0],[0,1,0],[0,0],[1,0,1]]);
 });
+
+test('普通弹按当帧索敌顺序处理第 32 个目标，同帧后发先结算并跳过已死者', () => {
+  const { createProjectiles } = require('../src/simulation/projectiles.ts');
+  const grid = { width: 12, height: 6 };
+  function run(indexed) {
+    const wolves = Array.from({ length: 32 }, (_, i) => wolf(100 - i, { x: 10 }));
+    wolves[6] = wolf(94, { x: 1.492, data: { width: 1500 } });
+    wolves[31] = wolf(69, { x: 1.492, data: { width: 1500 } });
+    const towers = Array.from({ length: 12 }, () => tower({ cloudUntil: 40 }));
+    const h = harness(wolves, towers, { grid: indexed ? grid : undefined });
+    const hits = [];
+    const p = createProjectiles({ board: grid, activeWolves: wolves, attack(w, d, f, t) {
+      w.hp -= d;
+      hits.push([f, t.key, w.index]);
+    } });
+    const shot = (key, x, projectileRadius) => p.fire(tower({
+      key, x, height: .5, arc: -.01, projectileRadius, damage: 100, speed: 0, guide: null,
+    }), wolves[31]);
+    const first = h.fireTowers(0);
+    if (indexed) assert.equal(typeof first, 'function');
+    shot('A', .499, .495);
+    shot('B', .499, .495);
+    p.moveBullets(0, first);
+    // Same slots and rounded cells, different target and visibility.
+    wolves[6].hp = 100;
+    wolves[6].invisibleUntil = 2;
+    wolves[31] = wolf(7, { x: 1.492, data: { width: 1500 } });
+    shot('C', .499, .495);
+    p.moveBullets(1, h.fireTowers(1));
+    return hits;
+  }
+  const hits = run(false);
+  assert.deepEqual(hits, [[0, 'B', 94], [0, 'A', 69], [1, 'C', 7]]);
+  assert.deepEqual(run(true), hits);
+});
+
+test('弹丸可在地图外命中边缘单位，超大半径和索引失效时仍检查远格', () => {
+  const { createProjectiles } = require('../src/simulation/projectiles.ts');
+  const grid = { width: 12, height: 6 };
+  const wolves = [wolf(9, { x: .489, data: { width: 1500 } })];
+  const h = harness(wolves, Array.from({ length: 12 }, () => tower({ cloudUntil: 40 })), { grid });
+  function shoot(frame, x, radius) {
+    const hit = [];
+    const p = createProjectiles({ board: grid, activeWolves: wolves, attack: w => hit.push(w.index) });
+    p.fire(tower({ x, height: .5, arc: -.01, projectileRadius: radius, speed: 0, guide: null }), wolves[0]);
+    p.moveBullets(frame, h.fireTowers(frame));
+    return hit;
+  }
+  assert.deepEqual(shoot(0, -.501, .49), [9]);
+  wolves[0].x = 1.504;
+  assert.deepEqual(shoot(1, .499, .504), []);
+  assert.deepEqual(shoot(2, .499, .505), [9]);
+  wolves[0].data.width = 3000;
+  assert.deepEqual(shoot(3, .499, .08), [9]);
+  wolves[0].data.width = 1500;
+  wolves[0].x = -.55;
+  assert.deepEqual(shoot(4, -.1, .08), [9]);
+  wolves[0].x = 0;
+  assert.deepEqual(shoot(5, .58, .08), [9]);
+});

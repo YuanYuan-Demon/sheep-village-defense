@@ -88,6 +88,10 @@ export function canFocus(tower: TargetingTower, wolf: CombatTarget, frame: numbe
   return !tower.flash && Number.isFinite(targetRange(tower, wolf, frame, true));
 }
 
+// A frame-local mask in the same slot order as activeWolves. All distances
+// are in sub-grid units. A mask of -1 keeps every candidate.
+export type NearbyTargets = (sx: number, sy: number, paddedRadius: number) => number;
+
 // Invert the range query for large rosters. Cache possible shooters for
 // each visited cell, including its entire half-cell border. A bit describes
 // the wolf's current array position, never its persistent event ID.
@@ -110,6 +114,16 @@ function createTargetIndex(grid: GridBounds, towers: readonly TargetingTower[]) 
     }
     return indices;
   }
+  // One extra bin at each end covers projectiles just outside the board.
+  // Two cells separated by more than one index are at least 1000 subunits
+  // apart on that axis. Wider shots retain the full scan.
+  const columns = new Int32Array(grid.width + 2);
+  const rows = new Int32Array(grid.height + 2);
+  const near: NearbyTargets = (sx, sy, paddedRadius) => {
+    if (paddedRadius + maxWidth / 3 >= 1000) return -1;
+    return columns[Math.round(sx / 1000) + 1] & rows[Math.round(sy / 1000) + 1];
+  };
+  const result = { masks, near };
   // Only the rounded cell of each live slot affects the broad phase.
   // New identities, movement within a cell and status changes still go
   // through the exact target checks in the original order on every shot.
@@ -138,16 +152,25 @@ function createTargetIndex(grid: GridBounds, towers: readonly TargetingTower[]) 
         prior[i] = key;
       }
     }
-    if (!changed) return masks;
+    if (!changed) return result;
     priorLength = wolves.length;
     masks.fill(0);
+    rows.fill(0);
+    columns.fill(0);
     for (let i = 0; i < priorLength; i++) {
       const key = prior[i];
       if (key < 0) continue;
-      const indices = byCell[key] ??= shooters(key % grid.width, Math.floor(key / grid.width));
-      for (let j = 0; j < indices.length; j++) masks[indices[j]] |= 1 << i;
+      const x = key % grid.width, y = Math.floor(key / grid.width), bit = 1 << i;
+      columns[x] |= bit;
+      columns[x + 1] |= bit;
+      columns[x + 2] |= bit;
+      rows[y] |= bit;
+      rows[y + 1] |= bit;
+      rows[y + 2] |= bit;
+      const indices = byCell[key] ??= shooters(x, y);
+      for (let j = 0; j < indices.length; j++) masks[indices[j]] |= bit;
     }
-    return masks;
+    return result;
   };
 }
 
@@ -348,8 +371,9 @@ export function createTowerCombat<W extends CombatTarget,T extends CombatTower<W
     afterOrdinaryShot(tower, primary, frame);
   }
 
-  function fireTowers(frame: number): void {
-    const masks = indexTargets?.(activeWolves);
+  function fireTowers(frame: number) {
+    const index = indexTargets?.(activeWolves);
+    const masks = index?.masks;
     for (let i = 0; i < activeTowers.length; i++) {
       const tower = activeTowers[i];
       if (frame < tower.cloudUntil) {
@@ -369,6 +393,7 @@ export function createTowerCombat<W extends CombatTarget,T extends CombatTower<W
       }
       decaySlowf(tower, frame);
     }
+    return index?.near;
   }
 
   return { fireTowers, focusWolf };

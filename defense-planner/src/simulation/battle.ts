@@ -641,9 +641,11 @@ const api = (() => {
 
     function resolve(frame: number, selected?: number): void {
       if (selected !== undefined) focus = { index: selected, towers: focusWolf(selected, frame) };
-      fireTowers(frame);
+      // Terrain attacks defer displacement to movement. The current slots
+      // and cells remain valid for impacts, but deaths apply immediately.
+      const near = fireTowers(frame);
       if (volcanoes) fireVolcanoes(frame, volcanoes, activeWolves, cloudTargets, onEvent);
-      moveBullets(frame);
+      moveBullets(frame, near);
       movePiercingBullets(frame);
       if (onEvent && traceInterval > 0 && frame % traceInterval === 0) {
         for (const wolf of activeWolves) {
