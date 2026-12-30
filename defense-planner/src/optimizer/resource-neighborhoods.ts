@@ -174,11 +174,8 @@ export function economies(entry: Entry): Generator<EvaluationBoard> {
   return scaleUpgrades(entry, [.92, .84, .72, .56, .36]);
 }
 
-// Only for an adaptive economy champion that has passed its full review.
-// Trying every substitute for the first tower can consume the search window
-// before a single expensive upgrade elsewhere is considered.
-export function* compressionMoves(entry: RankedEntry, caps: GemCap): Generator<EvaluationBoard> {
-  const { board, quick } = entry;
+// Consider only the part of the cost that can be saved by lowering levels.
+export function upgradeInvestment(board: EvaluationBoard) {
   let total = 0, largest = 0, capped = 0;
   const upgrades = [];
   for (const [key, cell] of towerEntries(board)) {
@@ -187,14 +184,21 @@ export function* compressionMoves(entry: RankedEntry, caps: GemCap): Generator<E
     total += spent;
     largest = Math.max(largest, spent);
     if (cell.level === B.towers[cell.type].lev_max) capped += spent;
-    upgrades.push({ key, cell, spent, value: (quick.keys.get(key) ?? 0) / spent });
+    upgrades.push({ key, cell, spent });
   }
-  // Start with whole-level cuts across the formation. Include two deeper
-  // cuts if fully upgraded towers account for most of the upgrade spend.
-  const saturated = capped > total * .75;
+  return { total, largest, upgrades, saturated: capped > total * .75 };
+}
+
+// Only for an adaptive economy champion that has passed its full review.
+// Trying every substitute for the first tower can consume the search window
+// before a single expensive upgrade elsewhere is considered.
+export function* compressionMoves(entry: RankedEntry, caps: GemCap): Generator<EvaluationBoard> {
+  const { board, quick } = entry;
+  const { total, largest, upgrades, saturated } = upgradeInvestment(board);
   if (total > 0) {
     yield* scaleUpgrades(entry, saturated ? [.16, .36, .56, .72, .84, .92] : [.56, .72, .84, .92]);
     const donors = upgrades.filter(tower => tower.spent >= largest * .25)
+      .map(tower => ({ ...tower, value: (quick.keys.get(tower.key) ?? 0) / tower.spent }))
       .sort((a, b) => a.value - b.value || b.spent - a.spent).slice(0, 5);
     for (const fraction of [.06, .025]) {
       for (const { key, cell, spent } of donors) {

@@ -3,8 +3,8 @@ import SolverEvaluation from './solver-evaluation.ts';
 import SolverNeighborhoods from './solver-neighborhoods.ts';
 import { targetedReinforcements, reinforcementSeeds, trainingPair } from './solver-reinforcement.ts';
 import type { Focus } from './solver-threats.ts';
-import { compressionMoves, createBudgetRotation } from './resource-neighborhoods.ts';
-import { priceCutScreen } from './price-cut-screen.ts';
+import { compressionMoves, createBudgetRotation, upgradeInvestment } from './resource-neighborhoods.ts';
+import { priceCutReviews, priceCutScreen } from './price-cut-screen.ts';
 import SolverTopology from './solver-topology.ts';
 import SolverSeeds from './solver-seeds.ts';
 import SolverAlns from './solver-alns.ts';
@@ -34,7 +34,7 @@ type TimedEntry = NeighborhoodEntry & TrainingMetrics & { signature: string; ori
 type VerifiedStatus = { key?: string; metTarget: boolean; weakest?: ReviewMode };
 type EvolveRules = SearchRules & { waveBatches: readonly WaveSample[]; validationBatches?: readonly (readonly WaveSample[])[];
   started: number; deadline: number; profile?: SearchProfile | null; profileSource?: (name: string) => ProfileSource | null;
-  focusCandidate?: (entry: NeighborhoodEntry) => Promise<Focus>; verifiedStatus?: () => VerifiedStatus; reviewDue?: () => boolean; reviewed?: ReadonlySet<string> };
+  focusCandidate?: (entry: NeighborhoodEntry) => Promise<Focus>; verifiedStatus?: () => VerifiedStatus; reviewDue?: (reviews?: number) => boolean; reviewed?: ReadonlySet<string> };
 type Verify = (board: EvaluationBoard, reference?: boolean, origin?: string) => Promise<boolean>;
 type Controller = ReturnType<typeof SolverAlnsPolicy.createController>;
 type FixedResult = {board: EvaluationBoard;tested: number;alternatives?: EvaluationBoard[];searchStats?: {initialLayouts:number;startingRoutes:number;iterations:number}};
@@ -620,11 +620,12 @@ const api = (() => {
       }
       syncStage();
     }
-    // If an alternative reference already reduced the input price and
-    // passed formal review, keep its fine-grained cost search. Otherwise
-    // reserve the bulk cuts and their extra probes for the feasible stage.
+    // Extra probes can exhaust the search window on modest investments.
+    // Reserve bulk cuts for a start dominated by fully upgraded towers.
+    // Keep fine-grained moves when a verified reference already saves money.
     const alreadyCheaper = verifiedTarget && champion && champion.cost < B.budget(board.cells).total;
-    const survivesPriceCut = adaptive && rules.economy && !alreadyCheaper
+    const survivesPriceCut = adaptive && rules.economy && !alreadyCheaper && champion
+      && upgradeInvestment(champion.board).saturated && !rules.reviewDue?.(priceCutReviews(caps))
       ? priceCutScreen(map, caps, rules, evaluationStats, checkpoint) : null;
     for (const cells of [board.cells, board.baseline, referenceSeed].filter(present)) {
       if (!Object.keys(cells).length) continue;

@@ -7,6 +7,25 @@ import type { NeighborhoodEntry } from './solver-neighborhoods.ts';
 
 type Validation = { validationCalls: number; validationWaves: number; validationMs: number; validationRejected: number };
 
+// Use the configured sample counts even if the early rejection order may
+// rule a layout out sooner. A successful cut still needs a full review.
+function probeSizes(caps: SearchCaps) {
+  const ordinary = caps.samples ?? sampleDefaults.samples;
+  const mixed = caps.randomBossSamples ?? sampleDefaults.randomBossSamples;
+  const boss = caps.bossSamples ?? sampleDefaults.bossSamples;
+  return {
+    commonCount: Math.min(192, Math.ceil(ordinary / 2)),
+    mixedCount: Math.min(512, 4 * mixed),
+    bossCount: Math.min(256, 4 * boss),
+    total: ordinary + mixed + boss,
+  };
+}
+
+export function priceCutReviews(caps: SearchCaps) {
+  const { commonCount, mixedCount, bossCount, total } = probeSizes(caps);
+  return 1 + (commonCount + mixedCount + bossCount) / Math.max(1, total);
+}
+
 // A wave can be among the hardest for multiple groups. Only count it once.
 function roundRobin<T>(groups: T[][], count: number, prefix: T[] = []): T[] {
   const selected = new Set(prefix);
@@ -27,7 +46,7 @@ function roundRobin<T>(groups: T[][], count: number, prefix: T[] = []): T[] {
 // the wolf types to challenge each layout with concentrated packs. Select
 // whole generated waves, keeping their original ordering and entrances.
 function ordinaryProbes(map: EvaluationMap, caps: SearchCaps, rules: SearchRules) {
-  const count = Math.min(192, Math.ceil((caps.samples ?? sampleDefaults.samples) / 2));
+  const { commonCount: count } = probeSizes(caps);
   const pool = rules.sampleWaves(map, count * 6, 0x4a8c3d19);
   const groups = new Map<string, { amount: number; wave: WaveSample }[]>();
   for (const wave of pool) {
@@ -59,8 +78,7 @@ function mixedProbes(sample: readonly RandomBossWave[], count: number): RandomBo
 }
 
 function bossProbes(map: EvaluationMap, caps: SearchCaps, rules: SearchRules) {
-  const mixedCount = Math.min(512, 4 * (caps.randomBossSamples ?? sampleDefaults.randomBossSamples));
-  const bossCount = Math.min(256, 4 * (caps.bossSamples ?? sampleDefaults.bossSamples));
+  const { mixedCount, bossCount } = probeSizes(caps);
   const draws = map.randomBoss.length > 1 ? 8 * mixedCount : mixedCount;
   const mixed = mixedProbes(rules.sampleRandomBossWaves(map, draws, 0x5e4a12d7), mixedCount);
   const boss = rules.sampleBossWaves(map, bossCount, 0x8b73c3aa);

@@ -451,7 +451,7 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
   }
   let pending: SavedReview | undefined;
   let reusedWaves = 0, estimatedMs = 0;
-  const reviewDue = () => estimatedMs > 0 && deadline - performance.now() <= estimatedMs * 1.15;
+  const reviewDue = (reviews = 1) => estimatedMs > 0 && deadline - performance.now() <= estimatedMs * 1.15 * reviews;
   // Per-search, bounded recency pool; only actual failures from this exact
   // seeded review set enter it. No training samples or other searches leak in.
   const recentFailures = new Map<string, Set<WaveSample>>();

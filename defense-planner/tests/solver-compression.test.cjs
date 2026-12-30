@@ -3,10 +3,11 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const B = require('../src/simulation/battle.ts');
 const S = require('../src/evaluation/stability.ts');
-const { compressionMoves, economies, economyVariants } = require('../src/optimizer/resource-neighborhoods.ts');
+const { compressionMoves, economies, economyVariants, upgradeInvestment } = require('../src/optimizer/resource-neighborhoods.ts');
 const { validateCandidate, hasRoutes, routeRequirements } = require('../src/evaluation/board-constraints.ts');
 const { sampleWaves, sampleRandomBossWaves, sampleBossWaves } = require('../src/evaluation/wave-sampling.ts');
 const { reviewSeeds } = require('../src/evaluation/formal-review.ts');
+const { priceCutReviews } = require('../src/optimizer/price-cut-screen.ts');
 const { workload } = require('../scripts/benchmark.ts');
 
 function formation(count, level = 60) {
@@ -247,6 +248,63 @@ test('参考阵已正式达标且低于输入造价时沿用小步压价，只�
     assert.ok(B.budget(result.board.cells).total <= price);
     assert.deepEqual(result.review, await S.evaluateLayout(result.board));
   }
+});
+
+test('满级塔的升级支出占比决定是否启用批量压价，墙和一级塔不计入', () => {
+  const max = B.towers.shaota.lev_max;
+  const { board } = formation(5, max).entry;
+  assert.equal(upgradeInvestment(board).saturated, true);
+  for (const key of ['A2', 'B2']) board.cells[key].level = max - 1;
+  assert.equal(upgradeInvestment(board).saturated, false);
+  board.cells.A2.level = 1;
+  assert.equal(upgradeInvestment(board).saturated, true);
+  for (const cell of Object.values(board.cells)) if (cell.type === 'shaota') cell.level = 1;
+  assert.equal(upgradeInvestment(board).saturated, false);
+  assert.equal(upgradeInvestment({ ...board, cells: {} }).total, 0);
+});
+
+test('加测时间估计与启用的波型和样本上限一致', () => {
+  assert.equal(priceCutReviews({ samples: 32, randomBossSamples: 16, bossSamples: 8 }), 3);
+  assert.equal(priceCutReviews({ samples: 512, randomBossSamples: 128, bossSamples: 64 }), 1 + 960 / 704);
+  assert.equal(priceCutReviews({ samples: 512, randomBossSamples: 0, bossSamples: 64 }), 1 + 448 / 576);
+  assert.equal(priceCutReviews({ samples: 33, randomBossSamples: 0, bossSamples: 0 }), 1 + 17 / 33);
+});
+
+test('压价加测与一次正式复测合计超过剩余时限时保留原有小步提案', async t => {
+  const { board, caps } = saturated();
+  const probe = sampleRandomBossWaves(B.maps[board.scenario.map], 1, 0x5e4a12d7)[0].combatSeed;
+  let now = 0, seen = 0;
+  t.mock.method(performance, 'now', () => now);
+  t.mock.method(B, 'simulate', (_, __, config) => {
+    if (config.combatSeed === probe) seen++;
+    return { leaks: 0, pending: 0, leakHP: 0, minMargin: 1 };
+  });
+  // The first full 56-wave review takes 280 ms. A second one fits, but the
+  // extra 112 probes and the review together require at least 840 ms.
+  const result = await S.search(board, caps, .99, () => { now += 5; });
+  assert.equal(seen, 0);
+  assert.equal(result.timed.metTarget, true);
+  assert.ok(result.timed.reviewed >= 2);
+  assert.ok(B.budget(result.board.cells).total < caps.silver);
+  assert.deepEqual(result.review, await S.evaluateLayout(result.board));
+});
+
+test('未满级的小步压价保留正式达标要求，但不消耗批量压价的独立加测波次', async t => {
+  const { board, caps } = saturated();
+  for (const cell of Object.values(board.cells)) if (B.towers[cell.type]) cell.level--;
+  caps.silver = B.budget(board.cells).total;
+  const probe = sampleRandomBossWaves(B.maps[board.scenario.map], 1, 0x5e4a12d7)[0].combatSeed;
+  let time = 0, seen = 0;
+  t.mock.method(performance, 'now', () => time);
+  t.mock.method(B, 'simulate', (_, __, config) => {
+    if (config.combatSeed === probe) seen++;
+    return { leaks: 0, pending: 0, leakHP: 0, minMargin: 1 };
+  });
+  const result = await S.search(board, caps, .99, () => { time += .25; });
+  assert.equal(seen, 0);
+  assert.equal(result.timed.metTarget, true);
+  assert.ok(B.budget(result.board.cells).total < caps.silver);
+  assert.deepEqual(result.review, await S.evaluateLayout(result.board));
 });
 
 test('压价普通波加测按用户阈值判定，漏怪和未结算均计为失守且每波只计一次', async t => {
