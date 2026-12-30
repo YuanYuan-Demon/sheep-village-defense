@@ -1,4 +1,4 @@
-import type { GridPosition } from './grid-geometry.ts';
+import { toSub, type GridPosition } from './grid-geometry.ts';
 import type { GridBoard } from './terrain.ts';
 import { terrainAt } from './terrain.ts';
 import { toFrames } from './simulation-math.ts';
@@ -6,12 +6,6 @@ import { toFrames } from './simulation-math.ts';
 export type PathShift = { dx: number; dy: number; frames: number; reason: string };
 type PositionState = { x?: number; y?: number; subX?: number; subY?: number; invincible?: boolean };
 type Unit = PositionState & { x: number; y: number; bottom: number; shift?: PathShift | null };
-
-// Preserve exact n/1000 values when moving between grid and AS3 int coordinates.
-export function toSub(v: number): number {
-  const n = Math.round(v * 1000);
-  return v === n / 1000 ? n : Math.trunc(v * 1000);
-}
 
 // Monster.addShiftEvent combines the remaining vector, not the original one.
 export function addShift(wolf: Pick<Unit, 'shift'>, dx: number, dy: number, frames: number, reason: string) {

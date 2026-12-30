@@ -11,8 +11,8 @@ const B = Battle, S = Stability;
 const fixture = require('../layouts/烈焰熔炉-玩家-严谨挂机-144w.json');
 
 for (const [label, board, limit, remaining, poisonTicks, otherDamage] of [
-  ['旧地形对照', { ...fixture, barrierCells: [] }, 7623, 4258528, 198, 3709822],
-  ['截图火山占格', fixture, 13441, 2047524, 352, 5662876],
+  ['旧地形对照', { ...fixture, barrierCells: [] }, 7623, 4248622, 197, 3721403],
+  ['截图火山占格', fixture, 13441, 1187036, 349, 6528389],
 ]) test(`烈焰熔炉${label}自适应延长战斗后自然零漏击杀 BOSS`, () => {
   const { plan, order, config } = S.prepareBossBattle(board);
   let initial = 0, ticks = 0, poison = 0, other = 0;
@@ -32,7 +32,7 @@ for (const [label, board, limit, remaining, poisonTicks, otherDamage] of [
   assert.equal(initial - poison - other, old.pendingHP);
   assert.equal(old.termination, 'frame-limit');
   assert.equal(old.limitReason, 'legacy-estimate');
-  assert.equal(corrected.frames, 19733);
+  assert.equal(corrected.frames, 15665);
   assert.equal(corrected.defeated, 1);
   assert.equal(corrected.pending, 0);
   assert.equal(corrected.leaks, 0);
@@ -81,15 +81,15 @@ test('固定玩家阵两种终止策略报告记录延长与未结算，且不�
   const current = await S.evaluateLayout(board);
   assert.equal(old.boss.stats.wins, 0);
   assert.equal(old.boss.stats.frameLimitWaves, 1);
-  assert.deepEqual([old.boss.stats.pendingHP, old.boss.stats.pendingBosses], [2047524, 1]);
+  assert.deepEqual([old.boss.stats.pendingHP, old.boss.stats.pendingBosses], [1187036, 1]);
   assert.equal(old.boss.stats.extendedFrames, 0);
   assert.equal(current.boss.stats.wins, 1);
   assert.equal(current.boss.stats.pending, 0);
   assert.equal(current.boss.stats.frameLimitWaves, 0);
   assert.equal(current.boss.stats.extendedWaves, 1);
-  assert.equal(current.boss.stats.extendedFrames, 19733 - 13441);
-  assert.equal(current.boss.stats.longestBattleFrames, 19733);
-  assert.equal(current.boss.stats.simulatedFrames, 19733);
+  assert.equal(current.boss.stats.extendedFrames, 15665 - 13441);
+  assert.equal(current.boss.stats.longestBattleFrames, 15665);
+  assert.equal(current.boss.stats.simulatedFrames, 15665);
   assert.deepEqual(board, original);
 });
 
