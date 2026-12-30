@@ -10,6 +10,49 @@ const B = Battle, S = Stability;
 const furnace = require('../layouts/烈焰熔炉-玩家-严谨挂机-144w.json');
 const tree = require('../layouts/香树镇-玩家-严谨挂机-914w.json');
 
+test('自动复测与交互播放在移动后、开火前按相同帧点名，逐事件结果一致', () => {
+  const { plan, waves: [{ order, config }] } = review(furnace, 'randomBoss', 1);
+  for (const pathMode of ['static', 'dynamic']) {
+    const selectFocus = bossFocusForSample(0);
+    const events = [], replay = [];
+    const options = { ...config, pathMode, traceInterval: 25 };
+    const expected = B.simulate(plan, order, { ...options, selectFocus, onEvent: e => events.push(e) });
+    const player = B.playBattle(plan, order, { ...options, onEvent: e => replay.push(e) });
+    let step = player.next(), frames = 0;
+    while (!step.done) {
+      assert.equal(step.value.frame, frames++);
+      step = player.next(selectFocus(step.value));
+    }
+    assert.ok(events.some(e => e.type === 'focus'));
+    assert.equal(frames, expected.frames);
+    assert.deepEqual(step.value, expected);
+    assert.deepEqual(replay, events);
+  }
+});
+
+test('先后移除前后两只狼时保留中间的待复活狼及其原始点名编号', () => {
+  const terrain = [[31, ...Array(10).fill(10), 32], Array(12).fill(10), Array(12).fill(20)];
+  const plan = B.prepare({ width: 12, height: 3, terrain, cells: {
+    B2: { type: 'shaota', level: 1 }, C2: { type: 'shaota', level: 1 },
+  } });
+  Object.assign(plan.roster[0], { x: 0, y: 1, range: 6, flash: true, cooldown: 6, damage: 1e7 });
+  Object.assign(plan.roster[1], { range: 6, damage: 0, cooldown: 10000 });
+  const events = [];
+  const result = B.simulate(plan, ['xiaohuil', 'pkygl_Z', 'dahuil'], {
+    score: 0, baseLevel: 1, difficulty: 1, spacing: 8,
+    selectFocus: ({ targets }) => targets[0]?.index,
+    onEvent: e => {
+      if (['focus', 'death', 'revive', 'defeat'].includes(e.type)) events.push([e.type, e.wolf]);
+    },
+  });
+  assert.equal(result.pending, 0);
+  assert.equal(result.defeated, 3);
+  assert.deepEqual(events, [
+    ['focus', 0], ['defeat', 0], ['focus', 1], ['death', 1], ['focus', 2], ['defeat', 2],
+    ['revive', 1], ['focus', 1], ['defeat', 1],
+  ]);
+});
+
 test('追踪不改变战斗结果，实际出口、未结算和事件顺序可区分', () => {
   const plan = B.prepare(S.loadBoard('m1', S.parseTerrain('S......E\n........\n########')));
   const order = ['xiaohuil', 'dahuil'];

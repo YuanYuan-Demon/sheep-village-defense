@@ -1,9 +1,9 @@
-import { distance, toSub } from './grid-geometry.ts';
+import { bodyDistance, toSub } from './grid-geometry.ts';
 import { canWalk } from './terrain.ts';
 import type { GridBoard } from './terrain.ts';
 import type { DamageTower } from './damage-status.ts';
 import type { PiercingLane } from './tower-attributes.ts';
-import type { CombatTarget } from './tower-combat.ts';
+import { nextTargetSlot, type CombatTarget, type NearbyTargets } from './tower-combat.ts';
 
 export type ProjectileTarget = CombatTarget;
 export type ProjectileTower = DamageTower & {
@@ -18,6 +18,8 @@ type ProjectileState<W, T> = {
 export type OrdinaryProjectile<W, T> = ProjectileState<W, T> & {
   // Ordinary flight uses integer sub-grid units. Trace events use grid units.
   subX: number; subY: number; height: number; heightSpeed: number;
+  // The firing tower's geometry stays fixed for this battle.
+  originX: number; originY: number; rangeSub: number; arcSub: number; radiusSub: number;
   angle: number; speed: number; vx: number; vy: number;
 };
 export type PiercingProjectile<W, T> = ProjectileState<W, T> & {
@@ -40,6 +42,7 @@ export type ProjectileDependencies<W extends ProjectileTarget, T extends Project
 const projectileGuideFrames = 50; // Flash MAX_LIFE_FRAME
 const unlimitedRange = 0x7fffffff / 1000; // AS3 int.MAX_VALUE in grid units
 const subGrid = 1000;
+const impactPadding = 4;
 const projectileMaxHeight = 5000;
 const projectileFallThreshold = -7;
 const turn = Math.PI * 2;
@@ -54,7 +57,13 @@ function inHeight(height: number, wolf: ProjectileTarget): boolean {
   return height >= bottom && height <= bottom + toSub(wolf.height);
 }
 
-function impactDistance(x: number, y: number, wolf: ProjectileTarget): number {
+function impactDistance(x: number, y: number, height: number, wolf: ProjectileTarget, radius: number): number {
+  // Projecting each coordinate can move the center by < sqrt(2) subunits.
+  // The two subsequent truncations can shorten the distance by < 2 more.
+  // Only skip the projection and height test beyond both allowances.
+  const reach = radius + wolf.data.width / 3 + impactPadding;
+  const sx = x - wolf.x * subGrid, sy = y - wolf.y * subGrid;
+  if (sx * sx + sy * sy > reach * reach || !inHeight(height, wolf)) return Infinity;
   const dx = x - toSub(wolf.x), dy = y - toSub(wolf.y);
   const center = Math.trunc(Math.sqrt(dx * dx + dy * dy));
   return Math.trunc(center - wolf.data.width / 3);
@@ -86,6 +95,7 @@ export function createProjectiles<W extends ProjectileTarget,T extends Projectil
     // integer velocity components, which are truncated before addition.
     bullets.push({
       tower, wolf, subX: Math.trunc(x + cos * offset), subY: Math.trunc(y + sin * offset),
+      originX: x, originY: y, rangeSub: toSub(tower.range), arcSub: arc, radiusSub: Math.round(tower.projectileRadius * subGrid),
       height, heightSpeed: Math.min(initial, -arc * projectileGuideFrames),
       active: true, id: traceProjectiles ? ++projectileId : undefined,
       angle, speed, vx: Math.trunc(cos * speed), vy: Math.trunc(sin * speed), age: 0,
@@ -106,9 +116,8 @@ export function createProjectiles<W extends ProjectileTarget,T extends Projectil
     // Monster.isInternally uses a strict upper radius, unlike direct collision.
     const radius = Math.round(tower.splashRadius * 1000);
     const targets = activeWolves.filter((wolf) => {
-      if (wolf === directHit || wolf.hp <= 0 || wolf.invincible
-          || !inHeight(height, wolf)) return false;
-      return impactDistance(subX, subY, wolf) < radius;
+      if (wolf === directHit || wolf.hp <= 0 || wolf.invincible) return false;
+      return impactDistance(subX, subY, height, wolf, radius) < radius;
     });
     for (const wolf of targets) attack(wolf, tower.damage, frame, tower, tower.splashMultiplier, 'splash', bullet.angle);
   }
@@ -161,18 +170,18 @@ export function createProjectiles<W extends ProjectileTarget,T extends Projectil
     onEvent!(event);
   }
 
-  function moveBullets(frame: number): void {
+  function moveBullets(frame: number, near?: NearbyTargets): void {
     for (let index = bullets.length - 1; index >= 0; index--) {
       const bullet = bullets[index];
       const { tower } = bullet;
       bullet.age++;
-      const dx = bullet.subX - toSub(tower.x), dy = bullet.subY - toSub(tower.y);
-      const fromTower = Math.sqrt(dx * dx + dy * dy), range = toSub(tower.range);
+      const dx = bullet.subX - bullet.originX, dy = bullet.subY - bullet.originY;
+      const fromTower = Math.sqrt(dx * dx + dy * dy), range = bullet.rangeSub;
       if (range > 0 && fromTower > range) {
         bullet.heightSpeed = Math.trunc(bullet.heightSpeed + projectileFallThreshold * (fromTower / range) * 2);
       }
       if (bullet.age > projectileGuideFrames && !bullet.active) bullet.heightSpeed += projectileFallThreshold;
-      bullet.heightSpeed += toSub(tower.arc);
+      bullet.heightSpeed += bullet.arcSub;
       bullet.height += bullet.heightSpeed;
       if (bullet.height > projectileMaxHeight) {
         bullet.height = projectileMaxHeight;
@@ -196,21 +205,25 @@ export function createProjectiles<W extends ProjectileTarget,T extends Projectil
       if (traceProjectiles) traceBullet(bullet, frame);
       let hit: W | null = null;
       let nearest = Infinity;
-      if (bullet.active) for (const candidate of activeWolves) {
-        if (candidate.hp <= 0 || candidate.invincible || frame < candidate.invisibleUntil
-            || !(candidate.airborne ? tower.airRate : tower.groundRate)
-            || !inHeight(bullet.height, candidate)) continue;
-        // Monster.distance: truncate the center distance in sub-grid units,
-        // then subtract width / 3 and truncate again. Equal distances keep
-        // the first eligible wolf, as in Wave.getNearestMonster.
-        const range = impactDistance(bullet.subX, bullet.subY, candidate);
-        if (range < nearest) {
-          nearest = range;
-          hit = candidate;
+      const radius = bullet.radiusSub;
+      const mask = near?.(bullet.subX, bullet.subY, radius + impactPadding) ?? -1;
+      if (bullet.active && mask) {
+        for (let i = nextTargetSlot(mask, 0); i < activeWolves.length; i = nextTargetSlot(mask, i + 1)) {
+          const candidate = activeWolves[i];
+          if (candidate.hp <= 0 || candidate.invincible || frame < candidate.invisibleUntil
+              || !(candidate.airborne ? tower.airRate : tower.groundRate)) continue;
+          // Monster.distance: truncate the center distance in sub-grid units,
+          // then subtract width / 3 and truncate again. Equal distances keep
+          // the first eligible wolf, as in Wave.getNearestMonster.
+          const range = impactDistance(bullet.subX, bullet.subY, bullet.height, candidate, radius);
+          if (range < nearest) {
+            nearest = range;
+            hit = candidate;
+          }
         }
       }
       // BulletData.radii is an integer in the original sub-grid units.
-      if (hit && nearest <= Math.round(tower.projectileRadius * 1000)) {
+      if (hit && nearest <= radius) {
         if (onEvent) endBullet(bullet, frame, 'impact', hit);
         attack(hit, tower.damage, frame, tower, 1, 'direct', bullet.angle);
         if (tower.cannon) splash(bullet, frame, hit);
@@ -248,15 +261,16 @@ export function createProjectiles<W extends ProjectileTarget,T extends Projectil
       // no same-frame multi-hit loop, and no projectile-height check.
       // "airborne" includes descent; only true "flying" wolves are excluded.
       let nearest = Infinity, target: W | null = null;
+      const radius = Math.round(tower.projectileRadius * subGrid);
       for (const wolf of activeWolves) {
         if (wolf.hp <= 0 || wolf.invincible || wolf.flying || !tower.groundRate || hit.has(wolf)) continue;
-        const gap = Math.trunc(Math.trunc(distance(bullet.x, bullet.y, wolf.x, wolf.y) * 1000) - wolf.data.width / 3);
+        const gap = bodyDistance(bullet.x, bullet.y, wolf, radius);
         if (gap < nearest) {
           nearest = gap;
           target = wolf;
         }
       }
-      if (!target || nearest > Math.round(tower.projectileRadius * 1000)) continue;
+      if (!target || nearest > radius) continue;
       if (onEvent) endBullet(bullet, frame, 'impact', target);
       attack(target, tower.damage, frame, tower, 1, 'direct', dynamic || board.terrain ? Math.atan2(dy, dx) : undefined, true);
       hit.add(target);

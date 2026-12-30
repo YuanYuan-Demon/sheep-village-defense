@@ -116,7 +116,7 @@ const api = (() => {
       // fixtures, not by prepared production towers.
       const cooldownBudget = tower.cooldownRate !== undefined && tower.cooldown === Math.ceil(2500 / rate)
         ? 2500 : Math.max(0, Math.round(tower.cooldown * rate));
-      return { ...tower, cooldownRate: rate, cooldownBudget, cooldownLeft: 0,
+      return { combo: null, taunt: null, focus: null, ...tower, cooldownRate: rate, cooldownBudget, cooldownLeft: 0,
         ready: phase, target: null, extraShots: 0, cloudUntil: 0, slowf: null };
     });
     const cloudTargets: BattleCloudTower[] = inactiveTowers?.length
@@ -125,6 +125,16 @@ const api = (() => {
     const activeWolves: BattleWolf[] = [];
     // Static no-route spawns consume a stable event/focus index, not an actor.
     const wolfSlots: (BattleWolf | undefined)[] = [];
+    // Drop retired actors between frames, never during a traversal that can
+    // append children. Keep reviving wolves in their original tie-break order.
+    // Death callbacks, auras, projectiles and UI IDs hold separate references.
+    function compactWolves() {
+      let kept = 0;
+      for (const wolf of activeWolves) {
+        if (wolf.hp > 0 || wolf.awaitingRevive) activeWolves[kept++] = wolf;
+      }
+      activeWolves.length = kept;
+    }
     const slowest = Math.min(wolves.xiaohuil.speed, ...order.map((id) => wolves[id].speed)) / 1000;
     const longestRoute = Math.max(...routes.ground.concat(routes.air).map((route) => route?.length ?? 0));
     const control = roster.some((tower) => tower.frostPower || tower.stunChance || tower.knockbackChance);
@@ -143,7 +153,6 @@ const api = (() => {
     const idleWindowLimit = 3;
     let frameLimit = initialFrameLimit;
     let idleWindows = 0;
-    let limitReason: BattleLimitReason = terminationPolicy === 'legacy' ? 'legacy-estimate' : 'hard-cap';
     const probeStart = terminationPolicy === 'adaptive' && initialFrameLimit < hardFrameLimit
       ? Math.max(0, initialFrameLimit - progressWindow) : -1;
     const burnFrame = (10 + burnShift) % framesPerSecond;
@@ -196,6 +205,9 @@ const api = (() => {
     const { fireTowers, focusWolf } = createTowerCombat<BattleWolf, BattleTower>({
       activeWolves, activeTowers, attack, fire, launchPiercing, roll, decaySlowf, onEvent,
       getWolf: index => wolfSlots[index],
+      // Terrain displacement is scheduled for a later movement step. On a
+      // manual board knockback can change positions between two tower shots.
+      grid: terrain ? board : undefined,
     });
 
     function roll(chance: number): boolean {
@@ -203,21 +215,22 @@ const api = (() => {
       return randomState / 4294967296 < chance;
     }
 
+    const protectedTiles = terrain?.some(row => row.includes(21)) ? terrain : undefined;
     function locate(wolf: InitialBattleWolf): void {
-      if (wolf.blocked || wolf.jostle || wolf.route!.length < 2) return;
+      const route = wolf.route!;
+      if (wolf.blocked || wolf.jostle || route.length < 2) return;
       let segment = Math.floor(wolf.progress);
-      let [x, y] = wolf.route![segment];
-      let [nextX, nextY] = wolf.route![segment + 1];
-      if ((segment > 0 || !wolf.approach) && Math.abs(nextX - x) + Math.abs(nextY - y) > 1) {
+      let a = route[segment], b = route[segment + 1];
+      if ((segment > 0 || !wolf.approach) && Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]) > 1) {
         wolf.progress = Math.min(segment + 1, wolf.finish - .001);
         segment = Math.floor(wolf.progress);
-        [x, y] = wolf.route![segment];
-        [nextX, nextY] = wolf.route![segment + 1];
+        a = route[segment];
+        b = route[segment + 1];
       }
       const fraction = wolf.progress - segment;
-      wolf.x = x + (nextX - x) * fraction;
-      wolf.y = y + (nextY - y) * fraction;
-      wolf.invincible = terrain?.[Math.round(wolf.y)]?.[Math.round(wolf.x)] === 21;
+      wolf.x = a[0] + (b[0] - a[0]) * fraction;
+      wolf.y = a[1] + (b[1] - a[1]) * fraction;
+      wolf.invincible = protectedTiles?.[Math.round(wolf.y)]?.[Math.round(wolf.x)] === 21;
     }
 
     function spawn(id: string, entrance: number, progress: number, frame: number, summoned = false, child?: SpawnChild, initialBoss = false, queueIndex?: number): BattleWolf | undefined {
@@ -280,6 +293,11 @@ const api = (() => {
         casting: null, castStatusTime: 0, skillRandom: (combatSeed ^ Math.imul(wolfSlots.length + 1, 0x9e3779b9)) >>> 0,
         revives: data.revive?.[0] ?? 0,
         cloneOf: child?.cloneOf, cloneUntil: child?.cloneUntil,
+        // Keep the same fields on live actors across displacement, links,
+        // shields, splitting and revival. These are also read in hot loops.
+        shift: null, subX: undefined, subY: undefined, blocked: undefined, jostle: undefined,
+        awaitingRevive: false, awayAim: false, clones: undefined,
+        shields: null, soulLink: null, linkGeneration: undefined,
       };
       if (paths) {
         const landing = descending && !child ? paths.airbornePoint(wolf, nextLandingRandom, frame) : null;
@@ -407,7 +425,7 @@ const api = (() => {
       const [resist, range] = wolf.data.slowf!;
       for (const tower of activeTowers) {
         if (tower.slowf !== null) continue;
-        const edge = bodyDistance(tower.x, tower.y, wolf);
+        const edge = bodyDistance(tower.x, tower.y, wolf, range);
         if (edge > range) continue;
         tower.slowf = 1 - resist;
         onEvent?.({ type: 'slowf-start', frame, tower: tower.key, wolf: wolf.index, factor: tower.slowf });
@@ -568,7 +586,8 @@ const api = (() => {
         if (hasCasters) legacySummon(wolf, frame);
         moveWolf(wolf, frame);
         if (wolf.hp <= 0) continue;
-        if (hasCurse || thermalTick || decayTick && (wolf.castStatusTime > 0 || wolf.poison.length > 0)) {
+        if ((hasCurse && wolf.curse && wolf.curse.until <= frame) || thermalTick
+            || (decayTick && (wolf.castStatusTime > 0 || wolf.poison.length > 0))) {
           settleWolfStatuses(wolf, frame, poisonTick, thermalTick);
         }
         if (skillTick && !wolf.cloneOf && !(wolf.descent && wolf.descentHeight > 0)
@@ -592,7 +611,6 @@ const api = (() => {
 
 
     let spawned = 0;
-    let frame = 0;
     let focus: BattleFocus | undefined;
     const simultaneous = entranceRule === 0 ? entrances : 1;
     function snapshotProgress() {
@@ -600,7 +618,9 @@ const api = (() => {
     }
 
     let previousProgress: ProgressSnapshot | undefined;
-    for (; frame < frameLimit; frame++) {
+    // Pause interactive battles only between movement and firing. Both
+    // drivers share all mutations and read the adaptive limit each turn.
+    function advance(frame: number): boolean {
       if (frame === probeStart) previousProgress = snapshotProgress();
       if (spawned < order.length && frame % spawnInterval === 0) {
         for (let index = 0; index < simultaneous && spawned < order.length; index++) {
@@ -611,16 +631,21 @@ const api = (() => {
           spawned++;
         }
       }
-      if (alive === 0 && spawned === order.length) break;
+      if (alive === 0 && spawned === order.length) return false;
       if (dying.length && frame % statusInterval === 0) settleDeaths(frame);
-      if (alive === 0 && spawned === order.length) break;
+      if (alive === 0 && spawned === order.length) return false;
+      if (activeWolves.length > alive) compactWolves();
       stepWolves(frame);
-      const selected = interactive ? yield battleView(frame, focus)
-        : selectFocus?.(battleView(frame));
+      return true;
+    }
+
+    function resolve(frame: number, selected?: number): void {
       if (selected !== undefined) focus = { index: selected, towers: focusWolf(selected, frame) };
-      fireTowers(frame);
+      // Terrain attacks defer displacement to movement. The current slots
+      // and cells remain valid for impacts, but deaths apply immediately.
+      const near = fireTowers(frame);
       if (volcanoes) fireVolcanoes(frame, volcanoes, activeWolves, cloudTargets, onEvent);
-      moveBullets(frame);
+      moveBullets(frame, near);
       movePiercingBullets(frame);
       if (onEvent && traceInterval > 0 && frame % traceInterval === 0) {
         for (const wolf of activeWolves) {
@@ -648,10 +673,24 @@ const api = (() => {
             || (wolf.casting && wolf.casting.end > frame && wolf.casting.end < hardFrameLimit)));
         idleWindows = scheduled || hasProgress(previousProgress!, current) ? 0 : idleWindows + 1;
         previousProgress = current;
-        if (idleWindows >= idleWindowLimit) limitReason = 'no-progress';
-        else frameLimit = Math.min(hardFrameLimit, frameLimit + progressWindow);
+        if (idleWindows < idleWindowLimit) frameLimit = Math.min(hardFrameLimit, frameLimit + progressWindow);
       }
     }
+
+    // Keep the noninteractive hot loop outside the generator's yield path.
+    function simulateFrames(): number {
+      let frame = 0;
+      for (; frame < frameLimit && advance(frame); frame++) resolve(frame, selectFocus?.(battleView(frame)));
+      return frame;
+    }
+    let frame = 0;
+    if (interactive) {
+      for (; frame < frameLimit && advance(frame); frame++) {
+        resolve(frame, yield battleView(frame, focus));
+      }
+    } else frame = simulateFrames();
+    const limitReason: BattleLimitReason = idleWindows >= idleWindowLimit ? 'no-progress'
+      : terminationPolicy === 'legacy' ? 'legacy-estimate' : 'hard-cap';
     const pending = alive + order.length - spawned;
     // Unresolved remains distinct from a leak or a completed victory. Residual threat counts
     // actual non-clone units, not the number of unfinished waves. A corpse

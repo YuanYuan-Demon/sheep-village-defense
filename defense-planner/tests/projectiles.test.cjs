@@ -26,6 +26,35 @@ test('ordinary collision retains first equal target, filters hidden and vertical
   assert.deepEqual(h.hits.map(([i,d,f,m,s])=>[i,d,m,s]),[[3,10,1,'direct'],[1,10,.25,'splash'],[4,10,.25,'splash']]);
   h.moveBullets(1);assert.equal(h.events.length,2);
 });
+test('碰撞预筛保留斜向投影与两次截断共同挽回的边界命中', () => {
+  // From (500, 0) the unprojected center distance exceeds 113 subunits.
+  // Projecting both axes gives (79, 79), then 111 - 301 / 3 truncates to 10.
+  const edge = wolf(1, { x: .579999, y: .079999, data: { width: 301 } });
+  const tied = wolf(2, { ...edge, index: 2, y: -.079999 });
+  const high = wolf(3, { x: .5, bottom: 1.001 });
+  const hidden = wolf(4, { ...edge, index: 4, invisibleUntil: 1 });
+  const outside = wolf(5, { ...edge, index: 5, x: .581 });
+  for (const splashRadius of [.010, .011]) {
+    const h = harness([high, hidden, edge, tied, outside]);
+    h.fire(tower({ cannon: true, splashRadius }), wolf());
+    h.moveBullets(0);
+    assert.deepEqual(h.hits.map(hit => [hit[0], hit[4]]), splashRadius === .010
+      ? [[1, 'direct']] : [[1, 'direct'], [4, 'splash'], [2, 'splash']]);
+  }
+});
+test('穿透弹沿用连续坐标，不将普通弹的整数投影用于命中判定', () => {
+  const wide = { data: { width: 301 }, y: .079999 };
+  const outside = wolf(1, { ...wide, x: 1.079999 });
+  const edge = wolf(2, { ...wide, x: 1.078 });
+  const h = harness([outside, edge]);
+  h.launchPiercing(tower({ range: -.006, speed: 1 }), edge, aim);
+  h.movePiercingBullets(0);
+  assert.deepEqual(h.hits.map(hit => hit[0]), [2]);
+  const miss = harness([outside]);
+  miss.launchPiercing(tower({ range: -.006, speed: 1 }), outside, aim);
+  miss.movePiercingBullets(0);
+  assert.deepEqual(miss.hits, []);
+});
 test('发射后隐身按碰撞帧筛选，解除帧可直击，仍隐身时只受旁边目标引发的溅射',()=>{
   for(const until of [53,54]){
     const boss=wolf(0),other=wolf(1),h=harness([boss,other]);
