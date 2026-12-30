@@ -217,19 +217,19 @@ const api = (() => {
     }
 
     function locate(wolf: InitialBattleWolf): void {
-      if (wolf.blocked || wolf.jostle || wolf.route!.length < 2) return;
+      const route = wolf.route!;
+      if (wolf.blocked || wolf.jostle || route.length < 2) return;
       let segment = Math.floor(wolf.progress);
-      let [x, y] = wolf.route![segment];
-      let [nextX, nextY] = wolf.route![segment + 1];
-      if ((segment > 0 || !wolf.approach) && Math.abs(nextX - x) + Math.abs(nextY - y) > 1) {
+      let a = route[segment], b = route[segment + 1];
+      if ((segment > 0 || !wolf.approach) && Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]) > 1) {
         wolf.progress = Math.min(segment + 1, wolf.finish - .001);
         segment = Math.floor(wolf.progress);
-        [x, y] = wolf.route![segment];
-        [nextX, nextY] = wolf.route![segment + 1];
+        a = route[segment];
+        b = route[segment + 1];
       }
       const fraction = wolf.progress - segment;
-      wolf.x = x + (nextX - x) * fraction;
-      wolf.y = y + (nextY - y) * fraction;
+      wolf.x = a[0] + (b[0] - a[0]) * fraction;
+      wolf.y = a[1] + (b[1] - a[1]) * fraction;
       wolf.invincible = terrain?.[Math.round(wolf.y)]?.[Math.round(wolf.x)] === 21;
     }
 
