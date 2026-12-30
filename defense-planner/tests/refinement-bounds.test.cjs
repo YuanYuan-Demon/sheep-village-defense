@@ -171,3 +171,18 @@ test('剩余预算精调在试打持平时保留造价最低的十二阵，组�
   assert.equal(calls.slice(0, 12 * 32).some(shot => shot.seed === lost), false);
   assert.ok(calls.slice(-12).every(shot => shot.seed === lost));
 });
+
+test('预算精调保留胜场相同、正式剩余血量更低的阵', async t => {
+  const { board, caps } = workload('kaxi-22k', 'review');
+  const original = B.budget(board.cells).total;
+  Object.assign(caps, { silver: original + 1200, samples: 32, randomBossSamples: 16, bossSamples: 8 });
+  const lost = sampleWaves(B.maps[board.scenario.map], 32, reviewSeeds.ordinary)[0].combatSeed;
+  t.mock.method(Neighborhoods, 'create', () => []);
+  t.mock.method(B, 'simulate', ({ board: candidate }, order, config) =>
+    config.combatSeed === lost ? wave({ leaks: 1, leakHP: B.budget(candidate.cells).total > original ? 1 : 12 }) : wave());
+  const result = await S.search({ ...board, searchMode: 'refine' }, caps, .99);
+  assert.equal(result.review.stats.wins, 31);
+  assert.equal(result.review.stats.leakHP, 1);
+  assert.equal(result.improved, 1);
+  assert.deepEqual(result.review, await S.evaluateLayout(result.board));
+});

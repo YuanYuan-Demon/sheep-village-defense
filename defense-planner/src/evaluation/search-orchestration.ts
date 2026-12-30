@@ -22,7 +22,8 @@ import { stats, type EvaluationStats, type WinCount } from './evaluation-stats.t
 import { nominate, decisionTime, fitFinalists, breakTie } from './defense-tiebreak.ts';
 import type { Finalist, TieBreak } from './defense-tiebreak.ts';
 import { defenseObjective, weakestMode, compareCandidates, compareEconomy, reviewModes, compareReviewed, noWinRegression,
-  improvesReviewed, improvesRefinement, canImproveRefinement, screeningModes, cannotImprove, reviewOrder, compareKeys, residualThreat, residualRates } from './defense-objective.ts';
+  improvesReviewed, improvesRefinement, canImproveRefinement, optimisticModes, screeningModes, cannotImprove,
+  reviewOrder, compareKeys, residualThreat, residualRates } from './defense-objective.ts';
 
 export type SearchBoard = EvaluationBoard & { searchReference?: Buildings | null; searchMode?: string };
 export type SearchCaps = BudgetCaps & SampleLimits & {
@@ -259,9 +260,12 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
             priorityWaves: best.failures.map(({ wave }) => wave),
             orderStage: (partial, totals) => reviewOrder(partial, totals, incumbent, target, false),
             onWave: (partial, totals) => {
-              const upper = screeningModes(partial, totals);
-              if (incumbent.some((before, i) => before && upper[i]!.wins < before.wins)
-                  || !incumbent.some((before, i) => before && upper[i]!.wins > before.wins)) throw impossible;
+              if (cannotImprove(screeningModes(partial, totals), incumbent, target, false)) throw impossible;
+            },
+            onStage: (partial, totals) => {
+              // A tie on wins can still improve residual threats or cost.
+              const upper = { cost: entry.cost, modes: optimisticModes(partial, totals) };
+              if (compareCandidates(upper, { cost: best.cost, modes: incumbent }, target) >= 0) throw impossible;
             },
           });
       } catch (error) {
