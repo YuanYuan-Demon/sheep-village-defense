@@ -170,12 +170,12 @@ function rememberFailure(failures: Failures, label: string, wave: WaveSample, si
 // Screening mixes known failures with separate seeded controls; only complete
 // three-family review may accept a result. Review samples used for diagnosis
 // are no longer independent evidence of generalization.
-async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: number, canUseRoutes: CanUseRoutes, review: Review, checkpoint?: Checkpoint, progress?: SearchProgress): Promise<{ best: ReviewedEntry; tested: number }> {
-  let best = initial;
+async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: number, canUseRoutes: CanUseRoutes, review: Review, checkpoint?: Checkpoint, progress?: SearchProgress): Promise<{ best: ReviewedEntry; anchor: ReviewedEntry; tested: number }> {
+  let best = initial, anchor = initial;
   let tested = 0;
   if (!initial.failures.length || initial.cost >= caps.silver
       || !Object.values(initial.board.cells).some(cell => Object.hasOwn(B.towers, cell.type))) {
-    return { best, tested };
+    return { best, anchor, tested };
   }
   const map = maps[initial.board.scenario.map];
   const evaluation: SearchEvaluation = SolverEvaluation.create(initial.board, map);
@@ -260,7 +260,12 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
         continue;
       }
       const candidate: ReviewedEntry = { ...entry, review: report, failures: [...failures.values()].flat() };
-      if (improvesReviewed(candidate, best, target)) best = candidate;
+      if (improvesReviewed(candidate, best, target)) {
+        const modes = reviewModes(report);
+        const gainedWin = incumbent.some((before, i) => before && modes[i]!.wins > before.wins);
+        if (gainedWin || !candidate.failures.length) anchor = candidate;
+        best = candidate;
+      }
     }
   }
   await reviewCandidates(screened);
@@ -288,7 +293,7 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
     }
     await reviewCandidates(combined.sort(rank));
   }
-  return { best, tested };
+  return { best, anchor, tested };
 }
 
 async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: CanUseRoutes, review: Review, checkpoint?: Checkpoint, progress?: SearchProgress): Promise<SearchResult> {
@@ -346,7 +351,9 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
   ];
   const initial = best;
   const polished = await polishBudget(initial, caps, 1, canUseRoutes, review, checkpoint, progress);
-  best = polished.best;
+  // Keep win-neutral improvements as a verified fallback. They need not
+  // displace the latest win-improving layout as the repair starting point.
+  best = polished.anchor;
   let tested = polished.tested;
   let improved = best !== initial ? 1 : 0;
 
@@ -412,6 +419,10 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
       break;
     }
     if (!accepted) break;
+  }
+  if (polished.anchor !== polished.best && improvesReviewed(polished.best, best, 1)) {
+    best = polished.best;
+    improved = 1;
   }
   return { board: best.board, review: best.review, tested, improved };
 }

@@ -231,3 +231,27 @@ test('正式优先波只记最近的不同样本，当前阵更早的失败仍�
   assert.ok(history.probes([{ wave: cases[1] }]).includes(cases[1]));
   assert.deepEqual(formalProbes().probes([]), []);
 });
+
+test('预算精调同胜场改善作为备选，不能挡住原起点后续能取得的更高胜场', async t => {
+  const { board, caps } = workload('kaxi-22k', 'review');
+  const original = B.budget(board.cells).total;
+  Object.assign(caps, { silver: original + 1200, samples: 32, randomBossSamples: 16, bossSamples: 8 });
+  const lost = sampleWaves(B.maps[board.scenario.map], 32, reviewSeeds.ordinary)[0].combatSeed;
+  const win = { ...board, cells: { ...board.cells, H2: { ...board.cells.H2, level: board.cells.H2.level - 1 } } };
+  t.mock.method(Neighborhoods, 'create', () => [{
+    propose: (entry, round) => round === 1 && entry.cost === original ? [win] : [],
+  }]);
+  let improvedTie = false;
+  t.mock.method(B, 'simulate', ({ board: candidate }, order, config) => {
+    if (config.combatSeed !== lost || candidate.cells.H2.level === win.cells.H2.level) return wave();
+    const polished = B.budget(candidate.cells).total > original;
+    if (polished) improvedTie = true;
+    return wave({ leaks: 1, leakHP: polished ? 1 : 12 });
+  });
+  const result = await S.search({ ...board, searchMode: 'refine' }, caps, .99);
+  assert.ok(improvedTie);
+  assert.equal(result.review.stats.wins, 32);
+  assert.deepEqual(result.board.cells, win.cells);
+  assert.equal(result.improved, 1);
+  assert.deepEqual(result.review, await S.evaluateLayout(result.board));
+});
