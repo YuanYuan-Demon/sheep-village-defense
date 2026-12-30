@@ -1,5 +1,5 @@
 import type { WinCount, ResidualStats, ModeStats, EvaluationStats } from './evaluation-stats.ts';
-import type { ReviewReport } from './formal-review.ts';
+import type { ReviewMode, ReviewReport } from './formal-review.ts';
 
 export type Modes = readonly (ModeStats | null | undefined)[];
 export type DefenseObjective = (modes: Modes, target: number) => { worst: number; total: number };
@@ -47,8 +47,18 @@ export function compareDefense(a: ModeStats, b: ModeStats): number {
 
 // The user target applies to ordinary waves. Enabled BOSS modes aim for zero leaks.
 // Compare equal sample sets; absent modes are excluded, never counted as successes.
+function modeDeficits(modes: Modes, target: number): number[] {
+  return modes.map((stats, i) => stats?.waves ? Math.max(0, (i === 0 ? target : 1) - stats.wins / stats.waves) : 0);
+}
+
+export function weakestMode(modes: Modes, target: number): ReviewMode | undefined {
+  const deficits = modeDeficits(modes, target);
+  const worst = Math.max(0, ...deficits);
+  return worst ? (['ordinary', 'randomBoss', 'boss'] as const)[deficits.indexOf(worst)] : undefined;
+}
+
 export function defenseObjective(modes: Modes, target: number): { worst: number; total: number } {
-  const deficits = modes.map((stats, i) => stats?.waves ? Math.max(0, (i === 0 ? target : 1) - stats.wins / stats.waves) : 0);
+  const deficits = modeDeficits(modes, target);
   return { worst: Math.max(0, ...deficits), total: deficits.reduce((a, b) => a + b, 0) };
 }
 

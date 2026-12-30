@@ -1,6 +1,9 @@
 import Battle from '../simulation/battle.ts';
 import SolverEvaluation from './solver-evaluation.ts';
 import SolverNeighborhoods from './solver-neighborhoods.ts';
+import { targetedReinforcements, reinforcementSeeds, trainingPair } from './solver-reinforcement.ts';
+import type { Focus } from './solver-threats.ts';
+import { createBudgetRotation } from './resource-neighborhoods.ts';
 import SolverTopology from './solver-topology.ts';
 import SolverSeeds from './solver-seeds.ts';
 import SolverAlns from './solver-alns.ts';
@@ -8,7 +11,7 @@ import SolverAlnsPolicy from './solver-alns-policy.ts';
 import { passed, residualThreat, compareKeys, residualRates, defenseKey, compareDefense } from '../evaluation/defense-objective.ts';
 import type { EvaluationBoard, EvaluationMap } from '../evaluation/board-constraints.ts';
 import type { SearchCaps, SearchRules, SearchProgress, SearchProfile, ProfileSource, Counters } from '../evaluation/search-orchestration.ts';
-import type { Checkpoint } from '../evaluation/formal-review.ts';
+import type { Checkpoint, ReviewMode } from '../evaluation/formal-review.ts';
 import type { WaveSample } from '../evaluation/wave-sampling.ts';
 import type { EvaluationStats, ModeStats } from '../evaluation/evaluation-stats.ts';
 import type { DefenseObjective, CandidateScore } from '../evaluation/defense-objective.ts';
@@ -16,7 +19,7 @@ import type { Routes } from '../simulation/route-graph.ts';
 import type { Building, Buildings, TowerCell } from '../simulation/tower-attributes.ts';
 import type { GridKey } from '../simulation/grid-geometry.ts';
 import type { QuickInspection } from './solver-evaluation.ts';
-import type { NeighborhoodEntry, NeighborhoodContext, Focus } from './solver-neighborhoods.ts';
+import type { NeighborhoodEntry, NeighborhoodContext } from './solver-neighborhoods.ts';
 import type { SeedContext } from './solver-seeds.ts';
 import type { AlnsLayout } from './solver-alns.ts';
 import type { PolicyState, Phase } from './solver-alns-policy.ts';
@@ -27,10 +30,10 @@ type TrainingMetrics = Partial<Record<StatStage, ModeStats>> & { cost: number; s
 type TrainingState = { signature?: string; key: number[]; value: number };
 type FixedEntry = Partial<Record<StatStage, EvaluationStats>> & { board: EvaluationBoard; routes: Routes; cost: number; signature: string; quick?: QuickInspection; tested?: boolean; id?: number };
 type TimedEntry = NeighborhoodEntry & TrainingMetrics & { signature: string; origin: string; expanded?: CandidateScore; action?: number; phase?: Phase; routeKey?: string };
-type VerifiedStatus = { key?: string; metTarget: boolean };
+type VerifiedStatus = { key?: string; metTarget: boolean; weakest?: ReviewMode };
 type EvolveRules = SearchRules & { waveBatches: readonly WaveSample[]; validationBatches?: readonly (readonly WaveSample[])[];
   started: number; deadline: number; profile?: SearchProfile | null; profileSource?: (name: string) => ProfileSource | null;
-  focusCandidate?: (entry: NeighborhoodEntry) => Promise<Focus>; verifiedStatus?: () => VerifiedStatus };
+  focusCandidate?: (entry: NeighborhoodEntry) => Promise<Focus>; verifiedStatus?: () => VerifiedStatus; reviewDue?: () => boolean; reviewed?: ReadonlySet<string> };
 type Verify = (board: EvaluationBoard, reference?: boolean, origin?: string) => Promise<boolean>;
 type Controller = ReturnType<typeof SolverAlnsPolicy.createController>;
 type FixedResult = {board: EvaluationBoard;tested: number;alternatives?: EvaluationBoard[];searchStats?: {initialLayouts:number;startingRoutes:number;iterations:number}};
@@ -392,7 +395,8 @@ const api = (() => {
     const { canUseRoutes, validateCandidate, compareCandidates, defenseObjective, target, layoutKey, prepareEvaluator, random, waveBatches, references, referenceSeed } = rules;
     const caps = { ...inputCaps, gems: inputCaps.gems ?? {} };
     const map = maps[board.scenario.map];
-    const evaluation = SolverEvaluation.create(board, map);
+    const adaptive = caps.alnsStrategy !== 'legacy';
+    const evaluation = SolverEvaluation.create(board, map, adaptive ? caps : undefined);
     const positions = buildablePositions(board);
     const allowed = new Set(positions.map(([key]) => key));
     const searchSeed = caps.searchSeed ?? Math.floor(Math.random() * 2 ** 32);
@@ -400,20 +404,22 @@ const api = (() => {
     const profile = rules.profile;
     const sourceStats = (name: string) => rules.profileSource?.(name);
     if (profile) profile.searchSeed = searchSeed;
-    const adaptive = caps.alnsStrategy !== 'legacy';
     const context: SeedContext & NeighborhoodContext & { refining?: false; adaptive: boolean } = { caps, next, checkpoint, positions, evaluation, canUseRoutes, topologySeeds: [], adaptive };
     const operators = SolverNeighborhoods.create(context);
+    const rotateBudget = createBudgetRotation(layoutKey);
     if (!rules.economy || adaptive) operators.push({
       name: '剩余预算精调',
-      propose: entry => SolverNeighborhoods.budgetVariants(entry, caps),
+      propose: entry => adaptive ? rotateBudget(entry, caps) : SolverNeighborhoods.budgetVariants(entry, caps),
     });
+    let focusAction: number | undefined;
     if (rules.focusCandidate) {
+      focusAction = operators.length;
       const focused = SolverNeighborhoods.create({ ...context, refining: true })[0];
       const focusCandidate = rules.focusCandidate;
       operators.push({ name: '失败路线定向补强', propose: async (entry: NeighborhoodEntry, round: number) => {
         // Refresh on each focused proposal: a previously explored parent may now be the verified incumbent.
-        entry.focus = await focusCandidate(entry);
-        return focused.propose(entry, round);
+        const focus = await focusCandidate(entry);
+        return focused.propose({ ...entry, focus }, round);
       } });
     }
     let pool: TimedEntry[] = [];
@@ -558,7 +564,7 @@ const api = (() => {
           return;
         }
       } else if (adaptive && attempt % 4 === 0) evaluationStats.validationBypass++;
-      if (await review(entry.board, false, entry.origin)) champion = entry;
+      if (await review(entry.board, adaptive && entry.origin === '参考阵', entry.origin)) champion = entry;
       const after = rules.verifiedStatus?.();
       const improved = Boolean(after?.key && after.key !== before?.key);
       if (adaptive) {
@@ -596,7 +602,16 @@ const api = (() => {
       const entry = proposal({ ...board, cells }, '参考阵');
       if (!entry) continue;
       await train(entry);
-      if (await review(entry.board, false, entry.origin)) champion = entry;
+      // Unreviewed secondary references compete with proposals for the
+      // remaining time. Do not let a verified parent occupy a queue slot.
+      if (adaptive && rules.reviewed) {
+        if (!rules.reviewed.has(entry.signature)) continue;
+        if (rules.verifiedStatus?.().key === entry.signature) champion = entry;
+      } else if (await review(entry.board, false, entry.origin)) champion = entry;
+      if (adaptive) {
+        const index = waiting.indexOf(entry);
+        if (index >= 0) waiting.splice(index, 1);
+      }
       syncStage();
     }
     for (const cells of [board.cells, board.baseline, referenceSeed].filter(present)) {
@@ -609,30 +624,67 @@ const api = (() => {
     const seedDeadline = rules.started + (rules.deadline - rules.started) * .35;
     let seedCount = 0;
     const seedRoom = () => !adaptive || !pool.length ||
-      (seedCount < 6 && performance.now() < seedDeadline);
+      (seedCount < 6 && performance.now() < seedDeadline && !(waiting.length && rules.reviewDue?.()));
+    // Use at most four of the existing six adaptive seed slots. A verified
+    // incumbent is the only source of real leaks. Keep the remaining slots
+    // for construction, and never borrow time reserved for formal review.
+    const weakest = adaptive && rules.verifiedStatus?.().weakest;
+    if (champion && weakest && rules.focusCandidate && seedRoom()) {
+      const origin = '漏狼定向补强';
+      const source = sourceStats(origin);
+      const started = performance.now();
+      const options: TimedEntry[] = [];
+      if (source) source.calls++;
+      try {
+        const focus = await rules.focusCandidate(champion);
+        const proposals = await targetedReinforcements({ ...champion, focus }, evaluation, weakest, checkpoint);
+        for (const candidate of proposals) {
+          if (!seedRoom()) break;
+          if (source) source.generated++;
+          const entry = proposal(candidate, origin);
+          if (entry) {
+            options.push(entry);
+            if (source) source.legal++;
+          }
+          await checkpoint();
+        }
+      } finally {
+        if (source) {
+          const ms = performance.now() - started;
+          source.operatorMs += ms; profile!.stages.operatorMs += ms;
+        }
+      }
+      for (const entry of reinforcementSeeds(options, weakest, champion)) {
+        if (!seedRoom()) break;
+        await train(entry);
+        seedCount++;
+      }
+    }
     if (positions.length && caps.silver >= B.towers.shaota.price && seedRoom()) {
       const empty = { ...board, cells: {} };
       const wallLimit = Math.min(10, Math.floor(caps.silver * .17 / B.wallCost));
-      const seedLayouts = SolverSeeds.generate(board, caps, context);
-      for await (const candidate of seedLayouts) {
+      async function supplyCuts() {
+        const cuts = await SolverTopology.cuts(empty, wallLimit, next, canUseRoutes, checkpoint, adaptive ? 6 : undefined);
+        return cuts.slice(0, 4).map((cut) => {
+          const cells = Object.fromEntries(cut.map((key): [GridKey, Building] => [key, { type: 'wall' }]));
+          return { cells, routes: B.findRoutes({ ...board, cells }) };
+        });
+      }
+      if (adaptive && wallLimit) context.loadTopologySeeds = supplyCuts;
+      for await (const candidate of SolverSeeds.generate(board, caps, context)) {
         const entry = proposal(candidate);
         if (entry) { await train(entry); seedCount++; }
         if (!counters.reviewed && waiting.length >= 3) await reviewCandidate();
         await checkpoint();
         if (!seedRoom()) break;
       }
-      if (wallLimit && seedRoom()) {
-        const cuts = await SolverTopology.cuts(empty, wallLimit, next, canUseRoutes, checkpoint);
-        context.topologySeeds = cuts.slice(0, 4).map((cut) => {
-          const cells = Object.fromEntries(cut.map((key): [GridKey, Building] => [key, { type: 'wall' }]));
-          return { cells, routes: B.findRoutes({ ...board, cells }) };
-        });
+      if (!adaptive && wallLimit) {
+        context.topologySeeds = await supplyCuts();
         if (context.topologySeeds.length) {
           for await (const candidate of SolverSeeds.generate(board, caps, context)) {
             const entry = proposal(candidate);
             if (entry) { await train(entry); seedCount++; }
             await checkpoint();
-            if (!seedRoom()) break;
           }
         }
       }
@@ -643,7 +695,7 @@ const api = (() => {
       if (!counters.reviewed) await review(empty);
       return;
     }
-    await reviewCandidate();
+    if (!adaptive || !champion || rules.reviewDue?.()) await reviewCandidate();
     if (!positions.length || caps.silver < B.towers.shaota.price) return;
 
     // Short ALNS runs alternate the verified champion and diverse restarts.
@@ -690,7 +742,10 @@ const api = (() => {
         const structural = eligible.filter(i => operators[i].joint && !operators[i].name.startsWith('资源释放'));
         const available = controller.stats.phase === 'escape' && iteration % 2 === 0 && structural.length
           ? structural : eligible;
-        const action = controller.select(available, next);
+        // A long reference review can consume the entire seed window.
+        // In that case use one existing ALNS round for the verified leaks.
+        const firstFocus = !iteration && !seedCount && weakest && current === champion;
+        const action = controller.select(firstFocus && focusAction !== undefined ? [focusAction] : available, next);
         const op = operators[action], origin = op.name, source = sourceStats(origin);
         const phase = controller.stats.phase;
         const began = performance.now(), wavesBefore = counters.trainingWaves;
@@ -720,19 +775,24 @@ const api = (() => {
               }
             }
             await checkpoint();
-            if (generated >= policy.candidates || performance.now() >= proposalEnd) break;
+            // Duplicates do not consume a unique slot. Bound raw iteration too,
+            // since some repair operators can repeatedly yield the same layout.
+            if (signatures.size >= policy.candidates || generated >= 3 * policy.candidates || performance.now() >= proposalEnd) break;
           }
-          options.sort((a, b) => b.quick.score - a.quick.score);
         } finally {
           if (source) {
             const elapsed = performance.now() - began;
             source.operatorMs += elapsed; profile!.stages.operatorMs += elapsed;
           }
         }
-        const cheap = rules.economy && verifiedTarget ? [...options].sort((a, b) => a.cost - b.cost)[0] : options[1];
-        const remaining = options.filter(e => e !== options[0] && e !== cheap);
-        const choices = new Set([options[0], cheap,
-          ...(policy.train > 2 ? [remaining[Math.floor(next() * remaining.length)]] : [])]);
+        const [anchor, second] = trainingPair(options, rules.verifiedStatus?.().weakest, rules.economy && verifiedTarget);
+        const remaining = options.filter(e => e !== anchor && e !== second);
+        const choices = new Set([anchor, second]);
+        if (policy.train > 2 && remaining.length) {
+          const alternate = remaining.filter(e => routeKey(e) !== routeKey(anchor) && (!second || routeKey(e) !== routeKey(second)));
+          const explore = alternate.length ? alternate : remaining;
+          choices.add(explore[Math.floor(next() * explore.length)]);
+        }
         const trained: TimedEntry[] = [];
         for (const entry of choices) {
           if (!entry || seen.has(entry.signature)) continue;
@@ -760,7 +820,7 @@ const api = (() => {
         // best queued candidate is genuinely better in L1, expedite after two
         // rounds; otherwise allow four rounds between reviews.
         const sinceReview = iteration - lastReviewRound;
-        if (!champion || sinceReview >= 4 ||
+        if (!champion || sinceReview >= 4 || (waiting.length && rules.reviewDue?.()) ||
             (sinceReview >= 2 && waiting.length >= 8 && rank(waiting[0], champion) < 0)) {
           lastReviewRound = iteration;
           await reviewCandidate();
