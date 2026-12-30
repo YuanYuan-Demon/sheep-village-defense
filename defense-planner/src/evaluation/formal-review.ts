@@ -40,6 +40,8 @@ export type ProgressiveOptions = {
   onWave?: (partial: (WinCount | null)[], totals: number[]) => void;
   onStage?: (partial: (EvaluationStats | null)[], totals: number[]) => void;
   priorityWaves?: readonly WaveSample[]; onPriority?: () => void;
+  // Observed in execution order. The normal failure callback still fires in sample order.
+  onProbeFailure?: ReviewFailure;
   orderStage?: (partial: (WinCount | null)[], totals: number[]) => readonly number[];
 };
 export type Review = {
@@ -163,7 +165,7 @@ export function prepareReview(board: EvaluationBoard, limits?: SampleLimits, sim
   // even floating-point leakHP totals match an ordinary full evaluation.
   let reviewPositions: Map<WaveSample, number>[] | undefined;
   review.progressive = async (candidate: EvaluationBoard, order: readonly number[], checkpoint?: Checkpoint, onFailure?: ReviewFailure, {
-    onWave, onStage, priorityWaves = [], onPriority, orderStage, prefix, batch, onBatch, remainingMs,
+    onWave, onStage, priorityWaves = [], onPriority, onProbeFailure, orderStage, prefix, batch, onBatch, remainingMs,
   }: ProgressiveOptions = {}): Promise<ReviewReport> => {
     const run = prepareEvaluator(candidate, canEvaluate(candidate), simulationOptions);
     const groups: readonly WaveSample[][] = [ordinary, mixed, final];
@@ -235,7 +237,8 @@ export function prepareReview(board: EvaluationBoard, limits?: SampleLimits, sim
           .sort((a, b) => positions.get(a)! - positions.get(b)!);
         // Screen immediately, but only commit failures in sample order.
         // Future probes must not displace failures from a resumable prefix.
-        if (probes.length) await run(probes, checkpoint, stats(), undefined, observed(index, true));
+        if (probes.length) await run(probes, checkpoint, stats(),
+          onProbeFailure && ((wave, config) => onProbeFailure(labels[index], wave, config)), observed(index, true));
       }
       const waves = groups[index].slice(current.waves, limit);
       if (!batch || !onBatch || requested.length || onWave || onStage || simulationOptions?.terminationPolicy === 'legacy') {

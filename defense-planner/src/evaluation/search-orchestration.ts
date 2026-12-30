@@ -520,6 +520,13 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
     reusedWaves += prefixSize(prefix);
     if (session && prefix) pending = { cells: candidate.cells, key, prefix };
     const priorityWaves = incumbent && !reference && !previous ? [...recentFailures.values()].flatMap(pool => [...pool]) : [];
+    // Preserve first-seen repair examples and recency during this search.
+    // Only a completed review can supply a new repair parent. The resumable
+    // prefix is maintained independently in canonical order by prepareReview.
+    const observeFailure = (label: string, wave: WaveSample, simulation: BattleConfig) => {
+      rememberFailure(failures, label, wave, simulation);
+      trackFailure(label, wave);
+    };
     const useHeuristic = Boolean(incumbent && !reference && ++challengers % 8 !== 0);
     let report;
     try {
@@ -527,9 +534,9 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
         counters.reviewWaves++;
         return check();
       }, (label, wave, simulation) => {
-        rememberFailure(failures, label, wave, simulation);
-        trackFailure(label, wave);
+        if (!priorityWaves.includes(wave)) observeFailure(label, wave, simulation);
       }, {
+        onProbeFailure: observeFailure,
         priorityWaves, prefix, batch: incumbent ? undefined : batch, remainingMs: () => deadline - performance.now(),
         onBatch: count => { counters.reviewWaves += count; return check(); },
         onPriority: profile ? () => { profile.reviewScheduling.priorityWaves++; } : undefined,

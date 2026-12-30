@@ -60,10 +60,11 @@ test('优先探针跨前缀中断后，八个诊断槽与最近八次失败分�
   const result = await fresh.progressive(board, [1, 0, 2], undefined, undefined, { prefix: resumed });
   assert.deepEqual(result, expected);
   const cold = { failed: [[], [], []], elapsed: [0, 0, 0] };
-  const seen = [];
+  const seen = [], probes = [];
   await review.progressive(board, [1, 0, 2], undefined, (_, w) => {
     if (w.randomBossIndex !== undefined) seen.push(w);
-  }, { prefix: cold, priorityWaves: [waves[47], waves[45]] });
+  }, { prefix: cold, priorityWaves: [waves[47], waves[45]], onProbeFailure: (_, w) => probes.push(w) });
+  assert.deepEqual(probes, [waves[45], waves[47]]);
   assert.deepEqual(seen, waves);
   assert.deepEqual(cold.failed, resumed.failed);
   assert.deepEqual(cold.failed[1].slice(0, 8), [0, 1, 2, 3, 4, 5, 6, 7]);
@@ -78,7 +79,8 @@ test('未结算的优先波立即参与淘汰，只有正式前缀接纳后才�
   const full = await review(board, undefined, (_, wave) => failures.push(wave));
   const prefix = { failed: [[], [], []], elapsed: [0, 0, 0] };
   const recorded = [];
-  const options = { prefix, priorityWaves: [failures[2], failures[2]] };
+  const probes = [];
+  const options = { prefix, priorityWaves: [failures[2], failures[2]], onProbeFailure: (_, w) => probes.push(w) };
   await assert.rejects(review.progressive(board, [0, 1, 2], undefined, (_, w) => recorded.push(w), {
     ...options, onWave: partial => {
       assert.equal(partial[0].waves, 1);
@@ -88,9 +90,11 @@ test('未结算的优先波立即参与淘汰，只有正式前缀接纳后才�
   }), /reject/);
   assert.deepEqual(recorded, []);
   assert.deepEqual(prefix.failed[0], []);
+  assert.deepEqual(probes, [failures[2]]);
   let calls = 0;
   const resumed = await review.progressive(board, [0, 1, 2], () => { calls++; }, (_, w) => recorded.push(w), options);
   assert.equal(calls, 3);
+  assert.deepEqual(probes, [failures[2], failures[2]]);
   assert.deepEqual(resumed, full);
   assert.deepEqual(recorded, failures);
   assert.deepEqual(prefix.failed[0], [0, 1, 2]);
@@ -186,6 +190,35 @@ test('限时搜索与会话复用均只回放最前八次随机 BOSS 失败，�
     assert.equal(result.review.randomBoss.stats.waves, 48);
     assert.equal(result.review.randomBoss.stats.wins, 0);
   }
+});
+
+test('单次搜索按实际试打顺序补强，续算只保存已经提交的正式前缀', async t => {
+  const { board, caps } = workload('wolf-swamp-28w', 'timed');
+  const S = require('../src/evaluation/stability.ts');
+  const solver = require('../src/optimizer/solver.ts');
+  const { sampleRandomBossWaves } = require('../src/evaluation/wave-sampling.ts');
+  const seeds = sampleRandomBossWaves(B.maps[board.scenario.map], 48, reviewSeeds.randomBoss).map(w => w.combatSeed);
+  const [key, tower] = Object.entries(board.cells).find(([, c]) => c.level > 1);
+  const replayed = [], session = {};
+  t.mock.method(B, 'simulate', (plan, _, config) => {
+    const trial = plan.board.cells[key].level < tower.level;
+    const index = seeds.indexOf(config.combatSeed);
+    if (config.onEvent) replayed.push(index);
+    const leaks = Number(index >= (trial ? 4 : 0));
+    return { leaks, pending: 0, leakHP: leaks, minMargin: 1, frames: 1 };
+  });
+  t.mock.method(solver, 'evolve', async (candidate, _, rules, check, verify) => {
+    const trial = { ...candidate, cells: { ...board.cells, [key]: { ...tower, level: tower.level - 1 } } };
+    assert.equal(await verify(trial, false), true);
+    const quick = { power: [1], paths: [{ entrance: 0, group: { air: false } }] };
+    await rules.focusCandidate({ board: trial, quick, routes: S.canEvaluate(trial) });
+  });
+  const result = await S.search({ ...board, searchMode: 'timed', baseline: {} },
+    { ...caps, samples: 1, randomBossSamples: 48, bossSamples: 1, searchSeconds: 10 }, .99,
+    undefined, undefined, undefined, undefined, session);
+  assert.equal(result.review.randomBoss.stats.wins, 4);
+  assert.deepEqual(replayed, [40, 41, 42, 43, 44, 45, 46, 47]);
+  assert.deepEqual(session.best.prefix.failed[1], [4, 5, 6, 7, 8, 9, 10, 11, 40, 41, 42, 43, 44, 45, 46, 47]);
 });
 
 test('对照复核重放全部正式波和四倍留出波，共用布局仍逐份检查造价与报告', async t => {
