@@ -3,7 +3,7 @@ import SolverEvaluation from './solver-evaluation.ts';
 import SolverNeighborhoods from './solver-neighborhoods.ts';
 import { targetedReinforcements, reinforcementSeeds, trainingPair } from './solver-reinforcement.ts';
 import type { Focus } from './solver-threats.ts';
-import { createBudgetRotation } from './resource-neighborhoods.ts';
+import { compressionMoves, createBudgetRotation } from './resource-neighborhoods.ts';
 import SolverTopology from './solver-topology.ts';
 import SolverSeeds from './solver-seeds.ts';
 import SolverAlns from './solver-alns.ts';
@@ -578,7 +578,7 @@ const api = (() => {
       if (!rules.economy || !champion || (adaptive && !rules.verifiedStatus?.().metTarget)) return false;
       if (compressionKey !== champion.signature) {
         compressionKey = champion.signature;
-        compression = SolverNeighborhoods.economyVariants(champion, caps);
+        compression = adaptive ? compressionMoves(champion, caps) : SolverNeighborhoods.economyVariants(champion, caps);
       }
       // Limit each pass so that compression cannot starve other neighborhoods.
       for (let attempts = 0; attempts < 12; attempts++) {
