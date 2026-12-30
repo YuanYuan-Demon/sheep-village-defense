@@ -170,7 +170,9 @@ function rememberFailure(failures: Failures, label: string, wave: WaveSample, si
 // Screening mixes known failures with separate seeded controls; only complete
 // three-family review may accept a result. Review samples used for diagnosis
 // are no longer independent evidence of generalization.
-async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: number, canUseRoutes: CanUseRoutes, review: Review, checkpoint?: Checkpoint, progress?: SearchProgress): Promise<{ best: ReviewedEntry; anchor: ReviewedEntry; tested: number }> {
+async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: number, canUseRoutes: CanUseRoutes,
+  review: Review, history: ReturnType<typeof formalProbes>, checkpoint?: Checkpoint, progress?: SearchProgress
+): Promise<{ best: ReviewedEntry; anchor: ReviewedEntry; tested: number }> {
   let best = initial, anchor = initial;
   let tested = 0;
   if (!initial.failures.length || initial.cost >= caps.silver
@@ -230,7 +232,6 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
   }
   await gather(combinations(), 48);
 
-  const history = formalProbes();
   const impossible = Symbol('精调候选无法改善');
   async function reviewCandidates(entries: readonly ScreenedEntry[]) {
     for (const entry of entries) {
@@ -245,7 +246,6 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
           },
           {
             priorityWaves: history.probes(best.failures),
-            orderStage: (partial, totals) => reviewOrder(partial, totals, incumbent, target, false),
             onWave: (partial, totals) => {
               if (cannotImprove(screeningModes(partial, totals), incumbent, target, false)) throw impossible;
             },
@@ -321,7 +321,7 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
     // even if the formal review visits a different family first.
     const failed: Record<ReviewMode, Failure[]> = { ordinary: [], randomBoss: [], boss: [] };
     const remember = (_: string, wave: WaveSample, simulation: BattleConfig) => {
-      if (incumbent) history.observe(wave);
+      history.observe(wave);
       const failure = { wave, simulation };
       const pool = failed[failureMode(failure)];
       if (pool.length < 8) pool.push(failure);
@@ -331,7 +331,6 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
       const modes = reviewModes(incumbent.review);
       result = await review.progressive(candidate, [1, 2, 0], checkpoint, remember, {
         priorityWaves: history.probes(incumbent.failures),
-        orderStage: (partial, totals) => reviewOrder(partial, totals, modes, 1, false),
         onWave: (partial, totals) => {
           if (cannotImprove(screeningModes(partial, totals), modes, 1, false)) throw impossible;
         },
@@ -350,7 +349,7 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
     ...(best.review.boss.stats ? sampleBossWaves(map, 4, 0xdaded802) : []),
   ];
   const initial = best;
-  const polished = await polishBudget(initial, caps, 1, canUseRoutes, review, checkpoint, progress);
+  const polished = await polishBudget(initial, caps, 1, canUseRoutes, review, history, checkpoint, progress);
   // Keep win-neutral improvements as a verified fallback. They need not
   // displace the latest win-improving layout as the repair starting point.
   best = polished.anchor;
@@ -761,6 +760,7 @@ export async function search(board: SearchBoard, caps: SearchCaps, target: numbe
     if (!candidates.has(key)) candidates.set(key, { cells: candidate.cells });
   }
   let bestReference: ReviewedEntry | undefined;
+  const history = formalProbes();
   const alternatives: ReviewedEntry[] = [];
   for (const { source, cells } of candidates.values()) {
     await progress?.(found.tested, source ? '复测保底阵' : '复测搜索阵');
@@ -768,7 +768,10 @@ export async function search(board: SearchBoard, caps: SearchCaps, target: numbe
     if (!validateCandidate(candidate, caps, canUseRoutes)) continue;
     const failures: Failures = new Map();
     const report = await review(candidate, () => checkpoint,
-      (label, wave, simulation) => rememberFailure(failures, label, wave, simulation));
+      (label, wave, simulation) => {
+        history.observe(wave);
+        rememberFailure(failures, label, wave, simulation);
+      });
     const result: ReviewedEntry = { board: candidate, review: report, failures: [...failures.values()].flat(),
       source, cost: B.budget(cells).total };
     if (source) {
@@ -782,7 +785,7 @@ export async function search(board: SearchBoard, caps: SearchCaps, target: numbe
   // Keep the protected-reference retention contract in fixed search. Explicit
   // refinement or timed defense search can still improve a retained reference.
   const { best, tested } = initial.source ? { best: initial, tested: 0 }
-    : await polishBudget(initial, caps, target, canUseRoutes, review, checkpoint,
+    : await polishBudget(initial, caps, target, canUseRoutes, review, history, checkpoint,
       (count, stage) => progress?.(found.tested + count, stage));
   return { board: best.board, tested: found.tested + tested, review: best.review, searchStats: found.searchStats,
     retainedReference: best.source ?? null };

@@ -58,7 +58,9 @@ export function formalProbes() {
   function observe(wave: WaveSample) {
     recent.delete(wave);
     recent.add(wave);
-    if (recent.size > 16) recent.delete(recent.values().next().value!);
+    // Bounded by one default ordinary batch. Keep this separate from
+    // the eight canonical examples per family used to generate repairs.
+    if (recent.size > 512) recent.delete(recent.values().next().value!);
   }
   function probes(failures: readonly { wave: WaveSample }[]) {
     return [...recent, ...failures.map(({ wave }) => wave)];

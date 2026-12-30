@@ -221,15 +221,36 @@ test('候选失败和击杀余量只改变后续试打顺序，统计按原波�
 
 test('正式优先波只记最近的不同样本，当前阵更早的失败仍能进入复测', () => {
   const { board } = workload('kaxi-22k', 'review');
-  const cases = sampleWaves(B.maps[board.scenario.map], 18, 39);
+  const cases = sampleWaves(B.maps[board.scenario.map], 514, 39);
   const history = formalProbes();
-  for (const c of cases.slice(0, 16)) history.observe(c);
+  for (const c of cases.slice(0, 512)) history.observe(c);
   history.observe(cases[0]);
-  history.observe(cases[16]);
-  history.observe(cases[17]);
-  assert.deepEqual(history.probes([]), [...cases.slice(3, 16), cases[0], cases[16], cases[17]]);
+  history.observe(cases[512]);
+  history.observe(cases[513]);
+  assert.deepEqual(history.probes([]), [...cases.slice(3, 512), cases[0], cases[512], cases[513]]);
   assert.ok(history.probes([{ wave: cases[1] }]).includes(cases[1]));
   assert.deepEqual(formalProbes().probes([]), []);
+});
+
+test('原阵超过八个失败波时保留补强样本上限，另用完整的失败记录提早淘汰退步阵', async t => {
+  const { board, run, id } = setup(t, [1]);
+  const ordinary = sampleWaves(B.maps[board.scenario.map], 32, reviewSeeds.ordinary).map(w => w.combatSeed);
+  const candidateWaves = [];
+  t.mock.method(B, 'simulate', (plan, _, config) => {
+    const index = ordinary.indexOf(config.combatSeed);
+    const changed = id(plan.board) === 1;
+    if (changed && index >= 0) candidateWaves.push(index);
+    // The candidate reduces HP in the first eight repair examples,
+    // but loses all 20 known failures plus one previously safe wave.
+    return index >= 12 || (index === 0 && changed)
+      ? wave({ leaks: 1, leakHP: changed ? 1 : 2 }) : wave();
+  });
+  const result = await run();
+  assert.equal(id(result.board), 0);
+  assert.equal(result.review.stats.wins, 12);
+  const failures = Array.from({ length: 20 }, (_, i) => 12 + i);
+  assert.deepEqual(candidateWaves, [...failures.slice(0, 8), ...failures, 0]);
+  assert.deepEqual(result.review, await S.evaluateLayout(result.board));
 });
 
 test('预算精调同胜场改善作为备选，不能挡住原起点后续能取得的更高胜场', async t => {
