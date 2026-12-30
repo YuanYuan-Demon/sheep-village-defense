@@ -367,6 +367,40 @@ test('未满级的小步压价保留正式达标要求，但不消耗批量压�
   assert.deepEqual(result.review, await S.evaluateLayout(result.board));
 });
 
+test('批量压价提前发现超限的普通波，下次先试这组失败并完整加测通过阵', async t => {
+  const { board, caps } = saturated();
+  const map = B.maps[board.scenario.map];
+  const { prepareEvaluator } = require('../src/evaluation/formal-review.ts');
+  const { priceCutScreen } = require('../src/optimizer/price-cut-screen.ts');
+  const rules = { sampleWaves, sampleRandomBossWaves, sampleBossWaves, prepareEvaluator, target: 15 / 16 };
+  const stats = { validationCalls: 0, validationWaves: 0, validationMs: 0, validationRejected: 0 };
+  const screen = priceCutScreen(map, caps, rules, stats, () => {});
+  const entry = { board, routes: B.findRoutes(board) };
+  const common = sampleWaves(map, 96, 0x4a8c3d19).map(w => w.combatSeed);
+  const failed = [common[2], common[6]];
+  let attempts = [], pass = false;
+  t.mock.method(B, 'simulate', (_plan, _order, { combatSeed }) => {
+    attempts.push(combatSeed);
+    const i = pass ? -1 : failed.indexOf(combatSeed);
+    return { leaks: +(i === 0), leakHP: +(i === 0), pending: +(i === 1), minMargin: 1 };
+  });
+  assert.equal(await screen(entry), false);
+  const firstCount = attempts.length;
+  assert.ok(firstCount < 96, '应在跑完全部 BOSS 之前检查普通波');
+  attempts = [];
+  assert.equal(await screen(entry), false);
+  assert.deepEqual(attempts, failed);
+  pass = true;
+  attempts = [];
+  assert.equal(await screen(entry), true);
+  assert.deepEqual(attempts.slice(0, 2), failed);
+  assert.equal(attempts.length, 112);
+  assert.equal(new Set(attempts).size, 112);
+  assert.equal(stats.validationWaves, firstCount + 2 + 112);
+  assert.equal(stats.validationCalls, 3);
+  assert.equal(stats.validationRejected, 2);
+});
+
 test('压价普通波加测按用户阈值判定，漏怪和未结算均计为失守且每波只计一次', async t => {
   const { board, caps } = saturated();
   caps.randomBossSamples = caps.bossSamples = 0;

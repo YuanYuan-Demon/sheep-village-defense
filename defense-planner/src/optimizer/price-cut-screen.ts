@@ -90,28 +90,47 @@ function bossProbes(map: EvaluationMap, caps: SearchCaps, rules: SearchRules) {
   return waves;
 }
 
+function interleavedProbes(map: EvaluationMap, caps: SearchCaps, rules: SearchRules) {
+  const bosses = bossProbes(map, caps, rules);
+  const ordinary = ordinaryProbes(map, caps, rules);
+  const trials: WaveSample[] = [];
+  // At the default sample sizes this puts the two kinds of failures
+  // within reach early, without changing either set of challenges.
+  for (let i = 0; 4 * i < bosses.length || i < ordinary.length; i++) {
+    trials.push(...bosses.slice(4 * i, 4 * (i + 1)));
+    if (ordinary[i]) trials.push(ordinary[i]);
+  }
+  return { trials, commonCount: ordinary.length };
+}
+
 export function priceCutScreen(map: EvaluationMap, caps: SearchCaps, rules: SearchRules, stats: Validation, checkpoint: Checkpoint) {
-  let waves: WaveSample[] | undefined, ordinary: WaveSample[] | undefined;
+  let probes: ReturnType<typeof interleavedProbes> | undefined;
   const failed = Symbol('压价试打失守');
   return async (entry: NeighborhoodEntry) => {
     const started = performance.now();
-    const trials = waves ??= bossProbes(map, caps, rules);
+    const { trials, commonCount } = probes ??= interleavedProbes(map, caps, rules);
     const count = () => { stats.validationWaves++; return checkpoint(); };
     stats.validationCalls++;
     try {
       const run = rules.prepareEvaluator(entry.board, entry.routes);
+      const losses: WaveSample[] = [];
       await run(trials, count, undefined, undefined, (wave, test) => {
         if (!test.leaks && !test.pending) return;
-        // Reject on the first BOSS loss. Try that counterexample first next time.
-        const index = trials.indexOf(wave);
-        if (index > 0) trials.unshift(...trials.splice(index, 1));
+        if (wave.bossWave || wave.randomBossIndex !== undefined) {
+          // One BOSS loss is sufficient, regardless of prior ordinary losses.
+          losses.length = 0;
+          losses.push(wave);
+        } else {
+          losses.push(wave);
+          if ((commonCount - losses.length) / commonCount >= rules.target) return;
+        }
+        // Move the whole rejecting set to the front for the next candidate.
+        // Retain order, identity and multiplicity of all other waves.
+        for (let i = 0; i < losses.length; i++) {
+          const index = trials.indexOf(losses[i], i);
+          if (index > i) trials.splice(i, 0, ...trials.splice(index, 1));
+        }
         throw failed;
-      });
-      // Ordinary waves use the requested target, including its permitted losses.
-      const common = ordinary ??= ordinaryProbes(map, caps, rules);
-      let losses = 0;
-      await run(common, count, undefined, undefined, (_, test) => {
-        if ((test.leaks || test.pending) && (common.length - ++losses) / common.length < rules.target) throw failed;
       });
       return true;
     } catch (error) {
