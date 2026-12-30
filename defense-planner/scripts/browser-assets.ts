@@ -53,6 +53,7 @@ const coreAssets = [
   "src/evaluation/board-constraints.js",
   "src/evaluation/evaluation-stats.js",
   "src/evaluation/formal-review.js",
+  "src/evaluation/refinement-screening.js",
   "src/evaluation/defense-tiebreak.js",
   "src/evaluation/search-orchestration.js",
   "src/evaluation/defense-objective.js",

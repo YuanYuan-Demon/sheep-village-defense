@@ -7,6 +7,7 @@ const S = require('../src/evaluation/stability.ts');
 const Neighborhoods = require('../src/optimizer/solver-neighborhoods.ts');
 const Evaluation = require('../src/optimizer/solver-evaluation.ts');
 const { sampleWaves, sampleRandomBossWaves, sampleBossWaves } = require('../src/evaluation/wave-sampling.ts');
+const { trialScreen, formalProbes } = require('../src/evaluation/refinement-screening.ts');
 const { reviewSeeds } = require('../src/evaluation/formal-review.ts');
 const { canImproveRefinement, improvesRefinement } = require('../src/evaluation/defense-objective.ts');
 const { stats, addResult } = require('../src/evaluation/evaluation-stats.ts');
@@ -185,4 +186,48 @@ test('预算精调保留胜场相同、正式剩余血量更低的阵', async t 
   assert.equal(result.review.stats.leakHP, 1);
   assert.equal(result.improved, 1);
   assert.deepEqual(result.review, await S.evaluateLayout(result.board));
+});
+
+test('候选失败和击杀余量只改变后续试打顺序，统计按原波号累计并保留重复样本', async t => {
+  const { board } = workload('kaxi-22k', 'review');
+  const routes = B.findRoutes(board);
+  const cases = sampleWaves(B.maps[board.scenario.map], 3, 19);
+  const screen = trialScreen();
+  let calls = [];
+  let results = [wave(), wave({ pending: 1 }), wave({ minMargin: .1 })];
+  t.mock.method(B, 'simulate', (_, order, config) => {
+    const i = cases.findIndex(c => c.combatSeed === config.combatSeed);
+    calls.push(i);
+    return results[i];
+  });
+  assert.deepEqual(await screen(board, routes, cases, undefined, () => true), count(...results));
+  assert.deepEqual(calls, [0, 1, 2]);
+  calls = [];
+  results = [.1, .2, .3].map(leakHP => wave({ leaks: 1, leakHP }));
+  assert.notEqual(count(...results).leakHP, count(results[1], results[2], results[0]).leakHP);
+  assert.deepEqual(await screen(board, routes, cases, undefined, () => true), count(...results));
+  assert.deepEqual(calls, [1, 2, 0]);
+  calls = [];
+  const again = [...cases, cases[0]];
+  const trial = await screen(board, routes, again, undefined, () => true);
+  assert.equal(calls.length, again.length);
+  assert.deepEqual(trial, count(...results, results[0]));
+  // A fresh stage has no previous candidate's ordering or results.
+  calls = [];
+  results = [wave(), wave(), wave()];
+  assert.deepEqual(await trialScreen()(board, routes, cases, undefined, () => true), count(...results));
+  assert.deepEqual(calls, [0, 1, 2]);
+});
+
+test('正式优先波只记最近的不同样本，当前阵更早的失败仍能进入复测', () => {
+  const { board } = workload('kaxi-22k', 'review');
+  const cases = sampleWaves(B.maps[board.scenario.map], 18, 39);
+  const history = formalProbes();
+  for (const c of cases.slice(0, 16)) history.observe(c);
+  history.observe(cases[0]);
+  history.observe(cases[16]);
+  history.observe(cases[17]);
+  assert.deepEqual(history.probes([]), [...cases.slice(3, 16), cases[0], cases[16], cases[17]]);
+  assert.ok(history.probes([{ wave: cases[1] }]).includes(cases[1]));
+  assert.deepEqual(formalProbes().probes([]), []);
 });

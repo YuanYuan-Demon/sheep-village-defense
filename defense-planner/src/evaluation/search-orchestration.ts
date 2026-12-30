@@ -18,12 +18,13 @@ import { maps, routeRequirements, hasRoutes, canEvaluate, withinBudget, validate
 import type { EvaluationBoard, BudgetCaps, SampleLimits, RouteRequirements } from './board-constraints.ts';
 import { sampleDefaults, prepareEvaluator, prepareReview, reviewSeeds } from './formal-review.ts';
 import type { Review, ReviewReport, ReviewMode, Checkpoint, ReviewPrefix, ReviewBatch } from './formal-review.ts';
-import { stats, type EvaluationStats, type WinCount } from './evaluation-stats.ts';
+import type { EvaluationStats, WinCount } from './evaluation-stats.ts';
+import { compareTrial, trialScreen, formalProbes } from './refinement-screening.ts';
 import { nominate, decisionTime, fitFinalists, breakTie } from './defense-tiebreak.ts';
 import type { Finalist, TieBreak } from './defense-tiebreak.ts';
 import { defenseObjective, weakestMode, compareCandidates, compareEconomy, reviewModes, compareReviewed, noWinRegression,
   improvesReviewed, improvesRefinement, canImproveRefinement, optimisticModes, screeningModes, cannotImprove,
-  reviewOrder, compareKeys, residualThreat, residualRates } from './defense-objective.ts';
+  reviewOrder, residualRates } from './defense-objective.ts';
 
 export type SearchBoard = EvaluationBoard & { searchReference?: Buildings | null; searchMode?: string };
 export type SearchCaps = BudgetCaps & SampleLimits & {
@@ -165,25 +166,6 @@ function rememberFailure(failures: Failures, label: string, wave: WaveSample, si
 
 // Complete the unplayed suffix with wins and zero additional threats. A new
 // tie at the cutoff cannot outrank an earlier entry in a stable sort.
-function compareTrial(a: EvaluationStats, b: EvaluationStats, remaining = 0) {
-  return b.wins - a.wins - remaining || compareKeys(residualThreat(a), residualThreat(b));
-}
-
-async function screenTrial(board: EvaluationBoard, routes: Routes, waves: readonly WaveSample[],
-  checkpoint: Checkpoint | undefined, eligible: (trial: EvaluationStats, remaining: number) => boolean) {
-  const ruledOut = Symbol('试打候选无法入围');
-  const result = stats();
-  try {
-    await prepareEvaluator(board, routes)(waves, checkpoint, result, undefined, () => {
-      if (result.waves < waves.length && !eligible(result, waves.length - result.waves)) throw ruledOut;
-    });
-  } catch (error) {
-    if (error !== ruledOut) throw error;
-    return null;
-  }
-  return eligible(result, 0) ? result : null;
-}
-
 // Bounded local beam: single edits, then a second upgrade on promising edits.
 // Screening mixes known failures with separate seeded controls; only complete
 // three-family review may accept a result. Review samples used for diagnosis
@@ -207,6 +189,7 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
   const seen = new Set([layoutKey(initial.board.cells)]);
   const screened: ScreenedEntry[] = [];
 
+  const screenTrial = trialScreen();
   const beamSize = 12;
   const rank = (a: ScreenedEntry, b: ScreenedEntry) => compareTrial(a.trial, b.trial) || a.cost - b.cost;
   async function gather(candidates: Iterable<EvaluationBoard>, limit: number, waves: readonly WaveSample[] = control, output: ScreenedEntry[] = screened, visited = seen): Promise<void> {
@@ -247,6 +230,7 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
   }
   await gather(combinations(), 48);
 
+  const history = formalProbes();
   const impossible = Symbol('精调候选无法改善');
   async function reviewCandidates(entries: readonly ScreenedEntry[]) {
     for (const entry of entries) {
@@ -255,9 +239,12 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
       let report;
       try {
         report = await review.progressive(entry.board, [1, 2, 0], checkpoint,
-          (label, wave, simulation) => rememberFailure(failures, label, wave, simulation),
+          (label, wave, simulation) => {
+            history.observe(wave);
+            rememberFailure(failures, label, wave, simulation);
+          },
           {
-            priorityWaves: best.failures.map(({ wave }) => wave),
+            priorityWaves: history.probes(best.failures),
             orderStage: (partial, totals) => reviewOrder(partial, totals, incumbent, target, false),
             onWave: (partial, totals) => {
               if (cannotImprove(screeningModes(partial, totals), incumbent, target, false)) throw impossible;
@@ -322,12 +309,14 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
   const operators: RefinementOperator[] = SolverNeighborhoods.create({
     caps: { ...caps, gems: caps.gems ?? {} }, positions, evaluation, canUseRoutes, checkpoint, next: random(0x78a2eef1), refining: true,
   });
+  const history = formalProbes();
   const impossible = Symbol('补强候选无法入围');
   async function assess(candidate: EvaluationBoard, routes: Routes, incumbent?: ReviewedEntry) {
     // Retain the first eight failures per family in the original order
     // even if the formal review visits a different family first.
     const failed: Record<ReviewMode, Failure[]> = { ordinary: [], randomBoss: [], boss: [] };
     const remember = (_: string, wave: WaveSample, simulation: BattleConfig) => {
+      if (incumbent) history.observe(wave);
       const failure = { wave, simulation };
       const pool = failed[failureMode(failure)];
       if (pool.length < 8) pool.push(failure);
@@ -336,7 +325,7 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
     if (incumbent) {
       const modes = reviewModes(incumbent.review);
       result = await review.progressive(candidate, [1, 2, 0], checkpoint, remember, {
-        priorityWaves: incumbent.failures.map(f => f.wave),
+        priorityWaves: history.probes(incumbent.failures),
         orderStage: (partial, totals) => reviewOrder(partial, totals, modes, 1, false),
         onWave: (partial, totals) => {
           if (cannotImprove(screeningModes(partial, totals), modes, 1, false)) throw impossible;
@@ -371,6 +360,7 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
     const focus = await focusRoutes({ ...best, quick }, checkpoint);
     const focused = Object.assign(best, { quick, focus, routes: best.routes! });
     const seen = new Set([layoutKey(best.board.cells)]);
+    const screenTrial = trialScreen();
     const cases = [...best.failures.map(({ wave }) => wave), ...control];
     const previous = await prepareEvaluator(best.board, best.routes)(cases, checkpoint);
     const screened: { candidate: EvaluationBoard; routes: Routes; priority: number; result: EvaluationStats }[] = [];
@@ -396,7 +386,8 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
         const fourth = screened[3];
         const result = await screenTrial(item.candidate, item.routes, cases, checkpoint, (partial, left) =>
           compare(partial, previous, left) <= 0 && (!fourth ||
-            (compare(partial, fourth.result, left) || fourth.priority - item.priority) < 0));
+            (compare(partial, fourth.result, left) || fourth.priority - item.priority) < 0),
+          previous.wins === previous.waves ? previous.margin : undefined);
         tested++;
         if (!result) continue;
         screened.push({ ...item, result });
