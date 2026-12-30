@@ -18,7 +18,7 @@ export type SimulationOptions = { terminationPolicy?: TerminationPolicy };
 export type Checkpoint = () => unknown;
 export type WaveFailure = (wave: WaveSample, config: BattleConfig) => void;
 export type WaveResult = (wave: WaveSample, test: BattleResult) => void;
-export type ReviewFailure = (label: string, wave: WaveSample, config: BattleConfig, recentOnly?: boolean) => void;
+export type ReviewFailure = (label: string, wave: WaveSample, config: BattleConfig) => void;
 export type WaveBatchCallback = (label: string, count: number) => Checkpoint | undefined;
 export type Evaluator = (waves: readonly WaveSample[], checkpoint?: Checkpoint, result?: EvaluationStats,
   onFailure?: WaveFailure, onResult?: WaveResult, replay?: ReadonlyMap<WaveSample, BattleResult>) => Promise<EvaluationStats>;
@@ -47,30 +47,6 @@ export type Review = {
   progressive: (candidate: EvaluationBoard, order: readonly number[], checkpoint?: Checkpoint,
     onFailure?: ReviewFailure, options?: ProgressiveOptions) => Promise<ReviewReport>;
 };
-
-// Diagnostic slots are independent of the eight most recent priority probes.
-// A new random boss can displace a duplicate, never the last example of
-// another species. Break ties by lane, difficulty and spawn phase, in order.
-export function failureSlot(pool: readonly WaveSample[], wave: WaveSample, rule: number, entrances: number): number {
-  if (pool.includes(wave)) return -1;
-  if (pool.length < 8) return pool.length;
-  if (wave.randomBossIndex === undefined) return -1;
-  const keys = [...pool, wave].map(w => {
-    const i = w.randomBossIndex!;
-    const lane = rule !== 0 && w.soloEntrance !== undefined ? w.soloEntrance
-      : rule < 0 ? Math.floor((w.entranceRolls[i] ?? 0) * entrances)
-      : Math.floor(i / (rule || 1)) % entrances;
-    const species = w.order[i], route = species + '/' + lane, level = route + '/' + w.difficulty;
-    return [species, route, level, level + '/' + Math.floor(3 * i / w.order.length)];
-  });
-  // Remove the most redundant of the nine. Counts in base 10 encode
-  // lexicographic order. On an exact tie discard the newest wave.
-  const counts = new Map<string, number>();
-  for (const row of keys) for (const k of row) counts.set(k, (counts.get(k) ?? 0) + 1);
-  const redundancy = keys.map(row => row.reduce((n, k) => n * 10 + counts.get(k)!, 0));
-  const index = redundancy.lastIndexOf(Math.max(...redundancy));
-  return index === pool.length ? -1 : index;
-}
 
 // Use the very same sampler, route validation and wave configuration as formal review.
 export function prepareTraceReview(board: EvaluationBoard, mode: ReviewMode, count: number, { terminationPolicy = 'adaptive' }: SimulationOptions = {}) {
@@ -172,8 +148,7 @@ export function prepareReview(board: EvaluationBoard, limits?: SampleLimits, sim
   const mixed = sampleRandomBossWaves(map, counts.randomBossSamples, reviewSeeds.randomBoss);
   const final = sampleBossWaves(map, counts.bossSamples, reviewSeeds.boss);
   const review = async (candidate: EvaluationBoard, onWave?: WaveBatchCallback, onFailure?: ReviewFailure): Promise<ReviewReport> => {
-    const routes = canEvaluate(candidate);
-    const run = prepareEvaluator(candidate, routes, simulationOptions);
+    const run = prepareEvaluator(candidate, canEvaluate(candidate), simulationOptions);
     const batch = (label: string, waves: readonly WaveSample[]) => waves.length ? run(waves, onWave?.(label, waves.length), undefined,
       onFailure && ((wave, simulation) => onFailure(label, wave, simulation))) : null;
     const stats = await batch('普通波', ordinary);
@@ -190,8 +165,7 @@ export function prepareReview(board: EvaluationBoard, limits?: SampleLimits, sim
   review.progressive = async (candidate: EvaluationBoard, order: readonly number[], checkpoint?: Checkpoint, onFailure?: ReviewFailure, {
     onWave, onStage, priorityWaves = [], onPriority, orderStage, prefix, batch, onBatch, remainingMs,
   }: ProgressiveOptions = {}): Promise<ReviewReport> => {
-    const routes = canEvaluate(candidate);
-    const run = prepareEvaluator(candidate, routes, simulationOptions);
+    const run = prepareEvaluator(candidate, canEvaluate(candidate), simulationOptions);
     const groups: readonly WaveSample[][] = [ordinary, mixed, final];
     const labels = ['普通波', '随机 BOSS 混合波', '关底 BOSS'];
     const totals = groups.map((waves) => waves.length);
@@ -206,24 +180,16 @@ export function prepareReview(board: EvaluationBoard, limits?: SampleLimits, sim
       reviewPositions ??= groups.map(waves => new Map(waves.map((wave, index) => [wave, index])));
       for (const [index, group] of groups.entries()) {
         // Rebind failures to this review's WaveSample identities. Preserve the
-        // selected eight for diagnosis and the latest eight for priority probes.
+        // first eight for diagnosis and the latest eight for priority probes.
         const count = partial[index]?.waves ?? 0;
         prefix.failed[index] = prefix.failed[index].filter(i => i < count);
-        for (const [slot, i] of prefix.failed[index].entries()) {
-          onFailure?.(labels[index], group[i], simulationFor(group[i]), slot >= 8);
-        }
+        for (const i of prefix.failed[index]) onFailure?.(labels[index], group[i], simulationFor(group[i]));
       }
     }
     const remember = (index: number): WaveFailure => (wave, simulation) => {
       if (prefix) {
         const ids = prefix.failed[index];
-        const id = reviewPositions![index].get(wave)!;
-        if (index === 1 && ids.length >= 8) {
-          if (ids.length === 8) ids.push(...ids);
-          const slot = failureSlot(ids.slice(0, 8).map(i => mixed[i]), wave, map.entranceRule, routes.ground.length);
-          if (slot >= 0) ids[slot] = id;
-        }
-        ids.push(id);
+        ids.push(reviewPositions![index].get(wave)!);
         if (ids.length > 16) ids.splice(8, 1);
       }
       onFailure?.(labels[index], wave, simulation);
@@ -267,8 +233,8 @@ export function prepareReview(board: EvaluationBoard, limits?: SampleLimits, sim
         const positions = reviewPositions![index];
         const probes = requested.filter(wave => (positions.get(wave) ?? -1) >= current.waves)
           .sort((a, b) => positions.get(a)! - positions.get(b)!);
-        // Record diagnostics when the probe enters the canonical prefix.
-        // A timeout must not evict a committed failure with a future probe.
+        // Screen immediately, but only commit failures in sample order.
+        // Future probes must not displace failures from a resumable prefix.
         if (probes.length) await run(probes, checkpoint, stats(), undefined, observed(index, true));
       }
       const waves = groups[index].slice(current.waves, limit);

@@ -10,6 +10,7 @@ import type { BenchmarkWorkerResult } from './benchmark.ts';
 import type { EvaluationBoard } from '../src/evaluation/board-constraints.ts';
 import type { ReviewReport } from '../src/evaluation/formal-review.ts';
 import type { EvaluationStats } from '../src/evaluation/evaluation-stats.ts';
+import type { WaveSample } from '../src/evaluation/wave-sampling.ts';
 import { defenseObjective, weakestMode } from '../src/evaluation/defense-objective.ts';
 
 const candidate = path.resolve(import.meta.dirname, '..');
@@ -23,9 +24,50 @@ type Task = { group: string; name: string; seed: number; seconds: number };
 type RunRecord = BenchmarkWorkerResult['record'] & { jobs: number };
 type Layout = EvaluationBoard & { report: ReviewReport | null };
 type Stats = Pick<EvaluationStats, 'wins' | 'waves' | 'bossLeaks' | 'leaks' | 'pending'>;
-type Result = { formal: ReturnType<typeof score>; independent: ReturnType<typeof fourSegments>; mixedWins: boolean[][] };
+type Result = { formal: ReturnType<typeof score>; independent: ReturnType<typeof fourSegments>; mixedWins: boolean[][];
+  failureCoverage: ReturnType<typeof failureCoverage> };
 const json = (value: unknown) => JSON.parse(JSON.stringify(value));
 const exec = promisify(execFile);
+
+// Compare two ways of summarizing the same completed review offline.
+// Neither the selected waves nor the holdout are inputs to the solver.
+function features(w: WaveSample, rule: number, entrances: number) {
+  const i = w.randomBossIndex!;
+  const lane = rule !== 0 && w.soloEntrance !== undefined ? w.soloEntrance
+    : rule < 0 ? Math.floor((w.entranceRolls[i] ?? 0) * entrances)
+    : Math.floor(i / (rule || 1)) % entrances;
+  const species = w.order[i], route = species + '/' + lane, level = route + '/' + w.difficulty;
+  return [species, route, level, level + '/' + Math.floor(3 * i / w.order.length)];
+}
+
+export function failureSlot(pool: readonly WaveSample[], wave: WaveSample, rule: number, entrances: number): number {
+  if (wave.randomBossIndex === undefined || pool.includes(wave)) return -1;
+  if (pool.length < 8) return pool.length;
+  const keys = [...pool, wave].map(w => features(w, rule, entrances));
+  // There are nine rows, so base 10 encodes lexicographic order. Discard
+  // the newest row on ties. A new species can only displace a duplicate.
+  const counts = new Map<string, number>();
+  for (const row of keys) for (const k of row) counts.set(k, (counts.get(k) ?? 0) + 1);
+  const redundancy = keys.map(row => row.reduce((n, k) => n * 10 + counts.get(k)!, 0));
+  const index = redundancy.lastIndexOf(Math.max(...redundancy));
+  return index === pool.length ? -1 : index;
+}
+
+export function failureCoverage(waves: readonly WaveSample[], wins: readonly boolean[], rule: number, entrances: number) {
+  assert.equal(waves.length, wins.length);
+  const failed = waves.filter((_, i) => !wins[i]);
+  const diverse: WaveSample[] = [];
+  for (const wave of failed) {
+    const slot = failureSlot(diverse, wave, rule, entrances);
+    if (slot >= 0) diverse[slot] = wave;
+  }
+  function describe(pool: WaveSample[]) {
+    const keys = pool.map(w => features(w, rule, entrances));
+    const [species, routes, levels, phases] = [0, 1, 2, 3].map(i => new Set(keys.map(k => k[i])).size);
+    return { waves: pool.map(w => waves.indexOf(w) + 1), species, routes, levels, phases };
+  }
+  return { failed: failed.length, first: describe(failed.slice(0, 8)), diverse: describe(diverse) };
+}
 
 export function plan(suite: string, seconds?: number, seeds?: number[]) {
   const all = selectCases('calibration');
@@ -132,6 +174,9 @@ export async function referee(root: string) {
       assert.equal(r.layoutStatus, 'unverified');
       return { ...meta, result: null };
     }
+    assert.equal(layout.report.seed, ordinary.toString(16).padStart(8, '0'));
+    assert.equal(layout.report.randomBoss.seed, randomBoss);
+    assert.equal(layout.report.boss.seed, boss);
     assert.deepEqual(json(summary(layout.report)), r.report);
     const counts = [caps.samples, caps.randomBossSamples, caps.bossSamples];
     const reports = [layout.report.stats, layout.report.randomBoss.stats, layout.report.boss.stats];
@@ -145,11 +190,14 @@ export async function referee(root: string) {
     const run = review.prepareEvaluator(actual, valid.routes);
     const formal: Stats[] = [], independent: Stats[][] = [];
     const mixedWins: boolean[][] = [[], []];
+    let mixed: WaveSample[] = [];
     for (const [i, sample] of samplers.entries()) {
       const n = counts[i];
       const capture = (set: number) => i === 1 ? (_wave: unknown, test: { leaks: number; pending: number }) =>
         mixedWins[set].push(!test.leaks && !test.pending) : undefined;
-      const replay = await run(sample(map, n, fixed[i]), undefined, undefined, undefined, capture(0));
+      const official = sample(map, n, fixed[i]);
+      if (i === 1) mixed = official;
+      const replay = await run(official, undefined, undefined, undefined, capture(0));
       assert.equal(replay.waves, n);
       assert.deepEqual(json(replay), reports[i], 'formal replay mismatch');
       formal.push(replay);
@@ -163,7 +211,8 @@ export async function referee(root: string) {
     }
     const checked = score(formal);
     assert.equal(checked.passed, r.metTarget);
-    const result = { formal: checked, independent: fourSegments(independent), mixedWins };
+    const result = { formal: checked, independent: fourSegments(independent), mixedWins,
+      failureCoverage: failureCoverage(mixed, mixedWins[0], map.entranceRule, valid.routes.ground.length) };
     checkedLayouts.set(key, result);
     return { ...meta, result };
   }

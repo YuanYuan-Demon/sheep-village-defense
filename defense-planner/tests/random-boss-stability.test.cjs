@@ -1,11 +1,11 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { failureSlot, prepareReview, reviewSeeds } = require('../src/evaluation/formal-review.ts');
+const { prepareReview, reviewSeeds } = require('../src/evaluation/formal-review.ts');
 const { trainingPair, reinforcementSeeds } = require('../src/optimizer/solver-reinforcement.ts');
 const { improvesReviewed } = require('../src/evaluation/defense-objective.ts');
 const { workload } = require('../scripts/benchmark.ts');
-const { score, fourSegments, compare, holdout, plan } = require('../scripts/compare-random-boss.ts');
+const { score, fourSegments, compare, holdout, plan, failureSlot, failureCoverage } = require('../scripts/compare-random-boss.ts');
 const B = require('../src/simulation/battle.ts');
 
 function wave(id, i = 0, roll = 0, difficulty = 1) {
@@ -66,21 +66,48 @@ test('优先探针跨前缀中断后，八个诊断槽与最近八次失败分�
   }, { prefix: cold, priorityWaves: [waves[47], waves[45]] });
   assert.deepEqual(seen, waves);
   assert.deepEqual(cold.failed, resumed.failed);
-  assert.ok(cold.failed[1].slice(0, 8).some(i => i >= 8));
+  assert.deepEqual(cold.failed[1].slice(0, 8), [0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.deepEqual(cold.failed[1].slice(8), [40, 41, 42, 43, 44, 45, 46, 47]);
 });
 
-test('随机 BOSS 薄弱时分配兼顾两类的增益席，保留专攻回退、普通锚点和不同的低价候选', () => {
+test('未结算的优先波立即参与淘汰，只有正式前缀接纳后才成为诊断样本', async t => {
+  const { board } = workload('andiya-10w', 'timed');
+  const review = prepareReview(board, { samples: 3, randomBossSamples: 0, bossSamples: 0 });
+  const failures = [];
+  t.mock.method(B, 'simulate', () => ({ leaks: 0, pending: 1, leakHP: 0, minMargin: 0, frames: 7 }));
+  const full = await review(board, undefined, (_, wave) => failures.push(wave));
+  const prefix = { failed: [[], [], []], elapsed: [0, 0, 0] };
+  const recorded = [];
+  const options = { prefix, priorityWaves: [failures[2], failures[2]] };
+  await assert.rejects(review.progressive(board, [0, 1, 2], undefined, (_, w) => recorded.push(w), {
+    ...options, onWave: partial => {
+      assert.equal(partial[0].waves, 1);
+      assert.equal(partial[0].wins, 0);
+      throw Error('reject');
+    },
+  }), /reject/);
+  assert.deepEqual(recorded, []);
+  assert.deepEqual(prefix.failed[0], []);
+  let calls = 0;
+  const resumed = await review.progressive(board, [0, 1, 2], () => { calls++; }, (_, w) => recorded.push(w), options);
+  assert.equal(calls, 3);
+  assert.deepEqual(resumed, full);
+  assert.deepEqual(recorded, failures);
+  assert.deepEqual(prefix.failed[0], [0, 1, 2]);
+});
+
+test('随机 BOSS 薄弱时保留普通锚点与原专攻席，压价时次席不重复锚点', () => {
   const entry = (ordinary, randomBoss, boss, cost = 10) => ({ quick: { score: ordinary, scores: { ordinary, randomBoss, boss } }, cost });
   const champion = entry(.7, .6, .8);
   const anchor = entry(.99, .2, .9, 1), mixed = entry(.55, 1, .9), balanced = entry(.71, .7, .8);
   const fragile = entry(.8, .9, .1, 2);
   const opts = [fragile, mixed, balanced, anchor];
-  assert.deepEqual(trainingPair(opts, 'randomBoss', false, champion), [anchor, balanced]);
-  assert.deepEqual(trainingPair([anchor, fragile, mixed], 'randomBoss', false, champion), [anchor, mixed]);
-  assert.deepEqual(trainingPair(opts, 'randomBoss', true, champion), [anchor, fragile]);
-  assert.deepEqual(trainingPair([anchor], 'randomBoss', false, champion), [anchor, undefined]);
+  assert.deepEqual(trainingPair(opts, 'randomBoss'), [anchor, mixed]);
+  assert.deepEqual(trainingPair([anchor, fragile, mixed], 'randomBoss'), [anchor, mixed]);
+  assert.deepEqual(trainingPair(opts, 'randomBoss', true), [anchor, fragile]);
+  assert.deepEqual(trainingPair([anchor], 'randomBoss', true), [anchor, undefined]);
   assert.deepEqual(trainingPair([], undefined), [undefined, undefined]);
-  assert.deepEqual(reinforcementSeeds(opts, 'randomBoss', champion), [anchor, balanced, mixed, fragile]);
+  assert.deepEqual(reinforcementSeeds(opts, 'randomBoss', champion), [anchor, fragile, balanced, mixed]);
 });
 
 const stats = (wins, waves) => ({ wins, waves, pending: 0, leaks: waves - wins });
@@ -125,7 +152,7 @@ test('报告五组防守对照覆盖 152 对，独立种子与正式、L1、L2 �
   assert.equal(new Set([...holdout, ...used]).size, 12);
 });
 
-test('限时搜索与会话复用均只回放入选的八次随机 BOSS 失败，诊断不改变正式胜场', async t => {
+test('限时搜索与会话复用均只回放最前八次随机 BOSS 失败，离线分散采样不改变选阵', async t => {
   const { board, caps } = workload('wolf-swamp-28w', 'timed');
   const S = require('../src/evaluation/stability.ts');
   const solver = require('../src/optimizer/solver.ts');
@@ -137,8 +164,11 @@ test('限时搜索与会话复用均只回放入选的八次随机 BOSS 失败�
     const slot = failureSlot(slots, w, map.entranceRule, 9);
     if (slot >= 0) slots[slot] = w;
   }
-  const expected = slots.map(w => w.combatSeed);
-  assert.notDeepEqual(expected, waves.slice(0, 8).map(w => w.combatSeed));
+  const expected = waves.slice(0, 8).map(w => w.combatSeed);
+  const coverage = failureCoverage(waves, Array(48).fill(false), map.entranceRule, 9);
+  assert.deepEqual(coverage.first.waves, [1, 2, 3, 4, 5, 6, 7, 8]);
+  assert.deepEqual(coverage.diverse.waves, slots.map(w => waves.indexOf(w) + 1));
+  assert.notDeepEqual(coverage.diverse.waves, coverage.first.waves);
   t.mock.method(B, 'simulate', (_, __, config) => {
     if (config.onEvent) replayed.push(config.combatSeed);
     return { leaks: Number(config.randomBossIndex !== undefined), pending: 0, leakHP: 0, minMargin: 1, frames: 1 };
@@ -179,9 +209,14 @@ test('对照复核重放全部正式波和四倍留出波，共用布局仍逐�
   calls = 0;
   const result = await inspect(side, input);
   assert.equal(result.result.independent.segmentPasses, 4);
+  assert.equal(result.result.failureCoverage.failed, 0);
+  assert.deepEqual(result.result.failureCoverage.diverse.waves, []);
   assert.deepEqual(result.result.independent.modes.map(m => m.waves), [2048, 512, 256]);
   await inspect(structuredClone(side), input);
   assert.equal(calls, 5 * (512 + 128 + 64));
+  const wrongSeed = structuredClone(side);
+  wrongSeed.layout.report.randomBoss.seed++;
+  await assert.rejects(inspect(wrongSeed, input), assert.AssertionError);
   const changed = structuredClone(side);
   changed.layout.report.randomBoss.stats.wins--;
   changed.record.report.randomBoss.wins--;
@@ -209,6 +244,10 @@ test('沃夫沼泽正式失败片段含晚到的另一种首领，八槽覆盖�
   });
   assert.deepEqual([stats.waves, stats.wins, stats.pending], [13, 1, 0]);
   assert.deepEqual(failed, subset.slice(0, 12));
+  const coverageReport = failureCoverage(subset, subset.map(w => w === all[81]), map.entranceRule, entrances);
+  assert.equal(coverageReport.failed, 12);
+  assert.deepEqual([coverageReport.first.routes, coverageReport.diverse.routes], [6, 8]);
+  assert.deepEqual(coverageReport.diverse.waves, pool.map(w => subset.indexOf(w) + 1));
   assert.ok(!pool.includes(all[81]));
   function coverage(waves) {
     const ids = waves.map(w => w.order[w.randomBossIndex]);

@@ -16,7 +16,7 @@ import { random, sampleWaves, sampleBossWaves, sampleRandomBossWaves } from './w
 import type { WaveSample } from './wave-sampling.ts';
 import { maps, routeRequirements, hasRoutes, canEvaluate, withinBudget, validateCandidate } from './board-constraints.ts';
 import type { EvaluationBoard, BudgetCaps, SampleLimits, RouteRequirements } from './board-constraints.ts';
-import { failureSlot, sampleDefaults, prepareEvaluator, prepareReview, reviewSeeds } from './formal-review.ts';
+import { sampleDefaults, prepareEvaluator, prepareReview, reviewSeeds } from './formal-review.ts';
 import type { Review, ReviewReport, ReviewMode, Checkpoint, ReviewPrefix, ReviewBatch } from './formal-review.ts';
 import type { EvaluationStats, WinCount } from './evaluation-stats.ts';
 import { nominate, decisionTime, fitFinalists, breakTie } from './defense-tiebreak.ts';
@@ -156,11 +156,10 @@ async function focusRoutes(entry: FocusInput, checkpoint?: Checkpoint, preferred
   return focus;
 }
 
-function rememberFailure(failures: Failures, label: string, wave: WaveSample, simulation: BattleConfig, entrances: number): void {
+function rememberFailure(failures: Failures, label: string, wave: WaveSample, simulation: BattleConfig): void {
   if (!failures.has(label)) failures.set(label, []);
   const pool = failures.get(label)!;
-  const slot = failureSlot(pool.map(f => f.wave), wave, simulation.entranceRule ?? 1, entrances);
-  if (slot >= 0) pool[slot] = { wave, simulation };
+  if (pool.length < 8) pool.push({ wave, simulation });
 }
 
 // Bounded local beam: single edits, then a second upgrade on promising edits.
@@ -228,7 +227,7 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
       let report;
       try {
         report = await review.progressive(entry.board, [1, 2, 0], checkpoint,
-          (label, wave, simulation) => rememberFailure(failures, label, wave, simulation, entry.routes.ground.length),
+          (label, wave, simulation) => rememberFailure(failures, label, wave, simulation),
           {
             priorityWaves: best.failures.map(({ wave }) => wave),
             orderStage: (partial, totals) => reviewOrder(partial, totals, incumbent, target, false),
@@ -295,7 +294,9 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
   async function assess(candidate: EvaluationBoard, routes: Routes) {
     const failures: Failures = new Map();
     const result = await review(candidate, () => checkpoint, (label, wave, simulation) => {
-      rememberFailure(failures, label, wave, simulation, routes.ground.length);
+      if (!failures.has(label)) failures.set(label, []);
+      const pool = failures.get(label)!;
+      if (pool.length < 8) pool.push({ wave, simulation });
     });
     return { board: candidate, routes, review: result, failures: [...failures.values()].flat() };
   }
@@ -491,8 +492,7 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
   }
 
   async function verifyCandidate(candidate: EvaluationBoard | null | undefined, reference: boolean, trace?: ReviewTrace): Promise<boolean> {
-    const valid = candidate && validateCandidate(candidate, caps, rules.canUseRoutes);
-    if (!candidate || !valid) {
+    if (!candidate || !validateCandidate(candidate, caps, rules.canUseRoutes)) {
       if (trace) trace.outcome = 'invalid';
       return false;
     }
@@ -526,8 +526,8 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
       report = await review.progressive(candidate, [1, 2, 0], () => {
         counters.reviewWaves++;
         return check();
-      }, (label, wave, simulation, recentOnly) => {
-        if (!recentOnly) rememberFailure(failures, label, wave, simulation, valid.routes.ground.length);
+      }, (label, wave, simulation) => {
+        rememberFailure(failures, label, wave, simulation);
         trackFailure(label, wave);
       }, {
         priorityWaves, prefix, batch: incumbent ? undefined : batch, remainingMs: () => deadline - performance.now(),
@@ -694,11 +694,10 @@ export async function search(board: SearchBoard, caps: SearchCaps, target: numbe
   for (const { source, cells } of candidates.values()) {
     await progress?.(found.tested, source ? '复测保底阵' : '复测搜索阵');
     const candidate = { ...searchBoard, cells };
-    const valid = validateCandidate(candidate, caps, canUseRoutes);
-    if (!valid) continue;
+    if (!validateCandidate(candidate, caps, canUseRoutes)) continue;
     const failures: Failures = new Map();
     const report = await review(candidate, () => checkpoint,
-      (label, wave, simulation) => rememberFailure(failures, label, wave, simulation, valid.routes.ground.length));
+      (label, wave, simulation) => rememberFailure(failures, label, wave, simulation));
     const result: ReviewedEntry = { board: candidate, review: report, failures: [...failures.values()].flat(),
       source, cost: B.budget(cells).total };
     if (source) {

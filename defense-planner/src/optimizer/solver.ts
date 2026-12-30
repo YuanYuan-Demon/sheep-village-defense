@@ -785,7 +785,7 @@ const api = (() => {
             source.operatorMs += elapsed; profile!.stages.operatorMs += elapsed;
           }
         }
-        const [anchor, second] = trainingPair(options, rules.verifiedStatus?.().weakest, rules.economy && verifiedTarget, champion ?? undefined);
+        const [anchor, second] = trainingPair(options, rules.verifiedStatus?.().weakest, rules.economy && verifiedTarget);
         const remaining = options.filter(e => e !== anchor && e !== second);
         const choices = new Set([anchor, second]);
         if (policy.train > 2 && remaining.length) {

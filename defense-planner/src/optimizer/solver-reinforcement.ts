@@ -20,43 +20,24 @@ type Scored = { quick: Pick<QuickInspection, 'scores' | 'score'>; cost: number }
 
 const ordinary = ({ quick }: Scored) => quick.scores.ordinary ?? quick.score;
 
-// Prefer a real mixed-wave gain that preserves both other family scores.
-// If none exists, keep the specialist: these estimates are not vetoes.
-function mixedChoice<T extends Scored>(ranked: T[], incumbent?: Scored) {
-  const base = incumbent?.quick.scores;
-  if (incumbent && base?.randomBoss !== undefined) {
-    const protectedGain = ranked.find(e => (e.quick.scores.randomBoss ?? -Infinity) > base.randomBoss!
-      && ordinary(e) >= ordinary(incumbent)
-      && (base.boss === undefined || (e.quick.scores.boss ?? -Infinity) >= base.boss));
-    if (protectedGain) return protectedGain;
-  }
-  return ranked[0];
-}
-
-export function trainingPair<T extends Scored>(options: T[], mode?: ReviewMode, compress = false, incumbent?: Scored) {
+// Preserve the ordinary anchor and spend one distinct training slot on
+// the largest formal deficit. Exploration remains in the ALNS controller.
+export function trainingPair<T extends Scored>(options: T[], mode?: ReviewMode, compress = false) {
   options.sort((a, b) => ordinary(b) - ordinary(a));
-  const [anchor, ...rest] = options;
-  let second = rest[0];
-  if (compress) second = rest.sort((a, b) => a.cost - b.cost)[0];
-  else if (mode) {
-    rest.sort((a, b) => (b.quick.scores[mode] ?? -Infinity) - (a.quick.scores[mode] ?? -Infinity));
-    second = mode === 'randomBoss' ? mixedChoice(rest, incumbent) : rest[0];
-  }
-  return [anchor, second] as const;
+  let second = options[1];
+  if (compress) second = options.slice(1).sort((a, b) => a.cost - b.cost)[0];
+  else if (mode) second = options.slice(1).sort((a, b) =>
+    (b.quick.scores[mode] ?? 0) - (a.quick.scores[mode] ?? 0))[0];
+  return [options[0], second] as const;
 }
 
 export function reinforcementSeeds<T extends Scored>(options: T[], mode: ReviewMode, incumbent: Scored): T[] {
   options.sort((a, b) => ordinary(b) - ordinary(a));
-  if (!options.length) return [];
-  const ranked = [...options].sort((a, b) => (b.quick.scores[mode] ?? 0) - (a.quick.scores[mode] ?? 0));
-  const safe = ranked.find(entry => ordinary(entry) >= ordinary(incumbent));
-  const picks = new Set([options[0]]);
-  if (mode === 'randomBoss') {
-    picks.add(mixedChoice(ranked.filter(e => e !== options[0]), incumbent) ?? options[0]);
-    picks.add(ranked[0]);
-  }
-  if (safe) picks.add(safe);
-  return [...new Set([...picks, ...options])].slice(0, 4);
+  // When several proposals preserve ordinary coverage, reserve a place for
+  // the highest score in the leaking family instead of four near-clones.
+  const safe = options.filter(entry => ordinary(entry) >= ordinary(incumbent));
+  const best = safe.sort((a, b) => (b.quick.scores[mode] ?? 0) - (a.quick.scores[mode] ?? 0))[0];
+  return best ? [...new Set([options[0], best, ...options])].slice(0, 4) : options.slice(0, 4);
 }
 
 // Do not substitute a full entrance-to-exit lane for a child born halfway
