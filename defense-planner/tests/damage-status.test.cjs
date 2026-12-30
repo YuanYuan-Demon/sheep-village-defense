@@ -50,12 +50,39 @@ test('periodic resistance before truncation, strongest active poison and thermal
   h.periodicDamage(w,1,.98,0,'poison');
   assert.equal(w.hp,1000);
   h.settleWolfStatuses(w,25,true,true);
-  assert.deepEqual(h.events.map(e=>[e.source,e.damage]),[['poison',2],['burn',4]]);
+  assert.deepEqual(h.events.map(e=>[e.source,e.damage]),[['poison',7],['burn',4]]);
+  assert.deepEqual(w.poison,[{damage:3,until:50}]);
   assert.equal(w.burn,12);
   assert.equal(w.castStatusTime,.2);
   h.settleWolfStatuses(w,50,true,false);
+  assert.deepEqual(h.events.at(-1).damage,2);
   assert.equal(w.poison.length,0);
   assert.equal(w.castStatusTime,0);
+});
+test('同强度毒只保留最长剩余时间，新命中可刷新，非整秒的衰减帧也要移除',()=>{
+  const w=wolf(),h=harness([w]);
+  const dose=poisonTime=>tower({poison:.5,poisonTime,critChance:0});
+  h.attack(w,10,1,dose(100));
+  h.attack(w,10,9,dose(50));
+  assert.deepEqual(w.poison,[{damage:5,until:100}]);
+  h.attack(w,10,14,dose(100));
+  assert.deepEqual(w.poison,[{damage:5,until:110}]);
+  h.settleWolfStatuses(w,100,true,false);
+  h.settleWolfStatuses(w,110,false,false);
+  assert.deepEqual(w.poison,[]);
+  h.settleWolfStatuses(w,125,true,false);
+  assert.deepEqual(h.events.filter(e=>e.source==='poison').map(e=>[e.frame,e.damage]),[[100,5]]);
+});
+test('进入无敌地形阻止新命中，已有毒和燃烧仍按各自相位扣血',()=>{
+  const w=wolf(),h=harness([w]);
+  const shot=tower({poison:.5,poisonTime:50,firePower:16,critChance:0});
+  h.attack(w,10,0,shot);
+  w.invincible=true;
+  h.attack(w,10,9,shot);
+  h.settleWolfStatuses(w,10,false,true);
+  h.settleWolfStatuses(w,25,true,false);
+  assert.deepEqual(h.events.map(e=>[e.frame,e.source,e.damage]),[[0,'direct',10],[10,'burn',4],[25,'poison',5]]);
+  assert.equal(w.hp,981);
 });
 test('curse expires before poison and interrupts same-layer neighbors only',()=>{
   const w=wolf(0,{curse:{power:2,damage:9,until:5},poison:[{damage:3,until:20}]}),

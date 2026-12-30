@@ -23,7 +23,7 @@ test('相同正式首个随机BOSS样本的五组诊断均结算、无速降狼�
   // The child now exits in all five branches, with a different damage total.
   assert.ok(rows.every(r=>r.waveDigest===rows[0].waveDigest && !r.noRoute));
   assert.deepEqual(rows.map(r=>[r.bossLeaks,r.leaks,r.groups.daomu6.bossLeakHP]),
-    [[1,1,843739],[1,1,843739],[1,1,577799],[1,1,556683],[1,1,556683]]);
+    [[1,1,843739],[1,1,843739],[1,1,550265],[1,1,556683],[1,1,556683]]);
   for (const r of rows) {
     assert.deepEqual(r.leaksByWolf, {daomu6X:1});
     assert.equal(r.leakHP, r.groups.daomu6.bossLeakHP);
@@ -78,8 +78,8 @@ test('空降四组对照使用相同正式波，分开统计隐身、转生和�
   assert.equal(current.bosses.daomu6.leaks,0);
   assert.deepEqual(current.bosses.daomu6X.routeSteps,{3:1});
   assert.equal(current.focusOriginalBoss,false);
-  assert.equal(current.bosses.daomu1.hideCasts,9);
-  assert.deepEqual(current.timing.hideWindows,{147:9});
+  assert.equal(current.bosses.daomu1.hideCasts,10);
+  assert.deepEqual(current.timing.hideWindows,{147:10});
   assert.ok(current.timing.hiddenDamage.light>0 && current.timing.hiddenDamage.splash>0);
   assert.deepEqual(current.timing.rebirthDelays,{123:1});
   assert.deepEqual(current.timing.rebirthCells,{'K6→K6':{count:1,leaks:1}});

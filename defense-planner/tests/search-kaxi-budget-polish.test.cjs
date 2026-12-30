@@ -59,7 +59,7 @@ test('卡西村原精调起点保留完整基线，组合算子可生成合法�
 // Preserve both historical F3 levels. Level 40 now covers ordinary failures
 // only. At level 39 the same wave prefix also exercises a random boss loss.
 for (const [level, cost, wins, ordinaryHP, bossHP] of [
-  [40, 21275, [510, 128, 64], 527, 0],
+  [40, 21275, [509, 128, 64], 901, 0],
   [39, 21054, [508, 127, 64], 1525, 685],
 ]) test(`卡西村 F3 等级 ${level} 的剩余预算精调修复漏出，三类完整复测不退步`, async (t) => {
   const { board, caps, cells } = fixture();

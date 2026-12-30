@@ -26,10 +26,10 @@ test('站点构建使用 ESM 页面入口并保留模块依赖路径', t => {
     'src/data/data.js', 'src/data/terrain-data.js',
     'src/simulation/flash-astar.js', 'src/simulation/path-reservations.js',
     'src/simulation/flash-airborne-geometry.js', 'src/simulation/grid-geometry.js', 'src/simulation/terrain.js', 'src/simulation/route-graph.js', 'src/simulation/tower-attributes.js', 'src/simulation/simulation-math.js', 'src/simulation/shift-motion.js', 'src/simulation/dynamic-paths.js', 'src/simulation/damage-status.js', 'src/simulation/wolf-lifecycle.js', 'src/simulation/volcano-effects.js', 'src/simulation/wolf-skills.js', 'src/simulation/tower-combat.js', 'src/simulation/projectiles.js', 'src/simulation/battle-path-helpers.js', 'src/simulation/battle-progress.js', 'src/simulation/battle.js',
-    'src/optimizer/solver-topology.js', 'src/optimizer/solver-evaluation.js',
-    'src/optimizer/solver-seeds.js', 'src/optimizer/resource-neighborhoods.js', 'src/optimizer/solver-neighborhoods.js',
+    'src/optimizer/solver-topology.js', 'src/optimizer/solver-threats.js', 'src/optimizer/solver-evaluation.js',
+    'src/optimizer/solver-seeds.js', 'src/optimizer/resource-neighborhoods.js', 'src/optimizer/solver-reinforcement.js', 'src/optimizer/solver-neighborhoods.js',
     'src/optimizer/solver-alns.js', 'src/optimizer/solver-alns-policy.js',
-    'src/optimizer/solver.js', 'src/evaluation/limits.js', 'src/evaluation/wave-sampling.js', 'src/evaluation/board-constraints.js', 'src/evaluation/evaluation-stats.js', 'src/evaluation/formal-review.js', 'src/evaluation/search-orchestration.js', 'src/evaluation/defense-objective.js', 'src/evaluation/stability.js',
+    'src/optimizer/solver.js', 'src/evaluation/limits.js', 'src/evaluation/wave-sampling.js', 'src/evaluation/board-constraints.js', 'src/evaluation/evaluation-stats.js', 'src/evaluation/formal-review.js', 'src/evaluation/defense-tiebreak.js', 'src/evaluation/search-orchestration.js', 'src/evaluation/defense-objective.js', 'src/evaluation/stability.js',
   ];
   for (const file of modules) assert.ok(fs.existsSync(path.join(dist, file)), file);
   for (const file of modules) {
@@ -77,10 +77,10 @@ test('本地服务根入口与页面目录入口均可加载白名单资源', { 
     'src/data/data.js', 'src/data/terrain-data.js',
     'src/simulation/flash-astar.js', 'src/simulation/path-reservations.js',
     'src/simulation/flash-airborne-geometry.js', 'src/simulation/grid-geometry.js', 'src/simulation/terrain.js', 'src/simulation/route-graph.js', 'src/simulation/tower-attributes.js', 'src/simulation/simulation-math.js', 'src/simulation/shift-motion.js', 'src/simulation/dynamic-paths.js', 'src/simulation/damage-status.js', 'src/simulation/wolf-lifecycle.js', 'src/simulation/volcano-effects.js', 'src/simulation/wolf-skills.js', 'src/simulation/tower-combat.js', 'src/simulation/projectiles.js', 'src/simulation/battle-path-helpers.js', 'src/simulation/battle-progress.js', 'src/simulation/battle.js',
-    'src/optimizer/solver-topology.js', 'src/optimizer/solver-evaluation.js',
-    'src/optimizer/solver-seeds.js', 'src/optimizer/resource-neighborhoods.js', 'src/optimizer/solver-neighborhoods.js',
+    'src/optimizer/solver-topology.js', 'src/optimizer/solver-threats.js', 'src/optimizer/solver-evaluation.js',
+    'src/optimizer/solver-seeds.js', 'src/optimizer/resource-neighborhoods.js', 'src/optimizer/solver-reinforcement.js', 'src/optimizer/solver-neighborhoods.js',
     'src/optimizer/solver-alns.js', 'src/optimizer/solver-alns-policy.js',
-    'src/optimizer/solver.js', 'src/evaluation/limits.js', 'src/evaluation/wave-sampling.js', 'src/evaluation/board-constraints.js', 'src/evaluation/evaluation-stats.js', 'src/evaluation/formal-review.js', 'src/evaluation/search-orchestration.js', 'src/evaluation/defense-objective.js', 'src/evaluation/stability.js',
+    'src/optimizer/solver.js', 'src/evaluation/limits.js', 'src/evaluation/wave-sampling.js', 'src/evaluation/board-constraints.js', 'src/evaluation/evaluation-stats.js', 'src/evaluation/formal-review.js', 'src/evaluation/defense-tiebreak.js', 'src/evaluation/search-orchestration.js', 'src/evaluation/defense-objective.js', 'src/evaluation/stability.js',
   ];
   for (const name of moduleAssets) {
     const asset = await fetch(new URL(name, address));

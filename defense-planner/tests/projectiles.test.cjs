@@ -26,6 +26,19 @@ test('ordinary collision retains first equal target, filters hidden and vertical
   assert.deepEqual(h.hits.map(([i,d,f,m,s])=>[i,d,m,s]),[[3,10,1,'direct'],[1,10,.25,'splash'],[4,10,.25,'splash']]);
   h.moveBullets(1);assert.equal(h.events.length,2);
 });
+test('发射后隐身按碰撞帧筛选，解除帧可直击，仍隐身时只受旁边目标引发的溅射',()=>{
+  for(const until of [53,54]){
+    const boss=wolf(0),other=wolf(1),h=harness([boss,other]);
+    h.fire(tower({cannon:true,speed:.825}),boss);
+    h.moveBullets(52);
+    assert.equal(h.hits.length,0);
+    boss.invisibleUntil=until;
+    h.moveBullets(53);
+    const direct=until===53?0:1;
+    assert.deepEqual(h.events.filter(e=>e.type==='projectile-state').map(e=>[e.target,e.projectile]),[[0,1],[0,1]]);
+    assert.deepEqual(h.hits.map(([i,d,f,m,s])=>[i,f,m,s]),[[direct,53,1,'direct'],[1-direct,53,.25,'splash']]);
+  }
+});
 test('steep cannon impacts ground before horizontal update and only splashes',()=>{
   const target=wolf(0,{height:.1}),near=wolf(1,{x:.1,bottom:0,height:1});
   const h=harness([target,near]);

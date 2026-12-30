@@ -6,9 +6,8 @@ require('../src/data/data.js');
 require('../src/simulation/battle.ts');
 const B = Battle;
 
-// One controlled hit at frame zero; use real wolf resistances and a long,
-// straight lane so no exit, skill or subsequent attack can affect the first tick.
-function trace(id, effects) {
+// One controlled hit at the requested phase on a long, straight lane.
+function trace(id, effects, phase = 0) {
   const terrain = [
     [31, ...Array(11).fill(10), 32],
     Array(13).fill(10),
@@ -22,13 +21,40 @@ function trace(id, effects) {
     ...effects,
   });
   const events = [];
-  const result = B.simulate(plan, [id], { baseLevel: 1, score: 0, difficulty: 1, spacing: 5,
+  const result = B.simulate(plan, [id], { baseLevel: 1, score: 0, difficulty: 1, spacing: 5, phase,
+    traceInterval: 1,
     onEvent: event => events.push(event) });
   assert.equal(events.filter(event => event.type === 'fire').length, 1);
   assert.equal(result.pending, 0);
   return events;
 }
 const ticks = (events, source) => events.filter(event => event.type === 'damage' && event.source === source);
+
+test('盗墓老大隐身前中的毒和燃烧继续结算，毒伤到期同帧先扣血再移除', () => {
+  const events = trace('daomu1', { poison: .2, poisonTime: 50, firePower: 64 }, 20);
+  const hide = events.find(e => e.type === 'cast' && e.skill === 'invisible');
+  assert.deepEqual([hide.frame, hide.invisibleUntil], [53, 200]);
+  assert.deepEqual(ticks(events, 'direct').map(e => e.frame), [20]);
+  assert.deepEqual(ticks(events, 'poison').map(e => [e.frame, e.damage]), [[25, 2], [50, 2], [75, 2]]);
+  assert.equal(ticks(events, 'burn').find(e => e.frame === 60).damage, 9);
+  const poison = frame => events.find(e => e.type === 'state' && e.frame === frame).poison;
+  assert.deepEqual(poison(74), [{ damage: 2, until: 75 }]);
+  assert.deepEqual(poison(75), []);
+});
+
+test('不同命中相位沿用全局衰减时钟和 Number 减法，四秒毒在末帧仍生效', () => {
+  for (const [duration, phase, end, lastTick] of [
+    [50, 0, 55, 50], [50, 19, 70, 50], [50, 21, 75, 75],
+    [100, 0, 100, 100], [100, 4, 100, 100], [300, 0, 305, 300],
+  ]) {
+    const events = trace('daomu1', { poison: .2, poisonTime: duration }, phase);
+    assert.deepEqual(ticks(events, 'poison').map(e => e.frame),
+      Array.from({ length: lastTick / 25 }, (_, i) => (i + 1) * 25));
+    const state = frame => events.find(e => e.type === 'state' && e.frame === frame);
+    assert.deepEqual(state(end - 1).poison, [{ damage: 2, until: end }]);
+    assert.deepEqual(state(end).poison, []);
+  }
+});
 
 test('燃烧先乘抗火倍率再向下取整：欧若狼 24 灼烧值在第 10 帧扣 4 血', () => {
   assert.equal(B.wolves.huangjinl.fire, .95);

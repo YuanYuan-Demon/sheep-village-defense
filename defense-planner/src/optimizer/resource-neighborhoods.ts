@@ -55,6 +55,21 @@ export function strongerTowers({ board, quick }: RankedEntry): TowerEntry[] {
     (quick.keys.get(b) ?? 0) - (quick.keys.get(a) ?? 0) || right.level - left.level);
 }
 
+// Shared by ordinary redistribution and targeted reinforcement. Callers
+// provide spare silver and distinct donors, excluding the recipient.
+export function transferLevels(board: EvaluationBoard, [key, tower]: TowerEntry, donors: TowerEntry[], silver: number): EvaluationBoard | null {
+  const cells = { ...board.cells };
+  for (const [from, cell] of donors) {
+    const reduced = { ...cell, level: Math.max(1, Math.floor(cell.level * .65)) };
+    cells[from] = reduced;
+    silver += towerCost(cell) - towerCost(reduced);
+  }
+  const upgraded = resizeUpgrade(tower, towerCost(tower) + silver);
+  if (upgraded.level <= tower.level) return null;
+  cells[key] = upgraded;
+  return { ...board, cells };
+}
+
 export function remainingGems(board: EvaluationBoard, caps: GemCap, released: readonly (string | undefined)[] = []): Record<string, number> {
   const available = { ...caps.gems };
   for (const [, cell] of towerEntries(board)) {
@@ -231,27 +246,88 @@ export function improveByBudget(entry: BudgetEntry, caps: BudgetCap, key?: GridK
   return { ...entry.board, cells: { ...entry.board.cells, [key]: upgrade } };
 }
 
+const wallTypes = B.towerTypes.filter(type => type !== 'xiangqianta');
+type BudgetEdit = [GridKey, TowerCell];
+
+function canUpgrade(tower: TowerCell, room: number): boolean {
+  return tower.level < B.towers[tower.type].lev_max
+    && towerPrices[tower.type][tower.level + 1] <= room + towerCost(tower);
+}
+
 // Keep occupied cells and gem assignments unchanged. Spend only unused silver.
 // Offer the maximum affordable level and its neighbor, leaving room for a second edit.
+function* budgetEdits(key: GridKey, type: TowerType, room: number, tower?: TowerCell, maxOnly = false): Generator<BudgetEdit> {
+  const available = room + (tower ? towerCost(tower) : B.wallCost);
+  const min = tower ? tower.level + 1 : 1;
+  if (tower ? !canUpgrade(tower, room) : towerPrices[type][1] > available) return;
+  const max = levelFor(type, available);
+  for (const level of maxOnly ? [max] : [max, max - 1]) {
+    if (level >= min) yield [key, { type, level, gem: tower?.gem || '' }];
+  }
+}
+
 export function* budgetVariants({ board, cost }: BudgetEntry, caps: BudgetCap, upgradesOnly = false): Generator<EvaluationBoard> {
   const room = caps.silver - cost;
   if (room <= 0) return;
   for (const [key, cell] of Object.entries(board.cells)) {
-    const wall = cell.type === 'wall';
     const tower = isTower(cell) ? cell : undefined;
-    if (wall ? upgradesOnly : !tower) continue;
-    const types = wall ? B.towerTypes.filter(type => type !== 'xiangqianta') : [tower!.type];
+    const types = tower ? [tower.type] : cell.type === 'wall' && !upgradesOnly ? wallTypes : [];
     for (const type of types) {
-      const available = room + cellPrice(cell);
-      const min = wall ? 1 : tower!.level + 1;
-      if (min > B.towers[type].lev_max || towerPrices[type][min] > available) continue;
-      const max = levelFor(type, available);
-      for (const level of upgradesOnly ? [max] : [max, max - 1]) {
-        if (level < min) continue;
-        yield { ...board, cells: { ...board.cells, [key]: { type, level, gem: tower?.gem || '' } } };
+      for (const [, replacement] of budgetEdits(key, type, room, tower, upgradesOnly)) {
+        yield { ...board, cells: { ...board.cells, [key]: replacement } };
       }
     }
   }
+}
+
+// Alternate tower and wall sites. Each wall tries a different affordable type
+// on successive passes, keeping the two neighboring levels together.
+function* alternatingEdits(towers: TowerEntry[], walls: GridKey[], room: number): Generator<BudgetEdit> {
+  const types = wallTypes.filter(type => towerPrices[type][1] <= room + B.wallCost);
+  for (let i = 0; i < towers.length || i < walls.length * types.length; i++) {
+    if (i < towers.length) {
+      const [key, tower] = towers[i];
+      yield* budgetEdits(key, tower.type, room, tower);
+    }
+    if (i < walls.length * types.length) {
+      const site = i % walls.length;
+      const pass = Math.floor(i / walls.length);
+      yield* budgetEdits(walls[site], types[(site + pass) % types.length], room);
+    }
+  }
+}
+
+// Adaptive only. A proposal may be cut short by time or by the per-round cap.
+// Retain only the unconsumed edits of recent parents, never a board or its routes.
+export function createBudgetRotation(layoutKey: (cells: Buildings) => string) {
+  const cursors = new Map<string, { edits: Generator<BudgetEdit>; next: IteratorResult<BudgetEdit> }>();
+  return function* rotate({ board, cost, signature }: BudgetEntry & { signature?: string }, caps: BudgetCap): Generator<EvaluationBoard> {
+    const room = caps.silver - cost;
+    if (room <= 0) return;
+    const { cells } = board;
+    const parent = caps.silver + ':' + (signature ?? layoutKey(cells));
+    let cursor = cursors.get(parent);
+    if (cursor) cursors.delete(parent);
+    else {
+      const towers: TowerEntry[] = [], walls: GridKey[] = [];
+      for (const key of Object.keys(cells).sort()) {
+        const cell = cells[key];
+        if (isTower(cell) && canUpgrade(cell, room)) towers.push([key, cell]);
+        else if (cell.type === 'wall') walls.push(key);
+      }
+      const edits = alternatingEdits(towers, walls, room);
+      cursor = { edits, next: edits.next() };
+      if (cursor.next.done) return;
+    }
+    cursors.set(parent, cursor);
+    if (cursors.size > 32) cursors.delete(cursors.keys().next().value!);
+    while (!cursor.next.done) {
+      const [key, replacement] = cursor.next.value;
+      cursor.next = cursor.edits.next();
+      if (cursor.next.done) cursors.delete(parent);
+      yield { ...board, cells: { ...cells, [key]: replacement } };
+    }
+  };
 }
 
 export function* wallReassignments(entry: RoutedEntry, evaluation: Evaluation): Generator<EvaluationBoard> {

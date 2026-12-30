@@ -70,6 +70,44 @@ test('BaseUnit.statusDecay 的毒伤与冰火相位和伤害取整顺序', () =>
   expectInstruction(result, 786, 'getproperty', 'DECAY_RATE');
 });
 
+test('原版毒伤按强度排序，同值延时，先读首项扣血再做全局 0.2 秒衰减', () => {
+  assert.equal(constant('BaseUnit', 'STATUS_TIME'), .2);
+  assert.equal(constant('PoisonSkill', 'DEFAULT_DURATION'), 0);
+  assert.equal(inspect(raw, 'BaseStatus').instance.find(t => t.name === 'statusTime').type, 'Number');
+  const hit = method('Monster', 'hit');
+  expectInstruction(hit, 1799, 'getproperty', 'STATUS_POISON');
+  expectInstruction(hit, 1804, 'getproperty', 'duration');
+  expectInstruction(hit, 1809, 'constructprop', 'MonsterStatus', 3);
+  expectInstruction(hit, 1824, 'callproperty', 'addStatus', 1);
+  const add = method('BaseUnit', 'addStatus');
+  expectInstruction(add, 795, 'getproperty', 'STATUS_POISON');
+  expectInstruction(add, 992, 'lookupswitch', 773, 463, 463, 463, 463, 647, 685, 685, 685, 729, 773);
+  expectInstruction(add, 504, 'getproperty', 'statusValue');
+  expectInstruction(add, 507, 'getproperty', 'statusValue');
+  expectInstruction(add, 509, 'ifne', 588);
+  expectInstruction(add, 579, 'callproperty', 'max', 2);
+  expectInstruction(add, 582, 'setproperty', 'statusTime');
+  expectInstruction(add, 621, 'getproperty', 'DATA_STATUS_VALUE');
+  expectInstruction(add, 627, 'getproperty', 'DESCENDING');
+  expectInstruction(add, 633, 'getproperty', 'NUMERIC');
+  expectInstruction(add, 636, 'callproperty', 'sortOn', 2);
+  const decay = method('BaseUnit', 'statusDecay');
+  expectInstruction(decay, 285, 'pushbyte', 0);
+  expectInstruction(decay, 386, 'getproperty', 'statusValue');
+  expectInstruction(decay, 465, 'jump', 1431);
+  expectInstruction(decay, 1517, 'getproperty', 'STATUS_TIME');
+  expectInstruction(decay, 1519, 'subtract');
+  expectInstruction(decay, 1520, 'setproperty', 'statusTime');
+  expectInstruction(decay, 1531, 'ifnle', 1555);
+  expectInstruction(decay, 1543, 'callproperty', 'splice', 2);
+  const injured = method('Monster', 'injured');
+  expectInstruction(injured, 51, 'subtract');
+  expectInstruction(injured, 52, 'initproperty', 'hp');
+  for (const body of [decay, injured]) {
+    assert.ok(!body.instructions.some(i => i.args.includes('isInvincible') || i.args.includes('STATUS_HIDE')));
+  }
+});
+
 test('Bullet.fall 超过 50 帧并非直接删除，而是条件性增加向下加速度', () => {
   assert.equal(constant('Bullet', 'MAX_LIFE_FRAME'), 50);
   assert.equal(constant('Bullet', 'MAX_HEIGHT'), 5000);
@@ -306,6 +344,10 @@ test('Monster.distance 两次整数截断，Wave 单目标查询包含最大距�
   expectInstruction(distance, 62, 'subtract');
   expectInstruction(distance, 63, 'convert_i');
   const nearest = method('Wave', 'getNearestMonster');
+  assert.equal(nearest.signature.parameters.length, 7);
+  assert.equal(nearest.signature.defaults.at(-1), false);
+  expectInstruction(nearest, 176, 'getlocal', 7);
+  expectInstruction(nearest, 178, 'callproperty', 'isInvincible', 1);
   expectInstruction(nearest, 401, 'callproperty', 'distance', 1);
   expectInstruction(nearest, 415, 'lessthan');
   expectInstruction(nearest, 428, 'greaterthan');
