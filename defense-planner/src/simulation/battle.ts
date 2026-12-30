@@ -153,7 +153,6 @@ const api = (() => {
     const idleWindowLimit = 3;
     let frameLimit = initialFrameLimit;
     let idleWindows = 0;
-    let limitReason: BattleLimitReason = terminationPolicy === 'legacy' ? 'legacy-estimate' : 'hard-cap';
     const probeStart = terminationPolicy === 'adaptive' && initialFrameLimit < hardFrameLimit
       ? Math.max(0, initialFrameLimit - progressWindow) : -1;
     const burnFrame = (10 + burnShift) % framesPerSecond;
@@ -216,6 +215,7 @@ const api = (() => {
       return randomState / 4294967296 < chance;
     }
 
+    const protectedTiles = terrain?.some(row => row.includes(21)) ? terrain : undefined;
     function locate(wolf: InitialBattleWolf): void {
       const route = wolf.route!;
       if (wolf.blocked || wolf.jostle || route.length < 2) return;
@@ -230,7 +230,7 @@ const api = (() => {
       const fraction = wolf.progress - segment;
       wolf.x = a[0] + (b[0] - a[0]) * fraction;
       wolf.y = a[1] + (b[1] - a[1]) * fraction;
-      wolf.invincible = terrain?.[Math.round(wolf.y)]?.[Math.round(wolf.x)] === 21;
+      wolf.invincible = protectedTiles?.[Math.round(wolf.y)]?.[Math.round(wolf.x)] === 21;
     }
 
     function spawn(id: string, entrance: number, progress: number, frame: number, summoned = false, child?: SpawnChild, initialBoss = false, queueIndex?: number): BattleWolf | undefined {
@@ -586,7 +586,8 @@ const api = (() => {
         if (hasCasters) legacySummon(wolf, frame);
         moveWolf(wolf, frame);
         if (wolf.hp <= 0) continue;
-        if (hasCurse || thermalTick || decayTick && (wolf.castStatusTime > 0 || wolf.poison.length > 0)) {
+        if ((hasCurse && wolf.curse && wolf.curse.until <= frame) || thermalTick
+            || (decayTick && (wolf.castStatusTime > 0 || wolf.poison.length > 0))) {
           settleWolfStatuses(wolf, frame, poisonTick, thermalTick);
         }
         if (skillTick && !wolf.cloneOf && !(wolf.descent && wolf.descentHeight > 0)
@@ -610,7 +611,6 @@ const api = (() => {
 
 
     let spawned = 0;
-    let frame = 0;
     let focus: BattleFocus | undefined;
     const simultaneous = entranceRule === 0 ? entrances : 1;
     function snapshotProgress() {
@@ -618,7 +618,9 @@ const api = (() => {
     }
 
     let previousProgress: ProgressSnapshot | undefined;
-    for (; frame < frameLimit; frame++) {
+    // Pause interactive battles only between movement and firing. Both
+    // drivers share all mutations and read the adaptive limit each turn.
+    function advance(frame: number): boolean {
       if (frame === probeStart) previousProgress = snapshotProgress();
       if (spawned < order.length && frame % spawnInterval === 0) {
         for (let index = 0; index < simultaneous && spawned < order.length; index++) {
@@ -629,13 +631,15 @@ const api = (() => {
           spawned++;
         }
       }
-      if (alive === 0 && spawned === order.length) break;
+      if (alive === 0 && spawned === order.length) return false;
       if (dying.length && frame % statusInterval === 0) settleDeaths(frame);
-      if (alive === 0 && spawned === order.length) break;
+      if (alive === 0 && spawned === order.length) return false;
       if (activeWolves.length > alive) compactWolves();
       stepWolves(frame);
-      const selected = interactive ? yield battleView(frame, focus)
-        : selectFocus?.(battleView(frame));
+      return true;
+    }
+
+    function resolve(frame: number, selected?: number): void {
       if (selected !== undefined) focus = { index: selected, towers: focusWolf(selected, frame) };
       fireTowers(frame);
       if (volcanoes) fireVolcanoes(frame, volcanoes, activeWolves, cloudTargets, onEvent);
@@ -667,10 +671,24 @@ const api = (() => {
             || (wolf.casting && wolf.casting.end > frame && wolf.casting.end < hardFrameLimit)));
         idleWindows = scheduled || hasProgress(previousProgress!, current) ? 0 : idleWindows + 1;
         previousProgress = current;
-        if (idleWindows >= idleWindowLimit) limitReason = 'no-progress';
-        else frameLimit = Math.min(hardFrameLimit, frameLimit + progressWindow);
+        if (idleWindows < idleWindowLimit) frameLimit = Math.min(hardFrameLimit, frameLimit + progressWindow);
       }
     }
+
+    // Keep the noninteractive hot loop outside the generator's yield path.
+    function simulateFrames(): number {
+      let frame = 0;
+      for (; frame < frameLimit && advance(frame); frame++) resolve(frame, selectFocus?.(battleView(frame)));
+      return frame;
+    }
+    let frame = 0;
+    if (interactive) {
+      for (; frame < frameLimit && advance(frame); frame++) {
+        resolve(frame, yield battleView(frame, focus));
+      }
+    } else frame = simulateFrames();
+    const limitReason: BattleLimitReason = idleWindows >= idleWindowLimit ? 'no-progress'
+      : terminationPolicy === 'legacy' ? 'legacy-estimate' : 'hard-cap';
     const pending = alive + order.length - spawned;
     // Unresolved remains distinct from a leak or a completed victory. Residual threat counts
     // actual non-clone units, not the number of unfinished waves. A corpse

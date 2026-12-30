@@ -290,11 +290,14 @@ export function createTowerCombat<W extends CombatTarget,T extends CombatTower<W
       if (frame > 0 && frame - 1 < tower.ready) tower.ready++;
       return;
     }
-    fireCombo(tower, frame);
+    if (tower.combo) fireCombo(tower, frame);
     // AS3 int assignment truncates the remaining counter after subtraction,
     // not the rate first. An exhausted counter stays at zero while idle.
-    tower.cooldownLeft = Math.max(0, Math.trunc(tower.cooldownLeft - tower.cooldownRate * (tower.slowf ?? 1)));
-    if (frame < tower.ready || tower.cooldownLeft > 0) return;
+    if (tower.cooldownLeft > 0 || tower.slowf !== null) {
+      tower.cooldownLeft = Math.max(0, Math.trunc(tower.cooldownLeft - tower.cooldownRate * (tower.slowf ?? 1)));
+      if (tower.cooldownLeft > 0) return;
+    }
+    if (frame < tower.ready) return;
     if (!mask && !tower.target && !tower.taunt && !tower.focus) return;
     if (tower.lanes) {
       firePiercing(tower, frame, mask);
