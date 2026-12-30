@@ -56,6 +56,8 @@ node scripts/player-calibration-report.ts D:/calibration/input D:/calibration/re
 
 ## 性能基准（Node.js，无额外依赖）
 
+固定复测耗时、逐场一致性和同秒数搜索结果见[逐帧索敌优化对照](../docs/validation/逐帧索敌优化对照.md)。
+
 ```sh
 npm run benchmark -- --case kaxi-22k-large --seconds 60 --repeat 3 --seed 12345
 npm run benchmark -- --case hululu-70k --seconds 60 --repeat 3 --seed 12345
