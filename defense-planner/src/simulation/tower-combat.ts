@@ -110,17 +110,42 @@ function createTargetIndex(grid: GridBounds, towers: readonly TargetingTower[]) 
     }
     return indices;
   }
+  // Only the rounded cell of each live slot affects the broad phase.
+  // New identities, movement within a cell and status changes still go
+  // through the exact target checks in the original order on every shot.
+  const prior = new Int32Array(32);
+  let priorLength = -1;
   return (wolves: readonly CombatTarget[]) => {
     // Fall back to the entire list if a single actor cannot be indexed.
     if (wolves.length > 32) return;
-    masks.fill(0);
+    let changed = priorLength !== wolves.length;
     for (let i = 0; i < wolves.length; i++) {
       const wolf = wolves[i];
-      if (wolf.hp <= 0) continue;
+      if (wolf.hp <= 0) {
+        if (prior[i] !== -1) changed = true;
+        prior[i] = -1;
+        continue;
+      }
       const x = Math.round(wolf.x), y = Math.round(wolf.y);
-      if (wolf.data.width > maxWidth || !inside(grid, x, y)) return;
-      const indices = byCell[y * grid.width + x] ??= shooters(x, y);
-      for (const tower of indices) masks[tower] |= 1 << i;
+      if (wolf.data.width > maxWidth || !inside(grid, x, y)) {
+        // A prefix of prior may already have changed. Rebuild on re-entry.
+        priorLength = -1;
+        return;
+      }
+      const key = y * grid.width + x;
+      if (prior[i] !== key) {
+        changed = true;
+        prior[i] = key;
+      }
+    }
+    if (!changed) return masks;
+    priorLength = wolves.length;
+    masks.fill(0);
+    for (let i = 0; i < priorLength; i++) {
+      const key = prior[i];
+      if (key < 0) continue;
+      const indices = byCell[key] ??= shooters(key % grid.width, Math.floor(key / grid.width));
+      for (let j = 0; j < indices.length; j++) masks[indices[j]] |= 1 << i;
     }
     return masks;
   };
@@ -193,7 +218,7 @@ export function createTowerCombat<W extends CombatTarget,T extends CombatTower<W
     }
     if (--combo.remaining > 0) combo.due = frame + comboInterval;
     else tower.combo = null;
-    // Only a successful shot resets the counter; checkTowerFire subtracts
+    // Only a successful shot resets the counter. The firing loop subtracts
     // the integer rate (with slowf) on this same callback frame.
     if (fired) tower.cooldownLeft = tower.cooldownBudget;
   }
@@ -284,21 +309,7 @@ export function createTowerCombat<W extends CombatTarget,T extends CombatTower<W
     return targets;
   }
 
-  function checkTowerFire(tower: T, frame: number, mask: number): void {
-    if (frame < tower.cloudUntil) {
-      // Tower.rest disables checkFire, including callback and subtraction.
-      if (frame > 0 && frame - 1 < tower.ready) tower.ready++;
-      return;
-    }
-    if (tower.combo) fireCombo(tower, frame);
-    // AS3 int assignment truncates the remaining counter after subtraction,
-    // not the rate first. An exhausted counter stays at zero while idle.
-    if (tower.cooldownLeft > 0 || tower.slowf !== null) {
-      tower.cooldownLeft = Math.max(0, Math.trunc(tower.cooldownLeft - tower.cooldownRate * (tower.slowf ?? 1)));
-      if (tower.cooldownLeft > 0) return;
-    }
-    if (frame < tower.ready) return;
-    if (!mask && !tower.target && !tower.taunt && !tower.focus) return;
+  function shoot(tower: T, frame: number, mask: number): void {
     if (tower.lanes) {
       firePiercing(tower, frame, mask);
       return;
@@ -341,8 +352,21 @@ export function createTowerCombat<W extends CombatTarget,T extends CombatTower<W
     const masks = indexTargets?.(activeWolves);
     for (let i = 0; i < activeTowers.length; i++) {
       const tower = activeTowers[i];
-      // All bits set also covers the unindexed case with more than 32 actors.
-      checkTowerFire(tower, frame, masks?.[i] ?? -1);
+      if (frame < tower.cloudUntil) {
+        // Tower.rest disables checkFire, including callback and subtraction.
+        if (frame > 0 && frame - 1 < tower.ready) tower.ready++;
+      } else {
+        if (tower.combo) fireCombo(tower, frame);
+        // AS3 int assignment truncates after subtracting the effective rate.
+        if (tower.cooldownLeft > 0 || tower.slowf !== null) {
+          tower.cooldownLeft = Math.max(0, Math.trunc(tower.cooldownLeft - tower.cooldownRate * (tower.slowf ?? 1)));
+        }
+        if (tower.cooldownLeft <= 0 && frame >= tower.ready) {
+          // All bits set also scans unindexed lists longer than 32.
+          const mask = masks?.[i] ?? -1;
+          if (mask || tower.target || tower.taunt || tower.focus) shoot(tower, frame, mask);
+        }
+      }
       decaySlowf(tower, frame);
     }
   }

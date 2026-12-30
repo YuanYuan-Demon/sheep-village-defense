@@ -147,6 +147,71 @@ test('逐格索敌与全量扫描一致，覆盖符号位、超员、超宽、�
   assert.deepEqual(run({width:12,height:8}), run(undefined));
 });
 
+test('相同格内仍按子格和状态判定射程，后方越界不应留下未完成的索敌更新', () => {
+  function run(grid) {
+    const wolves = [wolf(81, { x: 3.25 }), wolf(95, { x: 10 })];
+    const towers = [tower(), tower({ flash: true }),
+      ...Array.from({length: 10}, (_, i) => tower({ x: i, y: 5, range: 1 }))];
+    towers.forEach((t, i) => { t.key = 't' + i; });
+    const h = harness(wolves, towers, { grid });
+    const targets = [];
+    function frame() {
+      for (const t of towers) t.cooldownLeft = 0;
+      h.fireTowers(targets.length);
+      targets.push(towers[0].target?.index ?? null);
+    }
+    frame();
+    wolves[0].x = 2.75;
+    frame();
+    wolves[0].hp = 0;
+    frame();
+    wolves[0] = wolf(96, { x: 2.75 });
+    frame();
+    wolves[0].invisibleUntil = 5;
+    frame();
+    frame();
+    wolves[0].x = 8;
+    frame();
+    // While the second wolf is outside the grid, the first moves from
+    // an uncovered cell into range. That change must survive the fallback.
+    wolves[0].x = 1;
+    wolves[1].x = -1;
+    frame();
+    wolves[1].x = 10;
+    towers[0].target = null;
+    frame();
+    wolves.shift().hp = 0;
+    frame();
+    wolves.push(wolf(107, { x: 2 }));
+    frame();
+    wolves.length = 0;
+    towers[0].target = null;
+    frame();
+    assert.deepEqual(targets, [null, 81, null, 96, null, 96, null, 96, 96, null, 107, null]);
+    return { events: h.events, shots: h.shots, hits: h.hits, decays: h.decays };
+  }
+  assert.deepEqual(run({ width: 12, height: 6 }), run(undefined));
+});
+
+test('空射程时仍按帧推进冷却和回调，封塔期间保持原有开火等待', () => {
+  const wolves = [wolf(7, { x: 10 })];
+  const first = tower({ cooldownLeft: 30, cooldownRate: 31, slowf: .5, ready: 2 });
+  const towers = [first, ...Array.from({length: 11}, () => tower({ x: 1, y: 5, range: 1 }))];
+  const h = harness(wolves, towers, { grid: { width: 12, height: 6 } });
+  h.fireTowers(0);
+  assert.equal(first.cooldownLeft, 14);
+  first.cloudUntil = 2;
+  h.fireTowers(1);
+  assert.deepEqual([first.cooldownLeft, first.ready], [14, 3]);
+  h.fireTowers(2);
+  assert.equal(first.cooldownLeft, 0);
+  assert.equal(h.shots.length, 0);
+  wolves[0].x = 1;
+  h.fireTowers(3);
+  assert.deepEqual(h.shots, [[7, 0]]);
+  assert.deepEqual(h.decays, [0, 1, 2, 3].flatMap(f => towers.map(() => f)));
+});
+
 test('lightning jumps to the inclusive body edge on another layer and skips unavailable targets',()=>{
   const primary=wolf(0),hidden=wolf(1,{x:1.2,invisibleUntil:1}),immune=wolf(2,{x:1.4,data:{width:0,isolation:true}}),
     blocked=wolf(3,{x:1.5,invincible:true}),edge=wolf(4,{x:4.2,bottom:2,airborne:true,data:{width:600}}),
