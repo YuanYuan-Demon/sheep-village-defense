@@ -25,7 +25,7 @@ const ordinary = ({ quick }: Scored) => quick.scores.ordinary ?? quick.score;
 export function trainingPair<T extends Scored>(options: T[], mode?: ReviewMode, compress = false) {
   options.sort((a, b) => ordinary(b) - ordinary(a));
   let second = options[1];
-  if (compress) second = [...options].sort((a, b) => a.cost - b.cost)[0];
+  if (compress) second = options.slice(1).sort((a, b) => a.cost - b.cost)[0];
   else if (mode) second = options.slice(1).sort((a, b) =>
     (b.quick.scores[mode] ?? 0) - (a.quick.scores[mode] ?? 0))[0];
   return [options[0], second] as const;
