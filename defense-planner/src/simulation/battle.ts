@@ -1,7 +1,7 @@
 import BattleData from '../data/data.js';
-import { addShift, createShiftMotion, toSub } from './shift-motion.ts';
+import { addShift, createShiftMotion } from './shift-motion.ts';
 import { dynamicPaths } from './dynamic-paths.ts';
-import { directions, cellKey, position, distance, bodyDistance, towerDistance, faces, outside } from './grid-geometry.ts';
+import { directions, cellKey, position, distance, toSub, bodyDistance, towerDistance, faces, outside } from './grid-geometry.ts';
 import { terrainAt, canBuild, canWalk, canFly, terrainLandmarks } from './terrain.ts';
 import { routeLayer, shortestRoute, manualRoute, groundGraph, routeGraph, findRoutes, findRoute, walkSegments } from './route-graph.ts';
 import { towers, supports, towerTypes, wallCost, towerCost, budget, inAura, gemEffects, availableGems, piercingLanes, prepareTowerRoster } from './tower-attributes.ts';
@@ -568,7 +568,7 @@ const api = (() => {
         if (hasCasters) legacySummon(wolf, frame);
         moveWolf(wolf, frame);
         if (wolf.hp <= 0) continue;
-        if (hasCurse || poisonTick || thermalTick || decayTick && wolf.castStatusTime > 0) {
+        if (hasCurse || thermalTick || decayTick && (wolf.castStatusTime > 0 || wolf.poison.length > 0)) {
           settleWolfStatuses(wolf, frame, poisonTick, thermalTick);
         }
         if (skillTick && !wolf.cloneOf && !(wolf.descent && wolf.descentHeight > 0)

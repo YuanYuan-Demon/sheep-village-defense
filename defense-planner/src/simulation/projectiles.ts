@@ -1,4 +1,4 @@
-import { bodyDistance, distance } from './grid-geometry.ts';
+import { distance, toSub } from './grid-geometry.ts';
 import { canWalk } from './terrain.ts';
 import type { GridBoard } from './terrain.ts';
 import type { DamageTower } from './damage-status.ts';
@@ -12,13 +12,16 @@ export type ProjectileTower = DamageTower & {
   projectileRadius: number; splashRadius: number; splashMultiplier: number; pierceHits?: number;
 };
 type ProjectileState<W, T> = {
-  tower: T; wolf: W; x: number; y: number; z: number; vz: number;
+  tower: T; wolf: W;
   active: boolean; id: number | undefined; age: number;
 };
 export type OrdinaryProjectile<W, T> = ProjectileState<W, T> & {
+  // Ordinary flight uses integer sub-grid units. Trace events use grid units.
+  subX: number; subY: number; height: number; heightSpeed: number;
   angle: number; speed: number; vx: number; vy: number;
 };
 export type PiercingProjectile<W, T> = ProjectileState<W, T> & {
+  x: number; y: number; z: number; vz: number;
   dx: number; dy: number; travelSub: number; hit: Set<W>;
 };
 export type ProjectileEvent =
@@ -36,8 +39,26 @@ export type ProjectileDependencies<W extends ProjectileTarget, T extends Project
 
 const projectileGuideFrames = 50; // Flash MAX_LIFE_FRAME
 const unlimitedRange = 0x7fffffff / 1000; // AS3 int.MAX_VALUE in grid units
-const projectileMaxHeight = 5;
-const projectileFallThreshold = -.007;
+const subGrid = 1000;
+const projectileMaxHeight = 5000;
+const projectileFallThreshold = -7;
+const turn = Math.PI * 2;
+
+function focusHeight(wolf: ProjectileTarget): number {
+  return toSub(wolf.bottom) + Math.trunc(toSub(wolf.height) / 2);
+}
+
+// Project only the collision inputs. Static routes retain fractional progress.
+function inHeight(height: number, wolf: ProjectileTarget): boolean {
+  const bottom = toSub(wolf.bottom);
+  return height >= bottom && height <= bottom + toSub(wolf.height);
+}
+
+function impactDistance(x: number, y: number, wolf: ProjectileTarget): number {
+  const dx = x - toSub(wolf.x), dy = y - toSub(wolf.y);
+  const center = Math.trunc(Math.sqrt(dx * dx + dy * dy));
+  return Math.trunc(center - wolf.data.width / 3);
+}
 
 export function createProjectiles<W extends ProjectileTarget,T extends ProjectileTower>({
   board, activeWolves, attack, dynamic, traceProjectiles, cannonLifetime, onEvent,
@@ -47,19 +68,27 @@ export function createProjectiles<W extends ProjectileTarget,T extends Projectil
   let projectileId = 0;
 
   function fire(tower: T, wolf: W, spread = 0): void {
-    const length = distance(tower.x, tower.y, wolf.x, wolf.y);
-    const angle = Math.atan2(wolf.y - tower.y, wolf.x - tower.x) + spread;
-    // Bullet.sourceSubPos: steep trajectories start at the center.
-    const offset = tower.arc < projectileFallThreshold ? 0 : tower.magic ? .175 : .35;
-    const speed = tower.speed * Math.min(1, length / 2) * (1 + (tower.guide?.[1] ?? 0));
-    const ticks = Math.max(.001, length / speed);
-    // Tower.fire limits upward speed before initBullet offsets the origin.
-    const vz = Math.min((wolf.bottom + wolf.height / 2 - tower.height - .5 * tower.arc * ticks * ticks) / ticks,
-      -tower.arc * projectileGuideFrames);
+    // Tower.fire truncates the center distance before close-range scaling.
+    // It stores the horizontal speed as int before computing the flight time.
+    const x = toSub(tower.x), y = toSub(tower.y);
+    const dx = toSub(wolf.x) - x, dy = toSub(wolf.y) - y;
+    const length = Math.trunc(Math.sqrt(dx * dx + dy * dy));
+    const angle = (Math.atan2(dy, dx) + spread + turn) % turn;
+    const arc = toSub(tower.arc);
+    const offset = arc < projectileFallThreshold ? 0 : tower.magic ? 175 : 350;
+    const rate = Math.min(1, length / (2 * subGrid)) * (1 + (tower.guide?.[1] ?? 0));
+    const speed = Math.trunc(toSub(tower.speed) * rate);
+    const ticks = speed ? length / speed : 0;
+    const height = toSub(tower.height);
+    const initial = ticks ? Math.trunc((focusHeight(wolf) - height - .5 * arc * ticks * ticks) / ticks) : 0;
+    const cos = Math.cos(angle), sin = Math.sin(angle);
+    // BaseUnit.subPos truncates the absolute origin. Bullet.move adds
+    // integer velocity components, which are truncated before addition.
     bullets.push({
-      tower, wolf, x: tower.x + Math.cos(angle) * offset, y: tower.y + Math.sin(angle) * offset,
-      z: tower.height, vz, active: true, id: traceProjectiles ? ++projectileId : undefined,
-      angle, speed, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, age: 0,
+      tower, wolf, subX: Math.trunc(x + cos * offset), subY: Math.trunc(y + sin * offset),
+      height, heightSpeed: Math.min(initial, -arc * projectileGuideFrames),
+      active: true, id: traceProjectiles ? ++projectileId : undefined,
+      angle, speed, vx: Math.trunc(cos * speed), vy: Math.trunc(sin * speed), age: 0,
     });
   }
 
@@ -72,15 +101,14 @@ export function createProjectiles<W extends ProjectileTarget,T extends Projectil
   }
 
   function splash(bullet: OrdinaryProjectile<W,T>, frame: number, directHit?: W): void {
-    const { tower, x, y, z } = bullet;
+    const { tower, subX, subY, height } = bullet;
     // Wave.getMonsterList allows hidden wolves and uses the actual vertical interval.
     // Monster.isInternally uses a strict upper radius, unlike direct collision.
     const radius = Math.round(tower.splashRadius * 1000);
     const targets = activeWolves.filter((wolf) => {
       if (wolf === directHit || wolf.hp <= 0 || wolf.invincible
-          || z < wolf.bottom || z > wolf.bottom + wolf.height) return false;
-      const range = bodyDistance(x, y, wolf);
-      return range < radius;
+          || !inHeight(height, wolf)) return false;
+      return impactDistance(subX, subY, wolf) < radius;
     });
     for (const wolf of targets) attack(wolf, tower.damage, frame, tower, tower.splashMultiplier, 'splash', bullet.angle);
   }
@@ -89,37 +117,45 @@ export function createProjectiles<W extends ProjectileTarget,T extends Projectil
     const { tower, wolf } = bullet;
     const [ratio, , acceleration] = tower.guide!;
     // stepMove accelerates even if updateDir returns early.
-    bullet.speed += acceleration / 1000;
+    bullet.speed = Math.trunc(bullet.speed + acceleration);
+    if (ratio === 0) return;
+    if (ratio < 1 && wolf.hp <= 0) {
+      // updateDir 205–228: finite range returns with the old heading.
+      if (tower.range < unlimitedRange) return;
+      bullet.active = false;
+    }
+    const dx = toSub(wolf.x) - bullet.subX, dy = toSub(wolf.y) - bullet.subY;
+    const aim = Math.atan2(dy, dx);
     if (ratio >= 1) {
-      bullet.angle = Math.atan2(wolf.y - bullet.y, wolf.x - bullet.x);
-    } else if (ratio !== 0) {
-      if (wolf.hp <= 0) {
-        // updateDir 205–228: finite range returns with the old heading.
-        // Only the int.MAX_VALUE branch disables direct hits.
-        if (tower.range < unlimitedRange) return;
-        bullet.active = false;
-      }
-      const dx = wolf.x - bullet.x, dy = wolf.y - bullet.y;
-      let turn = Math.atan2(dy, dx) - bullet.angle;
-      while (turn > Math.PI) turn -= 2 * Math.PI;
-      while (turn < -Math.PI) turn += 2 * Math.PI;
-      bullet.angle += ratio * turn;
-      if (bullet.age <= projectileGuideFrames) {
-        const range = Math.max(.001, Math.hypot(dx, dy));
-        bullet.z += (wolf.bottom + wolf.height / 2 - bullet.z) * Math.min(ratio / range, 1);
-        bullet.vz *= ratio;
-      }
+      bullet.angle = (aim + turn) % turn;
+      return;
+    }
+    let next = (aim + 5 * turn) % turn;
+    const current = (bullet.angle + 5 * turn) % turn;
+    if (Math.abs(next - current) > Math.PI) next += next > current ? -turn : turn;
+    bullet.angle = ratio * next + (1 - ratio) * current;
+    if (bullet.age <= projectileGuideFrames) {
+      const range = Math.sqrt(dx * dx + dy * dy);
+      const factor = Math.min(ratio * subGrid / range, 1);
+      bullet.height = Math.trunc(bullet.height + (focusHeight(wolf) - bullet.height) * factor);
+      bullet.heightSpeed = Math.trunc(bullet.heightSpeed * ratio) || 0;
     }
   }
 
-  function traceBullet(bullet: ProjectileState<W,T>, frame: number): void {
-    onEvent?.({ frame, type: 'projectile-state', tower: bullet.tower.key,
-      projectile: bullet.id, target: bullet.wolf.index, x: bullet.x, y: bullet.y,
-      z: bullet.z, vz: bullet.vz, age: bullet.age, active: bullet.active });
+  type Projectile = OrdinaryProjectile<W,T> | PiercingProjectile<W,T>;
+  function position(bullet: Projectile) {
+    return 'subX' in bullet ? { x: bullet.subX / subGrid, y: bullet.subY / subGrid } : { x: bullet.x, y: bullet.y };
   }
 
-  function endBullet(bullet: ProjectileState<W,T>, frame: number, type: 'impact' | 'projectile-expired', hit?: W): void {
-    const event: Extract<ProjectileEvent, { type: 'impact' | 'projectile-expired' }> = { frame, type, tower: bullet.tower.key, x: bullet.x, y: bullet.y, age: bullet.age };
+  function traceBullet(bullet: Projectile, frame: number): void {
+    onEvent?.({ frame, type: 'projectile-state', tower: bullet.tower.key,
+      projectile: bullet.id, target: bullet.wolf.index, ...position(bullet),
+      z: 'height' in bullet ? bullet.height / subGrid : bullet.z,
+      vz: 'heightSpeed' in bullet ? bullet.heightSpeed / subGrid : bullet.vz, age: bullet.age, active: bullet.active });
+  }
+
+  function endBullet(bullet: Projectile, frame: number, type: 'impact' | 'projectile-expired', hit?: W): void {
+    const event: Extract<ProjectileEvent, { type: 'impact' | 'projectile-expired' }> = { frame, type, tower: bullet.tower.key, ...position(bullet), age: bullet.age };
     if (hit) event.wolf = hit.index;
     if (traceProjectiles) event.projectile = bullet.id;
     onEvent!(event);
@@ -130,17 +166,20 @@ export function createProjectiles<W extends ProjectileTarget,T extends Projectil
       const bullet = bullets[index];
       const { tower } = bullet;
       bullet.age++;
-      const fromTower = distance(bullet.x, bullet.y, tower.x, tower.y);
-      if (tower.range > 0 && fromTower > tower.range) bullet.vz += projectileFallThreshold * 2 * fromTower / tower.range;
-      if (bullet.age > projectileGuideFrames && !bullet.active) bullet.vz += projectileFallThreshold;
-      bullet.vz += tower.arc;
-      bullet.z += bullet.vz;
-      if (bullet.z > projectileMaxHeight) {
-        bullet.z = projectileMaxHeight;
-        bullet.vz = 0;
+      const dx = bullet.subX - toSub(tower.x), dy = bullet.subY - toSub(tower.y);
+      const fromTower = Math.sqrt(dx * dx + dy * dy), range = toSub(tower.range);
+      if (range > 0 && fromTower > range) {
+        bullet.heightSpeed = Math.trunc(bullet.heightSpeed + projectileFallThreshold * (fromTower / range) * 2);
       }
-      if (bullet.z <= 0) {
-        bullet.z = 0;
+      if (bullet.age > projectileGuideFrames && !bullet.active) bullet.heightSpeed += projectileFallThreshold;
+      bullet.heightSpeed += toSub(tower.arc);
+      bullet.height += bullet.heightSpeed;
+      if (bullet.height > projectileMaxHeight) {
+        bullet.height = projectileMaxHeight;
+        bullet.heightSpeed = 0;
+      }
+      if (bullet.height <= 0) {
+        bullet.height = 0;
         if (traceProjectiles) traceBullet(bullet, frame);
         if (onEvent) endBullet(bullet, frame, 'impact');
         if (tower.cannon) splash(bullet, frame);
@@ -149,22 +188,22 @@ export function createProjectiles<W extends ProjectileTarget,T extends Projectil
       }
       if (tower.guide) {
         steer(bullet);
-        bullet.vx = Math.cos(bullet.angle) * bullet.speed;
-        bullet.vy = Math.sin(bullet.angle) * bullet.speed;
+        bullet.vx = Math.trunc(Math.cos(bullet.angle) * bullet.speed);
+        bullet.vy = Math.trunc(Math.sin(bullet.angle) * bullet.speed);
       }
-      bullet.x += bullet.vx;
-      bullet.y += bullet.vy;
+      bullet.subX += bullet.vx;
+      bullet.subY += bullet.vy;
       if (traceProjectiles) traceBullet(bullet, frame);
       let hit: W | null = null;
       let nearest = Infinity;
       if (bullet.active) for (const candidate of activeWolves) {
         if (candidate.hp <= 0 || candidate.invincible || frame < candidate.invisibleUntil
             || !(candidate.airborne ? tower.airRate : tower.groundRate)
-            || candidate.bottom > bullet.z || candidate.bottom + candidate.height < bullet.z) continue;
+            || !inHeight(bullet.height, candidate)) continue;
         // Monster.distance: truncate the center distance in sub-grid units,
         // then subtract width / 3 and truncate again. Equal distances keep
         // the first eligible wolf, as in Wave.getNearestMonster.
-        const range = bodyDistance(bullet.x, bullet.y, candidate);
+        const range = impactDistance(bullet.subX, bullet.subY, candidate);
         if (range < nearest) {
           nearest = range;
           hit = candidate;

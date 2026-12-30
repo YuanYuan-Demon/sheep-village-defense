@@ -42,6 +42,17 @@ test('ordinary shots retain target, focus overrides and taunt expires',()=>{
   assert.deepEqual(h.shots.at(-1),[1,0]);
   t.cooldownLeft=0;h.fireTowers(3);assert.deepEqual(h.shots.at(-1),[0,0]);
 });
+test('隐身期间换靶后保留有效的新目标，解除隐身不会自动抢回锁定',()=>{
+  const boss=wolf(0,{x:1}),other=wolf(1,{x:2});
+  const t=tower({target:boss,cooldownBudget:100}),h=harness([boss,other],[t]);
+  h.fireTowers(52);
+  boss.invisibleUntil=200;
+  h.fireTowers(53);
+  h.fireTowers(200);
+  other.hp=0;
+  h.fireTowers(201);
+  assert.deepEqual(h.events.filter(e=>e.type==='fire').map(e=>[e.frame,e.wolf]),[[52,0],[53,1],[200,1],[201,0]]);
+});
 test('combo callback fires before integer slowf subtraction; cloud suspends both',()=>{
   const w=wolf(),t=tower({comboChance:1,comboShots:2,slowf:.5,cooldownRate:31}),h=harness([w],[t]);
   h.fireTowers(0);assert.equal(t.cooldownLeft,2500);assert.equal(t.combo.due,2);

@@ -33,16 +33,16 @@ test('正射程普通弹在第 50 帧后仍参与飞行直至自然落地', () =
   assert.ok(states[50].z > 0);
   assert.equal(states[50].active, true);
   close(states[50].vz - states[49].vz, -.003);
-  assert.equal(states.at(-1).age, 70);
+  assert.equal(states.at(-1).age, 69);
   assert.equal(states.at(-1).z, 0);
-  assert.equal(events.find(event => event.type === 'impact').age, 70);
+  assert.equal(events.find(event => event.type === 'impact').age, 69);
   assert.ok(!events.some(event => event.type === 'projectile-expired'));
 });
 
 test('落地帧先结算落点，普通弹和炮弹都不再水平移动', () => {
-  for (const [cannon, speed, arc, height, offset, age] of [
-    [false, .045, -.001, .6, .35, 79],
-    [true, .025, -.01, .75, 0, 42],
+  for (const [cannon, speed, arc, height, origin, delta, age] of [
+    [false, .045, -.001, .6, [2667, 889], [-42, -14], 77],
+    [true, .025, -.01, .75, [3000, 1000], [-23, -7], 42],
   ]) {
     const { events, states } = trace({ cannon, speed, arc, height, x: 3, y: 1, range: 30, projectileRadius: 0 });
     const impact = events.find(event => event.type === 'impact');
@@ -52,20 +52,24 @@ test('落地帧先结算落点，普通弹和炮弹都不再水平移动', () =>
     assert.ok(previous.z > 0);
     assert.equal(states.at(-1).z, 0);
     assert.deepEqual([impact.x, impact.y], [previous.x, previous.y]);
-    close(Math.hypot(impact.x - 3, impact.y - 1), offset + (age - 1) * speed);
+    for (const state of states.slice(0, -1)) {
+      assert.deepEqual([state.x, state.y], origin.map((v, i) => (v + state.age * delta[i]) / 1000));
+    }
   }
 });
 
-test('分数导引在弹龄 50 时仍修正高度，51 时停止修正，64 时仍可直接命中', () => {
+test('分数导引在弹龄 50 时仍修正高度，51 时停止修正，65 时仍可直接命中', () => {
   const { events, states } = trace({ cannon: false, x: 3, y: 1, range: 30, projectileRadius: 0,
     speed: .025, arc: -.001, height: .8, guide: [.25, 0, 0] });
   const [before, last, after] = states.slice(48, 51);
   assert.deepEqual([before.age, last.age, after.age], [49, 50, 51]);
-  close(last.vz, (before.vz - .001) * .25);
+  assert.equal(before.vz, 0);
+  // int((0 - 1) * .25) is zero. At 51 there is no longer a correction.
+  assert.deepEqual([last.z, last.vz, after.z, after.vz], [.37, 0, .369, -.001]);
   close(after.vz, last.vz - .001);
   close(after.z, last.z + after.vz);
   const hit = events.find(event => event.type === 'impact');
-  assert.deepEqual([hit.frame, hit.age, hit.wolf], [63, 64, 0]);
+  assert.deepEqual([hit.frame, hit.age, hit.wolf], [64, 65, 0]);
   assert.equal(hit.projectile, last.projectile);
   assert.ok(events.some(event => event.type === 'damage' && event.tower === 'B2'
     && event.frame === hit.frame && event.wolf === hit.wolf && event.source === 'direct'));
@@ -87,7 +91,10 @@ test('发射点按下坠加速度严格小于 -7、普通塔半宽、镶嵌塔�
   for (const [arc, magic, offset] of [[-.008, false, 0], [-.007, false, .35],
     [-.006, true, .175], [-.008, true, 0]]) {
     const { states: [first] } = trace({ arc }, { magic });
-    close(Math.hypot(first.x, first.y - 10), offset + .1);
+    // The target has already moved two subunits along x. The small
+    // horizontal component truncates to zero and the vertical one to -99.
+    assert.equal(first.x, 0);
+    close(first.y, 10 - offset - .099);
   }
 });
 
@@ -101,7 +108,8 @@ test('目标死亡后有限射程保留航向及碰撞，只加水平速度和�
       const prev = states[i];
       close(state.vz - prev.vz, -.003);
       close(state.z - prev.z, state.vz);
-      close(Math.hypot(state.x - prev.x, state.y - prev.y), .1 + state.age * .001);
+      assert.equal(state.x, 0);
+      close(prev.y - state.y, (100 + state.age - 1) / 1000);
       close(state.x * (prev.y - 10), prev.x * (state.y - 10));
     }
   }
@@ -182,9 +190,12 @@ test('失活导引炮弹落地仍先执行溅射', () => {
 
 
 test('直接弹丸碰撞按原版整数距离判定，等于半径命中而大一单位不命中', () => {
-  for (const [y, age] of [[1.0005, 1], [1.0008, 1], [1.0012, 2], [1.0015, 2]]) {
-    const { events } = trace({ cannon: false, x: 0, y, arc: -.003, speed: .1,
+  for (const [y, age] of [
+    [.998, 1], [.999, 2], [1.0005, 2], [1.0008, 2], [1.0012, 2], [1.0015, 2],
+  ]) {
+    const { events, states } = trace({ cannon: false, x: 0, y, arc: -.003, speed: .1,
       height: .3, projectileRadius: .4 });
+    if (y <= .999) assert.equal(states[0].y, y === .998 ? .600 : .601);
     const hit = events.find(event => event.type === 'impact');
     assert.deepEqual([hit.frame, hit.age, hit.wolf], [age - 1, age, 0]);
     assert.ok(events.some(event => event.type === 'damage' && event.wolf === 0

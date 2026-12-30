@@ -2,22 +2,37 @@
 
 [原报告](三类波型快评与漏狼补强对照.md)中五组防守实验共 152 对，正式最大缺口回退 12 次，分布在安蒂亚 5 次、沃夫沼泽 4 次、麦恩矿山 2 次、枫威 1 次。报告明确给出沃夫沼泽 60 秒种子 961748，未公布完整的 12 个地图、种子和时限组合。本次对照以合入 [#168](https://github.com/YuanYuan-Demon/sheep-village-defense/pull/168) 的 7a7ec04 为基线，衡量后续改动的增量。原报告比较的基线是 07695f5，不能据新旧两次数字直接推导消除了多少历史回退。
 
+## 同步战斗规则后的验证
+
+当前配对脚本固定使用 [#164 的合并提交 312a7fe](https://github.com/YuanYuan-Demon/sheep-village-defense/commit/312a7feff1353ae6fff835bd58b98bf8142457fc)。两端均启用毒伤到期帧、普通弹整数轨迹和最强防御全胜决胜，避免把仿真或决胜差异计入随机 BOSS 搜索收益。历史试跑与五组旧版实验请用 [39c5c56 的脚本](https://github.com/YuanYuan-Demon/sheep-village-defense/blob/39c5c567ceb2e9d35f7d0dc27c5a67cc42a7008f/defense-planner/scripts/compare-random-boss.ts) 和 7a7ec04 基线复现。
+
+Windows x64、Node.js 24.22.3，沿用四张图的初始阵，每图 128 个正式随机 BOSS 波。下表比较同一失败流的前 8 个失败与分散采样的 8 个失败。四图合计 238 个失败，未结算为 0。按首领、入口和难度区分，组合数之和从 19 增至 29。此处只统计诊断覆盖，所有正式胜率仍按全量样本计算。
+
+| 地图 | 失败数 | 首领种数 | 加入口 | 再加难度 | 保留的正式波号（从 1 开始） |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 沃夫沼泽 | 63 | 2 → 2 | 6 → 7 | 7 → 7 | 1、4、5、25、7、8、15、29 |
+| 安蒂亚村 | 50 | 2 → 2 | 4 → 4 | 5 → 8 | 1、3、6、8、37、54、64、22 |
+| 麦恩矿山 | 35 | 2 → 3 | 2 → 4 | 3 → 8 | 6、8、10、57、127、80、36、111 |
+| 枫威瀑布 | 90 | 3 → 4 | 3 → 4 | 4 → 6 | 1、4、17、7、8、18、12、23 |
+
+沃夫沼泽第 82 波在新规则下转为零漏。回归测试保留原来的 12 个样本，并加入第 33 波，分别核对历史失败流和当前 12 个实际失败的条目。该片段用于验证挑选逻辑，和表中全部 128 波的统计分开。
+
 ## 运行
 
 使用 Node.js 24，在已应用补丁的仓库根目录执行。基线工作区路径应尚未占用。以下命令适用于 PowerShell 和 Bash。
 
 ```sh
-git worktree add --detach ../sheep-168 7a7ec041580a5421ce21a44905efc715ef17af0c
+git worktree add --detach ../sheep-164 312a7feff1353ae6fff835bd58b98bf8142457fc
 cd defense-planner
 node --test tests/random-boss-stability.test.cjs
-node scripts/compare-random-boss.ts --baseline ../../sheep-168/defense-planner --case wolf-swamp-28w --seeds 961748 --seconds 60
+node scripts/compare-random-boss.ts --baseline ../../sheep-164/defense-planner --case wolf-swamp-28w --seeds 961748 --seconds 60
 ```
 
 按需要选择一组。每次使用新的输出目录。
 
 ```sh
-node scripts/compare-random-boss.ts --baseline ../../sheep-168/defense-planner --case affected
-node scripts/compare-random-boss.ts --baseline ../../sheep-168/defense-planner --case report
+node scripts/compare-random-boss.ts --baseline ../../sheep-164/defense-planner --case affected
+node scripts/compare-random-boss.ts --baseline ../../sheep-164/defense-planner --case report
 ```
 
 - `affected` 默认为四图各 8 个种子、60 秒，共 32 对。支持 `--seconds` 和逗号分隔的 `--seeds`。也可以指定 benchmark 中的单个用例或 `calibration` 等组。
@@ -40,7 +55,7 @@ node scripts/compare-random-boss.ts --baseline ../../sheep-168/defense-planner -
 3. 普通波至少 99%，两类 BOSS 各 100%，三个条件必须同时满足。未结算按失败处理。最大缺口缩小量为基线减候选，单位为百分点，正数为改善。`randomBossRegressions` 计最大缺口扩大且候选最弱波型为随机 BOSS 的配对。若缺口并列，沿用求解器的波型顺序。`lost` 与 `gained` 按相同随机 BOSS 波号逐项比较。
 4. 先看未验证数、正式与独立回退数及达标数，再看平均缺口。不能用局部均值、某个分段或重复阵容的达标次数证明稳定性提升。防守模式仍需完整复测及逐类胜场不退步才能替换同次搜索的最优阵。
 
-## 本次检查
+## 历史检查（7a7ec04 基线）
 
 使用 Node.js v24.24.0、Linux x64。取四图 timed 输入阵，按每图原始的 128 个正式随机 BOSS 波、原始顺序，在完全相同的失败流上比较前 8 个与新选择的 8 个样本。共 246 个失败，未结算为 0。下表中每个组合均在单图内去重。入口为随机首领的出生入口，首领身份为波次生成时指定的首领，实际出界的也可能是跟随单位。
 

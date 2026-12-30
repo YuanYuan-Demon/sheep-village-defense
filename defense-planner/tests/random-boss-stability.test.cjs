@@ -197,16 +197,19 @@ test('沃夫沼泽正式失败片段含晚到的另一种首领，八槽覆盖�
   const { board } = workload('wolf-swamp-28w', 'timed');
   const map = B.maps[board.scenario.map], routes = canEvaluate(board);
   const all = sampleRandomBossWaves(map, 128, reviewSeeds.randomBoss);
-  // First eight original failures plus four later failures. These are
-  // diagnostic examples, never used to score or train production searches.
-  const subset = [1, 4, 5, 6, 8, 10, 11, 15, 21, 26, 29, 82].map(i => all[i - 1]);
+  // Keep the original twelve waves. #82 now wins with integer projectiles
+  // and final poison ticks. Include #33 to retain twelve real failures.
+  const subset = [1, 4, 5, 6, 8, 10, 11, 15, 21, 26, 29, 33, 82].map(i => all[i - 1]);
+  const failed = [];
   const pool = [], entrances = routes.ground.length;
   const stats = await prepareEvaluator(board, routes)(subset, undefined, undefined, w => {
+    failed.push(w);
     const slot = failureSlot(pool, w, map.entranceRule, entrances);
     if (slot >= 0) pool[slot] = w;
   });
-  assert.equal(stats.wins, 0);
-  assert.equal(stats.pending, 0);
+  assert.deepEqual([stats.waves, stats.wins, stats.pending], [13, 1, 0]);
+  assert.deepEqual(failed, subset.slice(0, 12));
+  assert.ok(!pool.includes(all[81]));
   function coverage(waves) {
     const ids = waves.map(w => w.order[w.randomBossIndex]);
     const lanes = waves.map((w, i) => ids[i] + '/' + Math.floor(w.entranceRolls[w.randomBossIndex] * entrances));
@@ -215,4 +218,12 @@ test('沃夫沼泽正式失败片段含晚到的另一种首领，八槽覆盖�
   assert.deepEqual(coverage(subset.slice(0, 8)), [1, 6]);
   assert.equal(pool.length, 8);
   assert.deepEqual(coverage(pool), [2, 8]);
+  // Verify selection on the original failure stream independently of battle.
+  const original = [];
+  for (const w of subset.filter(w => w !== all[32])) {
+    const slot = failureSlot(original, w, map.entranceRule, entrances);
+    if (slot >= 0) original[slot] = w;
+  }
+  assert.deepEqual(original.map(w => all.indexOf(w) + 1), [1, 4, 5, 29, 8, 21, 26, 82]);
+  assert.deepEqual(coverage(original), [2, 8]);
 });

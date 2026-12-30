@@ -31,8 +31,8 @@ test('卡西村原精调起点保留完整基线，组合算子可生成合法�
   const original = structuredClone(cells);
   const candidate = { ...board, cells, limits: caps };
   const report = await S.evaluateLayout(candidate);
-  assert.deepEqual([report.stats.wins, report.randomBoss.stats.wins, report.boss.stats.wins], [510, 128, 64]);
-  assert.deepEqual([report.stats.leaks, report.stats.leakHP], [2, 430]);
+  assert.deepEqual([report.stats.wins, report.randomBoss.stats.wins, report.boss.stats.wins], [511, 128, 64]);
+  assert.deepEqual([report.stats.leaks, report.stats.leakHP], [1, 180]);
   assert.deepEqual([report.stats.pending, report.randomBoss.stats.pending, report.boss.stats.pending], [0, 0, 0]);
   assert.deepEqual([report.stats.waves, report.randomBoss.stats.waves, report.boss.stats.waves], [512, 128, 64]);
   assert.equal(B.budget(cells).total, 21502);
@@ -59,8 +59,8 @@ test('卡西村原精调起点保留完整基线，组合算子可生成合法�
 // Preserve both historical F3 levels. Level 40 now covers ordinary failures
 // only. At level 39 the same wave prefix also exercises a random boss loss.
 for (const [level, cost, wins, ordinaryHP, bossHP] of [
-  [40, 21275, [510, 128, 64], 532, 0],
-  [39, 21054, [508, 127, 64], 1473, 780],
+  [40, 21275, [509, 128, 64], 901, 0],
+  [39, 21054, [508, 127, 64], 1525, 685],
 ]) test(`卡西村 F3 等级 ${level} 的剩余预算精调修复漏出，三类完整复测不退步`, async (t) => {
   const { board, caps, cells } = fixture();
   cells.F3.level = level;

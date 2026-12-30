@@ -13,7 +13,9 @@ import type { EvaluationStats } from '../src/evaluation/evaluation-stats.ts';
 import { defenseObjective, weakestMode } from '../src/evaluation/defense-objective.ts';
 
 const candidate = path.resolve(import.meta.dirname, '..');
-const baselineSHA = '7a7ec041580a5421ce21a44905efc715ef17af0c';
+// Both sides must include #163 and #164. A replay under the earlier poison
+// or projectile rules cannot isolate the effect of search changes.
+const baselineSHA = '312a7feff1353ae6fff835bd58b98bf8142457fc';
 export const holdout = [0x13d687e1, 0x4cb28153, 0x999ea672];
 const original = [12345, 42, 20261228, 314159, 27183], fresh = [739391, 853963, 961748];
 const affected = ['wolf-swamp-28w', 'andiya-10w', 'maien-mine-46w', 'fengwei-20w'];
@@ -184,7 +186,7 @@ export function compare(left: Result | null, right: Result | null) {
 async function main() {
   const { values } = parseArgs({ options: { baseline: { type: 'string' }, case: { type: 'string', default: 'affected' },
     seconds: { type: 'string' }, seeds: { type: 'string' }, output: { type: 'string', default: 'benchmark-results' } } });
-  assert(values.baseline, 'Specify --baseline <#168 defense-planner directory>');
+  assert(values.baseline, 'Specify --baseline <#164 defense-planner directory>');
   const root = fs.realpathSync(values.baseline);
   assert.notEqual(root, fs.realpathSync(candidate));
   const seeds = values.seeds?.split(',').map(n => {
