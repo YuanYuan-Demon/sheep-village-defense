@@ -289,6 +289,66 @@ test('压价加测与一次正式复测合计超过剩余时限时保留原有�
   assert.deepEqual(result.review, await S.evaluateLayout(result.board));
 });
 
+test('批量压价需要另外预留一次正式复测，以便首轮失败时仍有时间小步降价', async t => {
+  const { board, caps } = saturated();
+  const probe = sampleRandomBossWaves(B.maps[board.scenario.map], 1, 0x5e4a12d7)[0].combatSeed;
+  let now = 0, seen = 0, calls = 0;
+  t.mock.method(performance, 'now', () => now);
+  t.mock.method(B, 'simulate', (_, __, config) => {
+    // The first 56 waves take 190.4 ms. Three more such batches fit
+    // including the reserve factor, but not a fourth.
+    now += ++calls <= 56 ? 3.4 : .5;
+    if (config.combatSeed === probe) seen++;
+    return { leaks: 0, pending: 0, leakHP: 0, minMargin: 1 };
+  });
+  const result = await S.search(board, caps, .99);
+  assert.equal(seen, 0);
+  assert.ok(result.timed.reviewed >= 2);
+  assert.ok(B.budget(result.board.cells).total < caps.silver);
+  assert.deepEqual(result.review, await S.evaluateLayout(result.board));
+});
+
+test('首轮批量压价失守后重估时限，改试小步降价并保留全部加测', async t => {
+  const { board, caps } = saturated();
+  t.mock.method(require('../src/optimizer/solver-seeds.ts'), 'generate', async function* () {});
+  const map = B.maps[board.scenario.map];
+  const probe = sampleRandomBossWaves(map, 1, 0x5e4a12d7)[0].combatSeed;
+  const expected = economyVariants({ board }, caps).next().value;
+  const waves = [];
+  let now = 0;
+  const attempts = [];
+  t.mock.method(performance, 'now', () => now);
+  t.mock.method(B, 'simulate', (plan, _, config) => {
+    now++;
+    if (config.combatSeed === probe) {
+      attempts.push(plan.board.cells);
+      if (attempts.length === 1) {
+        // 246 ms remain. A full probe + review fits once, with no retry.
+        now = 754;
+        return { leaks: 1, pending: 0, leakHP: 1, minMargin: 0 };
+      }
+    }
+    if (attempts.length === 2 && plan.board.cells === attempts[1]) waves.push(config.combatSeed);
+    return { leaks: 0, pending: 0, leakHP: 0, minMargin: 1 };
+  });
+  const result = await S.search(board, caps, .99);
+  assert.ok(B.budget(attempts[0]).total < caps.silver * .5);
+  assert.deepEqual(attempts[1], expected.cells);
+  const matches = samples => {
+    const expected = new Set(samples.map(wave => wave.combatSeed));
+    return waves.filter(seed => expected.has(seed)).length;
+  };
+  assert.equal(matches(sampleRandomBossWaves(map, 8 * 64, 0x5e4a12d7)), 64);
+  assert.equal(matches(sampleBossWaves(map, 32, 0x8b73c3aa)), 32);
+  assert.equal(matches(sampleWaves(map, 6 * 16, 0x4a8c3d19)), 16);
+  assert.equal(matches(sampleRandomBossWaves(map, 16, reviewSeeds.randomBoss)), 16);
+  assert.equal(matches(sampleBossWaves(map, 8, reviewSeeds.boss)), 8);
+  assert.equal(matches(sampleWaves(map, 32, reviewSeeds.ordinary)), 32);
+  assert.equal(result.timed.metTarget, true);
+  assert.ok(B.budget(result.board.cells).total < caps.silver);
+  assert.deepEqual(result.review, await S.evaluateLayout(result.board));
+});
+
 test('未满级的小步压价保留正式达标要求，但不消耗批量压价的独立加测波次', async t => {
   const { board, caps } = saturated();
   for (const cell of Object.values(board.cells)) if (B.towers[cell.type]) cell.level--;

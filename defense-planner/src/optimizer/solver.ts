@@ -431,6 +431,7 @@ const api = (() => {
     let verifiedTarget = false;
     const training = (entry: TimedEntry) => trainingState(entry, target, caps.silver, defenseObjective, rules.economy, verifiedTarget);
     let compressionKey: string | undefined, compression: Generator<EvaluationBoard> | undefined;
+    let bulk = false;
     const waiting: TimedEntry[] = [];
     const seen = new Set<string>();
     const rank = (a: TimedEntry, b: TimedEntry) => (adaptive ? compareTrainingStates(training(a), training(b))
@@ -582,9 +583,13 @@ const api = (() => {
 
     async function compressChampion() {
       if (!rules.economy || !champion || (adaptive && !rules.verifiedStatus?.().metTarget)) return false;
-      if (compressionKey !== champion.signature) {
+      // Re-check between attempts, including after a failed cut on the
+      // same champion. All cheaper challengers still face the same probes.
+      const aggressive = Boolean(survivesPriceCut && roomToRetry());
+      if (compressionKey !== champion.signature || bulk !== aggressive) {
         compressionKey = champion.signature;
-        compression = survivesPriceCut ? compressionMoves(champion, caps) : SolverNeighborhoods.economyVariants(champion, caps);
+        bulk = aggressive;
+        compression = bulk ? compressionMoves(champion, caps) : SolverNeighborhoods.economyVariants(champion, caps);
       }
       // Limit each pass so that compression cannot starve other neighborhoods.
       for (let attempts = 0; attempts < 12; attempts++) {
@@ -624,8 +629,10 @@ const api = (() => {
     // Reserve bulk cuts for a start dominated by fully upgraded towers.
     // Keep fine-grained moves when a verified reference already saves money.
     const alreadyCheaper = verifiedTarget && champion && champion.cost < B.budget(board.cells).total;
+    // Reserve another full review for a retry after a failed bulk cut.
+    const roomToRetry = () => !rules.reviewDue?.(priceCutReviews(caps) + 1);
     const survivesPriceCut = adaptive && rules.economy && !alreadyCheaper && champion
-      && upgradeInvestment(champion.board).saturated && !rules.reviewDue?.(priceCutReviews(caps))
+      && upgradeInvestment(champion.board).saturated && roomToRetry()
       ? priceCutScreen(map, caps, rules, evaluationStats, checkpoint) : null;
     for (const cells of [board.cells, board.baseline, referenceSeed].filter(present)) {
       if (!Object.keys(cells).length) continue;
