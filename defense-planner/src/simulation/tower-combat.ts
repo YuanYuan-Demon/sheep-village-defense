@@ -92,14 +92,27 @@ export function canFocus(tower: TargetingTower, wolf: CombatTarget, frame: numbe
 // are in sub-grid units. A mask of -1 keeps every candidate.
 export type NearbyTargets = (sx: number, sy: number, paddedRadius: number) => number;
 
+// -1 means every slot, including unindexed lists longer than 32. Otherwise
+// visit only the set bits in ascending order, preserving ties and hit order.
+export function nextTargetSlot(mask: number, start: number): number {
+  if (mask === -1) return start;
+  // A shift by 32 wraps to zero in JS. Stop after the sign bit.
+  if (start >= 32) return Infinity;
+  const rest = mask & (-1 << start);
+  return rest ? 31 - Math.clz32(rest & -rest) : Infinity;
+}
+
 // Invert the range query for large rosters. Cache possible shooters for
 // each visited cell, including its entire half-cell border. A bit describes
 // the wolf's current array position, never its persistent event ID.
 function createTargetIndex(grid: GridBounds, towers: readonly TargetingTower[]) {
-  const maxWidth = 1500; // half a cell after the width / 3 adjustment
+  // Round each body width up. Keep the bounds in the cache key because a
+  // slot can be reused by a wider actor without changing its rounded cell.
+  const widths = [600, 900, 1500] as const;
+  const maxWidth = widths[2]; // half a cell after the width / 3 adjustment
   const byCell: number[][] = [];
   const masks = new Int32Array(towers.length);
-  function shooters(x: number, y: number) {
+  function shooters(x: number, y: number, width: number) {
     const indices: number[] = [];
     for (let i = 0; i < towers.length; i++) {
       const tower = towers[i];
@@ -109,7 +122,7 @@ function createTargetIndex(grid: GridBounds, towers: readonly TargetingTower[]) 
       }
       const dx = Math.max(0, Math.abs(tower.x - x) - .5);
       const dy = Math.max(0, Math.abs(tower.y - y) - .5);
-      const reach = bodyReach(Math.round(tower.range * 1000), maxWidth);
+      const reach = bodyReach(Math.round(tower.range * 1000), width);
       if (dx * dx + dy * dy <= reach * reach) indices.push(i);
     }
     return indices;
@@ -124,7 +137,7 @@ function createTargetIndex(grid: GridBounds, towers: readonly TargetingTower[]) 
     return columns[Math.round(sx / 1000) + 1] & rows[Math.round(sy / 1000) + 1];
   };
   const result = { masks, near };
-  // Only the rounded cell of each live slot affects the broad phase.
+  // Only the rounded cell and width band affect the broad phase.
   // New identities, movement within a cell and status changes still go
   // through the exact target checks in the original order on every shot.
   const prior = new Int32Array(32);
@@ -146,7 +159,8 @@ function createTargetIndex(grid: GridBounds, towers: readonly TargetingTower[]) 
         priorLength = -1;
         return;
       }
-      const key = y * grid.width + x;
+      const band = wolf.data.width <= widths[0] ? 0 : wolf.data.width <= widths[1] ? 1 : 2;
+      const key = (y * grid.width + x) * widths.length + band;
       if (prior[i] !== key) {
         changed = true;
         prior[i] = key;
@@ -160,14 +174,15 @@ function createTargetIndex(grid: GridBounds, towers: readonly TargetingTower[]) 
     for (let i = 0; i < priorLength; i++) {
       const key = prior[i];
       if (key < 0) continue;
-      const x = key % grid.width, y = Math.floor(key / grid.width), bit = 1 << i;
+      const cell = Math.floor(key / widths.length);
+      const x = cell % grid.width, y = Math.floor(cell / grid.width), bit = 1 << i;
       columns[x] |= bit;
       columns[x + 1] |= bit;
       columns[x + 2] |= bit;
       rows[y] |= bit;
       rows[y + 1] |= bit;
       rows[y + 2] |= bit;
-      const indices = byCell[key] ??= shooters(x, y);
+      const indices = byCell[key] ??= shooters(x, y, widths[key % widths.length]);
       for (let j = 0; j < indices.length; j++) masks[indices[j]] |= bit;
     }
     return result;
@@ -178,7 +193,7 @@ export function createTowerCombat<W extends CombatTarget,T extends CombatTower<W
   activeWolves, activeTowers, grid, attack, fire, launchPiercing, roll, decaySlowf, onEvent,
   getWolf = index => activeWolves[index],
 }: TowerCombatDependencies<W,T>) {
-  const indexTargets = grid && activeTowers.length >= 12 ? createTargetIndex(grid, activeTowers) : undefined;
+  const indexTargets = grid && activeTowers.length >= 6 ? createTargetIndex(grid, activeTowers) : undefined;
 
   // Wave.getNearestMonster keeps the first equal integer distance. The
   // jump uses a 3000-unit edge range with no height filter. Bullet.aimAt
@@ -282,8 +297,7 @@ export function createTowerCombat<W extends CombatTarget,T extends CombatTower<W
       let nearest = Infinity;
       tower.focus = null;
       tower.target = null;
-      for (let i = 0; i < activeWolves.length; i++) {
-        if (!(mask & (1 << i))) continue;
+      for (let i = nextTargetSlot(mask, 0); i < activeWolves.length; i = nextTargetSlot(mask, i + 1)) {
         const wolf = activeWolves[i];
         const gap = piercingGridDistance(tower, wolf, frame);
         if (gap < nearest) {
@@ -314,8 +328,7 @@ export function createTowerCombat<W extends CombatTarget,T extends CombatTower<W
     const targets: { wolf: W; range: number }[] | null = tower.flash || tower.extraTargets ? [] : null;
     if (retained && !targets) return null;
     let nearest = Infinity, first: W | null = null;
-    for (let i = 0; i < activeWolves.length; i++) {
-      if (!(mask & (1 << i))) continue;
+    for (let i = nextTargetSlot(mask, 0); i < activeWolves.length; i = nextTargetSlot(mask, i + 1)) {
       const wolf = activeWolves[i];
       const range = targetRange(tower, wolf, frame);
       if (!Number.isFinite(range)) continue;

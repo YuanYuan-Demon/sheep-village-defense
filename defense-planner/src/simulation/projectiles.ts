@@ -3,7 +3,7 @@ import { canWalk } from './terrain.ts';
 import type { GridBoard } from './terrain.ts';
 import type { DamageTower } from './damage-status.ts';
 import type { PiercingLane } from './tower-attributes.ts';
-import type { CombatTarget, NearbyTargets } from './tower-combat.ts';
+import { nextTargetSlot, type CombatTarget, type NearbyTargets } from './tower-combat.ts';
 
 export type ProjectileTarget = CombatTarget;
 export type ProjectileTower = DamageTower & {
@@ -207,18 +207,19 @@ export function createProjectiles<W extends ProjectileTarget,T extends Projectil
       let nearest = Infinity;
       const radius = bullet.radiusSub;
       const mask = near?.(bullet.subX, bullet.subY, radius + impactPadding) ?? -1;
-      if (bullet.active && mask) for (let i = 0; i < activeWolves.length; i++) {
-        if (!(mask & (1 << i))) continue;
-        const candidate = activeWolves[i];
-        if (candidate.hp <= 0 || candidate.invincible || frame < candidate.invisibleUntil
-            || !(candidate.airborne ? tower.airRate : tower.groundRate)) continue;
-        // Monster.distance: truncate the center distance in sub-grid units,
-        // then subtract width / 3 and truncate again. Equal distances keep
-        // the first eligible wolf, as in Wave.getNearestMonster.
-        const range = impactDistance(bullet.subX, bullet.subY, bullet.height, candidate, radius);
-        if (range < nearest) {
-          nearest = range;
-          hit = candidate;
+      if (bullet.active && mask) {
+        for (let i = nextTargetSlot(mask, 0); i < activeWolves.length; i = nextTargetSlot(mask, i + 1)) {
+          const candidate = activeWolves[i];
+          if (candidate.hp <= 0 || candidate.invincible || frame < candidate.invisibleUntil
+              || !(candidate.airborne ? tower.airRate : tower.groundRate)) continue;
+          // Monster.distance: truncate the center distance in sub-grid units,
+          // then subtract width / 3 and truncate again. Equal distances keep
+          // the first eligible wolf, as in Wave.getNearestMonster.
+          const range = impactDistance(bullet.subX, bullet.subY, bullet.height, candidate, radius);
+          if (range < nearest) {
+            nearest = range;
+            hit = candidate;
+          }
         }
       }
       // BulletData.radii is an integer in the original sub-grid units.

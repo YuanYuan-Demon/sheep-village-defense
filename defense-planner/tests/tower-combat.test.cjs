@@ -101,6 +101,29 @@ test('单目标取首次最小整数距离，多目标保留主目标并按出�
   assert.equal(multi.target,targets[2]);
 });
 
+test('同一格的体宽变化会刷新覆盖索引，六座塔启用，小阵仍走全表', () => {
+  const grid = { width: 6, height: 3 };
+  function run(count) {
+    const actor = wolf(39, { x: 3.501, data: { width: 600 } });
+    const aim = tower({ range: 3.25 });
+    const towers = [aim, ...Array.from({ length: count - 1 }, () => tower({ cloudUntil: 99 }))];
+    const h = harness([actor], towers, { grid });
+    const seen = [];
+    for (const [i, width] of [600, 900, 601, 750, 1500, 600].entries()) {
+      aim.cooldownLeft = 0;
+      aim.target = null;
+      actor.data.width = width;
+      const nearby = h.fireTowers(i);
+      assert.equal(!!nearby, count >= 6);
+      seen.push(aim.target?.index ?? null);
+    }
+    return seen;
+  }
+  const expected = [null, 39, null, null, 39, null];
+  assert.deepEqual(run(5), expected);
+  assert.deepEqual(run(6), expected);
+});
+
 test('逐格索敌与全量扫描一致，覆盖符号位、超员、超宽、越界和逐帧换格', () => {
   function run(grid) {
     const targets = Array.from({length:32}, (_,i) => wolf(70+i,{x:11,y:7}));
