@@ -1,22 +1,27 @@
 import B from '../simulation/battle.ts';
 import { defaultSearchSeconds, maxSearchSeconds } from './limits.ts';
 export { defaultSearchSeconds, maxSearchSeconds } from './limits.ts';
+import BattleData from '../data/data.js';
 import TerrainData from '../data/terrain-data.js';
 import LayoutSolver from '../optimizer/solver.ts';
 import SolverEvaluation from '../optimizer/solver-evaluation.ts';
 import SolverNeighborhoods from '../optimizer/solver-neighborhoods.ts';
 import { budgetVariants } from '../optimizer/resource-neighborhoods.ts';
-import type { BattleConfig, BattleEvent } from '../simulation/battle-contracts.ts';
+import { exitObserver, focusWeight } from '../optimizer/solver-threats.ts';
+import type { Focus } from '../optimizer/solver-threats.ts';
+import type { BattleConfig } from '../simulation/battle-contracts.ts';
 import type { Routes } from '../simulation/route-graph.ts';
 import type { Buildings, Building, TowerType } from '../simulation/tower-attributes.ts';
 import { random, sampleWaves, sampleBossWaves, sampleRandomBossWaves } from './wave-sampling.ts';
 import type { WaveSample } from './wave-sampling.ts';
 import { maps, routeRequirements, hasRoutes, canEvaluate, withinBudget, validateCandidate } from './board-constraints.ts';
 import type { EvaluationBoard, BudgetCaps, SampleLimits, RouteRequirements } from './board-constraints.ts';
-import { sampleDefaults, prepareEvaluator, prepareReview } from './formal-review.ts';
-import type { Review, ReviewReport, Checkpoint } from './formal-review.ts';
+import { sampleDefaults, prepareEvaluator, prepareReview, reviewSeeds } from './formal-review.ts';
+import type { Review, ReviewReport, ReviewMode, Checkpoint, ReviewPrefix, ReviewBatch } from './formal-review.ts';
 import type { EvaluationStats, WinCount } from './evaluation-stats.ts';
-import { defenseObjective, compareCandidates, compareEconomy, reviewModes, compareReviewed, noWinRegression,
+import { nominate, decisionTime, fitFinalists, breakTie } from './defense-tiebreak.ts';
+import type { Finalist, TieBreak } from './defense-tiebreak.ts';
+import { defenseObjective, weakestMode, compareCandidates, compareEconomy, reviewModes, compareReviewed, noWinRegression,
   improvesReviewed, improvesRefinement, screeningModes, cannotImprove, reviewOrder, compareKeys, residualThreat, residualRates } from './defense-objective.ts';
 
 export type SearchBoard = EvaluationBoard & { searchReference?: Buildings | null; searchMode?: string };
@@ -29,7 +34,6 @@ type CanUseRoutes = (routes: Routes) => unknown;
 type Reference = { source?: string; cells: Buildings };
 type Failure = { wave: WaveSample; simulation: BattleConfig };
 type Failures = Map<string, Failure[]>;
-type Focus = Map<number, Map<boolean, number>>;
 type QuickInspection = ReturnType<ReturnType<typeof SolverEvaluation.create>['inspect']>;
 type FocusInput = { board: EvaluationBoard; routes?: Routes; quick: QuickInspection; failures: readonly Failure[] };
 type SearchEvaluation = ReturnType<typeof SolverEvaluation.create>;
@@ -37,10 +41,28 @@ type LegalEntry = { board: EvaluationBoard; routes: Routes; cost: number; quick?
 type ScreenedEntry = LegalEntry & { trial: EvaluationStats };
 type ReviewedEntry = { board: EvaluationBoard; routes?: Routes; cost: number; review: ReviewReport; failures: Failure[];
   source?: string; quick?: QuickInspection | number; focus?: Focus; trial?: EvaluationStats };
-type VerifiedEntry = ReviewedEntry & { key: string };
+type VerifiedEntry = ReviewedEntry & { key: string; saved?: SavedReview };
 type RefinementOperator = { propose: (entry: ReviewedEntry & {routes: Routes; quick: QuickInspection; focus: Focus}, round: number) => Iterable<EvaluationBoard> | Promise<Iterable<EvaluationBoard>> };
 type ReviewOutcome = 'complete' | 'screened' | 'duplicate' | 'invalid' | 'interrupted';
 type ReviewTrace = { outcome: ReviewOutcome };
+type SavedReview = { cells: Buildings; key: string; prefix: ReviewPrefix };
+// Private structured-clone state owned by a server or a tab. Never read this
+// from a plan, HTTP body, SearchCaps or a client-provided evaluation report.
+export type ReviewSession = { scope?: string; inputs?: string; settings?: string; best?: SavedReview; pending?: SavedReview };
+const prefixSize = (p?: ReviewPrefix) => p?.partial?.reduce((sum, m) => sum + (m?.waves ?? 0), 0) ?? 0;
+async function reviewScope(board: EvaluationBoard, caps: SearchCaps) {
+  // Bump the engine revision on simulation, sampling or policy changes. The
+  // generated catalog and terrain are compared exactly, including custom maps.
+  const data = JSON.stringify(['engine-1', 'automatic', 'static', 'adaptive', BattleData,
+    board.width, board.height, board.terrain, board.entry, board.exit, board.barrierCells,
+    board.scenario.map, board.scenario.score, reviewSeeds, caps.samples ?? sampleDefaults.samples,
+    caps.randomBossSamples ?? sampleDefaults.randomBossSamples, caps.bossSamples ?? sampleDefaults.bossSamples]);
+  // Send a compact version stamp across workers. On non-secure static sites
+  // Web Crypto can be absent, in which case the exact key is still valid.
+  if (!globalThis.crypto?.subtle) return data;
+  const hash = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(data));
+  return Array.from(new Uint8Array(hash), byte => byte.toString(16).padStart(2, '0')).join('');
+}
 export type ProfileSource = { calls: number; generated: number; legal: number; trained: number; trainingWaves: number; trainingMs: number;
   operatorMs: number; reviewCalls: number; completedReviews: number; reviewWaves: number; reviewMs: number; improvements: number };
 export type SearchProfile = { searchSeed: number | null;
@@ -56,7 +78,8 @@ export type SearchProgress = (count: number, stage: string, detail?: Counters & 
 export type SearchStats = { initialLayouts: number; startingRoutes: number; iterations: number };
 export type SearchResult = { board: EvaluationBoard | null; review: ReviewReport | null; tested: number; improved?: number;
   searchStats?: SearchStats; retainedReference?: string | null;
-  timed?: Counters & { seconds: number; timedOut: boolean; profile?: SearchProfile; economy?: boolean; metTarget?: boolean } };
+  timed?: Counters & { seconds: number; timedOut: boolean; reusedWaves?: number; resumableWaves?: number;
+    profile?: SearchProfile; economy?: boolean; metTarget?: boolean; tieBreak?: TieBreak } };
 type FixedSearchResult = { board: EvaluationBoard | null; alternatives?: EvaluationBoard[]; tested: number; searchStats?: SearchStats };
 export type RemoteSearch = { search: (board: SearchBoard, caps: SearchCaps, target: number, checkpoint?: Checkpoint,
   progress?: SearchProgress, signal?: AbortSignal) => Promise<SearchResult> };
@@ -102,29 +125,33 @@ function budgetReferences(board: SearchBoard, caps: SearchCaps, required: RouteR
   return references;
 }
 
-async function focusRoutes(entry: FocusInput, checkpoint?: Checkpoint): Promise<Focus> {
-  const plan = B.prepare(entry.board, entry.routes);
+function failureMode({ wave }: Failure): ReviewMode {
+  return wave.bossWave ? 'boss' : wave.randomBossIndex !== undefined ? 'randomBoss' : 'ordinary';
+}
+
+async function focusRoutes(entry: FocusInput, checkpoint?: Checkpoint, preferred?: ReviewMode): Promise<Focus> {
   const focus: Focus = new Map();
-  function emphasize(entrance: number, air: boolean) {
-    if (!focus.has(entrance)) focus.set(entrance, new Map());
-    const weights = focus.get(entrance)!;
-    weights.set(air, (weights.get(air) ?? 0) + 1);
-  }
-  for (const { wave, simulation } of entry.failures) {
-    const spawned = new Map<number, Extract<BattleEvent, { type: 'spawn' }>>();
-    B.simulate(plan, wave.order, { ...simulation, onEvent(event) {
-      if (event.type === 'spawn') spawned.set(event.wolf, event);
-      if (event.type === 'leak' && spawned.has(event.wolf)) {
-        const { entrance, id } = spawned.get(event.wolf)!;
-        emphasize(entrance, B.wolves[id].movement === '飞行');
+  if (entry.failures.length) {
+    const plan = B.prepare(entry.board, entry.routes);
+    async function replay(failures: readonly Failure[]) {
+      for (const failure of failures) {
+        const { wave, simulation } = failure;
+        B.simulate(plan, wave.order, { ...simulation, onEvent: exitObserver(failureMode(failure), focus) });
+        await checkpoint?.();
       }
-    } });
-    await checkpoint?.();
+    }
+    // A focused proposal uses the largest deficit first. Avoid consuming
+    // its time window simulating other families only to discard them.
+    if (preferred) await replay(entry.failures.filter(f => failureMode(f) === preferred));
+    if (!focus.size) await replay(entry.failures.filter(f => failureMode(f) !== preferred));
   }
   if (!focus.size) {
     const index = entry.quick.power.indexOf(Math.min(...entry.quick.power));
     const path = entry.quick.paths[index];
-    if (path) emphasize(path.entrance, path.group.air);
+    if (path) {
+      const { mode, air, boss } = path.group;
+      focus.set('estimate', { mode, air, boss, entrance: path.entrance, weight: 1 });
+    }
   }
   return focus;
 }
@@ -254,7 +281,7 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
   if (!valid) throw new Error('当前阵容不满足预算、建造或路线约束，请调整后再补强。');
   const { budget } = valid;
   const map = maps[board.scenario.map];
-  const evaluation: SearchEvaluation = SolverEvaluation.create(board, map);
+  const evaluation: SearchEvaluation = SolverEvaluation.create(board, map, caps);
   const positions: [string, number, number][] = [];
   for (let y = 0; y < board.height; y++) {
     for (let x = 0; x < board.width; x++) {
@@ -309,7 +336,7 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
         const { routes } = valid;
         const quick = evaluation.inspect(candidate, routes);
         const priority = quick.paths.reduce((sum, path, lane) => sum
-          + quick.power[lane] * (focus.get(path.entrance)?.get(path.group.air) ?? 0), quick.score);
+          + quick.power[lane] * focusWeight(focus, path), quick.score);
         proposals.push({ candidate, routes, priority });
         await checkpoint?.();
       }
@@ -336,7 +363,8 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
   return { board: best.board, review: best.review, tested, improved };
 }
 
-async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: number, rules: SearchRules, checkpoint?: Checkpoint, progress?: SearchProgress, signal?: AbortSignal): Promise<SearchResult> {
+async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: number, rules: SearchRules, checkpoint?: Checkpoint, progress?: SearchProgress, signal?: AbortSignal,
+  session?: ReviewSession, batch?: ReviewBatch): Promise<SearchResult> {
   caps = { ...caps, gems: caps.gems ?? {} };
   const seconds = caps.searchSeconds ?? defaultSearchSeconds;
   if (!Number.isInteger(seconds) || seconds < 1 || seconds > maxSearchSeconds) throw new Error('搜索时长无效。');
@@ -377,20 +405,53 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
   const meets = (entry?: VerifiedEntry) => Boolean(entry && !defenseObjective(reviewModes(entry.review), target).worst);
   let best: VerifiedEntry | undefined;
   let updateAt = started;
+  const decide = Symbol('全胜阵换波决胜');
+  const finalists: Finalist<VerifiedEntry>[] = [];
+  let decideAt = Infinity;
+  let contenders: VerifiedEntry[] = [];
+  let tieBreak: TieBreak | undefined;
 
   function check() {
     signal?.throwIfAborted();
     const now = performance.now();
     if (now >= deadline) throw expired;
+    if (now >= decideAt) {
+      decideAt = Infinity;
+      const entries = fitFinalists(finalists, deadline - now);
+      if (entries.length >= 2) {
+        contenders = entries;
+        throw decide;
+      }
+    }
     const wait = checkpoint?.();
     if (now < updateAt || !progress) return wait;
     updateAt = now + 250;
-    return Promise.resolve(wait).then(() => progress(counters.rounds, '持续搜索', {
+    return Promise.resolve(wait).then(() => progress(counters.rounds, contenders.length ? '全胜阵换波决胜' : '持续搜索', {
       ...counters, remaining: Math.ceil((deadline - now) / 1000),
     }));
   }
 
   const review = prepareReview(board, caps);
+  const adaptive = caps.alnsStrategy !== 'legacy';
+  const scope = session && await reviewScope(board, caps);
+  const cache = scope && session?.scope === scope ? session : undefined;
+  const settings = session && JSON.stringify([caps.silver, Object.entries(caps.gems ?? {}).sort(), caps.supports !== false, economy, target]);
+  const inputs = session && JSON.stringify([layoutKey(board.cells), rules.references.map(r => layoutKey(r.cells))]);
+  const references = [...rules.references];
+  // The UI applies the winner before the next request. Resume that case as
+  // well as an identical request, without displacing a new saved reference.
+  const applied = cache?.best && layoutKey(board.cells) === cache.best.key
+    && (!references.length || layoutKey(references[0].cells) === cache.best.key);
+  if (cache && cache.settings === settings && (cache.inputs === inputs || applied)) {
+    const recovered = [cache.best, cache.pending].filter((item): item is SavedReview => Boolean(item
+      && validateCandidate({ ...board, cells: item.cells }, caps, rules.canUseRoutes)));
+    const keys = new Set(recovered.map(item => item.key));
+    const others = references.filter(({ cells }) => !keys.has(layoutKey(cells)));
+    references.splice(0, references.length, ...recovered.map(({ cells }) => ({ cells })), ...others);
+  }
+  let pending: SavedReview | undefined;
+  let reusedWaves = 0, estimatedMs = 0;
+  const reviewDue = () => estimatedMs > 0 && deadline - performance.now() <= estimatedMs * 1.15;
   // Per-search, bounded recency pool; only actual failures from this exact
   // seeded review set enter it. No training samples or other searches leak in.
   const recentFailures = new Map<string, Set<WaveSample>>();
@@ -453,7 +514,12 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
     const incumbent = best && reviewModes(best.review);
     // References keep canonical prefixes; challengers probe recent failure
     // cases before extending the same formal sample set.
-    const priorityWaves = incumbent && !reference ? [...recentFailures.values()].flatMap(pool => [...pool]) : [];
+    const previous = cache?.best?.key === key ? cache.best : cache?.pending?.key === key ? cache.pending : undefined;
+    const prefix: ReviewPrefix | undefined = !adaptive ? undefined : previous
+      ? structuredClone(previous.prefix) : { failed: [[], [], []], elapsed: [0, 0, 0] };
+    reusedWaves += prefixSize(prefix);
+    if (session && prefix) pending = { cells: candidate.cells, key, prefix };
+    const priorityWaves = incumbent && !reference && !previous ? [...recentFailures.values()].flatMap(pool => [...pool]) : [];
     const useHeuristic = Boolean(incumbent && !reference && ++challengers % 8 !== 0);
     let report;
     try {
@@ -464,7 +530,8 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
         rememberFailure(failures, label, wave, simulation);
         trackFailure(label, wave);
       }, {
-        priorityWaves,
+        priorityWaves, prefix, batch: incumbent ? undefined : batch, remainingMs: () => deadline - performance.now(),
+        onBatch: count => { counters.reviewWaves += count; return check(); },
         onPriority: profile ? () => { profile.reviewScheduling.priorityWaves++; } : undefined,
         orderStage: (partial, totals) => reviewOrder(partial, totals, incumbent, target, economy),
         onWave: incumbent ? (partial, totals) => {
@@ -476,6 +543,7 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
       });
     } catch (error) {
       if (error !== rejected && error !== heuristicRejected) throw error;
+      pending = undefined;
       reviewed.add(key);
       counters.screened++;
       if (error === heuristicRejected) counters.heuristicRejected++;
@@ -486,23 +554,44 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
     await check();
     reviewed.add(key);
     counters.reviewed++;
+    const complete = pending;
+    pending = undefined;
+    // Wall time includes per-family setup. Keep a reserve for a serial
+    // challenger, whose exact early-rejection checks cannot run ahead.
+    if (prefix) {
+      const duration = prefix.elapsed.reduce((sum, ms) => sum + ms, 0);
+      estimatedMs = !incumbent && batch ? duration * 2 : duration;
+    }
     if (trace) trace.outcome = 'complete';
-    const entry: VerifiedEntry = { board: candidate, review: report, cost, key, failures: [...failures.values()].flat() };
+    const entry: VerifiedEntry = { board: candidate, review: report, cost, key, saved: complete, failures: [...failures.values()].flat() };
     if (!best || (economy ? compareEconomy({ cost, modes: reviewModes(report) }, { cost: best.cost, modes: reviewModes(best.review) }, target) < 0
       : improvesReviewed(entry, best, target))) {
       best = entry;
-      if (profile) profile.convergence.push({ elapsedMs: performance.now() - started, rounds: counters.rounds,
-        cost, metTarget: meets(best), ...defenseObjective(reviewModes(report), target),
-        modes: reviewModes(report).map(mode => mode && { wins: mode.wins, waves: mode.waves }),
-        residualRates: residualRates(reviewModes(report)) });
+      recordBest(entry);
+    }
+    if (adaptive && !economy && prefix) {
+      nominate(finalists, entry, best, prefix.elapsed[1]);
+      decideAt = decisionTime(finalists, started, deadline);
     }
     return best === entry;
   }
 
+  function recordBest(entry: VerifiedEntry) {
+    if (!profile) return;
+    const modes = reviewModes(entry.review);
+    profile.convergence.push({ elapsedMs: performance.now() - started, rounds: counters.rounds,
+      cost: entry.cost, metTarget: meets(entry), ...defenseObjective(modes, target),
+      modes: modes.map(mode => mode && { wins: mode.wins, waves: mode.waves }),
+      residualRates: residualRates(modes) });
+  }
+
   // Replay failures only for the accepted incumbent; other parents use their weakest quick-score route.
-  const focusCandidate = (entry: Omit<FocusInput, 'failures'>) => focusRoutes({ ...entry,
-    failures: best?.key === layoutKey(entry.board.cells) ? best!.failures : [],
-  }, check);
+  const focusCandidate = async (entry: Omit<FocusInput, 'failures'>) => {
+    const incumbent = best;
+    if (!incumbent || incumbent.key !== layoutKey(entry.board.cells)) return focusRoutes({ ...entry, failures: [] }, check);
+    return incumbent.focus ??= await focusRoutes({ ...entry, failures: incumbent.failures }, check,
+      weakestMode(reviewModes(incumbent.review), target));
+  };
   const map = maps[board.scenario.map];
   // Freeze training sample counts for the entire run so all training scores
   // remain comparable. Allocate more independent cases to the weakest reference mode.
@@ -519,31 +608,53 @@ async function searchTimed(board: EvaluationBoard, caps: SearchCaps, target: num
   try {
     // Reference order is saved result, current board, known guide, baseline.
     // Preserve the previous verified result before accepting alternatives.
-    for (const { cells } of rules.references) await verify({ ...board, cells }, true);
+    for (const { cells } of references) {
+      // Defer extra references to the training queue if only one review fits.
+      if (adaptive && best && reviewDue() && layoutKey(cells) !== cache?.pending?.key) break;
+      await verify({ ...board, cells }, true);
+    }
     const validationBatches = caps.alnsStrategy === 'legacy' ? [] : [
       sampleWaves(map, 6, 0x962aee15),
       (caps.randomBossSamples ?? sampleDefaults.randomBossSamples) ? sampleRandomBossWaves(map, 4, 0x5a77c8a3) : [],
       (caps.bossSamples ?? sampleDefaults.bossSamples) ? sampleBossWaves(map, 2, 0xf4137d91) : [],
     ];
-    const verifiedStatus = () => ({ key: best?.key, metTarget: meets(best) });
-    await LayoutSolver.evolve(board, caps, { ...rules, waveBatches: trainingBatches(), validationBatches,
+    const verifiedStatus = () => {
+      const weakest = best && weakestMode(reviewModes(best.review), target);
+      return { key: best?.key, metTarget: Boolean(best && !weakest), weakest };
+    };
+    await LayoutSolver.evolve(board, caps, { ...rules, references, reviewDue, reviewed,
+      waveBatches: trainingBatches(), validationBatches,
       verifiedStatus, focusCandidate, profile, profileSource, started, deadline }, check, verify, counters);
   } catch (error) {
-    if (error !== expired) throw error;
+    if (error === decide) {
+      updateAt = 0;
+      const decision = await breakTie(contenders, check, expired);
+      signal?.throwIfAborted();
+      best = decision.winner;
+      tieBreak = decision.summary;
+      if (tieBreak.changed) recordBest(best);
+    } else if (error !== expired) throw error;
     timedOut = true;
+  }
+  if (session) {
+    if (!prefixSize(pending?.prefix)) pending = undefined;
+    Object.assign(session, { scope, settings, inputs, best: structuredClone(best?.saved), pending: structuredClone(pending) });
   }
   return {
     // An unfinished search is not a verified success. Keep a legal input only;
     // otherwise return no result instead of claiming an over-budget layout.
     board: best?.board ?? (validateCandidate(board, caps, rules.canUseRoutes) ? board : null),
     review: best?.review ?? null, tested: counters.tested,
-    timed: { ...counters, seconds: (performance.now() - started) / 1000, timedOut,
+    timed: { ...counters, ...(session ? { reusedWaves, resumableWaves: prefixSize(pending?.prefix) } : {}),
+      seconds: (performance.now() - started) / 1000, timedOut,
+      ...(tieBreak ? { tieBreak } : {}),
       ...(profile ? { profile } : {}),
       ...(economy ? { economy: true, metTarget: meets(best) } : {}) },
   };
 }
 
-export async function search(board: SearchBoard, caps: SearchCaps, target: number, checkpoint?: Checkpoint, progress?: SearchProgress, signal?: AbortSignal, remoteSearch?: RemoteSearch): Promise<SearchResult> {
+export async function search(board: SearchBoard, caps: SearchCaps, target: number, checkpoint?: Checkpoint, progress?: SearchProgress, signal?: AbortSignal, remoteSearch?: RemoteSearch,
+  session?: ReviewSession, batch?: ReviewBatch): Promise<SearchResult> {
   if (!board.terrain && board.scenario.map !== 'm2') throw new Error('请先录入该关的地形。');
   if (remoteSearch) {
     return remoteSearch.search(board, caps, target, checkpoint, progress, signal);
@@ -567,7 +678,8 @@ export async function search(board: SearchBoard, caps: SearchCaps, target: numbe
   if (searchMode === 'timed' || searchMode === 'economy') {
     const economy = searchMode === 'economy';
     return searchTimed(searchBoard, caps, target, { ...rules, economy,
-      compareCandidates: economy ? compareEconomy : compareCandidates }, checkpoint, progress, signal);
+      compareCandidates: economy ? compareEconomy : compareCandidates }, checkpoint, progress, signal,
+      caps.alnsStrategy === 'legacy' ? undefined : session, caps.alnsStrategy === 'legacy' ? undefined : batch);
   }
   const review = prepareReview(searchBoard, caps);
   const found: FixedSearchResult = await LayoutSolver.search(searchBoard, caps, target, rules, checkpoint, progress);

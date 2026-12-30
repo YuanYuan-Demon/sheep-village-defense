@@ -24,7 +24,7 @@ const goal = (values: readonly number[]): number => values.reduce((total, value)
 function isProportion(row: readonly unknown[]): row is WaveProportion {
   return Array.isArray(row) && row.length === 2 && typeof row[0] === 'number' && typeof row[1] === 'string';
 }
-function isRandomBossProportion(row: readonly unknown[]): row is RandomBossProportion {
+export function isRandomBossProportion(row: readonly unknown[]): row is RandomBossProportion {
   return Array.isArray(row) && row.length === 3 && typeof row[0] === 'number'
     && typeof row[1] === 'string' && typeof row[2] === 'number';
 }

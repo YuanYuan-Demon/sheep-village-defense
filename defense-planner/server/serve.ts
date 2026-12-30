@@ -6,8 +6,10 @@ import { readBrowserModule } from '../scripts/browser-module.ts';
 import { localAssets } from '../scripts/browser-assets.ts';
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import S from '../src/evaluation/stability.ts';
+import { createReviewPool } from './review-pool.ts';
+import { sampleDefaults } from '../src/evaluation/limits.ts';
 import { validateSearch } from './search-request.ts';
-import type { SearchProgress } from '../src/evaluation/search-orchestration.ts';
+import type { ReviewSession, SearchProgress } from '../src/evaluation/search-orchestration.ts';
 import type { SearchRequest, SearchMessage } from '../web/search-protocol.ts';
 
 const filename = fileURLToPath(import.meta.url);
@@ -20,11 +22,15 @@ const STREAM_TYPE = 'application/x-ndjson; charset=utf-8';
 const projectRoot = path.join(path.dirname(filename), '..');
 const staticFiles = localAssets();
 
-function runWorker({ board, caps, target }: SearchRequest): void {
+function runWorker({ board, caps, target }: SearchRequest, session?: ReviewSession): void {
   const channel = parentPort;
   if (!channel) throw Error('Missing search worker port');
   let cancelled = false;
-  const cancel = () => { cancelled = true; };
+  // Small samples finish faster without starting dedicated workers.
+  const count = (caps.samples ?? sampleDefaults.samples) + (caps.randomBossSamples ?? sampleDefaults.randomBossSamples)
+    + (caps.bossSamples ?? sampleDefaults.bossSamples);
+  const pool = session && count >= 128 ? createReviewPool() : undefined;
+  const cancel = () => { cancelled = true; void pool?.close(); };
   channel.on('message', cancel);
   let lastYield = performance.now();
   function checkCancellation() {
@@ -48,15 +54,15 @@ function runWorker({ board, caps, target }: SearchRequest): void {
     channel.postMessage({ type: 'progress', count, stage, detail });
   };
 
-  S.search(board, caps, target, checkpoint, progress)
+  S.search(board, caps, target, checkpoint, progress, undefined, undefined, session, pool?.run)
     .then((result) => {
       checkCancellation();
-      channel.postMessage({ type: 'result', result });
+      channel.postMessage({ type: 'result', result, session });
     })
     .catch((error) => {
       if (!cancelled) channel.postMessage({ type: 'error', message: errorMessage(error) });
     })
-    .finally(() => channel.close());
+    .finally(async () => { await pool?.close(); channel.close(); });
 }
 
 function send(response: ServerResponse, status: number, message: string, headers: OutgoingHttpHeaders = {}) {
@@ -98,6 +104,8 @@ function readJson(request: IncomingMessage): Promise<unknown> {
 export function serve(port: number) {
   let job: ActiveJob | undefined;
   let waitingRetry = false;
+  // Keep one client session per local server. Each worker gets a structured clone.
+  let saved: { client: string; session: ReviewSession } | undefined;
   const server = http.createServer({ requestTimeout: 15000, headersTimeout: 10000 }, async (request, response) => {
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -156,7 +164,11 @@ export function serve(port: number) {
       }
       let worker: Worker;
       try {
-        worker = new Worker(new URL(import.meta.url), { workerData: data });
+        const reusable = (data.board.searchMode === 'timed' || data.board.searchMode === 'economy')
+          && data.caps.alnsStrategy !== 'legacy';
+        const session = reusable ? (saved?.client === client ? saved.session : {}) : undefined;
+        // Only the parent supplies the session. HTTP fields stay inside request.
+        worker = new Worker(new URL(import.meta.url), { workerData: { request: data, session } });
       } catch (error) {
         send(response, 500, errorMessage(error));
         return;
@@ -175,12 +187,13 @@ export function serve(port: number) {
       response.on('close', cancel);
       response.writeHead(200, { 'Content-Type': STREAM_TYPE });
       response.flushHeaders();
-      function report(message: SearchMessage) {
-        if (complete || response.destroyed) return;
+      function report({ session, ...message }: SearchMessage & { session?: ReviewSession }) {
+        if (complete || response.destroyed || cancelTimeout) return;
         const line = JSON.stringify(message) + '\n';
         if (message.type === 'progress') {
           if (!response.writableNeedDrain) response.write(line);
         } else {
+          if (message.type === 'result' && session) saved = { client, session };
           complete = true;
           response.end(line);
         }
@@ -235,7 +248,7 @@ export function serve(port: number) {
   return server;
 }
 
-if (!isMainThread) runWorker(validateSearch(workerData));
+if (!isMainThread) runWorker(validateSearch(workerData.request), workerData.session);
 else if (process.argv[1] && path.resolve(process.argv[1]) === filename) {
   const arg = process.argv[2];
   const port = arg === undefined ? 8765 : Number(arg);
