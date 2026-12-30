@@ -3,7 +3,8 @@ import SolverEvaluation from './solver-evaluation.ts';
 import SolverNeighborhoods from './solver-neighborhoods.ts';
 import { targetedReinforcements, reinforcementSeeds, trainingPair } from './solver-reinforcement.ts';
 import type { Focus } from './solver-threats.ts';
-import { createBudgetRotation } from './resource-neighborhoods.ts';
+import { compressionMoves, createBudgetRotation, upgradeInvestment } from './resource-neighborhoods.ts';
+import { priceCutReviews, priceCutScreen } from './price-cut-screen.ts';
 import SolverTopology from './solver-topology.ts';
 import SolverSeeds from './solver-seeds.ts';
 import SolverAlns from './solver-alns.ts';
@@ -33,7 +34,7 @@ type TimedEntry = NeighborhoodEntry & TrainingMetrics & { signature: string; ori
 type VerifiedStatus = { key?: string; metTarget: boolean; weakest?: ReviewMode };
 type EvolveRules = SearchRules & { waveBatches: readonly WaveSample[]; validationBatches?: readonly (readonly WaveSample[])[];
   started: number; deadline: number; profile?: SearchProfile | null; profileSource?: (name: string) => ProfileSource | null;
-  focusCandidate?: (entry: NeighborhoodEntry) => Promise<Focus>; verifiedStatus?: () => VerifiedStatus; reviewDue?: () => boolean; reviewed?: ReadonlySet<string> };
+  focusCandidate?: (entry: NeighborhoodEntry) => Promise<Focus>; verifiedStatus?: () => VerifiedStatus; reviewDue?: (reviews?: number) => boolean; reviewed?: ReadonlySet<string> };
 type Verify = (board: EvaluationBoard, reference?: boolean, origin?: string) => Promise<boolean>;
 type Controller = ReturnType<typeof SolverAlnsPolicy.createController>;
 type FixedResult = {board: EvaluationBoard;tested: number;alternatives?: EvaluationBoard[];searchStats?: {initialLayouts:number;startingRoutes:number;iterations:number}};
@@ -430,6 +431,7 @@ const api = (() => {
     let verifiedTarget = false;
     const training = (entry: TimedEntry) => trainingState(entry, target, caps.silver, defenseObjective, rules.economy, verifiedTarget);
     let compressionKey: string | undefined, compression: Generator<EvaluationBoard> | undefined;
+    let bulk = false;
     const waiting: TimedEntry[] = [];
     const seen = new Set<string>();
     const rank = (a: TimedEntry, b: TimedEntry) => (adaptive ? compareTrainingStates(training(a), training(b))
@@ -519,6 +521,11 @@ const api = (() => {
       if (waiting.length > 12) waiting.pop();
     }
 
+    async function reviewTrained(entry: TimedEntry) {
+      if (survivesPriceCut && verifiedTarget && champion && entry.cost < champion.cost && !await survivesPriceCut(entry)) return;
+      if (await review(entry.board, adaptive && entry.origin === '参考阵', entry.origin)) champion = entry;
+    }
+
     async function validateExpanded(entry: TimedEntry): Promise<CandidateScore> {
       if (entry.expanded) return entry.expanded;
       const started = performance.now();
@@ -564,7 +571,7 @@ const api = (() => {
           return;
         }
       } else if (adaptive && attempt % 4 === 0) evaluationStats.validationBypass++;
-      if (await review(entry.board, adaptive && entry.origin === '参考阵', entry.origin)) champion = entry;
+      await reviewTrained(entry);
       const after = rules.verifiedStatus?.();
       const improved = Boolean(after?.key && after.key !== before?.key);
       if (adaptive) {
@@ -576,9 +583,13 @@ const api = (() => {
 
     async function compressChampion() {
       if (!rules.economy || !champion || (adaptive && !rules.verifiedStatus?.().metTarget)) return false;
-      if (compressionKey !== champion.signature) {
+      // Re-check between attempts, including after a failed cut on the
+      // same champion. All cheaper challengers still face the same probes.
+      const aggressive = Boolean(survivesPriceCut && roomToRetry());
+      if (compressionKey !== champion.signature || bulk !== aggressive) {
         compressionKey = champion.signature;
-        compression = SolverNeighborhoods.economyVariants(champion, caps);
+        bulk = aggressive;
+        compression = bulk ? compressionMoves(champion, caps) : SolverNeighborhoods.economyVariants(champion, caps);
       }
       // Limit each pass so that compression cannot starve other neighborhoods.
       for (let attempts = 0; attempts < 12; attempts++) {
@@ -591,7 +602,7 @@ const api = (() => {
         // Full review is the only authority for accepting a cheaper result.
         const index = waiting.indexOf(entry);
         if (index >= 0) waiting.splice(index, 1);
-        if (await review(entry.board, false, entry.origin)) champion = entry;
+        await reviewTrained(entry);
         syncStage();
         return true;
       }
@@ -614,6 +625,15 @@ const api = (() => {
       }
       syncStage();
     }
+    // Extra probes can exhaust the search window on modest investments.
+    // Reserve bulk cuts for a start dominated by fully upgraded towers.
+    // Keep fine-grained moves when a verified reference already saves money.
+    const alreadyCheaper = verifiedTarget && champion && champion.cost < B.budget(board.cells).total;
+    // Reserve another full review for a retry after a failed bulk cut.
+    const roomToRetry = () => !rules.reviewDue?.(priceCutReviews(caps) + 1);
+    const survivesPriceCut = adaptive && rules.economy && !alreadyCheaper && champion
+      && upgradeInvestment(champion.board).saturated && roomToRetry()
+      ? priceCutScreen(map, caps, rules, evaluationStats, checkpoint) : null;
     for (const cells of [board.cells, board.baseline, referenceSeed].filter(present)) {
       if (!Object.keys(cells).length) continue;
       const entry = proposal({ ...board, cells: reuse(cells, caps) });
@@ -694,6 +714,21 @@ const api = (() => {
       if (!canUseRoutes(B.findRoutes(empty))) throw new Error('预算内没有路线可用的候选布局。');
       if (!counters.reviewed) await review(empty);
       return;
+    }
+    if (survivesPriceCut && verifiedTarget && champion) {
+      // Several affordable starts can already be in the training queue.
+      for (let i = 0; i < 3 && !rules.reviewDue?.(); i++) {
+        const first = waiting[0];
+        if (!first || first.cost >= champion.cost * .8 || defenseObjective(modes(first, 'training'), target).worst) break;
+        await reviewCandidate();
+      }
+      // Spend the first part of a feasible economy run on known legal cuts.
+      // Each proposal still observes the shared deadline and full review.
+      const until = rules.started + (rules.deadline - rules.started) * .6;
+      for (let i = 0; i < 6 && performance.now() < until && !rules.reviewDue?.(); i++) {
+        if (!await compressChampion()) break;
+        counters.rounds++;
+      }
     }
     if (!adaptive || !champion || rules.reviewDue?.()) await reviewCandidate();
     if (!positions.length || caps.silver < B.towers.shaota.price) return;
