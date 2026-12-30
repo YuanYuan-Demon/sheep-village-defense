@@ -18,11 +18,11 @@ import { maps, routeRequirements, hasRoutes, canEvaluate, withinBudget, validate
 import type { EvaluationBoard, BudgetCaps, SampleLimits, RouteRequirements } from './board-constraints.ts';
 import { sampleDefaults, prepareEvaluator, prepareReview, reviewSeeds } from './formal-review.ts';
 import type { Review, ReviewReport, ReviewMode, Checkpoint, ReviewPrefix, ReviewBatch } from './formal-review.ts';
-import type { EvaluationStats, WinCount } from './evaluation-stats.ts';
+import { stats, type EvaluationStats, type WinCount } from './evaluation-stats.ts';
 import { nominate, decisionTime, fitFinalists, breakTie } from './defense-tiebreak.ts';
 import type { Finalist, TieBreak } from './defense-tiebreak.ts';
 import { defenseObjective, weakestMode, compareCandidates, compareEconomy, reviewModes, compareReviewed, noWinRegression,
-  improvesReviewed, improvesRefinement, screeningModes, cannotImprove, reviewOrder, compareKeys, residualThreat, residualRates } from './defense-objective.ts';
+  improvesReviewed, improvesRefinement, canImproveRefinement, screeningModes, cannotImprove, reviewOrder, compareKeys, residualThreat, residualRates } from './defense-objective.ts';
 
 export type SearchBoard = EvaluationBoard & { searchReference?: Buildings | null; searchMode?: string };
 export type SearchCaps = BudgetCaps & SampleLimits & {
@@ -291,14 +291,31 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
   const operators: RefinementOperator[] = SolverNeighborhoods.create({
     caps: { ...caps, gems: caps.gems ?? {} }, positions, evaluation, canUseRoutes, checkpoint, next: random(0x78a2eef1), refining: true,
   });
-  async function assess(candidate: EvaluationBoard, routes: Routes) {
-    const failures: Failures = new Map();
-    const result = await review(candidate, () => checkpoint, (label, wave, simulation) => {
-      if (!failures.has(label)) failures.set(label, []);
-      const pool = failures.get(label)!;
-      if (pool.length < 8) pool.push({ wave, simulation });
-    });
-    return { board: candidate, routes, review: result, failures: [...failures.values()].flat() };
+  const impossible = Symbol('补强候选无法入围');
+  async function assess(candidate: EvaluationBoard, routes: Routes, incumbent?: ReviewedEntry) {
+    // Retain the first eight failures per family in the original order
+    // even if the formal review visits a different family first.
+    const failed: Record<ReviewMode, Failure[]> = { ordinary: [], randomBoss: [], boss: [] };
+    const remember = (_: string, wave: WaveSample, simulation: BattleConfig) => {
+      const failure = { wave, simulation };
+      const pool = failed[failureMode(failure)];
+      if (pool.length < 8) pool.push(failure);
+    };
+    let result;
+    if (incumbent) {
+      const modes = reviewModes(incumbent.review);
+      result = await review.progressive(candidate, [1, 2, 0], checkpoint, remember, {
+        priorityWaves: incumbent.failures.map(f => f.wave),
+        orderStage: (partial, totals) => reviewOrder(partial, totals, modes, 1, false),
+        onWave: (partial, totals) => {
+          if (cannotImprove(screeningModes(partial, totals), modes, 1, false)) throw impossible;
+        },
+        onStage: partial => {
+          if (!canImproveRefinement(partial, incumbent.review)) throw impossible;
+        },
+      });
+    } else result = await review(candidate, () => checkpoint, remember);
+    return { board: candidate, routes, review: result, failures: [...failed.ordinary, ...failed.randomBoss, ...failed.boss] };
   }
   await progress?.(0, '诊断当前阵');
   let best: ReviewedEntry = { ...await assess(board, canEvaluate(board)), cost: budget.total };
@@ -313,7 +330,8 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
   let tested = polished.tested;
   let improved = best !== initial ? 1 : 0;
 
-  const compare = (a: EvaluationStats, b: EvaluationStats) => b.wins - a.wins || compareKeys(residualThreat(a), residualThreat(b))
+  const compare = (a: EvaluationStats, b: EvaluationStats, remaining = 0) =>
+    b.wins - a.wins - remaining || compareKeys(residualThreat(a), residualThreat(b))
     || (a.margin === b.margin ? 0 : b.margin > a.margin ? 1 : -1);
   for (let round = 1; round <= 3; round++) {
     await progress?.(round, '迭代补强');
@@ -342,16 +360,40 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
       }
       proposals.sort((a, b) => b.priority - a.priority);
       for (const item of proposals.slice(0, index === 0 ? 18 : 5)) {
-        const result = await prepareEvaluator(item.candidate, item.routes)(cases, checkpoint);
+        const result = stats();
+        // A perfect suffix cannot undo threats or raise the minimum margin.
+        // Use the same priority tie-break as the final stable sort.
+        const fourth = screened[3];
+        const eligible = () => {
+          const left = cases.length - result.waves;
+          return compare(result, previous, left) <= 0 && (!fourth ||
+            (compare(result, fourth.result, left) || fourth.priority - item.priority) < 0);
+        };
         tested++;
+        try {
+          await prepareEvaluator(item.candidate, item.routes)(cases, checkpoint, result, undefined, () => {
+            if (result.waves < cases.length && !eligible()) throw impossible;
+          });
+        } catch (error) {
+          if (error !== impossible) throw error;
+          continue;
+        }
+        if (!eligible()) continue;
         screened.push({ ...item, result });
+        screened.sort((a, b) => compare(a.result, b.result) || b.priority - a.priority);
+        if (screened.length > 4) screened.pop();
       }
     }
-    screened.sort((a, b) => compare(a.result, b.result) || b.priority - a.priority);
     await progress?.(round, '复测补强阵');
     let accepted = false;
-    for (const { candidate, routes } of screened.filter(({ result }) => compare(result, previous) <= 0).slice(0, 4)) {
-      const alternative = await assess(candidate, routes);
+    for (const { candidate, routes } of screened) {
+      let alternative;
+      try {
+        alternative = await assess(candidate, routes, best);
+      } catch (error) {
+        if (error !== impossible) throw error;
+        continue;
+      }
       if (!improvesRefinement(alternative.review, best.review)) continue;
       best = { ...alternative, cost: B.budget(candidate.cells).total };
       improved++;

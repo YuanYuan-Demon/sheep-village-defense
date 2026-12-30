@@ -1,0 +1,131 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { workload } = require('../scripts/benchmark.ts');
+const B = require('../src/simulation/battle.ts');
+const S = require('../src/evaluation/stability.ts');
+const Neighborhoods = require('../src/optimizer/solver-neighborhoods.ts');
+const Evaluation = require('../src/optimizer/solver-evaluation.ts');
+const { sampleWaves, sampleRandomBossWaves, sampleBossWaves } = require('../src/evaluation/wave-sampling.ts');
+const { reviewSeeds } = require('../src/evaluation/formal-review.ts');
+const { canImproveRefinement, improvesRefinement } = require('../src/evaluation/defense-objective.ts');
+const { stats, addResult } = require('../src/evaluation/evaluation-stats.ts');
+
+const wave = (overrides = {}) => ({ leaks: 0, pending: 0, leakHP: 0, minMargin: .3, frames: 1, ...overrides });
+function report([stats, mixed, final]) {
+  return { stats, randomBoss: { stats: mixed }, boss: { stats: final } };
+}
+function count(...results) {
+  const value = stats();
+  for (const result of results) addResult(value, result);
+  return value;
+}
+
+test('补强分段上界保留所有仍有可能严格改善的候选，包括残余威胁、余量和缺席波型', () => {
+  const results = [
+    wave(), wave({ minMargin: .35 }), wave({ leaks: 1, leakHP: 50 }),
+    wave({ leaks: 1, bossLeaks: 1, leakHP: 40 }),
+    wave({ pending: 1, pendingUnits: 2, pendingBosses: 1, pendingHP: 30 }),
+  ];
+  const modes = results.flatMap(a => results.map(b => ({ prefix: count(a), full: count(a, b) })));
+  for (const base of modes) for (const mixed of [null, count(results[0], results[3])]) {
+    const best = report([base.full, mixed, count(results[0], results[2])]);
+    for (const a of modes) for (const b of modes) {
+      const end = [a.full, mixed, b.full];
+      const improved = improvesRefinement(report(end), best);
+      assert.equal(canImproveRefinement(end, best), improved);
+      if (improved) {
+        assert.ok(canImproveRefinement([a.prefix, mixed, b.prefix], best));
+        assert.ok(canImproveRefinement([a.full, mixed && stats(), b.prefix], best));
+      }
+    }
+  }
+  const best = report([count(wave(), wave()), null, null]);
+  assert.equal(canImproveRefinement([count(wave({ minMargin: .31 })), null, null], best), false);
+  assert.ok(canImproveRefinement([count(wave({ minMargin: .32 })), null, null], best));
+});
+
+function setup(t, proposals) {
+  const { board, caps } = workload('kaxi-22k', 'review');
+  const map = B.maps[board.scenario.map];
+  Object.assign(caps, { silver: B.budget(board.cells).total, samples: 32, randomBossSamples: 16, bossSamples: 8 });
+  const formal = new Set([
+    ...sampleWaves(map, 32, reviewSeeds.ordinary),
+    ...sampleRandomBossWaves(map, 16, reviewSeeds.randomBoss),
+    ...sampleBossWaves(map, 8, reviewSeeds.boss),
+  ].map(w => w.combatSeed));
+  const id = b => board.cells.H2.level - b.cells.H2.level;
+  const variants = proposals.map(delta => ({ ...board, cells: { ...board.cells,
+    H2: { ...board.cells.H2, level: board.cells.H2.level - delta },
+  } }));
+  t.mock.method(Neighborhoods, 'create', () => [variants.slice(0, 4), variants.slice(4)]
+    .map(group => ({ propose: (_, round) => round === 1 ? group : [] })));
+  return { board, caps, id, formal, run: checkpoint => S.search({ ...board, searchMode: 'refine' }, caps, .99, checkpoint) };
+}
+
+test('补强初筛和正式复测分别止损，未结算或最小余量不足的阵不能覆盖完整胜者', async t => {
+  const { run, id, formal } = setup(t, [1, 2, 3, 4, 5, 6]);
+  const reviewed = new Map(), screened = new Map();
+  t.mock.method(B, 'simulate', (plan, order, config) => {
+    const i = id(plan.board);
+    if (formal.has(config.combatSeed)) {
+      reviewed.set(i, (reviewed.get(i) ?? 0) + 1);
+      if (i === 2) return wave({ pending: 1, pendingHP: 100, termination: 'frame-limit' });
+      return wave({ minMargin: i === 4 ? .35 : .3 });
+    }
+    screened.set(i, (screened.get(i) ?? 0) + 1);
+    if (i === 1) return wave({ leaks: 1, leakHP: 5 });
+    return wave({ minMargin: [.3, 0, .9, .8, .7, .6, .2][i] });
+  });
+  const result = await run();
+  assert.equal(result.tested, 6);
+  assert.equal(result.improved, 1);
+  assert.equal(id(result.board), 4);
+  assert.equal(screened.get(1), 1);
+  assert.equal(screened.get(6), 1);
+  assert.equal(reviewed.get(0), 56);
+  assert.equal(reviewed.get(2), 1);
+  assert.ok(reviewed.get(3) < 56);
+  assert.equal(reviewed.get(4), 56);
+  assert.equal(reviewed.has(5), false);
+  assert.deepEqual(result.review, await S.evaluateLayout(result.board));
+});
+
+test('各类胜场持平时仍会完整复测并接纳残余威胁更小的补强阵', async t => {
+  const { run, id, board } = setup(t, [1]);
+  const late = sampleWaves(B.maps[board.scenario.map], 32, reviewSeeds.ordinary).at(-1).combatSeed;
+  t.mock.method(B, 'simulate', (plan, order, config) => config.combatSeed === late
+    ? wave({ leaks: 1, leakHP: id(plan.board) ? 1 : 2 }) : wave());
+  const result = await run();
+  assert.equal(id(result.board), 1);
+  assert.equal(result.review.stats.wins, 31);
+  assert.equal(result.review.stats.leakHP, 1);
+  assert.deepEqual(result.review, await S.evaluateLayout(result.board));
+});
+
+test('初筛控制波持平时仍按快评排位，同优先级保留先到的四阵', async t => {
+  const { run, id, formal } = setup(t, [1, 2, 3, 4, 5, 6]);
+  const order = new Set();
+  t.mock.method(Evaluation, 'create', () => ({
+    inspect: b => ({ score: id(b) === 5 ? 2 : 1, paths: [], power: [] }),
+  }));
+  t.mock.method(B, 'simulate', (plan, queue, config) => {
+    if (formal.has(config.combatSeed)) order.add(id(plan.board));
+    return wave();
+  });
+  const result = await run();
+  assert.deepEqual([...order], [0, 5, 1, 2, 3]);
+  assert.equal(result.tested, 6);
+  assert.equal(result.improved, 0);
+});
+
+test('补强筛选只拦截内部淘汰标记，保留外部取消原因', async t => {
+  const { run, id } = setup(t, [1]);
+  const cancelled = new Error('主动取消');
+  let started = false;
+  t.mock.method(B, 'simulate', plan => {
+    if (id(plan.board)) started = true;
+    return wave();
+  });
+  await assert.rejects(run(() => { if (started) throw cancelled; }), error => error === cancelled);
+});
