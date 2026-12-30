@@ -166,11 +166,22 @@ test('剩余预算精调在试打持平时保留造价最低的十二阵，组�
   assert.ok(first.every(row => row[0].seed === lost && (row.length === 1 || row.length === 33)));
   const expected = first.map(row => row[0]).sort((a, b) => a.cost - b.cost).slice(0, 12);
   assert.deepEqual(trials[split].slice(0, -1), expected);
-  // The twelve split-budget finalists each resume at control wave one.
-  // Only the following formal review probes the original failure again.
-  assert.equal(calls.length, 12 * (32 + 1));
-  assert.equal(calls.slice(0, 12 * 32).some(shot => shot.seed === lost), false);
-  assert.ok(calls.slice(-12).every(shot => shot.seed === lost));
+  // One of the twelve split-budget finalists already ran all controls
+  // in the first beam. All twelve still require a separate formal review.
+  assert.equal(calls.length, 11 * 32 + 12);
+  assert.ok(calls.slice(0, -12).every(shot => shot.seed !== lost));
+  const finalists = calls.slice(-12);
+  assert.ok(finalists.every(shot => shot.seed === lost));
+  assert.equal(new Set(finalists.map(shot => shot.id)).size, 12);
+  const controls = [...sampleWaves(map, 16, 0xa644b6c1),
+    ...sampleRandomBossWaves(map, 12, 0xe7dce5c2), ...sampleBossWaves(map, 4, 0xdaded802)]
+    .map(wave => wave.combatSeed).sort();
+  const all = [...trials.flat(), ...calls];
+  for (const { id } of finalists) {
+    const tested = all.filter(shot => shot.id === id);
+    assert.equal(tested.filter(shot => shot.seed === lost).length, 2);
+    assert.deepEqual(tested.filter(shot => shot.seed !== lost).map(shot => shot.seed).sort(), controls);
+  }
 });
 
 test('预算精调保留胜场相同、正式剩余血量更低的阵', async t => {
@@ -275,4 +286,29 @@ test('预算精调同胜场改善作为备选，不能挡住原起点后续能�
   assert.deepEqual(result.board.cells, win.cells);
   assert.equal(result.improved, 1);
   assert.deepEqual(result.review, await S.evaluateLayout(result.board));
+});
+
+test('同一布局的分批试打只重用同一波对象，缺失波次照常补测，顺序与次数均保留', async t => {
+  const { board } = workload('kaxi-22k', 'review');
+  const routes = B.findRoutes(board);
+  const cases = sampleWaves(B.maps[board.scenario.map], 3, 19);
+  const screen = trialScreen();
+  const reuse = new Map(), calls = [];
+  const results = [.1, .2, .3].map(leakHP => wave({ leaks: 1, leakHP }));
+  t.mock.method(B, 'simulate', (_, order, config) => {
+    const index = cases.findIndex(c => c.combatSeed === config.combatSeed);
+    calls.push(index);
+    return results[index];
+  });
+  const trial = (waves, eligible = () => true) => screen(board, routes, waves, undefined, eligible, { reuse });
+  assert.equal(await trial(cases.slice(1), () => false), null);
+  assert.deepEqual(calls, [1]);
+  assert.equal(await trial(cases, () => false), null);
+  assert.deepEqual(calls, [1]);
+  assert.deepEqual(await trial(cases), count(...results));
+  assert.deepEqual(calls, [1, 0, 2]);
+  assert.deepEqual(await trial([...cases, cases[1]]), count(...results, results[1]));
+  assert.deepEqual(calls, [1, 0, 2]);
+  assert.deepEqual(await trial([structuredClone(cases[1])]), count(results[1]));
+  assert.deepEqual(calls, [1, 0, 2, 1]);
 });

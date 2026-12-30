@@ -9,7 +9,7 @@ import SolverNeighborhoods from '../optimizer/solver-neighborhoods.ts';
 import { budgetVariants } from '../optimizer/resource-neighborhoods.ts';
 import { exitObserver, focusWeight } from '../optimizer/solver-threats.ts';
 import type { Focus } from '../optimizer/solver-threats.ts';
-import type { BattleConfig } from '../simulation/battle-contracts.ts';
+import type { BattleConfig, BattleResult } from '../simulation/battle-contracts.ts';
 import type { Routes } from '../simulation/route-graph.ts';
 import type { Buildings, Building, TowerType } from '../simulation/tower-attributes.ts';
 import { random, sampleWaves, sampleBossWaves, sampleRandomBossWaves } from './wave-sampling.ts';
@@ -192,6 +192,9 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
   const screened: ScreenedEntry[] = [];
 
   const screenTrial = trialScreen();
+  // A split-budget combination can recreate one of the first 176 layouts.
+  // All edits retain the same map and wave objects. Keep the original cell order.
+  const trials = new Map<string, Map<WaveSample, BattleResult>>();
   const beamSize = 12;
   const rank = (a: ScreenedEntry, b: ScreenedEntry) => compareTrial(a.trial, b.trial) || a.cost - b.cost;
   async function gather(candidates: Iterable<EvaluationBoard>, limit: number, waves: readonly WaveSample[] = control, output: ScreenedEntry[] = screened, visited = seen): Promise<void> {
@@ -214,8 +217,11 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
     }
     for (const entry of legal.slice(0, limit)) {
       const last = output[beamSize - 1];
+      const key = JSON.stringify(entry.board.cells);
+      const reuse = visited === seen ? new Map<WaveSample, BattleResult>() : trials.get(key);
+      if (reuse && visited === seen) trials.set(key, reuse);
       const trial = await screenTrial(entry.board, entry.routes, waves, checkpoint, (result, left) =>
-        !last || (compareTrial(result, last.trial, left) || entry.cost - last.cost) < 0);
+        !last || (compareTrial(result, last.trial, left) || entry.cost - last.cost) < 0, { reuse });
       if (trial) {
         output.push({ ...entry, trial });
         output.sort(rank);
@@ -233,8 +239,14 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
   await gather(combinations(), 48);
 
   const impossible = Symbol('精调候选无法改善');
+  // Both budget beams can propose the same layout. A completed review or
+  // an exact rejection against a weaker incumbent never needs a second pass.
+  const reviewed = new Set<string>();
   async function reviewCandidates(entries: readonly ScreenedEntry[]) {
     for (const entry of entries) {
+      const key = JSON.stringify(entry.board.cells);
+      if (reviewed.has(key)) continue;
+      reviewed.add(key);
       const incumbent = reviewModes(best.review);
       const failures: Failures = new Map();
       let report;
@@ -289,7 +301,8 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
     // Probes are the exact prefix of control, with the same board and order.
     const rest = control.slice(probes.length);
     for (const entry of combined) {
-      await prepareEvaluator(entry.board, entry.routes)(rest, checkpoint, entry.trial);
+      await prepareEvaluator(entry.board, entry.routes)(rest, checkpoint, entry.trial, undefined, undefined,
+        trials.get(JSON.stringify(entry.board.cells)));
     }
     await reviewCandidates(combined.sort(rank));
   }
@@ -393,7 +406,7 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
         const result = await screenTrial(item.candidate, item.routes, cases, checkpoint, (partial, left) =>
           compare(partial, previous, left) <= 0 && (!fourth ||
             (compare(partial, fourth.result, left) || fourth.priority - item.priority) < 0),
-          previous.wins === previous.waves ? previous.margin : undefined);
+          { requiredMargin: previous.wins === previous.waves ? previous.margin : undefined });
         tested++;
         if (!result) continue;
         screened.push({ ...item, result });

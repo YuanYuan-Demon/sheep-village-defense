@@ -16,12 +16,14 @@ export function trialScreen() {
   const history = new Map<WaveSample, { losses: number; waves: number; margin: number }>();
   return async (board: EvaluationBoard, routes: Routes, waves: readonly WaveSample[],
     checkpoint: Checkpoint | undefined, eligible: (trial: EvaluationStats, remaining: number) => boolean,
-    requiredMargin?: number) => {
+    { requiredMargin, reuse }: { requiredMargin?: number; reuse?: Map<WaveSample, BattleResult> } = {}) => {
+    // A second budget allocation can reach exactly the same board. Reuse
+    // only its own results, preserving the index of every repeated wave.
+    const tested: (BattleResult | undefined)[] = reuse ? waves.map(wave => reuse.get(wave)) : [];
     const order = waves.map((wave, index) => {
       const past = history.get(wave);
       return { wave, index, risk: past ? past.losses / (past.waves + 1) : 0, margin: past?.margin ?? Infinity };
-    }).sort((a, b) => b.risk - a.risk || a.margin - b.margin);
-    const tested: BattleResult[] = [];
+    }).filter(item => !tested[item.index]).sort((a, b) => b.risk - a.risk || a.margin - b.margin);
     // Rebuild the short training prefix in canonical index order, leaving
     // untested waves empty. This also preserves non-integer HP addition.
     const observed = () => {
@@ -29,17 +31,23 @@ export function trialScreen() {
       for (const test of tested) if (test) addResult(result, test);
       return result;
     };
+    if (order.length < waves.length) {
+      const partial = observed();
+      if (!eligible(partial, order.length)) return null;
+      if (!order.length) return partial;
+    }
     let count = 0;
     const ruledOut = Symbol('试打候选无法入围');
     try {
       await prepareEvaluator(board, routes)(order.map(t => t.wave), checkpoint, undefined, undefined, (wave, test) => {
         tested[order[count++].index] = test;
+        reuse?.set(wave, test);
         const past = history.get(wave) ?? { losses: 0, waves: 0, margin: Infinity };
         past.waves++;
         past.margin = test.minMargin;
         if (test.leaks || test.pending || (requiredMargin !== undefined && test.minMargin < requiredMargin)) past.losses++;
         history.set(wave, past);
-        if (count < waves.length && !eligible(observed(), waves.length - count)) throw ruledOut;
+        if (count < order.length && !eligible(observed(), order.length - count)) throw ruledOut;
       });
     } catch (error) {
       if (error !== ruledOut) throw error;
