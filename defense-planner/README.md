@@ -92,6 +92,8 @@ npm run benchmark -- --case kaxi-22k-large --mode review --repeat 3
 
 从仓库根目录执行 `node defense-planner/scripts/player-calibration.ts --case 22-01` 复测普通波、随机 BOSS 和关底。网页端请重新导入 [144w 布局](layouts/烈焰熔炉-玩家-严谨挂机-144w.json)，旧存档不自动推断火山位置。该布局按攻略截图登记三座火山占格，保留左下空位。网页和正式复测默认只计占地。详见[修正前后结果和单因素实验](../docs/validation/烈焰熔炉144w校准.md)。
 
+[山贼狼移动对照](../docs/validation/烈焰熔炉移动时序对照.md)固定静态寻路，逐组检查进村判定、整数步进和击退后的下一路点。运行 `node defense-planner/scripts/furnace-movement-diagnostic.ts --samples 512` 可复现普通波配对结果。正式评分保持不变。
+
 单独运行 `node defense-planner/scripts/furnace-volcano-diagnostic.ts --mode ordinary --samples 512` 可按相同波序对比关闭、仅燃烧、仅封塔和两者合用。随机 BOSS 用 `--mode randomBoss --samples 128`，关底用 `--mode boss --samples 64`。两类 BOSS 均可加 `--manual-boss`。盗墓老大专项另支持 [逐帧点名与取消隐身对照](../docs/validation/烈焰熔炉144w校准.md#复现点名对照)。三座火山实例来自截图与配置推定，结果只供[火山校准](../docs/validation/烈焰熔炉144w校准.md#火山主动效果校准)。
 
 ## Battle Trace 战斗事件追踪（诊断）
