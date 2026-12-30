@@ -9,7 +9,7 @@ import SolverNeighborhoods from '../optimizer/solver-neighborhoods.ts';
 import { budgetVariants } from '../optimizer/resource-neighborhoods.ts';
 import { exitObserver, focusWeight } from '../optimizer/solver-threats.ts';
 import type { Focus } from '../optimizer/solver-threats.ts';
-import type { BattleConfig } from '../simulation/battle-contracts.ts';
+import type { BattleConfig, BattleResult } from '../simulation/battle-contracts.ts';
 import type { Routes } from '../simulation/route-graph.ts';
 import type { Buildings, Building, TowerType } from '../simulation/tower-attributes.ts';
 import { random, sampleWaves, sampleBossWaves, sampleRandomBossWaves } from './wave-sampling.ts';
@@ -19,10 +19,12 @@ import type { EvaluationBoard, BudgetCaps, SampleLimits, RouteRequirements } fro
 import { sampleDefaults, prepareEvaluator, prepareReview, reviewSeeds } from './formal-review.ts';
 import type { Review, ReviewReport, ReviewMode, Checkpoint, ReviewPrefix, ReviewBatch } from './formal-review.ts';
 import type { EvaluationStats, WinCount } from './evaluation-stats.ts';
+import { compareTrial, trialScreen, formalProbes } from './refinement-screening.ts';
 import { nominate, decisionTime, fitFinalists, breakTie } from './defense-tiebreak.ts';
 import type { Finalist, TieBreak } from './defense-tiebreak.ts';
 import { defenseObjective, weakestMode, compareCandidates, compareEconomy, reviewModes, compareReviewed, noWinRegression,
-  improvesReviewed, improvesRefinement, screeningModes, cannotImprove, reviewOrder, compareKeys, residualThreat, residualRates } from './defense-objective.ts';
+  improvesReviewed, improvesRefinement, canImproveRefinement, optimisticModes, screeningModes, cannotImprove,
+  reviewOrder, residualRates } from './defense-objective.ts';
 
 export type SearchBoard = EvaluationBoard & { searchReference?: Buildings | null; searchMode?: string };
 export type SearchCaps = BudgetCaps & SampleLimits & {
@@ -162,16 +164,20 @@ function rememberFailure(failures: Failures, label: string, wave: WaveSample, si
   if (pool.length < 8) pool.push({ wave, simulation });
 }
 
+// Complete the unplayed suffix with wins and zero additional threats. A new
+// tie at the cutoff cannot outrank an earlier entry in a stable sort.
 // Bounded local beam: single edits, then a second upgrade on promising edits.
 // Screening mixes known failures with separate seeded controls; only complete
 // three-family review may accept a result. Review samples used for diagnosis
 // are no longer independent evidence of generalization.
-async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: number, canUseRoutes: CanUseRoutes, review: Review, checkpoint?: Checkpoint, progress?: SearchProgress): Promise<{ best: ReviewedEntry; tested: number }> {
-  let best = initial;
+async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: number, canUseRoutes: CanUseRoutes,
+  review: Review, history: ReturnType<typeof formalProbes>, checkpoint?: Checkpoint, progress?: SearchProgress
+): Promise<{ best: ReviewedEntry; anchor: ReviewedEntry; tested: number }> {
+  let best = initial, anchor = initial;
   let tested = 0;
   if (!initial.failures.length || initial.cost >= caps.silver
       || !Object.values(initial.board.cells).some(cell => Object.hasOwn(B.towers, cell.type))) {
-    return { best, tested };
+    return { best, anchor, tested };
   }
   const map = maps[initial.board.scenario.map];
   const evaluation: SearchEvaluation = SolverEvaluation.create(initial.board, map);
@@ -185,8 +191,12 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
   const seen = new Set([layoutKey(initial.board.cells)]);
   const screened: ScreenedEntry[] = [];
 
-  const rank = (a: ScreenedEntry, b: ScreenedEntry) => b.trial.wins - a.trial.wins
-    || compareKeys(residualThreat(a.trial), residualThreat(b.trial)) || a.cost - b.cost;
+  const screenTrial = trialScreen();
+  // A split-budget combination can recreate one of the first 176 layouts.
+  // All edits retain the same map and wave objects. Keep the original cell order.
+  const trials = new Map<string, Map<WaveSample, BattleResult>>();
+  const beamSize = 12;
+  const rank = (a: ScreenedEntry, b: ScreenedEntry) => compareTrial(a.trial, b.trial) || a.cost - b.cost;
   async function gather(candidates: Iterable<EvaluationBoard>, limit: number, waves: readonly WaveSample[] = control, output: ScreenedEntry[] = screened, visited = seen): Promise<void> {
     const legal: LegalEntry[] = [];
     for (const board of candidates) {
@@ -206,35 +216,55 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
       legal.sort((a, b) => b.quick! - a.quick! || a.cost - b.cost);
     }
     for (const entry of legal.slice(0, limit)) {
-      const trial = await prepareEvaluator(entry.board, entry.routes)(waves, checkpoint);
-      output.push(Object.assign(entry, { trial }));
+      const last = output[beamSize - 1];
+      const key = JSON.stringify(entry.board.cells);
+      const reuse = visited === seen ? new Map<WaveSample, BattleResult>() : trials.get(key);
+      if (reuse && visited === seen) trials.set(key, reuse);
+      const trial = await screenTrial(entry.board, entry.routes, waves, checkpoint, (result, left) =>
+        !last || (compareTrial(result, last.trial, left) || entry.cost - last.cost) < 0, { reuse });
+      if (trial) {
+        output.push({ ...entry, trial });
+        output.sort(rank);
+        if (output.length > beamSize) output.pop();
+      }
       tested++;
       await progress?.(tested, '剩余预算精调');
     }
   }
   await gather(variants(initial, caps), 128);
-  const beam = screened.sort(rank).slice(0, 12);
+  const beam = screened.slice();
   function* combinations() {
     for (const entry of beam) yield* variants(entry, caps, true);
   }
   await gather(combinations(), 48);
 
   const impossible = Symbol('精调候选无法改善');
+  // Both budget beams can propose the same layout. A completed review or
+  // an exact rejection against a weaker incumbent never needs a second pass.
+  const reviewed = new Set<string>();
   async function reviewCandidates(entries: readonly ScreenedEntry[]) {
     for (const entry of entries) {
+      const key = JSON.stringify(entry.board.cells);
+      if (reviewed.has(key)) continue;
+      reviewed.add(key);
       const incumbent = reviewModes(best.review);
       const failures: Failures = new Map();
       let report;
       try {
         report = await review.progressive(entry.board, [1, 2, 0], checkpoint,
-          (label, wave, simulation) => rememberFailure(failures, label, wave, simulation),
+          (label, wave, simulation) => {
+            history.observe(wave);
+            rememberFailure(failures, label, wave, simulation);
+          },
           {
-            priorityWaves: best.failures.map(({ wave }) => wave),
-            orderStage: (partial, totals) => reviewOrder(partial, totals, incumbent, target, false),
+            priorityWaves: history.probes(best.failures),
             onWave: (partial, totals) => {
-              const upper = screeningModes(partial, totals);
-              if (incumbent.some((before, i) => before && upper[i]!.wins < before.wins)
-                  || !incumbent.some((before, i) => before && upper[i]!.wins > before.wins)) throw impossible;
+              if (cannotImprove(screeningModes(partial, totals), incumbent, target, false)) throw impossible;
+            },
+            onStage: (partial, totals) => {
+              // A tie on wins can still improve residual threats or cost.
+              const upper = { cost: entry.cost, modes: optimisticModes(partial, totals) };
+              if (compareCandidates(upper, { cost: best.cost, modes: incumbent }, target) >= 0) throw impossible;
             },
           });
       } catch (error) {
@@ -242,10 +272,15 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
         continue;
       }
       const candidate: ReviewedEntry = { ...entry, review: report, failures: [...failures.values()].flat() };
-      if (improvesReviewed(candidate, best, target)) best = candidate;
+      if (improvesReviewed(candidate, best, target)) {
+        const modes = reviewModes(report);
+        const gainedWin = incumbent.some((before, i) => before && modes[i]!.wins > before.wins);
+        if (gainedWin || !candidate.failures.length) anchor = candidate;
+        best = candidate;
+      }
     }
   }
-  await reviewCandidates(screened.sort(rank).slice(0, 12));
+  await reviewCandidates(screened);
 
   // A maximum-level first edit often spends nearly all remaining silver,
   // starving the second beam expansion. Reserve a separate half-budget
@@ -259,18 +294,19 @@ async function polishBudget(initial: ReviewedEntry, caps: SearchCaps, target: nu
     const partial: ScreenedEntry[] = [], combined: ScreenedEntry[] = [];
     const splitSeen = new Set([layoutKey(initial.board.cells)]);
     await gather(variants(initial, splitCaps), 64, probes, partial, splitSeen);
-    const splitBeam = partial.sort(rank).slice(0, 12);
     function* splitCombinations() {
-      for (const entry of splitBeam) yield* variants(entry, caps, true);
+      for (const entry of partial) yield* variants(entry, caps, true);
     }
     await gather(splitCombinations(), 96, probes, combined, splitSeen);
-    const shortlisted = combined.sort(rank).slice(0, 12);
-    for (const entry of shortlisted) {
-      entry.trial = await prepareEvaluator(entry.board, entry.routes)(control, checkpoint);
+    // Probes are the exact prefix of control, with the same board and order.
+    const rest = control.slice(probes.length);
+    for (const entry of combined) {
+      await prepareEvaluator(entry.board, entry.routes)(rest, checkpoint, entry.trial, undefined, undefined,
+        trials.get(JSON.stringify(entry.board.cells)));
     }
-    await reviewCandidates(shortlisted.sort(rank));
+    await reviewCandidates(combined.sort(rank));
   }
-  return { best, tested };
+  return { best, anchor, tested };
 }
 
 async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: CanUseRoutes, review: Review, checkpoint?: Checkpoint, progress?: SearchProgress): Promise<SearchResult> {
@@ -291,14 +327,32 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
   const operators: RefinementOperator[] = SolverNeighborhoods.create({
     caps: { ...caps, gems: caps.gems ?? {} }, positions, evaluation, canUseRoutes, checkpoint, next: random(0x78a2eef1), refining: true,
   });
-  async function assess(candidate: EvaluationBoard, routes: Routes) {
-    const failures: Failures = new Map();
-    const result = await review(candidate, () => checkpoint, (label, wave, simulation) => {
-      if (!failures.has(label)) failures.set(label, []);
-      const pool = failures.get(label)!;
-      if (pool.length < 8) pool.push({ wave, simulation });
-    });
-    return { board: candidate, routes, review: result, failures: [...failures.values()].flat() };
+  const history = formalProbes();
+  const impossible = Symbol('补强候选无法入围');
+  async function assess(candidate: EvaluationBoard, routes: Routes, incumbent?: ReviewedEntry) {
+    // Retain the first eight failures per family in the original order
+    // even if the formal review visits a different family first.
+    const failed: Record<ReviewMode, Failure[]> = { ordinary: [], randomBoss: [], boss: [] };
+    const remember = (_: string, wave: WaveSample, simulation: BattleConfig) => {
+      history.observe(wave);
+      const failure = { wave, simulation };
+      const pool = failed[failureMode(failure)];
+      if (pool.length < 8) pool.push(failure);
+    };
+    let result;
+    if (incumbent) {
+      const modes = reviewModes(incumbent.review);
+      result = await review.progressive(candidate, [1, 2, 0], checkpoint, remember, {
+        priorityWaves: history.probes(incumbent.failures),
+        onWave: (partial, totals) => {
+          if (cannotImprove(screeningModes(partial, totals), modes, 1, false)) throw impossible;
+        },
+        onStage: partial => {
+          if (!canImproveRefinement(partial, incumbent.review)) throw impossible;
+        },
+      });
+    } else result = await review(candidate, () => checkpoint, remember);
+    return { board: candidate, routes, review: result, failures: [...failed.ordinary, ...failed.randomBoss, ...failed.boss] };
   }
   await progress?.(0, '诊断当前阵');
   let best: ReviewedEntry = { ...await assess(board, canEvaluate(board)), cost: budget.total };
@@ -308,12 +362,15 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
     ...(best.review.boss.stats ? sampleBossWaves(map, 4, 0xdaded802) : []),
   ];
   const initial = best;
-  const polished = await polishBudget(initial, caps, 1, canUseRoutes, review, checkpoint, progress);
-  best = polished.best;
+  const polished = await polishBudget(initial, caps, 1, canUseRoutes, review, history, checkpoint, progress);
+  // Keep win-neutral improvements as a verified fallback. They need not
+  // displace the latest win-improving layout as the repair starting point.
+  best = polished.anchor;
   let tested = polished.tested;
   let improved = best !== initial ? 1 : 0;
 
-  const compare = (a: EvaluationStats, b: EvaluationStats) => b.wins - a.wins || compareKeys(residualThreat(a), residualThreat(b))
+  const compare = (a: EvaluationStats, b: EvaluationStats, remaining = 0) =>
+    compareTrial(a, b, remaining)
     || (a.margin === b.margin ? 0 : b.margin > a.margin ? 1 : -1);
   for (let round = 1; round <= 3; round++) {
     await progress?.(round, '迭代补强');
@@ -322,6 +379,7 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
     const focus = await focusRoutes({ ...best, quick }, checkpoint);
     const focused = Object.assign(best, { quick, focus, routes: best.routes! });
     const seen = new Set([layoutKey(best.board.cells)]);
+    const screenTrial = trialScreen();
     const cases = [...best.failures.map(({ wave }) => wave), ...control];
     const previous = await prepareEvaluator(best.board, best.routes)(cases, checkpoint);
     const screened: { candidate: EvaluationBoard; routes: Routes; priority: number; result: EvaluationStats }[] = [];
@@ -342,16 +400,30 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
       }
       proposals.sort((a, b) => b.priority - a.priority);
       for (const item of proposals.slice(0, index === 0 ? 18 : 5)) {
-        const result = await prepareEvaluator(item.candidate, item.routes)(cases, checkpoint);
+        // A perfect suffix cannot undo threats or raise the minimum margin.
+        // Use the same priority tie-break as the final stable sort.
+        const fourth = screened[3];
+        const result = await screenTrial(item.candidate, item.routes, cases, checkpoint, (partial, left) =>
+          compare(partial, previous, left) <= 0 && (!fourth ||
+            (compare(partial, fourth.result, left) || fourth.priority - item.priority) < 0),
+          { requiredMargin: previous.wins === previous.waves ? previous.margin : undefined });
         tested++;
+        if (!result) continue;
         screened.push({ ...item, result });
+        screened.sort((a, b) => compare(a.result, b.result) || b.priority - a.priority);
+        if (screened.length > 4) screened.pop();
       }
     }
-    screened.sort((a, b) => compare(a.result, b.result) || b.priority - a.priority);
     await progress?.(round, '复测补强阵');
     let accepted = false;
-    for (const { candidate, routes } of screened.filter(({ result }) => compare(result, previous) <= 0).slice(0, 4)) {
-      const alternative = await assess(candidate, routes);
+    for (const { candidate, routes } of screened) {
+      let alternative;
+      try {
+        alternative = await assess(candidate, routes, best);
+      } catch (error) {
+        if (error !== impossible) throw error;
+        continue;
+      }
       if (!improvesRefinement(alternative.review, best.review)) continue;
       best = { ...alternative, cost: B.budget(candidate.cells).total };
       improved++;
@@ -359,6 +431,10 @@ async function refine(board: EvaluationBoard, caps: SearchCaps, canUseRoutes: Ca
       break;
     }
     if (!accepted) break;
+  }
+  if (polished.anchor !== polished.best && improvesReviewed(polished.best, best, 1)) {
+    best = polished.best;
+    improved = 1;
   }
   return { board: best.board, review: best.review, tested, improved };
 }
@@ -697,6 +773,7 @@ export async function search(board: SearchBoard, caps: SearchCaps, target: numbe
     if (!candidates.has(key)) candidates.set(key, { cells: candidate.cells });
   }
   let bestReference: ReviewedEntry | undefined;
+  const history = formalProbes();
   const alternatives: ReviewedEntry[] = [];
   for (const { source, cells } of candidates.values()) {
     await progress?.(found.tested, source ? '复测保底阵' : '复测搜索阵');
@@ -704,7 +781,10 @@ export async function search(board: SearchBoard, caps: SearchCaps, target: numbe
     if (!validateCandidate(candidate, caps, canUseRoutes)) continue;
     const failures: Failures = new Map();
     const report = await review(candidate, () => checkpoint,
-      (label, wave, simulation) => rememberFailure(failures, label, wave, simulation));
+      (label, wave, simulation) => {
+        history.observe(wave);
+        rememberFailure(failures, label, wave, simulation);
+      });
     const result: ReviewedEntry = { board: candidate, review: report, failures: [...failures.values()].flat(),
       source, cost: B.budget(cells).total };
     if (source) {
@@ -718,7 +798,7 @@ export async function search(board: SearchBoard, caps: SearchCaps, target: numbe
   // Keep the protected-reference retention contract in fixed search. Explicit
   // refinement or timed defense search can still improve a retained reference.
   const { best, tested } = initial.source ? { best: initial, tested: 0 }
-    : await polishBudget(initial, caps, target, canUseRoutes, review, checkpoint,
+    : await polishBudget(initial, caps, target, canUseRoutes, review, history, checkpoint,
       (count, stage) => progress?.(found.tested + count, stage));
   return { board: best.board, tested: found.tested + tested, review: best.review, searchStats: found.searchStats,
     retainedReference: best.source ?? null };

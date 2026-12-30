@@ -94,8 +94,24 @@ export function improvesReviewed(candidate: ReviewedCandidate, incumbent: Review
 }
 
 export function improvesRefinement(candidate: ReviewReport, incumbent: ReviewReport): boolean {
-  const after = defenseModes(candidate);
-  const before = defenseModes(incumbent);
+  return improvesByMode(defenseModes(candidate), defenseModes(incumbent));
+}
+
+// Assume every remaining wave wins without adding threats or decreasing
+// the minimum margin. Rejection only: never accept based on this bound.
+export function optimisticModes(partial: (EvaluationStats | null)[], totals: number[]): (EvaluationStats | null)[] {
+  return partial.map((m, i) => m && ({
+    ...m, waves: totals[i], wins: m.wins + totals[i] - m.waves,
+  }));
+}
+
+export function canImproveRefinement(partial: (EvaluationStats | null)[], incumbent: ReviewReport): boolean {
+  const totals = reviewModes(incumbent).map(mode => mode?.waves ?? 0);
+  const after = optimisticModes(partial, totals).filter((m): m is EvaluationStats => m !== null);
+  return improvesByMode(after, defenseModes(incumbent));
+}
+
+function improvesByMode(after: EvaluationStats[], before: EvaluationStats[]): boolean {
   const vectors = (stats: EvaluationStats) => [stats.wins, ...residualThreat(stats).map(n => -n)];
   for (let metric = 0; metric < 4; metric++) {
     const values = after.map((stats, index) => vectors(stats)[metric] - vectors(before[index])[metric]);
